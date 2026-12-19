@@ -106,12 +106,16 @@ public static class ReadOnlyMidi
     static readonly Lazy<AppPreferences> portPreferences=new(AppPreferences.Load);
     public static IReadOnlyList<(uint Id,string Name)> InputPorts()
     {
+        if(OperatingSystem.IsMacOS())return CoreMidiBackend.InputPorts();
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("MIDI is supported on Windows and macOS only.");
         var devices=new List<(uint Id,string Name)>();
         for(uint i=0;i<midiInGetNumDevs();i++){Check(midiInGetDevCapsW((UIntPtr)i,out var caps,(uint)Marshal.SizeOf<InCaps>()),UiText.T("Enumerar entrada"));devices.Add((i,caps.Name));}
         return devices;
     }
     public static IReadOnlyList<(uint Id,string Name)> OutputPorts()
     {
+        if(OperatingSystem.IsMacOS())return CoreMidiBackend.OutputPorts();
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("MIDI is supported on Windows and macOS only.");
         var devices=new List<(uint Id,string Name)>();
         for(uint i=0;i<midiOutGetNumDevs();i++){Check(midiOutGetDevCapsW((UIntPtr)i,out var caps,(uint)Marshal.SizeOf<OutCaps>()),UiText.T("Enumerar salida"));devices.Add((i,caps.Name));}
         return devices;
@@ -140,6 +144,8 @@ public static class ReadOnlyMidi
     }
     static DeviceResponse Query(ReadQuery query,int slot,byte[] request,bool edit=false,IReadOnlyList<byte[]>? fragments=null,Func<IReadOnlyList<WireRecord>,bool>? match=null,bool generic=false,int timeoutMs=3000,bool integrationPacing=false)
     {
+        if(OperatingSystem.IsMacOS())return QueryCoreMidi(query,slot,request,edit,fragments,match,generic,timeoutMs,integrationPacing);
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("MIDI is supported on Windows and macOS only.");
         var received=new ConcurrentQueue<byte[]>();var callbackErrors=new ConcurrentQueue<string>();
         Callback callback=(handle,message,instance,parameter,time)=>
         {
@@ -216,6 +222,32 @@ public static class ReadOnlyMidi
             if(query==ReadQuery.SavedPreset&&System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(general[0].Value)!=slot)throw new InvalidDataException(UiText.T("La respuesta pertenece a otro preset guardado."));
         }
         return new(query,slot,Convert.ToHexString(request),frames.Select(Convert.ToHexString).ToArray(),records,payload.Length,cleanup);
+    }
+    static DeviceResponse QueryCoreMidi(ReadQuery query,int slot,byte[] request,bool edit,IReadOnlyList<byte[]>? fragments,Func<IReadOnlyList<WireRecord>,bool>? match,bool generic,int timeoutMs,bool integrationPacing)
+    {
+        var sent=fragments??new[]{request};
+        var result=CoreMidiBackend.Exchange(FindInput(),FindOutput(),sent,frames=>
+            CompletedMessages(frames).Any(message=>match==null||match(Protocol.Records(Protocol.Reassemble(message)))),edit,timeoutMs,integrationPacing);
+        if(result.Error is not null)throw new IOException(result.Error);
+        byte[][] frames=result.Frames;
+        string transmitted=string.Join(UiText.T(" "),sent.Select(Convert.ToHexString));
+        if(edit)return new(query,slot,transmitted,frames.Select(Convert.ToHexString).ToArray(),[],0,result.CleanupErrors);
+        var selected=CompletedMessages(frames).LastOrDefault(message=>match==null||match(Protocol.Records(Protocol.Reassemble(message))))??throw new IOException(UiText.T("No llegó la respuesta esperada de GP-200."));
+        byte[] payload=Protocol.Reassemble(selected);
+        var records=Protocol.Records(payload);
+        if(generic)return new(query,slot,transmitted,frames.Select(Convert.ToHexString).ToArray(),records,payload.Length,result.CleanupErrors);
+        if(query==ReadQuery.Identity&&(records.Count!=1||records[0].Type!=0x2001||records[0].Value.Length!=4))throw new InvalidDataException(UiText.T("La respuesta no corresponde a identidad."));
+        if(query==ReadQuery.State&&!records.Any(r=>r.Type==0x1007))throw new InvalidDataException(UiText.T("La respuesta no contiene estado global."));
+        if(query is ReadQuery.ActivePreset or ReadQuery.SavedPreset)
+        {
+            var context=records.Where(r=>r.Type==0&&r.Value.Length==4).ToArray();
+            var general=records.Where(r=>r.Type==2&&r.Value.Length>=88).ToArray();
+            if(context.Length!=1||general.Length!=1)throw new InvalidDataException(UiText.T("Respuesta de preset ambigua."));
+            ushort mode=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(context[0].Value);
+            if(mode!=(query==ReadQuery.ActivePreset?0:1))throw new InvalidDataException(UiText.T("Contexto de preset distinto del solicitado."));
+            if(query==ReadQuery.SavedPreset&&System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(general[0].Value)!=slot)throw new InvalidDataException(UiText.T("La respuesta pertenece a otro preset guardado."));
+        }
+        return new(query,slot,Convert.ToHexString(request),frames.Select(Convert.ToHexString).ToArray(),records,payload.Length,result.CleanupErrors);
     }
     internal static List<byte[][]> CompletedMessages(IEnumerable<byte[]> chunks)
     {
