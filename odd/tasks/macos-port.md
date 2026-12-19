@@ -23,7 +23,7 @@ Branch `feat/macos-port` from local `develop`; `upstream` remote = Goaltoday. Wo
 
 | ID | Specs | Task | Route | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1 S3 S4 | Toolchain (.NET 10 via mise) + `Gp200.Core` library linking upstream non-WPF sources, building on macOS; test project | inline | done (this commit) |
+| T1 | S1 S3 S4 | Toolchain (.NET 10 via mise) + `Gp200.Core` library linking upstream non-WPF sources, building on macOS; test project | inline | 870c17d |
 | T2 | S1 S3 S5 | MIDI backend seam: CoreMIDI implementation of the `ReadOnlyMidi` low-level layer; `gp200-cli` (list ports, identity, read active preset) for hardware smoke tests | inline/worker | |
 | T3 | S3 | Native: CMake for macOS (clang), `libr8brain-gp200.dylib` + `GP200ConversionWorker`, platform-aware loading | worker | |
 | T4 | S2 S3 | Avalonia app shell: main window, preset library, editor workspace, effect editing | worker | |
