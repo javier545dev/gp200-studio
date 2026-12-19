@@ -31,7 +31,8 @@ public static class SnapToneLibrary
     public static async Task ConvertAsync(SnapToneJob job,IProgress<string>? progress,CancellationToken cancellation)
     {
         if(Path.GetExtension(job.Source).Equals(".clo",StringComparison.OrdinalIgnoreCase))return;
-        string worker=Path.Combine(AppContext.BaseDirectory,"Converter","GP200ConversionWorker.exe");if(!File.Exists(worker))throw new FileNotFoundException("The NAM conversion component is missing.",worker);
+        string workerName=OperatingSystem.IsWindows()?"GP200ConversionWorker.exe":"GP200ConversionWorker";
+        string worker=Path.Combine(AppContext.BaseDirectory,"Converter",workerName);if(!File.Exists(worker))throw new FileNotFoundException("The NAM conversion component is missing.",worker);
         string request=Path.Combine(job.Directory,"request.json"),result=Path.Combine(job.Directory,"conversion-result.json");
         File.WriteAllText(request,JsonSerializer.Serialize(new{inputNam=job.Source,outputDirectory=job.Directory,correctiveIr=job.CorrectiveIr,referenceWav=job.ReferenceWav,resultFile=result}));
         job.State="converting";job.Save();var start=new ProcessStartInfo(worker){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=job.Directory};start.ArgumentList.Add(request);

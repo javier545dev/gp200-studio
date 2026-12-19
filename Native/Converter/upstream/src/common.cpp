@@ -1,6 +1,12 @@
 #include "common.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <mach-o/dyld.h>
+#include <codecvt>
+#include <locale>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -19,6 +25,7 @@ std::string toUtf8(const std::wstring& value) {
     if (value.empty()) {
         return {};
     }
+#ifdef _WIN32
     const int needed = WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()),
                                             nullptr, 0, nullptr, nullptr);
     if (needed <= 0) {
@@ -28,12 +35,16 @@ std::string toUtf8(const std::wstring& value) {
     WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()),
                         out.data(), needed, nullptr, nullptr);
     return out;
+#else
+    return std::wstring_convert<std::codecvt_utf8<wchar_t>>{}.to_bytes(value);
+#endif
 }
 
 std::wstring fromUtf8(const std::string& value) {
     if (value.empty()) {
         return {};
     }
+#ifdef _WIN32
     const int needed = MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), nullptr, 0);
     if (needed <= 0) {
         return {};
@@ -41,6 +52,9 @@ std::wstring fromUtf8(const std::string& value) {
     std::wstring out(static_cast<std::size_t>(needed), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), out.data(), needed);
     return out;
+#else
+    return std::wstring_convert<std::codecvt_utf8<wchar_t>>{}.from_bytes(value);
+#endif
 }
 
 std::string pathToUtf8(const fs::path& path) {
@@ -78,6 +92,7 @@ std::wstring quoteWindowsArg(const std::wstring& arg) {
 }
 
 fs::path executablePath() {
+#ifdef _WIN32
     std::wstring buffer(32768, L'\0');
     const DWORD len = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
     if (len == 0 || len >= buffer.size()) {
@@ -85,9 +100,21 @@ fs::path executablePath() {
     }
     buffer.resize(len);
     return fs::path(buffer);
+#else
+    std::uint32_t size = 0;
+    if (_NSGetExecutablePath(nullptr, &size) != -1 || size == 0) {
+        return {};
+    }
+    std::vector<char> buffer(size);
+    if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
+        return {};
+    }
+    return fs::path(buffer.data());
+#endif
 }
 
 std::string win32ErrorMessage(const std::uint32_t code) {
+#ifdef _WIN32
     LPWSTR raw = nullptr;
     const DWORD flags = FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS;
     const DWORD count = FormatMessageW(flags, nullptr, code, 0, reinterpret_cast<LPWSTR>(&raw), 0, nullptr);
@@ -100,6 +127,9 @@ std::string win32ErrorMessage(const std::uint32_t code) {
         message.pop_back();
     }
     return toUtf8(message);
+#else
+    return std::error_code(static_cast<int>(code), std::system_category()).message();
+#endif
 }
 
 std::string hex32(const std::uint32_t value) {

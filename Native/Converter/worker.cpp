@@ -4,9 +4,15 @@
 #include <fstream>
 #include <iostream>
 #include <cmath>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 using nlohmann::json;
+#ifdef _WIN32
 int wmain(int argc,wchar_t** argv) {
+#else
+int main(int argc,char** argv) {
+#endif
  try {
   if(argc!=2){std::cerr<<"Usage: GP200ConversionWorker request.json\n";return 2;}
   std::ifstream file{std::filesystem::path(argv[1])};json request;file>>request;
