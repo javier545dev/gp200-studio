@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GP200 Mac</AssemblyName>
+    <RootNamespace>Gp200.Replica</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.22" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.22" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Gp200.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../artifacts/native-macos/libr8brain-gp200.dylib" Link="Data/libr8brain-gp200.dylib" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../artifacts/native-macos/libr8brain-gp200.dylib')" />
+    <None Include="../artifacts/native-macos/GP200ConversionWorker" Link="Converter/GP200ConversionWorker" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../artifacts/native-macos/GP200ConversionWorker')" />
+  </ItemGroup>
+</Project>
