@@ -7,6 +7,10 @@ namespace Gp200.Replica;
 public sealed record ParameterMenu(string Name,float Value);
 public sealed record ParameterInfo(int Slot,string Name,string Kind,string Unit,string Range,string Default)
 {
+    internal bool IsPeq {get;init;}
+    internal string EditText(float value)=>!IsPeq?value.ToString("R",CultureInfo.InvariantCulture):
+        (Slot==0&&value<20||Slot==13&&value>20000)?"OFF":
+        value.ToString(Slot is 2 or 5 or 8 or 11?"0.0":"0",CultureInfo.InvariantCulture);
     public IReadOnlyDictionary<string,string> Attributes {get;init;}=new Dictionary<string,string>();
     public IReadOnlyList<ParameterMenu> Menus {get;init;}=[];
     public float Number(string key,float fallback)=>Attributes.TryGetValue(key,out var value)?Catalog.DefaultValue(value):fallback;
@@ -19,6 +23,7 @@ public sealed record ParameterInfo(int Slot,string Name,string Kind,string Unit,
     }
     public string Display(float raw,Effect effect)
     {
+        if(IsPeq)return EditText(raw);
         if(!float.IsFinite(raw))return raw.ToString("R",CultureInfo.InvariantCulture);
         var menu=Menus.FirstOrDefault(m=>m.Value==raw);if(Kind=="Combox"&&menu!=null)return menu.Name;
         if(!Power&&Bind>=0&&Bind<15&&effect.Parameters[Bind]>0)
@@ -37,8 +42,20 @@ public sealed record ParameterInfo(int Slot,string Name,string Kind,string Unit,
 public sealed record AlgorithmInfo(string Module,uint Code,string Name,IReadOnlyList<ParameterInfo> Parameters,uint? CabinetCode)
 {
     public string ResourceName {get;init;}=Name;
+    public bool IsFxLab=>Code>>24==0xeb&&ResourceName=="FX Lab";
+    internal bool IsPeq=>FamilyId==6&&Ordinal==6&&!IsNone&&Code>>24!=0xeb;
+    internal ParameterInfo? Assignment(int ordinal)=>Parameters.FirstOrDefault(p=>p.Slot==ordinal);
+    internal int AssignmentIndex(ParameterInfo parameter)=>parameter.Slot;
     public int PhysicalSlot {get;init;}=-1;
     public int FamilyId {get;init;}=-1;
+    internal int? StereoSlot {get;init;}
+    internal uint SelectorStamp {get;init;}
+    internal void ValidateDelay(Effect effect)
+    {
+        if(FamilyId==8&&StereoSlot is int n&&(effect.Parameters[n] is not (0 or 1)||
+            BitConverter.SingleToUInt32Bits(effect.Parameters[n+1])!=SelectorStamp))
+            throw new InvalidDataException($"Invalid delay Input or marker in block {effect.Module+1}.");
+    }
     public int Ordinal {get;init;}=-1;
     public bool IsNone {get;init;}
     public bool ParametersKnown {get;init;}=true;

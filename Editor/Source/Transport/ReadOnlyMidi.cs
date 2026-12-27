@@ -88,9 +88,17 @@ public static class ReadOnlyMidi
         if(query==ReadQuery.Identity)return records.Count==1&&records[0].Type==0x2001&&records[0].Value.Length==4;
         if(query==ReadQuery.State)return records.Any(r=>r.Type==0x1007&&r.Value.Length==72)&&records.Any(r=>r.Type==0x1004&&r.Value.Length==124);
         var context=records.SingleOrDefault(r=>r.Type==0&&r.Value.Length==4);var general=records.SingleOrDefault(r=>r.Type==2&&r.Value.Length==88);
-        if(context==null||general==null||records.Count(r=>r.Type==20&&r.Value.Length==68)!=11)return false;
+        var routing=records.SingleOrDefault(r=>r.Type==8&&r.Value.Length==16);
+        if(context==null||general==null||routing==null)return false;
+        int owners=0;
+        foreach(var block in records.Where(r=>r.Type==20)){
+            if(block.Value.Length!=68||block.Value[0]>=11||(owners&(1<<block.Value[0]))!=0)return false;
+            owners|=1<<block.Value[0];
+        }
+        if(owners!=0x7ff)return false;
         return System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(context.Value)==(query==ReadQuery.ActivePreset?0:1)&&
-            (query!=ReadQuery.SavedPreset||System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(general.Value)==slot);
+            (query!=ReadQuery.SavedPreset||(BitConverter.ToUInt16(context.Value,2)==slot&&
+                BitConverter.ToUInt16(general.Value)==slot&&BitConverter.ToUInt16(routing.Value)==slot));
     }
     internal static async Task<DeviceResponse> ExchangeInternalAsync(byte command,IReadOnlyList<WireRecord> records,Func<IReadOnlyList<WireRecord>,bool>? match,int timeoutMs)
     {
@@ -121,6 +129,20 @@ public static class ReadOnlyMidi
         return devices;
     }
     static uint FindInput()=>SelectConfiguredPort(InputPorts(),portPreferences.Value.MidiInputName,"input");
+    [DllImport(Library)]static extern uint midiOutShortMsg(IntPtr handle,uint message);
+    internal static async Task SelectSceneAsync(int scene,int channel)
+    {
+        if(!Mx42SceneUsb.Universal||channel is <1 or >16||scene!=255&&scene is <0 or >7)throw new ArgumentOutOfRangeException();
+        int value=scene==255?5:scene<4?scene+1:scene+2;
+        await Gate.WaitAsync();
+        try
+        {
+            Check(midiOutOpen(out var output,FindOutput(),UIntPtr.Zero,UIntPtr.Zero,0),"Open GP-200 MIDI");
+            try{Check(midiOutShortMsg(output,(uint)((0xb0+channel-1)|(80<<8)|(value<<16))),"Scene CC80");}
+            finally{Check(midiOutClose(output),"Close GP-200 MIDI");}
+        }
+        finally{Gate.Release();}
+    }
     static uint FindOutput()=>SelectConfiguredPort(OutputPorts(),portPreferences.Value.MidiOutputName,"output");
     internal static uint SelectConfiguredPort(IEnumerable<(uint Id,string Name)> devices,string? selected,string direction)
     {
@@ -256,11 +278,14 @@ public static class ReadOnlyMidi
         {
             if(value>=0xf8)continue; // MIDI realtime may be interleaved inside SysEx.
             if(value==0xf0){frame.Clear();frame.Add(value);inside=true;continue;}
-            if(!inside)continue;frame.Add(value);if(value!=0xf7)continue;inside=false;
+            if(!inside)continue;
+            if(frame.Count>=14+2*16383){inside=false;pending.Clear();expected=0;continue;}
+            frame.Add(value);if(value!=0xf7)continue;inside=false;
             try
             {
-                byte[] bytes=frame.ToArray();var part=Protocol.Decode(bytes);
-                if(part.Offset==0){pending.Clear();expected=0;}
+                byte[] bytes=frame.ToArray();
+                if(!Protocol.IsGpFrame(bytes)||bytes[8]!=0x12)continue;
+                var part=Protocol.Decode(bytes);
                 if(part.Offset!=expected){pending.Clear();expected=0;continue;}
                 pending.Add(bytes);expected+=part.Payload.Length;
                 if(expected==part.Total){_=Protocol.Reassemble(pending);completed.Add(pending.ToArray());pending.Clear();expected=0;}

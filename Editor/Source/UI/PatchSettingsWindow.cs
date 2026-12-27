@@ -40,7 +40,7 @@ public sealed class PatchSettingsWindow:Window
     readonly Func<bool> busy;
     readonly Func<string>? editStatus;
     internal bool BasicChainAvailable {get;init;}
-    internal bool LocalChainFx { get; init; }
+    internal bool ChainFxAvailable { get; init; }
     internal uint? RequestedLoopMode { get; private set; }
     internal Func<bool>? CanConfigureChainFx { get; set; }
     bool editPending;
@@ -203,7 +203,7 @@ public sealed class PatchSettingsWindow:Window
 
         if(a.Module==255){panel.Children.Add(new TextBox{Text=UiText.T("OFF"),IsEnabled=false});return panel;}
 
-        var info=a.Module<11?catalog.Find(a.Module,read().GetEffect(a.Module).Code)?.Parameters.FirstOrDefault(p=>p.Slot==a.Parameter):null;
+        var info=a.Module<11?catalog.Find(a.Module,read().GetEffect(a.Module).Code)?.Assignment(a.Parameter):null;
 
         float value=maximum?a.End1:a.End0;
 
@@ -253,7 +253,7 @@ public sealed class PatchSettingsWindow:Window
 
         string title="OFF";
 
-        if(a.Module<11){var algorithm=catalog.Find(a.Module,read().GetEffect(a.Module).Code);title=$"{(catalog.IsMx42?$"{a.Module+1:00} · {catalog.FamilyLabel(a.Module,read().GetEffect(a.Module).Code)}":PresetDocument.Modules[a.Module])} · {algorithm?.Name??"Desconocido"} · {algorithm?.Parameters.FirstOrDefault(p=>p.Slot==a.Parameter)?.Name??UiText.T($"Parámetro {a.Parameter}")}";}
+        if(a.Module<11){var algorithm=catalog.Find(a.Module,read().GetEffect(a.Module).Code);title=$"{(catalog.IsMx42?$"{a.Module+1:00} · {catalog.FamilyLabel(a.Module,read().GetEffect(a.Module).Code)}":PresetDocument.Modules[a.Module])} · {algorithm?.Name??"Desconocido"} · {algorithm?.Assignment(a.Parameter)?.Name??UiText.T($"Parámetro {a.Parameter}")}";}
 
         else if(quick&&a.Module is 11 or 12&&a.Parameter is 0 or 255)title=a.Module==11?"Patch Volume":"Patch Tempo";
 
@@ -271,7 +271,7 @@ public sealed class PatchSettingsWindow:Window
 
             var group=new MenuItem{Header=catalog.IsMx42?$"{module+1:00} · {catalog.FamilyLabel(module,read().GetEffect(module).Code)}":PresetDocument.Modules[module]};var effect=new MenuItem{Header=algorithm.Name};group.Items.Add(effect);
 
-            foreach(var p in algorithm.Parameters){int parameter=p.Slot;var item=new MenuItem{Header=p.Name,IsCheckable=true,IsChecked=a.Module==module&&a.Parameter==p.Slot};item.Click+=(_,_)=>Change(d=>d.SetDestination(quick,a.Slot,target,(ushort)parameter,catalog),true);effect.Items.Add(item);}menu.Items.Add(group);
+            foreach(var p in algorithm.Parameters){int parameter=algorithm.AssignmentIndex(p);var item=new MenuItem{Header=p.Name,IsCheckable=true,IsChecked=a.Module==module&&a.Parameter==parameter};item.Click+=(_,_)=>Change(d=>d.SetDestination(quick,a.Slot,target,(ushort)parameter,catalog),true);effect.Items.Add(item);}menu.Items.Add(group);
 
         }
 
@@ -312,8 +312,8 @@ public sealed class PatchSettingsWindow:Window
         if(catalog.IsMx42&&BasicChainAvailable){
             bool active=ChainRouting.Enabled(preset.FxLoopMode);
             uint tag=ChainFx.Mode(preset.RoutingWord(1));
-            var routing=new ComboBox{ItemsSource=active&&LocalChainFx?new[]{"Parallel","Series","CHAIN","CHAIN+FX Series","CHAIN+FX Parallel"}:new[]{"Parallel","Series","CHAIN"},
-                SelectedIndex=!active?preset.FxLoopMode:!LocalChainFx?2:tag==ChainFx.Series?3:tag==ChainFx.Parallel?4:2,
+            var routing=new ComboBox{ItemsSource=active&&ChainFxAvailable?new[]{"Parallel","Series","CHAIN","CHAIN+FX Series","CHAIN+FX Parallel"}:new[]{"Parallel","Series","CHAIN"},
+                SelectedIndex=!active?preset.FxLoopMode:!ChainFxAvailable?2:tag==ChainFx.Series?3:tag==ChainFx.Parallel?4:2,
                 Width=240,HorizontalAlignment=HorizontalAlignment.Left,IsEnabled=CanConfigureChainFx?.Invoke()==true};
             routing.SelectionChanged+=(_,_)=>{
                 if(busy()||CanConfigureChainFx?.Invoke()!=true){Render();return;}

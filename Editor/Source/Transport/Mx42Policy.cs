@@ -2,6 +2,9 @@ using System.Buffers.Binary;
 namespace Gp200.Replica;
 internal static class Mx42Policy
 {
+    // Interactive AMP select. The firmware owns the setting, routing and CAB choice.
+    internal static ReadOnlySpan<byte> AutoCabTag => [0xac,0xff,0xff];
+    internal static bool SupportsAutoCab=>Mx42Integration.Supports(Mx42Capability.AutoCabMatch|Mx42Capability.UniversalSlotSix);
     static readonly AsyncLocal<int?> activeIndex=new();
     static readonly AsyncLocal<int?> replacementIndex=new();
     internal static IDisposable ReplacementOperation(int index)=>new ReplacementScope(index);
@@ -13,7 +16,7 @@ internal static class Mx42Policy
     sealed class ActiveScope:IDisposable
     {readonly int? prior=activeIndex.Value;internal ActiveScope(int index){activeIndex.Value=index;}public void Dispose()=>activeIndex.Value=prior;}
     internal static void ObserveSnapshot(IReadOnlyList<WireRecord> records)
-    {if(records.Where(r=>r.Type==20&&r.Value.Length==68).Any(r=>BinaryPrimitives.ReadUInt32LittleEndian(r.Value.AsSpan(4))>>24 is >=0xe5 and <=0xea))UniversalObserved=true;}
+    {if(records.Where(r=>r.Type==20&&r.Value.Length==68).Any(r=>BinaryPrimitives.ReadUInt32LittleEndian(r.Value.AsSpan(4))>>24 is >=0xe5 and <=0xeb))UniversalObserved=true;}
     internal const string Limitation="This MX42 operation has no verified lossless USB path. No command was sent. See PROTOCOL_GAPS.md.";
     internal static void RequireTransition(PresetDocument before,PresetDocument after)
     {
@@ -51,6 +54,7 @@ internal static class Mx42Policy
             for(int slot=0;slot<11;slot++)
             {
                 var effect=document.GetEffect(slot);var algorithm=catalog.Find(slot,effect.Code)??throw new NotSupportedException("Unknown replacement algorithm.");
+                algorithm.ValidateDelay(effect);
                 if(algorithm.Parameters.Any(p=>!float.IsFinite(effect.Parameters[p.Slot])))throw new InvalidDataException("Non-finite replacement DSP parameter.");
             }
             return;
@@ -71,13 +75,19 @@ internal static class Mx42Policy
             if(Mx42ResourcePolicy.Accept(r))continue; // Existing native Stock handlers, native ARM/NOR replay verified.
             if(!activeIndex.Value.HasValue)throw new NotSupportedException("MX42 write requires an active-preset operation with a preflight and readback.");
             if(r.Type==0x2003&&v.Length==20&&U(0)==activeIndex.Value)continue;
-            if(r.Type==0x16&&v.Length==8&&v[0]<11&&(v[0]!=5||Mx42Integration.Supports(Mx42Capability.UniversalSlotSix))&&v[1]==0&&U(2)==0&&catalog.Identity(v[0],BinaryPrimitives.ReadUInt32LittleEndian(v.AsSpan(4))).Known)continue;
-            if(r.Type==0x16&&v.Length==8&&v[0]==5&&catalog.Identity(5,BinaryPrimitives.ReadUInt32LittleEndian(v.AsSpan(4))) is {Known:true,EffectiveFamily:5,IsNone:false})continue;
+            if(r.Type==0x16&&v.Length==8&&v[0]<11)
+            {
+                var id=catalog.Identity(v[0],BinaryPrimitives.ReadUInt32LittleEndian(v.AsSpan(4)));
+                if(id.Known&&v[1]==0&&U(2)==0&&(v[0]!=5||Mx42Integration.Supports(Mx42Capability.UniversalSlotSix)||id is {EffectiveFamily:5,IsNone:false}))continue;
+                if(id is {Known:true,EffectiveFamily:3,IsNone:false}&&SupportsAutoCab&&v.AsSpan(1,3).SequenceEqual(AutoCabTag))continue;
+            }
             if(r.Type==0x15&&v.Length==4&&v[0]<11&&v[1]<2&&U(2)==0)continue;
-            if(r.Type==5&&v.Length==12&&v[0]<11&&v[1]<13&&(!(v[0]==10&&v[1]==12)||Mx42Integration.Supports(Mx42Capability.SlotElevenParameter12))&&U(2)==0)
+            if(r.Type==5&&v.Length==12&&v[0]<11&&v[1]<(v[0]==10?13:15)&&(!(v[0]==10&&v[1]==12)||Mx42Integration.Supports(Mx42Capability.SlotElevenParameter12))&&U(2)==0)
             {
                 var code=BinaryPrimitives.ReadUInt32LittleEndian(v.AsSpan(4));var id=catalog.Identity(v[0],code);float value=BinaryPrimitives.ReadSingleLittleEndian(v.AsSpan(8));
-                if(float.IsFinite(value)&&(catalog.Find(v[0],code)?.Parameters.Any(p=>p.Slot==v[1])==true||id is {Known:true,IsNone:true}&&v[1]==0&&value>=0&&value<=11&&value==MathF.Truncate(value)))continue;
+                var algorithm=catalog.Find(v[0],code);
+                if(algorithm?.StereoSlot==v[1]&&value is not (0 or 1))throw new InvalidDataException("Input requires 0 or 1.");
+                if(float.IsFinite(value)&&(algorithm?.Parameters.Any(p=>p.Slot==v[1])==true||id is {Known:true,IsNone:true}&&v[1]==0&&value>=0&&value<=11&&value==MathF.Truncate(value)))continue;
             }
             if(r.Type==6&&v.Length==4&&U(0)<=6&&(U(0)!=5||ChainRouting.ValidMode(U(2))))continue;
             if(r.Type is 7 or 9&&v.Length==20&&U(0)==activeIndex.Value)continue;

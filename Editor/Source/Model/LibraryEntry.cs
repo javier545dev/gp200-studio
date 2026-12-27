@@ -12,6 +12,8 @@ public sealed class LibraryEntry:System.ComponentModel.INotifyPropertyChanged
     public required string Path {get;init;}
     public required byte[] Original {get;set;}
     public required PresetDocument Document {get;set;}
+    internal LocalSceneFile? SceneFile {get;init;}
+    internal Catalog? PresetCatalog {get;init;}
     public byte[]? EditingBaseline {get;set;}
     public Stack<byte[]> Undo {get;}=new();
     public Stack<byte[]> Redo {get;}=new();
