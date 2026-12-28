@@ -66,7 +66,7 @@ public static class Prst
     public static readonly IReadOnlyList<EffectDef> Catalog = LoadCatalog();
     public static byte[] Template => Resource("template.prst");
 
-    static byte[] Resource(string name)
+    internal static byte[] Resource(string name)
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name) ?? throw new InvalidOperationException($"missing resource {name}");
         using var copy = new MemoryStream();
