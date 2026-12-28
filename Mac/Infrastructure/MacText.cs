@@ -1,0 +1,83 @@
+// Our own (not a Goaltoday port): Spanish source strings of the Mac-only UI with their English text.
+// Ported strings keep using the upstream UiText catalog; MacText layers on top of it.
+namespace Gp200.Replica;
+
+internal static class MacText
+{
+    static readonly Dictionary<string, string> English = new()
+    {
+        // Editor shell (strings written for the Mac port, not in the upstream catalog)
+        ["Abre un preset para explorar bloques, parámetros y asignaciones."] = "Open a preset to explore blocks, parameters and assignments.",
+        ["Biblioteca local"] = "Local library",
+        ["Cadena de señal · 11 bloques. Selecciona un bloque para editar sus parámetros."] = "Signal chain · 11 blocks. Select a block to edit its parameters.",
+        ["Conectar"] = "Connect",
+        ["EN VIVO · Parámetros, bypass y cadena se envían con lectura de verificación."] = "LIVE · Parameters, bypass and chain are sent with a verification read.",
+        ["Escenas"] = "Scenes",
+        ["Exportar preset"] = "Export preset",
+        ["Exportar"] = "Export",
+        ["GP-200 · Edición confirmada por lectura. Pendiente de guardar."] = "GP-200 · Edit confirmed by readback. Not saved yet.",
+        ["Guardar preset como"] = "Save preset as",
+        ["Importar preset"] = "Import preset",
+        ["Importar"] = "Import",
+        ["La GP-200 no respondió a tiempo. No se envió el comando de escena."] = "The GP-200 did not answer in time. The scene command was not sent.",
+        ["Lectura GP-200"] = "GP-200 read",
+        ["Perfil de dispositivo"] = "Device profile",
+        ["Preset guardado como: "] = "Preset saved as: ",
+        ["Preset guardado."] = "Preset saved.",
+        ["Sin dispositivo conectado. "] = "No device connected. ",
+        ["Sin dispositivo conectado. Conecta una GP-200 para edición en vivo."] = "No device connected. Connect a GP-200 for live editing.",
+        ["Arrastra verticalmente un control o usa la rueda. Doble clic restaura el valor predeterminado."] = "Drag a control vertically or use the wheel. Double-click restores the default value.",
+        ["Los cambios locales se conservan en el documento. Conecta la GP-200 para edición en vivo."] = "Local changes are kept in the document. Connect the GP-200 for live editing.",
+        ["Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar. Guarda para conservar las escenas."] = "Click to recall. Click the active Scene again to return to BASE. Right-click to capture. Save to retain Scenes.",
+        ["Preset con IA"] = "AI preset",
+        // AI panel
+        ["Preset con IA · borrador"] = "AI preset · draft",
+        ["Canción"] = "Song",
+        ["Canción - Artista (p. ej. Robbers - The 1975)"] = "Song - Artist (e.g. Robbers - The 1975)",
+        ["Proveedor"] = "Provider",
+        ["modelo (vacío = predeterminado)"] = "model (empty = default)",
+        ["clave API (vacío = variable de entorno)"] = "API key (empty = environment variable)",
+        ["archivo de audio (opcional)"] = "audio file (optional)",
+        ["enlace de YouTube (solo Gemini)"] = "YouTube link (Gemini only)",
+        ["sección m:ss-m:ss"] = "section m:ss-m:ss",
+        ["Modo prompt: pega aquí la respuesta del chat"] = "Prompt mode: paste the chat answer here",
+        ["Refinar: p. ej. más oscuro, menos chorus"] = "Refine: e.g. darker, less chorus",
+        ["Generar"] = "Generate",
+        ["Refinar"] = "Refine",
+        ["Copiar prompt"] = "Copy prompt",
+        ["Abrir en el editor"] = "Open in editor",
+        ["Elegir audio…"] = "Choose audio…",
+        ["Audio de referencia"] = "Reference audio",
+        ["Gemini escucha el audio; con todos los proveedores el audio se mide con código y los números van en el prompt."] =
+            "Gemini listens to the audio; with every provider the audio is measured by code and the numbers go into the prompt.",
+        ["Generando el borrador…"] = "Generating the draft…",
+        ["Refinando el borrador…"] = "Refining the draft…",
+        ["Borrador IA"] = "AI draft",
+        ["Borrador refinado"] = "Refined draft",
+        ["guardado en"] = "saved to",
+        ["intento"] = "attempt",
+        ["intentos"] = "attempts",
+        ["Sin investigar: pruébalo de oído."] = "Not researched: check it by ear.",
+        ["abierto en el editor. Enviarlo al pedal requiere la conexión con la GP-200."] = "opened in the editor. Sending it to the pedal needs the GP-200 connection.",
+        ["Prompt copiado"] = "Prompt copied",
+        ["Pégalo en cualquier chat y pega la respuesta arriba; luego pulsa Generar."] = "Paste it into any chat and paste the answer above; then press Generate.",
+        ["Error inesperado"] = "Unexpected error",
+        ["Escena"] = "Scene",
+        // Language switch
+        ["Idioma: cambiar a inglés"] = "Language: switch to Spanish",
+    };
+
+    /// <summary>Mac-only strings first, then the upstream catalog (which handles both directions for ported text).</summary>
+    internal static string T(string spanish) =>
+        UiText.Language == "en" && English.TryGetValue(spanish, out var english) ? english : UiText.Language == "en" ? UiText.T(spanish) : spanish;
+
+    internal static IReadOnlyDictionary<string, string> Catalog => English;
+
+    /// <summary>Change the UI language; with <paramref name="persist"/> it is saved in the editor preferences.</summary>
+    internal static void SetLanguage(string language, bool persist = true)
+    {
+        if (language is not ("es" or "en")) throw new ArgumentOutOfRangeException(nameof(language));
+        UiText.Language = language;
+        if (persist) (AppPreferences.Load() with { Language = language }).Save();
+    }
+}

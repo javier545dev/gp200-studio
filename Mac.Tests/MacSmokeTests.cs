@@ -16,7 +16,7 @@ public sealed class MacSmokeTests
         var window = new EditorWindow([], autoConnect: false);
 
         Assert.Equal("GP200 Replica · Editor local", window.Title);
-        Assert.Contains("Sin dispositivo conectado", window.StatusText);
+        Assert.Contains(MacText.T("Sin dispositivo conectado. ").Trim(), window.StatusText);
         Assert.NotNull(window.Content);
         Assert.Equal(11, window.ChainBlockCount);
         Assert.NotNull(window.CurrentDocument);

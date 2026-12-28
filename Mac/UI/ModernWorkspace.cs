@@ -29,7 +29,7 @@ internal sealed class ModernWorkspace : Grid
             CornerRadius = new CornerRadius(8),
             Child = new TextBlock
             {
-                Text = UiText.T("Los cambios locales se conservan en el documento. Conecta la GP-200 para edición en vivo."),
+                Text = MacText.T("Los cambios locales se conservan en el documento. Conecta la GP-200 para edición en vivo."),
                 Foreground = Brush.Parse("#91A1B4"),
                 TextWrapping = TextWrapping.Wrap
             }

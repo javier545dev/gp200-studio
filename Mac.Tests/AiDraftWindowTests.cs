@@ -38,7 +38,7 @@ public sealed class AiDraftWindowTests
         Assert.NotNull(window.Current);
         Assert.True(File.Exists(window.Current!.OutPath));
         Assert.StartsWith(Path.Combine(songs, "ai"), window.Current.OutPath);
-        Assert.Contains("Borrador IA \"75 Chocolate\"", window.Status.Text);
+        Assert.Contains($"{MacText.T("Borrador IA")} \"75 Chocolate\"", window.Status.Text);
         Assert.Contains(window.Preview.Children.OfType<TextBlock>(), t => t.Text!.StartsWith("AMP  J-120 CL  on", StringComparison.Ordinal));
         Assert.True(window.RefineButton.IsEnabled);
         Assert.True(window.OpenButton.IsEnabled);

@@ -53,6 +53,7 @@ public sealed partial class EditorWindow : Window
         if (entries.Count == 0)
             LoadBundledPreset();
 
+        HookLanguageButton();
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -118,7 +119,7 @@ public sealed partial class EditorWindow : Window
         catch (Exception error)
         {
             if (reportFailure)
-                ReportError(error, UiText.T("Importar preset"));
+                ReportError(error, MacText.T("Importar preset"));
             else
                 status.Text = error.Message;
         }
@@ -143,7 +144,7 @@ public sealed partial class EditorWindow : Window
         left.Children.Add(workspaceHost);
         var chainNote = new TextBlock
         {
-            Text = UiText.T("Cadena de señal · 11 bloques. Selecciona un bloque para editar sus parámetros."),
+            Text = MacText.T("Cadena de señal · 11 bloques. Selecciona un bloque para editar sus parámetros."),
             Foreground = Muted,
             Margin = new Thickness(8, 8, 8, 0)
         };
@@ -170,17 +171,21 @@ public sealed partial class EditorWindow : Window
         header.Children.Add(brand);
         sceneToolbar.HorizontalAlignment = HorizontalAlignment.Center;
         sceneToolbar.Execute = ExecuteToolbarSceneAsync;
-        sceneToolbar.Failed = error => ReportError(error, UiText.T("Escenas"));
+        sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
         Grid.SetColumn(sceneToolbar, 1);
         header.Children.Add(sceneToolbar);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(ActionButton(UiText.T("Importar"), () => _ = GuardAsync(ImportAsync, UiText.T("Importar"))));
+        actions.Children.Add(ActionButton(MacText.T("Importar"), () => _ = GuardAsync(ImportAsync, MacText.T("Importar"))));
         actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
         actions.Children.Add(ActionButton(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))));
-        actions.Children.Add(ActionButton(UiText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), UiText.T("Exportar"))));
-        actions.Children.Add(ActionButton(UiText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }).Show(this)));
-        actions.Children.Add(ActionButton(UiText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200"))));
+        actions.Children.Add(ActionButton(MacText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))));
+        LanguageButton.Content = UiText.Language == "en" ? "ES" : "EN";
+        ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
+        (LanguageButton.Parent as Panel)?.Children.Remove(LanguageButton); // reused across shell rebuilds
+        actions.Children.Add(LanguageButton);
+        actions.Children.Add(ActionButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }).Show(this)));
+        actions.Children.Add(ActionButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200"))));
         actions.Children.Add(ActionButton(UiText.T("Deshacer"), () => UndoLastChange()));
         actions.Children.Add(ActionButton(UiText.T("Rehacer"), () => RedoLastChange()));
         Grid.SetColumn(actions, 2);
@@ -192,8 +197,8 @@ public sealed partial class EditorWindow : Window
     {
         var panel = new DockPanel { Background = PanelBrush, LastChildFill = true };
         var top = new StackPanel { Margin = new Thickness(12), Spacing = 7 };
-        top.Children.Add(new TextBlock { Text = UiText.T("PRESETS"), FontSize = 15, FontWeight = FontWeight.SemiBold });
-        top.Children.Add(new TextBlock { Text = UiText.T("Biblioteca local"), Foreground = Muted, FontSize = 11 });
+        top.Children.Add(new TextBlock { Text = MacText.T("PRESETS"), FontSize = 15, FontWeight = FontWeight.SemiBold });
+        top.Children.Add(new TextBlock { Text = MacText.T("Biblioteca local"), Foreground = Muted, FontSize = 11 });
         DockPanel.SetDock(top, Dock.Top);
         panel.Children.Add(top);
         library.Margin = new Thickness(8);
@@ -221,7 +226,7 @@ public sealed partial class EditorWindow : Window
     void Guard(Action action)
     {
         try { action(); }
-        catch (Exception error) { ReportError(error, UiText.T("GP200 Replica")); }
+        catch (Exception error) { ReportError(error, MacText.T("GP200 Replica")); }
     }
 
     async Task GuardAsync(Func<Task> action, string caption)
@@ -242,7 +247,54 @@ public sealed partial class EditorWindow : Window
     void RenderEmpty()
     {
         title.Text = UiText.T("Un espacio para tu sonido");
-        subtitle.Text = UiText.T("Abre un preset para explorar bloques, parámetros y asignaciones.");
+        subtitle.Text = MacText.T("Abre un preset para explorar bloques, parámetros y asignaciones.");
+    }
+
+    /// <summary>ES/EN switch: saves the choice and rebuilds the shell in the new language.</summary>
+    internal readonly Button LanguageButton = new() { MinWidth = 40 };
+    bool languageHooked;
+
+    void SwitchLanguage(bool persist)
+    {
+        MacText.SetLanguage(UiText.Language == "en" ? "es" : "en", persist);
+        var keepStatus = status.Text;
+        // The shell reuses controls kept in fields (status, library, toolbar...): take the old tree apart first.
+        Dismantle(Content as Control);
+        Content = BuildModernShell();
+        if (current is not null) RenderDocument(); else RenderEmpty();
+        if (live is null) SetDisconnected();
+        else status.Text = keepStatus;
+    }
+
+    static void Dismantle(Control? control)
+    {
+        switch (control)
+        {
+            case Panel panel:
+                var children = panel.Children.ToList();
+                panel.Children.Clear();
+                foreach (var child in children) Dismantle(child);
+                break;
+            case Decorator decorator:
+                var inner = decorator.Child;
+                decorator.Child = null;
+                Dismantle(inner);
+                break;
+            case ContentControl host:
+                var content = host.Content as Control;
+                host.Content = null;
+                Dismantle(content);
+                break;
+        }
+    }
+
+    internal void SwitchLanguageForTest() => SwitchLanguage(persist: false);
+
+    void HookLanguageButton()
+    {
+        if (languageHooked) return;
+        languageHooked = true;
+        LanguageButton.Click += (_, _) => SwitchLanguage(persist: true);
     }
 
     void RenderDocument()
@@ -364,7 +416,7 @@ public sealed partial class EditorWindow : Window
             var error = new InvalidOperationException(AppPreferences.LoadWarning ?? "Select device profile before connecting.");
             status.Text = error.Message;
             if (!automatic)
-                ReportError(error, UiText.T("Perfil de dispositivo"));
+                ReportError(error, MacText.T("Perfil de dispositivo"));
             return;
         }
         if (live is not null)
@@ -391,7 +443,7 @@ public sealed partial class EditorWindow : Window
             // ConnectAsync performs the MX42 capability probe and records EightScenes in DeviceSession.
             status.Text = CatalogRuntime.Current.IsMx42
                 ? "MX42 conectado · edición en vivo y escenas detectadas."
-                : UiText.T("EN VIVO · Parámetros, bypass y cadena se envían con lectura de verificación.");
+                : MacText.T("EN VIVO · Parámetros, bypass y cadena se envían con lectura de verificación.");
             await RefreshSceneToolbarAsync(force: true);
         }
         catch (Exception error)
@@ -463,7 +515,7 @@ public sealed partial class EditorWindow : Window
         {
             await liveEdits.RunAsync(session, entry,
                 () => status.Text = UiText.T("Enviando edición en tiempo real…"),
-                () => status.Text = UiText.T("GP-200 · Edición confirmada por lectura. Pendiente de guardar."));
+                () => status.Text = MacText.T("GP-200 · Edición confirmada por lectura. Pendiente de guardar."));
             if (live == session && current == entry)
                 RenderDocument();
         }
@@ -572,7 +624,7 @@ public sealed partial class EditorWindow : Window
         }
         catch (Exception error)
         {
-            HandleLiveFailure(session, error, UiText.T("Lectura GP-200"));
+            HandleLiveFailure(session, error, MacText.T("Lectura GP-200"));
         }
         finally
         {
@@ -624,7 +676,7 @@ public sealed partial class EditorWindow : Window
             while (polling || sceneStatusPolling)
             {
                 if (DateTime.UtcNow > pollDeadline)
-                    throw new TimeoutException(UiText.T("La GP-200 no respondió a tiempo. No se envió el comando de escena."));
+                    throw new TimeoutException(MacText.T("La GP-200 no respondió a tiempo. No se envió el comando de escena."));
                 await Task.Delay(15);
             }
             var wait = lastSceneCommand.AddMilliseconds(500) - DateTime.UtcNow;
@@ -666,7 +718,7 @@ public sealed partial class EditorWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = UiText.T("Importar preset"), AllowMultiple = true,
+                Title = MacText.T("Importar preset"), AllowMultiple = true,
                 FileTypeFilter = [new FilePickerFileType("GP-200 preset") { Patterns = ["*.prst"] }]
             });
             foreach (var file in files)
@@ -680,7 +732,7 @@ public sealed partial class EditorWindow : Window
             }
             RenderDocument();
         }
-        catch (Exception error) { ReportError(error, UiText.T("Importar preset")); }
+        catch (Exception error) { ReportError(error, MacText.T("Importar preset")); }
     }
 
     internal enum SaveMode { Save, SaveAs, Export }
@@ -710,7 +762,7 @@ public sealed partial class EditorWindow : Window
         {
             await File.WriteAllBytesAsync(current.Path, bytes);
             current.Original = bytes;
-            status.Text = UiText.T("Preset guardado.");
+            status.Text = MacText.T("Preset guardado.");
             RenderDocument();
             return;
         }
@@ -720,13 +772,13 @@ public sealed partial class EditorWindow : Window
             await WriteNewAsync(testPath, bytes);
             if (mode != SaveMode.Export)
                 AdoptSavedPath(testPath);
-            status.Text = UiText.T("Preset guardado como: ") + Path.GetFileName(testPath);
+            status.Text = MacText.T("Preset guardado como: ") + Path.GetFileName(testPath);
             RenderDocument();
             return;
         }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = mode == SaveMode.Export ? UiText.T("Exportar preset") : UiText.T("Guardar preset como"),
+            Title = mode == SaveMode.Export ? MacText.T("Exportar preset") : MacText.T("Guardar preset como"),
             SuggestedFileName = Path.GetFileNameWithoutExtension(current.Path) + "-replica.prst", DefaultExtension = "prst",
             FileTypeChoices = [new FilePickerFileType("GP-200 preset") { Patterns = ["*.prst"] }]
         });
@@ -743,7 +795,7 @@ public sealed partial class EditorWindow : Window
             return;
         }
         AdoptSavedPath(saved);
-        status.Text = UiText.T("Preset guardado como: ") + file.Name;
+        status.Text = MacText.T("Preset guardado como: ") + file.Name;
         RenderDocument();
     }
 
@@ -802,7 +854,7 @@ public sealed partial class EditorWindow : Window
     {
         Title = "GP200 Replica · Editor local";
         status.Text = error is null
-            ? UiText.T("Sin dispositivo conectado. Conecta una GP-200 para edición en vivo.")
-            : UiText.T("Sin dispositivo conectado. ") + error;
+            ? MacText.T("Sin dispositivo conectado. Conecta una GP-200 para edición en vivo.")
+            : MacText.T("Sin dispositivo conectado. ") + error;
     }
 }

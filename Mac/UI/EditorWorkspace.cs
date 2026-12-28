@@ -84,7 +84,7 @@ internal sealed class EditorWorkspace : Grid
         content.Children.Add(new TextBlock { Text = selection.Text, FontSize = 22, FontWeight = FontWeight.SemiBold });
         content.Children.Add(new TextBlock
         {
-            Text = UiText.T("Arrastra verticalmente un control o usa la rueda. Doble clic restaura el valor predeterminado."),
+            Text = MacText.T("Arrastra verticalmente un control o usa la rueda. Doble clic restaura el valor predeterminado."),
             Foreground = Brush.Parse("#91A1B4"), TextWrapping = TextWrapping.Wrap
         });
 

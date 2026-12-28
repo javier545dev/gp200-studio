@@ -32,7 +32,7 @@ internal sealed class SceneToolbar : StackPanel
         {
             var scene = index;
             var button = new Button { Content = ((char)('A' + index)).ToString(), Tag = $"scene-{index}", MinWidth = 28, Padding = new Thickness(6, 7) };
-            ToolTip.SetTip(button, UiText.T("Click to recall. Click the active Scene again to return to BASE. Right-click to capture. Save to retain Scenes."));
+            ToolTip.SetTip(button, MacText.T("Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar. Guarda para conservar las escenas."));
             button.Click += async (_, _) => await Run(RecallCommandFor(scene));
             var captureGesture = false;
             button.AddHandler(PointerPressedEvent, (_, eventArgs) =>
