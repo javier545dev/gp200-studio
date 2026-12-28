@@ -27,9 +27,17 @@ public sealed class App : Application
 
     static void ReportUnhandled(Exception error)
     {
-        Console.Error.WriteLine(error.Message);
-        if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: EditorWindow window })
-            window.ReportError(error, "GP200 Replica");
+        Console.Error.WriteLine(error);
+        // Unobserved-task and AppDomain callbacks run off the UI thread; touching the window there would throw again.
+        void Show()
+        {
+            if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: EditorWindow window })
+                window.ReportError(error, "GP200 Replica");
+        }
+        if (Dispatcher.UIThread.CheckAccess())
+            Show();
+        else
+            Dispatcher.UIThread.Post(Show);
     }
 
     public override void Initialize()

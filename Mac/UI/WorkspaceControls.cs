@@ -50,8 +50,9 @@ internal sealed class ChainBlock : Button
     internal byte Module { get; }
     internal bool BypassChecked => bypass.IsChecked == true;
     internal event Action<bool>? BypassChanged;
-    internal event Action<int>? MoveRequested;
-    internal void RequestMove(int target) => MoveRequested?.Invoke(target);
+    // Carries the dragged SOURCE module: the event fires on the drop target, so the owner must not assume its own module.
+    internal event Action<byte, int>? MoveRequested;
+    internal void RequestMove(int target) => MoveRequested?.Invoke(Module, target);
 
     void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -101,7 +102,7 @@ internal sealed class ChainBlock : Button
         // Chain position, rather than module id, is the insertion coordinate (upstream ConfigureChainDrop).
         if (sourcePosition < targetPosition)
             targetPosition--;
-        MoveRequested?.Invoke(targetPosition);
+        MoveRequested?.Invoke(source, targetPosition);
         return true;
     }
 }

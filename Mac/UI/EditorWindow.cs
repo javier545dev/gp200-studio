@@ -619,8 +619,13 @@ public sealed partial class EditorWindow : Window
         var entry = liveEntry;
         try
         {
+            var pollDeadline = DateTime.UtcNow.AddSeconds(5);
             while (polling || sceneStatusPolling)
+            {
+                if (DateTime.UtcNow > pollDeadline)
+                    throw new TimeoutException(UiText.T("La GP-200 no respondió a tiempo. No se envió el comando de escena."));
                 await Task.Delay(15);
+            }
             var wait = lastSceneCommand.AddMilliseconds(500) - DateTime.UtcNow;
             if (wait > TimeSpan.Zero)
                 await Task.Delay(wait);

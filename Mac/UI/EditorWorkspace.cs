@@ -73,7 +73,7 @@ internal sealed class EditorWorkspace : Grid
             var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule, effect.Enabled);
             block.Click += (_, _) => select(module);
             block.BypassChanged += enabled => setBypass(module, enabled);
-            block.MoveRequested += target => moveBlock(module, target);
+            block.MoveRequested += (source, target) => moveBlock(source, target);
             chain.Children.Add(block);
         }
 

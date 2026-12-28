@@ -62,9 +62,11 @@ public sealed class MacSmokeTests
         var target = new ChainBlock(3, "target", false, true);
         chain.Children.Add(target);
         int? movedTo = null;
-        target.MoveRequested += position => movedTo = position;
+        byte? moved = null;
+        target.MoveRequested += (module, position) => { moved = module; movedTo = position; };
 
         Assert.True(target.Drop("9"));
+        Assert.Equal((byte)9, moved); // the dragged block, not the drop target
         Assert.Equal(1, movedTo); // [9, 1, 3] -> [1, 9, 3]
     }
 
