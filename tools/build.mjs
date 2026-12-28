@@ -3,8 +3,8 @@
 // Usage: node tools/build.mjs <spec.json> [--out <dir>]
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { buildPreset, decodePreset, resolveBlock, SLOT_MODULES } from './lib/prst.mjs';
-import { SC10_CAPACITY, songSceneSize } from './lib/scenes.mjs';
+import { SC10_CAPACITY } from './lib/scenes.mjs';
+import { buildSong } from './lib/song.mjs';
 
 const USAGE = 'Usage: node tools/build.mjs <spec.json> [--out <dir>]';
 
@@ -20,34 +20,6 @@ function parseArgs(argv) {
   if (args.out === undefined) throw new Error('--out needs a directory');
   args.out ??= join('presets', basename(args.spec, '.json'));
   return args;
-}
-
-const CHANGE_FIELDS = ['on', 'params'];
-
-/**
- * Validate a scene: { label, changes: { BLOCK: { on?, params? } } }, values absolute and relative to BASE.
- * Each changed block is merged over the song's BASE block and checked like a preset block.
- */
-function checkScene(song, id, scene) {
-  const fail = (msg) => { throw new Error(`scene ${id}: ${msg}`); };
-  if (typeof scene !== 'object' || scene === null || typeof scene.label !== 'string' || typeof scene.changes !== 'object' || scene.changes === null) {
-    fail('expected { label, changes }');
-  }
-  const entries = Object.entries(scene.changes);
-  if (entries.length === 0) fail('no changes');
-  for (const [module, change] of entries) {
-    const base = song.blocks[module];
-    if (!base) fail(`unknown block ${module}`);
-    for (const field of Object.keys(change)) {
-      if (!CHANGE_FIELDS.includes(field)) fail(`${module}: unknown field "${field}"`);
-    }
-    if (Object.keys(change).length === 0) fail(`${module}: no changes`);
-    try {
-      resolveBlock(module, { ...base, on: change.on ?? base.on, params: { ...base.params, ...change.params } });
-    } catch (err) {
-      fail(err.message);
-    }
-  }
 }
 
 function formatParams(block) {
@@ -95,16 +67,7 @@ function main() {
   // Build everything in memory first so an invalid song writes no files.
   const built = spec.songs.map((song) => {
     try {
-      const buf = buildPreset({ template, name: song.name, author: spec.author, blocks: song.blocks });
-      for (const key of Object.keys(song.blocks)) {
-        if (!SLOT_MODULES.includes(key)) throw new Error(`unknown block ${key}`);
-      }
-      for (const [id, scene] of Object.entries(song.scenes ?? {})) checkScene(song, id, scene);
-      const sceneBytes = songSceneSize(song);
-      if (sceneBytes !== null && sceneBytes > SC10_CAPACITY) {
-        throw new Error(`scene memory estimate ${sceneBytes} bytes exceeds ${SC10_CAPACITY} (SC10, four scenes)`);
-      }
-      return { song, buf, file: `${song.file}.prst`, decoded: decodePreset(buf), sceneBytes };
+      return { song, file: `${song.file}.prst`, ...buildSong(song, { template, author: spec.author }) };
     } catch (err) {
       throw new Error(`${song.file}: ${err.message}`);
     }
