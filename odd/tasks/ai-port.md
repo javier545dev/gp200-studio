@@ -15,10 +15,11 @@ The full feature document is `../odd/tasks/song-integration.md` (T13, T18-T21, S
 | ID | Specs | Task | Route | Commit |
 | --- | --- | --- | --- | --- |
 | T19 | S1-S4 | `Ai/Song/**`: preset builder/decoder (port of prst.mjs over embedded effects.json/template.prst), song validation (buildSong/checkScene), SC10 estimate (scenes.mjs), draft conversion (draft.mjs); `Ai.Tests/SongContractTests.cs` + `DraftContractTests.cs` green on songs.json and drafts.json | inline | 24ce11c |
-| T20 | S1-S4 | `Ai/Audio/**`: ffmpeg decode (+section), FFT features, describeFeatures text (port of audio.mjs); `Ai.Tests/AudioContractTests.cs` green on audio.json | worker | |
+| T20 | S1-S4 | `Ai/Audio/**`: ffmpeg decode (+section), FFT features, describeFeatures text (port of audio.mjs); `Ai.Tests/AudioContractTests.cs` green on audio.json | inline | 345e820 |
 | T21 | S1-S4 | `Ai/Providers/**`: gemini/claude/openai/prompt clients, repair loop, refine, safe writes and key handling as suggest.mjs | worker | |
 
 ## Log
 
 - **L1** (user): "ya terminaste la interfaz visual para esto ultimo de que hicimos?" -> "Portar el generador a C#".
 - **L2** (T19, 24ce11c): The worker route failed 3 times ('gpt-5.6-terra'); a Pi reload rewrote ~/.pi/agent/subagents.json back to terra, so the work was done inline. Ai/Song/{Prst,SongBuilder,Draft}.cs ports prst/song/scenes/draft.mjs; Js.Number/Js.Text reproduce JS template-literal formatting so messages match. Ai.Tests: 23 song vectors (exact .prst base64 and SC10 bytes or the exact error) and 12 draft vectors (JsonNode.DeepEquals), all green on the first run; 36/36 including the smoke test.
+- **L3** (T20, 345e820): Ai/Audio/AudioAnalysis.cs ports audio.mjs: ffmpeg process with the same args, the same FFT/Hann/1500-frame cap, JS Math.round semantics (floor(x+0.5)), and the same messages. Ai.Tests/AudioContractTests: 4 audio vectors within tolerance, ParseSection outputs and errors, silence and missing-file messages, and DescribeFeatures equal to the JS output (literal captured from node). Ai.Tests 43/43.
