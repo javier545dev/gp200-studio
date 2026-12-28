@@ -34,6 +34,36 @@ Scenes (Custom firmware) are `{ "label", "changes" }` per scene, where `changes`
 the preset chain and estimates the four-scene memory with Goaltoday's SC10 formula (380 bytes);
 the guide shows `Scene memory (estimate): N of 380 bytes` per song.
 
+## AI draft of a song
+
+```sh
+GEMINI_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --youtube https://www.youtube.com/watch?v=...
+ANTHROPIC_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider claude
+OPENAI_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider openai
+node tools/suggest.mjs "Robbers - The 1975" --provider prompt > prompt.txt   # paste into any chat
+node tools/suggest.mjs "Robbers - The 1975" --provider prompt --response answer.json
+node tools/build.mjs songs/ai/<file>.json
+```
+
+`node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>]
+[--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]` asks a model for a
+preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never overwritten).
+
+- The prompt carries the whole effect catalog (about 41 KB, roughly 10k tokens), and the answer
+  must match a JSON schema. Every draft goes through the same checks as the build (effects,
+  parameter ranges, scenes, scene memory); an invalid draft is sent back with the error, up to
+  3 attempts, and nothing is written if it is still invalid.
+- Gemini (default) can listen to the recording: `--youtube <public url>` or `--audio <file>`
+  (mp3, wav, m4a, aac, flac, ogg, up to 20 MB inline). Claude and OpenAI work from the song name.
+- `prompt` makes no network call: it prints the prompt and schema, and `--response` validates an
+  answer pasted from any chat (code fences and surrounding text are ignored).
+- API keys are read only from `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, are sent
+  only to that provider and are never written or printed. Each call is billed by the provider.
+- Default models follow the providers' docs as of 2026-12 (`gemini-helium`, `claude-opus-5-6`,
+  `gpt-6.3-astra`); use `--model` to change them.
+- Drafts are marked `source.type: "ai-draft"` and their notes say they are not researched: check
+  them by ear before playing live.
+
 ## Import
 
 ```sh
