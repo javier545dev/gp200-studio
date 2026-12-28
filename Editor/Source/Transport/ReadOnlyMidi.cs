@@ -137,6 +137,7 @@ public static class ReadOnlyMidi
         await Gate.WaitAsync();
         try
         {
+            if(OperatingSystem.IsMacOS()){CoreMidiBackend.SendMessage(FindOutput(),[(byte)(0xb0+channel-1),80,(byte)value]);return;}
             Check(midiOutOpen(out var output,FindOutput(),UIntPtr.Zero,UIntPtr.Zero,0),"Open GP-200 MIDI");
             try{Check(midiOutShortMsg(output,(uint)((0xb0+channel-1)|(80<<8)|(value<<16))),"Scene CC80");}
             finally{Check(midiOutClose(output),"Close GP-200 MIDI");}

@@ -122,6 +122,30 @@ internal static class CoreMidiBackend
         return new(received.ToArray(), cleanup, errors.TryPeek(out string? error) ? error : null);
     }
 
+    // One-shot channel message (for example Scene CC80) without opening an input port.
+    internal static void SendMessage(uint outputId, byte[] message)
+    {
+        var cleanup = new List<string>();
+        uint client = 0, outputPort = 0;
+        try
+        {
+            uint destination = MIDIGetDestination(outputId);
+            if (destination == 0) throw new IOException("The configured CoreMIDI port is unavailable.");
+            IntPtr clientName = CreateString("GP-200 Custom Editor");
+            try { Check(MIDIClientCreate(clientName, IntPtr.Zero, IntPtr.Zero, out client), "Open CoreMIDI client"); }
+            finally { CFRelease(clientName); }
+            IntPtr outputName = CreateString("GP-200 output");
+            try { Check(MIDIOutputPortCreate(client, outputName, out outputPort), "Open CoreMIDI output"); }
+            finally { CFRelease(outputName); }
+            Send(outputPort, destination, message);
+        }
+        finally
+        {
+            if (outputPort != 0) Note("close CoreMIDI output", MIDIPortDispose(outputPort), cleanup);
+            if (client != 0) Note("close CoreMIDI client", MIDIClientDispose(client), cleanup);
+        }
+    }
+
     static void Send(uint port, uint destination, byte[] frame)
     {
         int length = checked(PacketListHeaderSize + sizeof(ulong) + sizeof(ushort) + frame.Length);
