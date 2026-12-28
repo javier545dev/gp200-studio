@@ -35,10 +35,14 @@
     --M: calc(var(--lane-lab) + (var(--lane-h) + var(--lane-gap)) / 2);
     --tw: min(100px, calc((100cqw - 2 * var(--jack-w) - var(--loop-w) - var(--split) - var(--merge) - var(--mix-w) - 2 * var(--lp) - 13 * var(--gap)) / 10)); }
 
-  .app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--proto-h) var(--top-h) minmax(0, 1fr) var(--st-h); height: 100vh; min-height: 680px; min-width: 1000px; }
+  /* Columns: icon rail · preset library (full height, collapsible) · editor. --lib-col is the docked width of the library: 0 when it is hidden or when it opens as an overlay */
+  .app { --lib-col: 0px; display: grid; grid-template-columns: var(--rail-w) var(--lib-col) minmax(0, 1fr); grid-template-rows: var(--proto-h) var(--top-h) minmax(0, 1fr) var(--st-h); height: 100vh; min-height: 680px; min-width: 1000px; }
+  .app.lib-open { --lib-col: var(--lib-w); }
+  /* "anim" is added on the first toggle, so the first paint never starts mid-transition */
+  .app.anim { transition: grid-template-columns .22s ease; }
 
   /* Prototype state switcher (not part of the app) */
-  .proto { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 11px; color: var(--tx2);
+  .proto { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 11px; color: var(--tx2);
     background: repeating-linear-gradient(135deg, #171b22 0 10px, #13171d 10px 20px); border-bottom: 1px dashed var(--line2); white-space: nowrap; }
   .proto b { color: var(--tx); letter-spacing: .6px; text-transform: uppercase; font-size: 10px; }
   .proto .pg { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
@@ -49,10 +53,16 @@
   .proto .pl { margin-left: 4px; margin-right: -2px; }
 
   /* Top bar */
-  .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 var(--pad) 0 0; background: var(--s1); border-bottom: 1px solid var(--line); }
+  .top { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 10px; padding: 0 var(--pad) 0 0; background: var(--s1); border-bottom: 1px solid var(--line); }
   .brand { width: var(--rail-w); align-self: stretch; display: grid; place-items: center; border-right: 1px solid var(--line); font-size: 10px; font-weight: 800; letter-spacing: .8px; color: var(--tx2); text-align: center; line-height: 1.15; }
   .brand b { display: block; color: var(--tx); font-size: 12px; }
-  .slotchip { margin-left: 6px; padding: 4px 8px; border-radius: 6px; background: var(--s3); border: 1px solid var(--line2); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--tx2); }
+  /* Show/hide the preset library: the filled pane and the raised button mean "shown" */
+  .libtog { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; padding: 0 10px 0 8px; color: var(--tx2); }
+  .libtog .ic { width: 16px; height: 16px; }
+  .libtog .pane { fill: currentColor; stroke: none; opacity: 0; }
+  .libtog[aria-expanded="true"] { background: var(--s3); border-color: var(--tx2); color: var(--tx); }
+  .libtog[aria-expanded="true"] .pane { opacity: 1; }
+  .slotchip { padding: 4px 8px; border-radius: 6px; background: var(--s3); border: 1px solid var(--line2); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--tx2); }
   .ident h1 { font-size: 19px; line-height: 22px; font-weight: 700; letter-spacing: .1px; white-space: nowrap; }
   .ident p { font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
@@ -72,7 +82,7 @@
   .seg button:focus-visible { outline-offset: -2px; }
 
   /* Rail: entry points to the other editor areas */
-  .rail { background: var(--s1); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 6px 0; gap: 2px; overflow: hidden; }
+  .rail { grid-column: 1; grid-row: 3; position: relative; z-index: 6; background: var(--s1); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 6px 0; gap: 2px; overflow: hidden; }
   .rail button { border: 0; background: transparent; color: var(--tx2); display: grid; justify-items: center; gap: 3px; padding: 7px 2px; font-size: 10px; font-weight: 600; position: relative; }
   .rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .rail button:hover { color: var(--tx); }
@@ -81,7 +91,7 @@
   .rail button:focus-visible { outline-offset: -3px; }
   .rail hr { width: 36px; border: 0; border-top: 1px solid var(--line); margin: 4px auto; }
 
-  .main { display: grid; grid-template-rows: var(--sc-h) auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .main { grid-column: 3; grid-row: 3; display: grid; grid-template-rows: var(--sc-h) auto minmax(0, 1fr); min-width: 0; min-height: 0; }
 
   /* Scenes bar */
   .scenes { display: flex; align-items: center; gap: 10px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); min-width: 0; }
@@ -219,11 +229,19 @@
   .lg-chg { width: 13px; height: 13px; border-radius: 7px; background: var(--acc); }
   .lg-ab { font-style: normal; font-size: 9.5px; font-weight: 800; color: var(--tx); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; }
 
-  /* Bottom: library · inspector · scenes table + routing */
-  .bottom { position: relative; display: grid; grid-template-columns: var(--lib-w) minmax(0, 1fr) var(--side-w); min-height: 0; border-top: 1px solid var(--line); }
-  /* Library: preset management (two sources, reorder, menus, inline rename, multi-select, backup) */
-  .lib { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 0 0; background: var(--s1); border-right: 1px solid var(--line); min-height: 0; }
+  /* Bottom: inspector · scenes table + routing */
+  .bottom { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); min-height: 0; border-top: 1px solid var(--line); }
+  /* Library: preset management (two sources, reorder, menus, inline rename, multi-select, backup).
+     A full-height column from the header to the status bar. It keeps its own width and slides out from under the rail while its
+     grid column opens, so nothing inside reflows. Hidden = visibility, not display: out of the tab order, scroll position kept */
+  .lib { grid-column: 2; grid-row: 3; justify-self: end; width: var(--lib-w); position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; padding: 10px 0 0; background: var(--s1); border-right: 1px solid var(--line); min-height: 0; visibility: hidden; }
+  .app.lib-open .lib { visibility: visible; }
+  .app.anim .lib { transition: visibility 0s linear .22s; }
+  .app.anim.lib-open .lib { transition-delay: 0s; }
   .lib-h { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+  .lib-ha { display: inline-flex; align-items: center; gap: 6px; }
+  .ib.libhide { display: grid; place-items: center; border-radius: 6px; color: var(--tx2); }
+  .ib.libhide:hover { background: var(--s3); color: var(--tx); }
   .ic { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .btn.ico { display: inline-flex; align-items: center; gap: 5px; }
   [aria-disabled="true"] { cursor: default; }
@@ -368,11 +386,12 @@
   .isc.dif .what { color: var(--acc); font-weight: 600; }
   .isc[aria-pressed="true"] { background: var(--s3); border-color: var(--tx2); }
   .isc.dif[aria-pressed="true"] { border-left-color: var(--acc); }
+  /* Wide content (library hidden on a large window): same structure, the parameter cards (and, on a tall window, the knobs) grow into the extra width */
+  .app.wide .pc { flex: 1 1 96px; max-width: 200px; }
 
   .app.dual .side { gap: 8px; padding: 8px; }
   .app.dual .isc { padding-left: 6px; padding-right: 6px; }
   .app.dual .isc .what { letter-spacing: -.2px; }
-  .app.dual .srcnote.on .sub { display: none; }
   .app.dual .card:first-child .note { display: none; }
   .side { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--s1); border-left: 1px solid var(--line); min-height: 0; overflow: auto; }
   .card { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 9px 10px; }
@@ -401,37 +420,56 @@
   .rr.wide { grid-column: 1 / -1; }
   .rr .tog, .rr .seg { margin-left: auto; }
 
-  .status { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 var(--pad); background: var(--s1); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
+  .status { grid-column: 1 / -1; grid-row: 4; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 var(--pad); background: var(--s1); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
 
+  /* Compact sizes for narrow content. The script sets "compact" when the area right of the library is under 1168 px: a small window,
+     or a 1440 window with the library docked. :where() keeps the specificity these rules had when they were a media query */
+  .app.compact { --side-w: 336px; --gap: 8px; --jack-w: 32px; --loop-w: 52px; --split: 24px; --merge: 18px; --mix-w: 96px; --lp: 4px; }
+  .app.compact .main { --pad: 12px; }
+  :where(.app.compact) .main .hide-s { display: none; }
+  :where(.app.compact) .dspn { display: none; }
+  :where(.app.compact) .st-dsp { display: inline; }
+  :where(.app.compact) .sc[aria-pressed="false"] span { display: none; }
+  .app.dual:where(.compact) { --nfs: 11px; }
+  .app.dual:where(.compact) .lg1 { display: none; }
+  .app.dual:where(.compact) .delta { font-size: 10px; }
+  .app.dual:where(.compact) .ro:not(.c) { gap: 3px; letter-spacing: -.2px; }
+  .app.serial:where(.compact) { --nfs: 12px; }
+  .app.serial:where(.compact) .tile { padding-left: 6px; padding-right: 6px; }
+  .app.serial:where(.compact) .tile .st { left: 6px; right: 6px; }
+  .app.dual:where(.compact) .tile { padding-left: 4px; padding-right: 4px; }
+  .app.dual:where(.compact) .tile .st { left: 4px; right: 4px; }
+  .app.dual:where(.compact) .tile .nm { letter-spacing: -.2px; }
+  .app.dual:where(.compact) .tile .num { display: none; }
+  .app.dual:where(.compact) .mix { padding-left: 19px; padding-right: 4px; }
+  :where(.app.compact) .pc { width: 88px; }
+  :where(.app.compact) table { font-size: 11.5px; }
+  :where(.app.compact) th, :where(.app.compact) td { padding: 0 2px; }
+  :where(.app.compact) thead button { min-width: 26px; padding: 0 3px; }
+  :where(.app.compact) .side .card { padding-left: 8px; padding-right: 8px; }
+  @media (min-height: 821px) {
+    .app.serial:where(.compact) { --nfs: 13px; --row-h: 25px; }
+    .app.serial:where(.compact) .delta { font-size: 10px; }
+    .app.wide.serial { --kn: 104px; }
+    .app.wide.dual { --kn: 60px; }
+  }
   /* Smaller window: 1080 x 760 */
   @media (max-width: 1240px) {
-    :root { --rail-w: 56px; --side-w: 336px; --gap: 8px; --jack-w: 32px; --loop-w: 52px; --split: 24px; --merge: 18px; --mix-w: 96px; --lp: 4px; --pad: 12px; }
+    :root { --rail-w: 56px; --pad: 12px; }
     .only-s { display: inline-flex; }
     .hide-s { display: none; }
-    .bottom { grid-template-columns: minmax(0, 1fr) var(--side-w); }
-    .lib { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 300px; z-index: 5; box-shadow: 12px 0 30px rgba(0, 0, 0, .6); }
-    .dspn { display: none; }
-    .st-dsp { display: inline; }
-    .app.lib-open .lib { display: flex; }
-    .sc[aria-pressed="false"] span { display: none; }
     .rail button { font-size: 9px; }
-    .app.dual { --nfs: 11px; }
-    .app.dual .lg1 { display: none; }
-    .app.dual .delta { font-size: 10px; }
-    .app.serial { --nfs: 12px; }
-    .app.serial .tile { padding-left: 6px; padding-right: 6px; }
-    .app.serial .tile .st { left: 6px; right: 6px; }
-    .app.dual .tile { padding-left: 4px; padding-right: 4px; }
-    .app.dual .tile .st { left: 4px; right: 4px; }
-    .app.dual .tile .nm { letter-spacing: -.2px; }
-    .app.dual .tile .num { display: none; }
-    .app.dual .mix { padding-left: 19px; padding-right: 4px; }
-    .pc { width: 88px; }
-    table { font-size: 11.5px; }
-    th, td { padding: 0 2px; }
-    thead button { min-width: 26px; padding: 0 3px; }
-    .side .card { padding-left: 8px; padding-right: 8px; }
     .top { gap: 8px; }
+    .libtog { padding: 0 8px; }
+  }
+  /* Under 1384 px a docked library would leave the editor less than 1024 px: it does not take a column, it opens over the content */
+  @media (max-width: 1383px) {
+    :root { --lib-w: 300px; }
+    .app.lib-open { --lib-col: 0px; }
+    .lib { justify-self: start; z-index: 5; transform: translateX(-100%); clip-path: inset(0 -60px 0 0); }
+    .app.lib-open .lib { transform: none; box-shadow: 12px 0 30px rgba(0, 0, 0, .6); }
+    .app.anim .lib { transition: transform .22s ease, visibility 0s linear .22s; }
+    .app.anim.lib-open .lib { transition: transform .22s ease, visibility 0s; }
   }
   @media (max-height: 820px) {
     :root { --proto-h: 26px; --top-h: 48px; --sc-h: 40px; --st-h: 22px; }
@@ -488,6 +526,7 @@
 
   <header class="top">
     <div class="brand"><span><b>GP-200</b>EDITOR</span></div>
+    <button type="button" class="btn libtog" id="libbtn" data-act="lib" data-fid="libbtn" aria-controls="lib" aria-expanded="true" aria-label="Lista de presets" title="Ocultar la lista de presets"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path class="pane" d="M3.5 2.5H6v11H3.5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg><span class="hide-s">Presets</span></button>
     <span class="slotchip" id="slotchip" title="Slot del preset en la GP-200">01-A</span>
     <div class="ident">
       <h1 id="pname">75 Chocolate</h1>
@@ -498,7 +537,6 @@
     <span class="chip connchip" id="connchip" role="status"><i></i><span></span></span>
     <button type="button" class="btn" id="connbtn" data-act="conn" data-fid="conn"></button>
     <span class="sep"></span>
-    <button type="button" class="btn only-s" data-act="lib" data-fid="libbtn" aria-controls="lib" aria-expanded="false" id="libbtn">Presets</button>
     <button type="button" class="btn">Preset con IA</button>
     <button type="button" class="btn" id="savebtn" data-act="save" data-fid="save">Guardar</button>
     <span class="seg" role="group" aria-label="Idioma">
@@ -522,7 +560,26 @@
     <button type="button" title="Perfil del dispositivo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h4M7 14h2"/><circle cx="16" cy="12" r="1.5"/></svg>Perfil</button>
   </nav>
 
-  <main class="main">
+  <aside class="lib" id="lib" aria-label="Biblioteca y gestión de presets">
+    <div class="lib-h"><h2 class="cap">Presets</h2>
+      <span class="lib-ha"><button type="button" class="btn sm ico" id="bkbtn" data-act="menu" data-k="backup" data-fid="bkbtn" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3M8 5v3.2l2 1.3"/></svg>Respaldo</button>
+        <button type="button" class="ib libhide" data-act="lib" data-fid="libhide" aria-controls="lib" aria-expanded="true" aria-label="Ocultar la lista de presets" title="Ocultar la lista de presets"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4L4 8l4 4M12.5 4l-4 4 4 4"/></svg></button></span></div>
+    <div class="src" role="group" aria-label="Dónde están los presets">
+      <button type="button" data-act="src" data-v="gp" data-fid="src-gp" aria-pressed="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><circle cx="5.2" cy="8" r="1.4"/><circle cx="10.8" cy="8" r="1.4"/></svg>En la GP-200</button>
+      <button type="button" data-act="src" data-v="mac" data-fid="src-mac" aria-pressed="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1"/><path d="M1.5 12.5h13"/></svg>En este Mac</button>
+    </div>
+    <div id="srcnote"></div>
+    <div class="lib-tools">
+      <label class="vh" for="q">Buscar preset o slot</label>
+      <input id="q" type="search" placeholder="Buscar preset o slot" autocomplete="off">
+      <button type="button" class="btn sm" id="multibtn" data-act="multi" data-fid="multi" aria-pressed="false">Seleccionar</button>
+    </div>
+    <div class="lib-list" id="liblist"></div>
+    <div id="libsel"></div>
+    <p class="libmsg" id="libmsg" role="status"></p>
+  </aside>
+
+  <main class="main" id="main">
     <section class="scenes" aria-labelledby="sc-h">
       <h2 class="cap" id="sc-h">Escenas</h2>
       <div class="sc-list" id="sclist" role="group" aria-labelledby="sc-h"></div>
@@ -551,23 +608,6 @@
     </section>
 
     <div class="bottom">
-      <aside class="lib" id="lib" aria-label="Biblioteca y gestión de presets">
-        <div class="lib-h"><h2 class="cap">Presets</h2>
-          <button type="button" class="btn sm ico" id="bkbtn" data-act="menu" data-k="backup" data-fid="bkbtn" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3M8 5v3.2l2 1.3"/></svg>Respaldo</button></div>
-        <div class="src" role="group" aria-label="Dónde están los presets">
-          <button type="button" data-act="src" data-v="gp" data-fid="src-gp" aria-pressed="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><circle cx="5.2" cy="8" r="1.4"/><circle cx="10.8" cy="8" r="1.4"/></svg>En la GP-200</button>
-          <button type="button" data-act="src" data-v="mac" data-fid="src-mac" aria-pressed="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1"/><path d="M1.5 12.5h13"/></svg>En este Mac</button>
-        </div>
-        <div id="srcnote"></div>
-        <div class="lib-tools">
-          <label class="vh" for="q">Buscar preset o slot</label>
-          <input id="q" type="search" placeholder="Buscar preset o slot" autocomplete="off">
-          <button type="button" class="btn sm" id="multibtn" data-act="multi" data-fid="multi" aria-pressed="false">Seleccionar</button>
-        </div>
-        <div class="lib-list" id="liblist"></div>
-        <div id="libsel"></div>
-        <p class="libmsg" id="libmsg" role="status"></p>
-      </aside>
       <section class="insp" id="insp" aria-label="Bloque seleccionado"></section>
       <aside class="side" id="side" aria-label="Escenas y enrutamiento"></aside>
     </div>
@@ -643,7 +683,14 @@ const LOCAL = [
 const L = { src: 'gp', cur: 0, name: '75 Chocolate', q: '', multi: false, sel: new Set(), last: null, open: new Set([0, 1, 2, 3]), menu: null, rename: null, pick: null, demoDrag: null, confirm: null, focus: null, msg: '', read: 'hoy 15:42',
   backups: [{ k: 'Automático', t: 'hoy 15:58', why: 'antes de renombrar 03-B', snap: SLOTS.slice() }, { k: 'Completo', t: 'hoy 15:42', why: '256 presets', snap: SLOTS.slice() }, { k: 'Completo', t: '21 dic, 19:10', why: '256 presets', snap: SLOTS.slice() }] };
 
-const S = { live: false, unsaved: false, editing: false, dual: false, scene: 'BASE', sel: 'DLY', pending: {}, lib: false };
+/* Under 1384 px the library opens over the content and starts hidden; on a larger window it is a docked column and starts shown */
+const MQ = matchMedia('(max-width: 1383px)'), SMALL = matchMedia('(max-width: 1240px)');
+const S = { live: false, unsaved: false, editing: false, dual: false, scene: 'BASE', sel: 'DLY', pending: {}, lib: !MQ.matches };
+/* anim: transitions on (after the first toggle). docked: what the library was on a large window, restored when the window grows back */
+const UI = { anim: false, docked: true };
+/* Width tier of the editor area, measured: 'compact' (narrow), '' or 'wide'. It depends on the window and on the docked library */
+let TIER = '';
+const tierNow = () => { const w = $('#main').clientWidth; return SMALL.matches || w < 1168 ? 'compact' : w >= 1344 ? 'wide' : ''; };
 
 /* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -698,12 +745,14 @@ function groupOf(id) { if (!S.dual) return 'cadena en serie'; return DUAL.a.incl
 /* ---------- Render: chrome ---------- */
 function renderChrome() {
   const a = $('#app');
-  a.className = 'app ' + (S.dual ? 'dual' : 'serial') + (S.live ? ' live' : '') + (S.unsaved ? ' unsaved' : '') + (S.editing ? ' editing' : '') + (S.lib ? ' lib-open' : '');
+  const cls = 'app ' + (S.dual ? 'dual' : 'serial') + (S.live ? ' live' : '') + (S.unsaved ? ' unsaved' : '') + (S.editing ? ' editing' : '') + (S.lib ? ' lib-open' : '') + (UI.anim ? ' anim' : '');
+  /* apply the library state first, then measure: while the column animates this reads the old width and the observer below catches up */
+  a.className = cls + (TIER ? ' ' + TIER : ''); TIER = tierNow(); a.className = cls + (TIER ? ' ' + TIER : '');
   $('#savechip span').textContent = S.unsaved ? 'Cambios sin guardar' : 'Guardado';
   $('#connchip span').textContent = S.live ? 'GP-200 conectada · en vivo' : 'GP-200 desconectada';
   const cb = $('#connbtn'); cb.textContent = S.live ? 'Desconectar' : 'Conectar'; cb.className = 'btn' + (S.live ? '' : ' pri');
   $('#savebtn').className = 'btn' + (S.unsaved ? ' pri' : '');
-  $('#libbtn').setAttribute('aria-expanded', S.lib);
+  const lb = $('#libbtn'); lb.setAttribute('aria-expanded', S.lib); lb.title = (S.lib ? 'Ocultar' : 'Mostrar') + ' la lista de presets';
   $('#dualtog').setAttribute('aria-checked', S.dual);
   $('#modechip').textContent = S.dual ? 'Ejemplo de cadena doble' : 'Cadena en serie · 11 bloques';
   $('#modenote').innerHTML = S.dual ? 'No es el dato de la canción<span class="hide-s">: 75 Chocolate usa cadena en serie, sin loop</span>.' : '';
@@ -731,7 +780,7 @@ function renderScenes(E) {
     const sc = SC[s], cur = S.scene === s;
     if (s === 'BASE') return `<button type="button" class="sc" data-act="scene" data-v="BASE" data-fid="sc-BASE" aria-pressed="${cur}"><b>BASE</b></button>`;
     if (!sc) return `<button type="button" class="sc empty" data-act="scene" data-v="${s}" data-fid="sc-${s}" aria-pressed="${cur}" aria-label="Escena ${s}, vacía" title="Escena ${s}, vacía"><b>${s}</b></button>`;
-    return `<button type="button" class="sc" data-act="scene" data-v="${s}" data-fid="sc-${s}" aria-pressed="${cur}"><b>${s}</b><span>${sc.name}</span></button>`;
+    return `<button type="button" class="sc" data-act="scene" data-v="${s}" data-fid="sc-${s}" aria-pressed="${cur}" aria-label="Escena ${s} ${sc.name}" title="${sc.name}"><b>${s}</b><span>${sc.name}</span></button>`;
   }).join('');
   const sum = $('#scsum'), n = ORDER.reduce((t, id) => t + E[id].chg.length, 0);
   if (S.editing) {
@@ -740,7 +789,7 @@ function renderScenes(E) {
     sum.innerHTML = `<span class="pendtag">Editando ${S.scene}</span><span class="lead hide-s">sin capturar:</span>${chips(only, 2)}<span class="spacer"></span><button type="button" class="btn sm pri" data-act="capture" data-fid="cap">Capturar en ${S.scene}</button><button type="button" class="btn sm" data-act="discard" data-fid="dis">Descartar</button>`;
   } else if (S.scene === 'BASE') sum.innerHTML = '<span><b>BASE</b> es el preset guardado. Elige una escena y verás qué cambia.</span>';
   else if (!n) sum.innerHTML = `<span><b>Escena ${S.scene}</b> vacía: suena igual que BASE.</span>`;
-  else sum.innerHTML = `<span class="lead"><b>Escena ${S.scene}</b> · ${n} ${n === 1 ? 'cambio' : 'cambios'} sobre BASE:</span>${chips(E, innerWidth < 1241 ? 2 : 3)}`;
+  else sum.innerHTML = `<span class="lead"><b>Escena ${S.scene}</b> · ${n} ${n === 1 ? 'cambio' : 'cambios'} sobre BASE:</span>${chips(E, TIER === 'compact' ? 2 : 3)}`;
 }
 
 /* ---------- Render: signal flow ---------- */
@@ -783,12 +832,15 @@ function renderFlow(E) {
     void par;
   }
   $('#chain').innerHTML = h;
-  /* when a long name does not fit in a narrow tile, keep name + scene value; the base stays in the scenes bar, the inspector and the table */
-  document.querySelectorAll('#chain .ro.c').forEach(r => { const k = r.querySelector('.k'); if (k.scrollWidth > k.clientWidth) r.classList.add('tight'); });
+  fitReadouts();
   const L = ['<li class="lg1"><i class="lg-flow"></i>De izquierda a derecha: el orden en que suena</li>', '<li><i class="lg-off"></i>Punteado: bloque apagado, la señal pasa igual</li>', '<li><i class="lg-chg"></i>Ámbar: lo cambia la escena (antes→ahora)</li>'];
   if (S.dual) L.push('<li><i class="lg-ab">A B</i>Las ramas suenan a la vez; BLEND las mezcla</li>');
   $('#legend').innerHTML = L.join('');
   drawWires();
+}
+/* when a long name does not fit in a narrow tile, keep name + scene value; the base stays in the scenes bar, the inspector and the table */
+function fitReadouts() {
+  document.querySelectorAll('#chain .ro.c').forEach(r => { const k = r.querySelector('.k'); r.classList.remove('tight'); if (k.scrollWidth > k.clientWidth) r.classList.add('tight'); });
 }
 function drawWires() {
   const st = $('#stage'), o = st.getBoundingClientRect(), r = Math.round;
@@ -1102,6 +1154,11 @@ function render() {
 
 /* ---------- Interaction ---------- */
 function setScene(s) { S.scene = s; S.pending = {}; S.editing = false; }
+/* Show or hide the library. Hiding closes its menus and, when the focus was inside it, returns the focus to the header button */
+function toggleLib(b) {
+  S.lib = !S.lib; UI.anim = true;
+  if (!S.lib) { L.menu = null; if (!b || b.id !== 'libbtn') L.focus = 'libbtn'; }
+}
 function seedPending() { const cur = eff(S.scene, false).RVB.params.Mix; S.pending = { RVB: { params: { Mix: cur === 12 ? 16 : 12 } } }; S.editing = true; }
 const ACT = {
   'scene': b => setScene(b.dataset.v),
@@ -1113,7 +1170,7 @@ const ACT = {
   'dual': () => { S.dual = !S.dual; },
   'conn': () => { S.live = !S.live; },
   'save': () => { S.unsaved = false; },
-  'lib': () => { S.lib = !S.lib; },
+  'lib': toggleLib,
   'capture': capture,
   'discard': () => { S.pending = {}; S.editing = false; },
   'power': () => edit(S.sel, 'on', !eff(S.scene, true)[S.sel].on),
@@ -1167,6 +1224,8 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (K === 'Escape' && (L.menu || L.pick)) { if (L.menu) { L.focus = L.menu.fid || null; L.menu = null; } else ACT['pick-no'](); render(); return; }
+  /* Esc closes the library when it is an overlay (small window); a search with text is cleared first, a dialog closes first */
+  if (K === 'Escape' && S.lib && MQ.matches && !L.confirm && !(t.id === 'q' && t.value)) { toggleLib(); render(); return; }
   const menu = t.closest('#menu');
   if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(K)) {
     const bs = [...menu.querySelectorAll('button')], k = bs.indexOf(t);
@@ -1234,10 +1293,18 @@ document.addEventListener('input', e => {
     renderFlow(eff(S.scene, true));
   } else if (t.dataset.sel) { edit(S.sel, t.dataset.sel, Number(t.value)); render(); }
 });
-window.addEventListener('resize', () => { renderFlow(eff(S.scene, true)); placeMenu(); });
+window.addEventListener('resize', () => render());
+/* Crossing 1384 px: the overlay starts hidden; back on a large window the library returns to how it was docked */
+MQ.addEventListener('change', () => { if (MQ.matches) { UI.docked = S.lib; S.lib = false; L.menu = null; } else S.lib = UI.docked; render(); });
+/* The flow changes width while the library column opens or closes: keep the cables on the tiles, and re-render when the width tier changes */
+let tierRaf = 0;
+new ResizeObserver(() => {
+  if (tierNow() !== TIER) { cancelAnimationFrame(tierRaf); tierRaf = requestAnimationFrame(() => render()); }
+  else { fitReadouts(); drawWires(); }
+}).observe($('#stage'));
 window.addEventListener('load', drawWires);
 
-/* Deep link used for checks: #dual,live,unsaved,edit,par,lib,scene=A,sel=AMP,src=mac,demo=menu|rename|drag|multi|confirm|backup */
+/* Deep link used for checks: #dual,live,unsaved,edit,par,library=hidden|shown,scene=A,sel=AMP,src=mac,demo=menu|rename|drag|multi|confirm|backup */
 let demo = null;
 for (const tok of decodeURIComponent(location.hash.slice(1)).split(',').filter(Boolean)) {
   const [k, v] = tok.split('=');
@@ -1245,6 +1312,7 @@ for (const tok of decodeURIComponent(location.hash.slice(1)).split(',').filter(B
   else if (k === 'sel' && ORDER.includes(v)) S.sel = v;
   else if (k === 'src' && v === 'mac') L.src = 'mac';
   else if (k === 'demo') demo = v;
+  else if (k === 'library' || k === 'lib') S.lib = v !== 'hidden';
   else if (k === 'par') DUAL.loopMode = 'paralelo';
   else if (k === 'edit') { if (S.scene === 'BASE') S.scene = 'A'; seedPending(); S.unsaved = true; }
   else if (k in S && typeof S[k] === 'boolean') S[k] = true;

@@ -146,3 +146,67 @@ Fallos que aparecieron en los primeros renders y se corrigieron: la clase del bo
 - **Datos ilustrativos:** posiciones, nombres de archivos locales, borradores de IA, fechas y respaldos de ejemplo.
 - **Sin probar:** lector de pantalla y navegadores distintos de Chromium.
 - **Herramientas no disponibles en esta sesión:** el lienzo `gentle_design`, los subagentes y la revisión `gentle_review`. Todo se hizo en línea y no se ejecutó ninguna revisión externa. El registro de `editor-macos/odd/tasks/macos-port.md` no se actualizó porque está fuera de los archivos permitidos.
+
+---
+
+# Tercera pasada (BRIEF-04c): biblioteca de presets a toda la altura y plegable
+
+Archivos tocados: `04-signal-flow-pro.html` y este informe. Las secciones anteriores no se reescribieron; donde esta pasada las contradice, vale lo que dice aquí (anchos del inspector, botón "Presets" de la cabecera, umbral del panel emergente, número de filas visibles).
+
+## Resultado en una frase
+
+La lista de presets deja de estar debajo de la ruta de la señal y pasa a ser una columna propia, desde la cabecera hasta la barra de estado, junto a la barra de iconos; se oculta y se muestra con un botón, y al ocultarla la ruta, el inspector y los paneles de escenas ocupan todo el ancho.
+
+## Cómo se resolvió cada punto
+
+| Pedido | Solución en el artboard |
+| --- | --- |
+| 1. Columna a toda la altura | La biblioteca (pestañas "En la GP-200 / En este Mac", Respaldo, búsqueda, bancos, menús) es ahora la segunda columna de la ventana: 288 px, de la cabecera a la barra de estado. A 1440x900 se ven 16 slots y 7 cabeceras de banco (antes, unos 8 slots en serie y 5 en cadena doble). Escenas, ruta, inspector y tabla de escenas quedan a su derecha. |
+| 2. Botón para ocultar y mostrar | Botón "Presets" en la cabecera, justo antes del slot y el nombre del preset, con icono de panel lateral. Además, un tirador "«" en la cabecera de la propia biblioteca. Los dos son `<button>`, con `aria-controls="lib"` y `aria-expanded`; el de la cabecera se llama "Lista de presets" y su `title` alterna entre "Ocultar…" y "Mostrar…". Estado visible: mostrada = botón resaltado y panel del icono relleno; oculta = botón apagado e icono en contorno. |
+| 2. Al ocultar, el resto se ensancha | A 1440 px el editor pasa de 1080 a 1368 px: los bloques de la ruta crecen de unos 81 a 112 px, el inspector de 744 a 976 px y la tabla de escenas de 336 a 392 px. Para que el inspector ancho no quede medio vacío, las tarjetas de parámetros se reparten el ancho (hasta 200 px cada una) y las perillas crecen de 80 a 104 px (de 50 a 60 px en cadena doble). La estructura del inspector no cambia, así nada salta de sitio al plegar. |
+| 2. Se conserva el desplazamiento | La biblioteca se oculta con `visibility`, no con `display`: sale del orden de tabulación y del árbol de accesibilidad, pero conserva la posición de la lista. Comprobado: se desplaza, se oculta, se muestra y sigue en el mismo punto. |
+| 2. Movimiento reducido | La columna se abre y se cierra en 220 ms; con `prefers-reduced-motion` el cambio es inmediato (la regla que ya existía anula todas las transiciones). La animación solo se activa tras el primer clic, para que la primera pintura no empiece a medio camino. |
+| 3. A 1080x760 empieza oculta y se abre encima | Por debajo de 1384 px de ancho la biblioteca no ocupa columna: empieza oculta y el mismo botón la abre encima del contenido (300 px, con sombra), de la cabecera a la barra de estado. Se cierra con Escape, con el botón y con el tirador "«". El foco vuelve al botón de la cabecera. |
+| 4. Estados de la franja | Conexión, Sin guardar, Escena en edición y Serie/Doble funcionan igual con la biblioteca mostrada u oculta. Los seis estados de "Presets" (Menú, Renombrar, Arrastrar, Selección, Confirmación, Respaldo) abren la biblioteca si estaba oculta, porque lo que enseñan está dentro de ella. |
+| Estado para el render | `#library=hidden` (o `#library=shown`) en la URL, leído por el mismo analizador de enlaces que ya usaban las comprobaciones. |
+
+## Decisiones y por qué
+
+- **Botón en la cabecera y tirador en el panel.** El de la cabecera siempre está a la vista, también con la biblioteca oculta; el tirador queda donde uno mira cuando quiere quitarla de en medio. Mismo patrón que la barra lateral de Finder o Notas.
+- **La biblioteca no se encoge: se desliza.** Mantiene su ancho y sale de debajo de la barra de iconos mientras su columna se abre, así las filas no se recolocan durante la animación.
+- **El tamaño del contenido depende del ancho real del editor, no del de la ventana.** Con la biblioteca acoplada a 1440 px el editor mide 1080 px, casi lo mismo que en la ventana de 1080 px, así que usa esas mismas medidas compactas (ya probadas) con la altura cómoda de 900 px. Las reglas que antes vivían en una *media query* de 1240 px ahora dependen de una clase (`compact`) que el script pone según el ancho medido; una segunda clase (`wide`) activa las tarjetas anchas cuando el editor pasa de 1344 px.
+- **Umbral del panel emergente: 1384 px, no 1240.** Con la biblioteca acoplada, por debajo de 1384 px al editor le quedarían menos de 1024 px y el inspector no cabría. Entre 1241 y 1383 px la biblioteca también se abre encima.
+- **Escape solo cierra la biblioteca cuando está encima del contenido.** Acoplada no tapa nada, y Escape ya tiene otros usos. Orden: primero cierra el menú o cancela "elige destino"; un diálogo o un renombrado abiertos se cierran ellos y la biblioteca sigue; con texto en el buscador, Escape lo borra antes.
+- **Al cambiar el tamaño de la ventana:** si baja de 1384 px, la biblioteca se oculta; si vuelve a crecer, recupera el estado que tenía acoplada.
+- **Los cables se redibujan mientras cambia el ancho**, con un `ResizeObserver` sobre la ruta.
+
+## Cambios en lo que ya había
+
+- **Botón "Presets" de la cabecera:** antes solo existía bajo 1240 px, a la derecha. Ahora es el botón único de todos los tamaños, a la izquierda; a 1080 px muestra solo el icono para que la cabecera quepa con "Cambios sin guardar" y "GP-200 conectada · en vivo" a la vez.
+- **Barra de escenas con la biblioteca acoplada (1440 px):** solo la escena activa muestra su nombre, igual que a 1080 px, para dejar sitio al resumen de cambios. Los botones de escena llevan ahora `aria-label` y `title` con el nombre, que antes se perdía para el lector de pantalla al ocultarse el texto.
+- **Nota "Carga de DSP":** con la biblioteca acoplada pasa a la barra de estado; con la biblioteca oculta vuelve junto a los niveles.
+- **Ayuda de arrastre en cadena doble:** se ocultaba para ganar filas; con la columna a toda la altura ya no hace falta y se muestra siempre.
+- **Dos recortes corregidos al revisar los renders:** el panel de escenas desbordaba 7 px a 1440x900 con la biblioteca acoplada (filas de 26 a 25 px en ese caso); "Threshold 15" se cortaba bajo el bloque NR a 1080 px en cadena doble (ya ocurría en la pasada anterior).
+
+## Comprobaciones realizadas
+
+- **Sintaxis:** `node` con `new Function(...)` sobre el script en línea, sin errores. Cero URL externas.
+- **Renders pedidos**, abiertos y revisados tras el último cambio: `/tmp/gp200-shots/04c.png` (1440x900, mostrada), `04c-hidden.png` (1440x900, oculta) y `04c-small.png` (1080x760, oculta por defecto). También se revisaron recortes al doble de escala de la cabecera y de la ruta.
+- **Renders adicionales revisados:** `04c-small-open` (panel abierto a 1080), `04c-dual` y `04c-hidden-dual` (cadena doble en vivo, escena B), `04c-demomenu`, `04c-mac` (En este Mac, escena en edición), `04c-small-dual`, `04c-small-open-demo` (arrastre a 1080) y `04c-1300-open`.
+- **Maquetación automática:** 42 estados, con la biblioteca mostrada y oculta, en 5 tamaños de ventana (1440x900, 1080x760, 1440x760, 1300x800 y 1728x1000): 420 combinaciones, 0 incidencias. A las comprobaciones de la pasada anterior se añadieron: biblioteca a toda la altura y pegada a la barra de iconos, editor ocupando el ancho libre, `aria-expanded` acorde al estado, parámetros en una sola fila, nombres y lecturas de los bloques sin recortar, cabecera sin solapes y cables unidos a los conectores. Esta matriz se ejecuta sin transiciones.
+- **Interacción en tiempo real** (protocolo de depuración de Chromium, con teclas reales y transiciones reales): 131 comprobaciones, todas correctas. Cubre a 1440x900: Intro y Espacio sobre el botón, ancho intermedio durante la animación, foco, biblioteca no enfocable cuando está oculta, posición de la lista conservada, tirador "«", los 4 estados y los 6 ejemplos de la franja con la biblioteca oculta y mostrada, y el cruce de tamaño de ventana; lo mismo con `prefers-reduced-motion` (duraciones a 0 y ancho final inmediato); y a 1080x760: empieza oculta, se abre encima sin mover el contenido, Escape, orden de Escape con menú, buscador, diálogo y renombrado, y la franja en los dos estados.
+- **Regresión de la gestión de presets:** las 79 comprobaciones de la pasada anterior, sin modificar, siguen correctas a 1440x900 y a 1080x760 con la biblioteca abierta. Con la biblioteca oculta fallan 3 de ellas, las que piden poner el foco dentro de la lista: es lo esperado, porque oculta no se puede enfocar.
+
+Fallos que aparecieron en los primeros renders y se corrigieron: una primera versión del inspector ancho en dos columnas dejaba huecos de casi 100 px entre secciones y cortaba "BASE ON" (se descartó por las tarjetas anchas); "High Cut 20001" se cortaba bajo el bloque CAB con la biblioteca acoplada; y los dos recortes citados arriba.
+
+## Supuestos y pendientes
+
+- **`design.json` no se tocó** (fuera de los archivos permitidos). Si la descripción de la entrada 04 menciona dónde está la biblioteca, habría que revisarla.
+- **Nombres de escena a 1440 px con la biblioteca acoplada:** solo se ve el de la escena activa; el resto queda en el `title`. Con la biblioteca oculta se ven todos.
+- **"En este Mac" con pocos archivos:** la lista de ejemplo tiene 7 elementos y deja vacía la parte baja de la columna. No se añadió nada para rellenarla porque sería inventar funciones.
+- **Sin clic fuera para cerrar** el panel emergente: se cierra con Escape, con el botón o con el tirador, que es lo pedido. Tampoco hay atajo de teclado para plegar (en macOS lo habitual es ⌥⌘S) ni se recuerda el estado entre sesiones.
+- **Cambio de tamaños a mitad de la animación:** al cruzar los umbrales de ancho, las medidas compactas o anchas se aplican de golpe mientras la columna aún se mueve. Dura 220 ms y no se ve con movimiento reducido.
+- **Franja de estados entre 1241 y 1383 px:** el último botón se corta por la derecha. Ya ocurría antes y no forma parte de la app.
+- **Sin probar:** lector de pantalla, ratón real y navegadores distintos de Chromium.
+- **Herramientas no disponibles en esta sesión:** el lienzo `gentle_design`, los subagentes (no hubo verificación independiente) y la revisión `gentle_review`. Todo se hizo y se comprobó en línea. No se creó ningún commit.
+- **Archivos temporales** de las comprobaciones: `/tmp/gp200-shots/04c-*` (renders, `04c-check.sh`, `04c-layout.js`, `04c-toggle.js`).
