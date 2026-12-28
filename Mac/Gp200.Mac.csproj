@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Gp200.Core.csproj" />
+    <ProjectReference Include="../Ai/Gp200.Ai.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../artifacts/native-macos/libr8brain-gp200.dylib" Link="Data/libr8brain-gp200.dylib" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../artifacts/native-macos/libr8brain-gp200.dylib')" />

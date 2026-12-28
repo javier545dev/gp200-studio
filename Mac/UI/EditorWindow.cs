@@ -179,6 +179,7 @@ public sealed partial class EditorWindow : Window
         actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
         actions.Children.Add(ActionButton(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))));
         actions.Children.Add(ActionButton(UiText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), UiText.T("Exportar"))));
+        actions.Children.Add(ActionButton(UiText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }).Show(this)));
         actions.Children.Add(ActionButton(UiText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200"))));
         actions.Children.Add(ActionButton(UiText.T("Deshacer"), () => UndoLastChange()));
         actions.Children.Add(ActionButton(UiText.T("Rehacer"), () => RedoLastChange()));
