@@ -462,6 +462,160 @@
     }
   },
   {
+    "name": "file with a trailing newline",
+    "text": "{\"file\":\"abc\\n\",\"name\":\"75 Chocolate\",\"song\":\"Chocolate\",\"album\":\"The 1975 (2013)\",\"bpm\":100,\"guitar\":\"Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.\",\"notes\":\"n\",\"blocks\":{\"PRE\":{\"effect\":\"COMP\",\"on\":true,\"params\":[{\"name\":\"Sustain\",\"value\":45},{\"name\":\"Volume\",\"value\":55}]},\"WAH\":{\"effect\":\"V-Wah\",\"on\":false,\"params\":[]},\"DST\":{\"effect\":\"Green OD\",\"on\":false,\"params\":[{\"name\":\"Gain\",\"value\":30},{\"name\":\"Tone\",\"value\":60},{\"name\":\"Volume\",\"value\":60}]},\"AMP\":{\"effect\":\"J-120 CL\",\"on\":true,\"params\":[{\"name\":\"Gain\",\"value\":40},{\"name\":\"Bass\",\"value\":40},{\"name\":\"Middle\",\"value\":55},{\"name\":\"Treble\",\"value\":65},{\"name\":\"Bright\",\"value\":1}]},\"NR\":{\"effect\":\"Gate 2\",\"on\":true,\"params\":[{\"name\":\"Threshold\",\"value\":15}]},\"CAB\":{\"effect\":\"J-120\",\"on\":true,\"params\":[]},\"EQ\":{\"effect\":\"Guitar EQ 1\",\"on\":false,\"params\":[]},\"MOD\":{\"effect\":\"G-Chorus\",\"on\":true,\"params\":[{\"name\":\"Depth\",\"value\":45},{\"name\":\"Rate\",\"value\":0.8}]},\"DLY\":{\"effect\":\"Analog\",\"on\":true,\"params\":[{\"name\":\"Mix\",\"value\":15},{\"name\":\"Time\",\"value\":150},{\"name\":\"Feedback\",\"value\":15}]},\"RVB\":{\"effect\":\"Room\",\"on\":true,\"params\":[{\"name\":\"Mix\",\"value\":20},{\"name\":\"Decay\",\"value\":35}]},\"VOL\":{\"effect\":\"Volume\",\"on\":true,\"params\":[{\"name\":\"Volume\",\"value\":85}]}},\"scenes\":[{\"id\":\"A\",\"label\":\"Dry rhythm: MOD off, DLY Mix 8.\",\"changes\":[{\"block\":\"MOD\",\"on\":false,\"params\":[]},{\"block\":\"DLY\",\"on\":null,\"params\":[{\"name\":\"Mix\",\"value\":8}]}]},{\"id\":\"B\",\"label\":\"Lead line: DST on, DLY Mix 25, Feedback 25.\",\"changes\":[{\"block\":\"DST\",\"on\":true,\"params\":[]},{\"block\":\"DLY\",\"on\":null,\"params\":[{\"name\":\"Mix\",\"value\":25},{\"name\":\"Feedback\",\"value\":25}]}]},{\"id\":\"C\",\"label\":\"Big chorus: MOD Depth 65, RVB Mix 30.\",\"changes\":[{\"block\":\"MOD\",\"on\":null,\"params\":[{\"name\":\"Depth\",\"value\":65}]},{\"block\":\"RVB\",\"on\":null,\"params\":[{\"name\":\"Mix\",\"value\":30}]}]},{\"id\":\"D\",\"label\":\"Solo/level boost: VOL Volume +10 over the base value.\",\"changes\":[{\"block\":\"VOL\",\"on\":null,\"params\":[{\"name\":\"Volume\",\"value\":95}]}]}]}",
+    "expect": {
+      "ok": true,
+      "song": {
+        "file": "75-Chocolate",
+        "name": "75 Chocolate",
+        "song": "Chocolate",
+        "album": "The 1975 (2013)",
+        "bpm": 100,
+        "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+        "blocks": {
+          "PRE": {
+            "effect": "COMP",
+            "on": true,
+            "params": {
+              "Sustain": 45,
+              "Volume": 55
+            }
+          },
+          "WAH": {
+            "effect": "V-Wah",
+            "on": false,
+            "params": {}
+          },
+          "DST": {
+            "effect": "Green OD",
+            "on": false,
+            "params": {
+              "Gain": 30,
+              "Tone": 60,
+              "Volume": 60
+            }
+          },
+          "AMP": {
+            "effect": "J-120 CL",
+            "on": true,
+            "params": {
+              "Gain": 40,
+              "Bass": 40,
+              "Middle": 55,
+              "Treble": 65,
+              "Bright": 1
+            }
+          },
+          "NR": {
+            "effect": "Gate 2",
+            "on": true,
+            "params": {
+              "Threshold": 15
+            }
+          },
+          "CAB": {
+            "effect": "J-120",
+            "on": true,
+            "params": {}
+          },
+          "EQ": {
+            "effect": "Guitar EQ 1",
+            "on": false,
+            "params": {}
+          },
+          "MOD": {
+            "effect": "G-Chorus",
+            "on": true,
+            "params": {
+              "Depth": 45,
+              "Rate": 0.8
+            }
+          },
+          "DLY": {
+            "effect": "Analog",
+            "on": true,
+            "params": {
+              "Mix": 15,
+              "Time": 150,
+              "Feedback": 15
+            }
+          },
+          "RVB": {
+            "effect": "Room",
+            "on": true,
+            "params": {
+              "Mix": 20,
+              "Decay": 35
+            }
+          },
+          "VOL": {
+            "effect": "Volume",
+            "on": true,
+            "params": {
+              "Volume": 85
+            }
+          }
+        },
+        "scenes": {
+          "A": {
+            "label": "Dry rhythm: MOD off, DLY Mix 8.",
+            "changes": {
+              "MOD": {
+                "on": false
+              },
+              "DLY": {
+                "params": {
+                  "Mix": 8
+                }
+              }
+            }
+          },
+          "B": {
+            "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+            "changes": {
+              "DST": {
+                "on": true
+              },
+              "DLY": {
+                "params": {
+                  "Mix": 25,
+                  "Feedback": 25
+                }
+              }
+            }
+          },
+          "C": {
+            "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+            "changes": {
+              "MOD": {
+                "params": {
+                  "Depth": 65
+                }
+              },
+              "RVB": {
+                "params": {
+                  "Mix": 30
+                }
+              }
+            }
+          },
+          "D": {
+            "label": "Solo/level boost: VOL Volume +10 over the base value.",
+            "changes": {
+              "VOL": {
+                "params": {
+                  "Volume": 95
+                }
+              }
+            }
+          }
+        },
+        "notes": "n"
+      }
+    }
+  },
+  {
     "name": "no JSON",
     "text": "sorry, I cannot",
     "expect": {

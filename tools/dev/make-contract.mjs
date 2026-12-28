@@ -66,6 +66,7 @@ const draftCases = [
   ['valid', JSON.stringify(draft)],
   ['valid inside prose and fences', `Here:\n\`\`\`json\n${JSON.stringify(draft)}\n\`\`\``],
   ['file with a path', mut((d) => { d.file = '../../evil'; })],
+  ['file with a trailing newline', mut((d) => { d.file = 'abc\n'; })],
   ['no JSON', 'sorry, I cannot'],
   ['broken JSON', '{"file": '],
   ['scene E', mut((d) => { d.scenes[0].id = 'E'; })],
