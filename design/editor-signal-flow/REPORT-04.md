@@ -210,3 +210,11 @@ Fallos que aparecieron en los primeros renders y se corrigieron: una primera ver
 - **Sin probar:** lector de pantalla, ratón real y navegadores distintos de Chromium.
 - **Herramientas no disponibles en esta sesión:** el lienzo `gentle_design`, los subagentes (no hubo verificación independiente) y la revisión `gentle_review`. Todo se hizo y se comprobó en línea. No se creó ningún commit.
 - **Archivos temporales** de las comprobaciones: `/tmp/gp200-shots/04c-*` (renders, `04c-check.sh`, `04c-layout.js`, `04c-toggle.js`).
+
+## Cuarta pasada (BRIEF-04d) — cerrada por el orquestador
+
+Fable llegó al límite de 40 minutos durante su ronda final de verificación y no escribió esta sección. La escribió el orquestador después de revisar el archivo resultante.
+
+- Hecho: zoom de la ruta de la señal (− / + / Ajustar, porcentaje visible, 60–150 %); a 60 % la cadena doble completa entra y los bloques se simplifican. Arrastre de bloques con indicador de inserción, zonas por grupo y rama, SEND/RETURN arrastrables, rechazo de movimientos inválidos y alternativa por teclado anunciada con `aria-live` (ver el estado «Arrastrando bloque»). Divisor entre la ruta y el inspector. Selector de modelo como desplegable, «En cada escena» como tira de pastillas, y la tabla de escenas y el enrutamiento como pestañas de un solo panel. La altura de la ruta se adapta: la cadena en serie usa menos alto y la cadena doble muestra común, rama A, rama B y la mezcla A/B completas.
+- Verificado por el orquestador con capturas propias (chrome-headless-shell): cadena en serie a 1440×900, cadena doble a 1440×900 y a 1080×760, y zoom al 60 %. Las cuatro se ven sin encimados ni recortes, y el script no tiene errores de sintaxis.
+- Pendiente: en la cadena en serie a 1440×900 las perillas siguen siendo grandes (unos 80 px) y queda espacio vacío encima de ellas. El brief pedía unos 52-60 px en una sola fila. El estado de arrastre no lo volvió a renderizar el orquestador; solo existe la captura de Fable en /tmp/gp200-shots/04d-drag.png.

@@ -10,8 +10,8 @@
     --tx: #eef2f7; --tx2: #aab8c8; --tx3: #8797aa;
     --acc: #f5b942; --acc-ink: #1c1400; --acc-bg: rgba(245, 185, 66, .13);
     --live: #4ade80; --cable: #cdd7e2; --danger: #ff7b72;
-    --rail-w: 72px; --proto-h: 30px; --top-h: 56px; --sc-h: 46px; --st-h: 24px; --lib-w: 288px; --side-w: 392px;
-    --gap: 10px; --jack-w: 40px; --loop-w: 58px; --split: 36px; --merge: 30px; --mix-w: 122px; --lp: 8px; --pad: 16px;
+    --rail-w: 72px; --proto-h: 30px; --top-h: 56px; --sc-h: 46px; --st-h: 24px; --lib-w: 288px; --side-w: 392px; --bot-min: 176px;
+    --gap: 10px; --jack-w: 40px; --snd-w: 40px; --rtn-w: 54px; --split: 36px; --merge: 30px; --mix-w: 122px; --lp: 8px; --pad: 16px;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   }
   * { box-sizing: border-box; }
@@ -26,14 +26,19 @@
   .spacer { flex: 1; }
   .only-s { display: none; align-items: center; }
 
-  /* Size sets: serial is roomy, dual is compact */
-  .app.serial { --mtr-up: 0px; --tile-h: 128px; --thru-y: 87px; --delta-h: 48px; --nfs: 15px; --nlh: 18px; --tp: 13px; --sb: 11px; --M: 0px; --kn: 80px; --stage-pt: 24px; --stage-pb: 10px; --insp-gap: 16px;
-    --tw: min(112px, calc((100cqw - 2 * var(--jack-w) - 12 * var(--gap)) / 11)); }
-  .app.dual { --mtr-up: 40px; --row-h: 22px; --tile-h: 88px; --thru-y: 61px; --delta-h: 32px; --nfs: 13px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 50px; --stage-pt: 6px; --stage-pb: 2px;
-    --lane-lab: 18px; --lane-gap: 10px; --mix-h: 124px;
-    --lane-h: calc(var(--lane-lab) + var(--tile-h) + var(--delta-h));
+  /* Size sets: serial is roomy, dual a little tighter. --b-* are the tile metrics at 100 % zoom (100 % = the chain fits the width of the stage).
+     The script scales them, rounded to whole pixels, into --tile-h, --thru-y and --delta-h, and sets --z (widths), --zh (heights), --zf (type)
+     and --tw-min (the narrowest a tile gets when zoomed out, so names stay legible). --cols and --gaps count the tile columns and the gaps of the
+     chain as it is now: moving blocks between groups changes them */
+  .app { --z: 1; --zh: 1; --zf: 1; --tw-min: 0px; --tile-h: var(--b-tile); --thru-y: var(--b-thru); --delta-h: var(--b-delta);
+    --gp: max(6px, calc(var(--gap) * var(--z))); --jw: max(var(--jack-w), calc(var(--jack-w) * var(--z))); }
+  .app.serial { --mtr-up: 0px; --b-tile: 128px; --b-thru: 87px; --b-delta: 48px; --nfs: 15px; --nlh: 18px; --tp: 13px; --sb: 11px; --M: 0px; --stage-pt: 24px; --stage-pb: 10px;
+    --tw: max(var(--tw-min), calc(var(--z) * min(112px, (100cqw - 2 * var(--jack-w) - var(--gaps, 12) * var(--gap)) / var(--cols, 11)))); }
+  .app.dual { --mtr-up: 40px; --b-tile: 104px; --b-thru: 72px; --b-delta: 44px; --nfs: 13px; --nlh: 16px; --tp: 10px; --sb: 7px; --stage-pt: 6px; --stage-pb: 2px;
+    --lane-lab: 18px; --lane-gap: 12px; --lane-pb: 4px; --mix-h: 124px;
+    --lane-h: calc(var(--lane-lab) + var(--tile-h) + var(--delta-h) + var(--lane-pb));
     --M: calc(var(--lane-lab) + (var(--lane-h) + var(--lane-gap)) / 2);
-    --tw: min(100px, calc((100cqw - 2 * var(--jack-w) - var(--loop-w) - var(--split) - var(--merge) - var(--mix-w) - 2 * var(--lp) - 13 * var(--gap)) / 10)); }
+    --tw: max(var(--tw-min), calc(var(--z) * min(100px, (100cqw - 2 * var(--jack-w) - var(--snd-w) - var(--rtn-w) - var(--split) - var(--merge) - var(--mix-w) - 2 * var(--lp) - var(--gaps, 14) * var(--gap)) / var(--cols, 10)))); }
 
   /* Columns: icon rail · preset library (full height, collapsible) · editor. --lib-col is the docked width of the library: 0 when it is hidden or when it opens as an overlay */
   .app { --lib-col: 0px; display: grid; grid-template-columns: var(--rail-w) var(--lib-col) minmax(0, 1fr); grid-template-rows: var(--proto-h) var(--top-h) minmax(0, 1fr) var(--st-h); height: 100vh; min-height: 680px; min-width: 1000px; }
@@ -91,7 +96,8 @@
   .rail button:focus-visible { outline-offset: -3px; }
   .rail hr { width: 36px; border: 0; border-top: 1px solid var(--line); margin: 4px auto; }
 
-  .main { grid-column: 3; grid-row: 3; display: grid; grid-template-rows: var(--sc-h) auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+  /* Rows: scenes bar · signal flow (as tall as its content, or what the splitter set) · splitter · inspector (the rest, never under --bot-min) */
+  .main { grid-column: 3; grid-row: 3; display: grid; grid-template-rows: var(--sc-h) var(--flow-row, auto) 9px minmax(var(--bot-min), 1fr); min-width: 0; min-height: 0; }
 
   /* Scenes bar */
   .scenes { display: flex; align-items: center; gap: 10px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); min-width: 0; }
@@ -114,9 +120,9 @@
   .dchip.p { border-style: dashed; }
   .pendtag { flex: none; padding: 2px 7px; border-radius: 5px; background: var(--acc); color: var(--acc-ink); font-size: 10.5px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
 
-  /* Signal flow */
-  .flow { padding: 8px var(--pad) 8px; background: radial-gradient(120% 140% at 50% 0%, #131b25 0%, var(--bg) 70%); min-width: 0; }
-  .flow-h { display: flex; align-items: center; gap: 10px; height: 26px; white-space: nowrap; }
+  /* Signal flow. Its row is as tall as the chain needs (that depends on the routing and on the zoom) unless the splitter below fixed a height */
+  .flow { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding: 6px calc(var(--pad) - 4px) 6px; background: radial-gradient(120% 140% at 50% 0%, #131b25 0%, var(--bg) 70%); }
+  .flow-h { flex: none; display: flex; align-items: center; gap: 10px; height: 32px; margin: 0 4px; white-space: nowrap; }
   .modechip { font-size: 11.5px; color: var(--tx2); }
   .app.dual .modechip { padding: 2px 8px; border-radius: 5px; border: 1px solid var(--acc); color: var(--acc); font-weight: 700; }
   .modenote { font-size: 11.5px; color: var(--tx2); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -124,10 +130,12 @@
   .livetag i { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .app.live .livetag { display: inline-flex; }
   .swl { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
-  .tog { flex: none; width: 34px; height: 20px; border-radius: 10px; border: 1px solid var(--line2); background: var(--s3); position: relative; padding: 0; }
-  .tog i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--tx2); transition: transform .15s; }
-  .tog[aria-checked="true"] { background: var(--acc); border-color: var(--acc); }
-  .tog[aria-checked="true"] i { transform: translateX(14px); background: var(--acc-ink); }
+  /* Switches are 20 px tall to the eye; ::after gives them a 36 px hit area */
+  .tog, .tgv { flex: none; display: block; width: 34px; height: 20px; border-radius: 10px; border: 1px solid var(--line2); background: var(--s3); position: relative; padding: 0; }
+  .tog::after { content: ""; position: absolute; inset: -9px 0; }
+  .tog i, .tgv i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--tx2); transition: transform .15s; }
+  .tog[aria-checked="true"], [aria-checked="true"] > .tgv { background: var(--acc); border-color: var(--acc); }
+  .tog[aria-checked="true"] i, [aria-checked="true"] > .tgv i { transform: translateX(14px); background: var(--acc-ink); }
   /* Level meters come from the pedal's USB audio (CoreAudio), not from the MIDI protocol */
   .usbchip { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--tx2); }
   .usbchip i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--tx3); }
@@ -136,8 +144,21 @@
   .app.dual .dspn { display: none; }
   .st-dsp { display: none; }
   .app.dual .st-dsp { display: inline; }
+  /* Zoom of the flow: out · level · in · fit to width. 100 % is "the chain fits the width" */
+  .zoom { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+  .zb { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 7px; border: 1px solid var(--line2); background: var(--s2); color: var(--tx); font-size: 16px; line-height: 1; font-weight: 600; }
+  .zb:hover { background: var(--s3); }
+  .zb[aria-disabled="true"] { color: var(--tx3); background: transparent; border-color: var(--line); }
+  .zb.fit { width: auto; padding: 0 9px; font-size: 11.5px; }
+  .zb.fit[aria-pressed="true"] { background: var(--s3); border-color: var(--tx2); }
+  .zv { min-width: 42px; text-align: center; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-  .stage { position: relative; container-type: inline-size; padding: var(--stage-pt) 0 var(--stage-pb); }
+  /* The stage is the scroll box (sideways above 100 % zoom; up and down only when the splitter leaves it short) and the container the tile width is measured against.
+     Its 4 px side padding holds what hangs out of the first and last jack (the dB reading of the meters) without starting a scroll.
+     The canvas is as wide as the chain, never narrower than the stage, so the cables and the drop indicator share its coordinates at any zoom */
+  .stage { flex: 1 1 auto; min-height: 0; position: relative; container-type: inline-size; display: flex; flex-direction: column; overflow: auto; padding: 0 4px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; user-select: none; -webkit-user-select: none; }
+  .stage:focus-visible { outline-offset: -2px; }
+  .canvas { flex: none; align-self: flex-start; position: relative; width: max-content; min-width: 100%; margin: auto 0; padding: var(--stage-pt) 0 var(--stage-pb); }
   #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   #wires .ws { fill: none; stroke: #05080b; stroke-width: 6; stroke-linecap: round; opacity: .7; }
   #wires .w { fill: none; stroke: var(--cable); stroke-width: 2; stroke-linecap: round; }
@@ -145,10 +166,10 @@
   #wires .wl { fill: none; stroke: var(--live); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 17; display: none; animation: run 1.1s linear infinite; }
   .app.live #wires .wl { display: block; }
   @keyframes run { to { stroke-dashoffset: -18; } }
-  .chain { position: relative; display: flex; align-items: flex-start; justify-content: center; gap: var(--gap); }
+  .chain { position: relative; display: flex; align-items: flex-start; justify-content: center; gap: var(--gp); }
   .lvl { margin-top: var(--M); }
   .node { flex: none; width: var(--tw); min-width: 0; }
-  .jack { flex: none; width: var(--jack-w); height: var(--tile-h); position: relative; }
+  .jack { flex: none; width: var(--jw); height: var(--tile-h); position: relative; }
   .plug { position: absolute; left: 50%; top: var(--thru-y); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid var(--cable); background: radial-gradient(circle, #05080b 0 4px, #5b6878 5px 100%); }
   .jack > span { position: absolute; top: calc(var(--thru-y) + 14px); font-size: 10px; line-height: 13px; font-weight: 600; color: var(--tx2); white-space: nowrap; }
   .jack.in > span { left: 0; }
@@ -165,17 +186,17 @@
   .app.live .mtr .bars i + i b { animation-delay: -.5s; }
   @keyframes lvl { from { transform: scaleY(.7); } to { transform: scaleY(1); } }
 
-  .tile { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: var(--tile-h); padding: var(--tp) 8px 0; text-align: left; border: 1px solid var(--line2); border-radius: 9px; color: var(--tx); overflow: hidden;
+  .tile { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: var(--tile-h); padding: max(4px, calc(var(--tp) * var(--zh))) 8px 0; text-align: left; border: 1px solid var(--line2); border-radius: 9px; color: var(--tx); overflow: hidden; cursor: grab;
     background: linear-gradient(180deg, #212c3a, #18212c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 6px 14px rgba(0, 0, 0, .4); }
   .tile::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--cc); }
-  .tile .slot { display: block; font-size: 9.5px; line-height: 12px; font-weight: 700; letter-spacing: .6px; color: var(--tx2); white-space: nowrap; }
+  .tile .slot { display: block; font-size: calc(9.5px * max(1, var(--zf))); line-height: calc(12px * max(1, var(--zf))); font-weight: 700; letter-spacing: .6px; color: var(--tx2); white-space: nowrap; }
   .tile .num { font-weight: 500; }
-  .tile .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-size: var(--nfs); line-height: var(--nlh); font-weight: 700; letter-spacing: -.1px; text-wrap: balance; overflow-wrap: anywhere; }
-  .tile .thru { position: absolute; left: 0; right: 0; top: calc(var(--thru-y) - 1px); height: 0; border-top: 2px dashed transparent; }
+  .tile .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-size: clamp(10.5px, calc(var(--nfs) * var(--zf)), 19px); line-height: max(12px, calc(var(--nlh) * var(--zf))); font-weight: 700; letter-spacing: -.1px; text-wrap: balance; overflow-wrap: anywhere; }
+  .tile .thru, .ph .thru { position: absolute; left: 0; right: 0; top: calc(var(--thru-y) - 1px); height: 0; border-top: 2px dashed transparent; }
   .tile.on .thru::before, .tile.on .thru::after { content: ""; position: absolute; top: -5px; width: 5px; height: 8px; background: var(--cable); }
   .tile.on .thru::before { left: 0; border-radius: 0 2px 2px 0; }
   .tile.on .thru::after { right: 0; border-radius: 2px 0 0 2px; }
-  .tile .st { position: absolute; left: 8px; right: 8px; bottom: var(--sb); display: flex; align-items: center; gap: 5px; font-size: 10px; line-height: 12px; font-weight: 700; letter-spacing: .5px; color: var(--tx2); }
+  .tile .st { position: absolute; left: 8px; right: 8px; bottom: max(3px, calc(var(--sb) * var(--zh))); display: flex; align-items: center; gap: 5px; font-size: calc(10px * max(1, var(--zf))); line-height: 12px; font-weight: 700; letter-spacing: .5px; color: var(--tx2); }
   .led { width: 7px; height: 7px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 7px var(--cc); }
   .tile.off { background: rgba(22, 30, 40, .55); border-style: dashed; box-shadow: none; }
   .tile.off::before { opacity: .45; }
@@ -187,25 +208,35 @@
   .tile.chg { border-color: var(--acc); }
   .tile.pend { border-style: dashed; }
   .bdg { position: absolute; top: 7px; right: 6px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--acc); color: var(--acc-ink); font-size: 9.5px; line-height: 15px; font-weight: 800; text-align: center; }
-  .delta { height: var(--delta-h); padding: 5px 0 0; font-size: 10.5px; line-height: 13px; color: var(--tx3); font-variant-numeric: tabular-nums; }
+  .delta { height: var(--delta-h); padding: 5px 0 0; overflow: hidden; font-size: calc(10.5px * max(1, var(--zf))); line-height: calc(13px * max(1, var(--zf))); color: var(--tx3); font-variant-numeric: tabular-nums; }
   .ro { display: flex; justify-content: flex-start; gap: 5px; white-space: nowrap; }
   .ro .v { color: var(--tx2); font-weight: 600; }
   .ro.c .v { color: inherit; font-weight: 700; }
   .ro .k { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .ro.c { color: var(--acc); font-weight: 700; font-size: 10px; letter-spacing: -.3px; gap: 2px; }
+  .ro.c { color: var(--acc); font-weight: 700; font-size: calc(10px * max(1, var(--zf))); letter-spacing: -.3px; gap: 2px; }
   .ro.c s { color: var(--tx2); font-weight: 500; }
   .ro.c .was { font-size: 9px; }
   .ro.tight .was { display: none; }
+  /* With the loop in series the signal leaves at SEND and comes back at RETURN: a block left between them is out of the path */
+  .node.skip .tile, .node.skip .delta { opacity: .5; }
 
-  .grp { position: relative; display: flex; gap: var(--gap); flex: none; }
+  .grp { position: relative; display: flex; gap: var(--gp); flex: none; border-radius: 10px; }
   .grp-lab, .lane-lab { font-size: 9.5px; font-weight: 700; letter-spacing: .7px; color: var(--tx2); white-space: nowrap; text-transform: uppercase; }
   .grp-lab { position: absolute; left: 0; top: -16px; line-height: 12px; }
+  /* the label of the output group grows to the left, away from the output meter (the group can be one narrow tile).
+     The script flips a label (class "flip") when a loop cable would rise through it */
+  #g-out .grp-lab, #g-in .grp-lab.flip { left: auto; right: 0; }
+  #g-out .grp-lab.flip { left: 0; right: auto; }
   .grp-lab em, .lane-lab em { font-style: normal; font-weight: 500; text-transform: none; letter-spacing: .2px; }
-  .lanes { flex: none; display: flex; flex-direction: column; gap: var(--lane-gap); margin-left: var(--split); margin-right: var(--merge); }
+  .lanes { flex: none; display: flex; flex-direction: column; gap: var(--lane-gap); margin-left: max(14px, calc(var(--split) * var(--z))); margin-right: max(12px, calc(var(--merge) * var(--z))); }
   .lane { height: var(--lane-h); padding: 0 var(--lp); border-radius: 10px; background: rgba(255, 255, 255, .03); outline: 1px dashed var(--line2); outline-offset: -1px; }
   .lane-lab { height: var(--lane-lab); line-height: var(--lane-lab); }
-  .lane-row { display: flex; gap: var(--gap); }
-  .mix { flex: none; width: var(--mix-w); height: var(--mix-h); margin-top: calc(var(--M) + var(--thru-y) - var(--mix-h) / 2); position: relative; padding: 8px 8px 0 22px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s2); box-shadow: 0 6px 14px rgba(0, 0, 0, .4); font-size: 10.5px; line-height: 13px; color: var(--tx2); white-space: nowrap; }
+  .lane-row { display: flex; gap: var(--gp); }
+  /* A lane or a common group with no block: the signal goes straight through, and it stays a place to drop a block */
+  .ph { flex: none; position: relative; width: var(--tw); height: var(--tile-h); border: 1px dashed var(--line2); border-radius: 9px; }
+  .ph .thru { border-top-color: var(--tx3); }
+  .ph span { position: absolute; left: 0; right: 0; top: calc(var(--thru-y) - 22px); font-size: 10px; line-height: 13px; color: var(--tx2); text-align: center; }
+  .mix { flex: none; width: max(var(--mix-min, var(--mix-w)), calc(var(--mix-w) * var(--z))); height: var(--mix-h); margin-top: calc(var(--M) + var(--thru-y) - var(--mix-h) / 2); position: relative; padding: 8px 8px 0 22px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s2); box-shadow: 0 6px 14px rgba(0, 0, 0, .4); font-size: 10.5px; line-height: 13px; color: var(--tx2); white-space: nowrap; }
   .mix .pa, .mix .pb { position: absolute; left: 7px; font-size: 10px; font-weight: 800; color: var(--tx); transform: translateY(-50%); }
   .mix .pa { top: 28%; } .mix .pb { top: 72%; }
   .mix .big { margin: 3px 0 6px; font-size: 12px; color: var(--tx); font-weight: 600; }
@@ -213,14 +244,37 @@
   .mix .bar { position: relative; height: 4px; border-radius: 2px; background: var(--line2); margin-bottom: 3px; }
   .mix .bar i { position: absolute; top: -3px; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px; background: var(--tx); }
   .mix .ab { display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; margin-bottom: 4px; }
-  .loopgap { flex: none; width: var(--loop-w); height: var(--tile-h); position: relative; }
-  .loopbox { position: absolute; left: 50%; bottom: calc(100% + 26px); transform: translateX(-50%); width: 168px; padding: 4px 8px 5px; border: 1px dashed var(--tx3); border-radius: 8px; background: var(--s2); text-align: center; white-space: nowrap; line-height: 14px; }
+  /* FX loop: SEND and RETURN are two handles in the row, between blocks, each one draggable. The box with the external pedals sits above them
+     (the script places it) and moves both at once */
+  .lph { flex: none; position: relative; width: var(--snd-w); height: var(--tile-h); padding: 0; border: 0; border-radius: 9px; background: transparent; cursor: grab; }
+  .lph.rtn { width: var(--rtn-w); }
+  .lph .pill { position: absolute; left: 0; right: 0; top: calc(var(--thru-y) - 10px); height: 20px; border-radius: 10px; border: 1.5px solid var(--cable); background: var(--s2); color: var(--tx); font-size: 9px; line-height: 17px; font-weight: 800; letter-spacing: .4px; text-align: center; white-space: nowrap; }
+  .lph:hover .pill, .loopbox:hover { background: var(--s3); }
+  .loopbox { position: absolute; left: 0; top: 0; z-index: 1; padding: 4px 9px 5px; border: 1px dashed var(--tx3); border-radius: 8px; background: var(--s2); color: var(--tx); font-weight: 400; text-align: center; white-space: nowrap; line-height: 14px; cursor: grab; }
   .loopbox b { display: block; font-size: 11px; }
   .loopbox span { font-size: 10px; color: var(--tx2); }
-  .lp-s, .lp-r { position: absolute; bottom: calc(100% + 7px); font-size: 9px; line-height: 12px; font-weight: 700; letter-spacing: .5px; color: var(--tx2); white-space: nowrap; }
-  .lp-s { right: calc(50% + 21px); } .lp-r { left: calc(50% + 21px); }
 
-  .legend { display: flex; flex-wrap: wrap; gap: 3px 18px; margin: 4px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 11.5px; color: var(--tx2); }
+  /* Drag and drop in the flow, with pointer events: the same code at any zoom and while the stage scrolls.
+     White, not amber: amber only means "differs from what is saved" */
+  .app.dragging, .app.dragging * { cursor: grabbing !important; }
+  .node.dsrc .tile, .node.dsrc .delta, .lph.dsrc .pill, .loopbox.dsrc { opacity: .35; }
+  .dz { outline: 1.5px dashed var(--tx3); outline-offset: 2px; }
+  .lane.dz { outline-offset: -1px; }
+  .dz.on { outline: 2px solid var(--tx); background: rgba(255, 255, 255, .07); }
+  .dz.no { opacity: .4; }
+  .ins { position: absolute; z-index: 3; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--tx); box-shadow: 0 0 0 3px rgba(238, 242, 247, .2), 0 0 14px rgba(238, 242, 247, .6); pointer-events: none; }
+  .ins::before, .ins::after { content: ""; position: absolute; left: -4px; width: 12px; height: 4px; border-radius: 2px; background: inherit; }
+  .ins::before { top: 0; } .ins::after { bottom: 0; }
+  .ins.bad { background: var(--danger); box-shadow: 0 0 0 3px rgba(255, 123, 114, .2); }
+  .fghost { position: fixed; z-index: 30; left: 0; top: 0; max-width: 270px; padding: 5px 10px 7px; border-radius: 9px; border: 1px solid var(--tx2); border-top: 3px solid var(--cc, var(--cable)); background: #212c3a; color: var(--tx); box-shadow: 0 14px 30px rgba(0, 0, 0, .65); font-size: 12px; line-height: 15px; pointer-events: none; transform: rotate(-2deg); transform-origin: 0 0; }
+  .fghost b { display: block; font-weight: 700; white-space: nowrap; }
+  .fghost .to { display: block; font-size: 11px; color: var(--tx2); }
+  .fghost.bad { border-color: var(--danger); border-top-color: var(--danger); }
+  .fghost.bad .to { color: var(--danger); }
+  .fghost.back { transition: left .2s ease, top .2s ease, opacity .2s ease; opacity: 0; }
+
+  .flow-f { flex: none; display: flex; align-items: flex-start; margin: 4px 4px 0; padding-top: 5px; border-top: 1px solid var(--line); min-height: 22px; }
+  .legend { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 0; padding: 0; list-style: none; font-size: 11.5px; line-height: 16px; color: var(--tx2); }
   .legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .legend i { flex: none; display: inline-block; }
   .lg-flow { width: 18px; height: 0; border-top: 2px solid var(--cable); position: relative; }
@@ -228,9 +282,22 @@
   .lg-off { width: 16px; height: 11px; border: 1px dashed var(--tx3); border-radius: 3px; }
   .lg-chg { width: 13px; height: 13px; border-radius: 7px; background: var(--acc); }
   .lg-ab { font-style: normal; font-size: 9.5px; font-weight: 800; color: var(--tx); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; }
+  .app.dual .lg-kb { display: none; }
+  .lg-grip { width: 8px; height: 12px; background: radial-gradient(circle, var(--tx2) 0 1.1px, transparent 1.4px) 0 0 / 4px 4px; }
+  /* Result of the last move, zoom or invalid drop. It takes the place of the legend for a few seconds; screen readers get it from the live region */
+  .flowmsg { flex: 1; min-width: 0; margin: 0; font-size: 11.5px; line-height: 16px; color: var(--tx); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .flowmsg.bad { color: var(--danger); }
+  .legend[hidden], .flowmsg[hidden] { display: none; }
 
-  /* Bottom: inspector · scenes table + routing */
-  .bottom { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); min-height: 0; border-top: 1px solid var(--line); }
+  /* Splitter between the flow and the inspector: drag it, or focus it and use the arrows. 9 px to the eye, 32 px to grab */
+  .split { position: relative; z-index: 2; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--s1); cursor: row-resize; touch-action: none; }
+  .split::before { content: ""; position: absolute; left: 50%; top: 2px; width: 40px; height: 3px; margin-left: -20px; border-radius: 2px; background: var(--line2); }
+  .split::after { content: ""; position: absolute; inset: -15px 0 -8px; }
+  .split:hover::before, .split:focus-visible::before, .split.on::before { background: var(--tx); }
+  .split:focus-visible { outline-offset: -2px; }
+
+  /* Bottom: block inspector · one side panel with two tabs (scene changes, routing) */
+  .bottom { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-rows: minmax(0, 1fr); min-height: 0; }
   /* Library: preset management (two sources, reorder, menus, inline rename, multi-select, backup).
      A full-height column from the header to the status bar. It keeps its own width and slides out from under the rail while its
      grid column opens, so nothing inside reflows. Hidden = visibility, not display: out of the tab order, scroll position kept */
@@ -344,25 +411,26 @@
   .bkbox .ic { width: 18px; height: 18px; margin-top: 1px; color: var(--tx); }
   .dlg-b { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
-  .insp { display: flex; flex-direction: column; justify-content: space-between; gap: var(--insp-gap, 12px); padding: 12px var(--pad); min-width: 0; min-height: 0; overflow: auto; }
-  .insp-h { display: flex; align-items: center; gap: 10px; }
+  /* Inspector, compact by default: one header row (block, model, power), one row of parameters, one strip of scenes.
+     It is a size container: when it is tall enough (single chain, or the splitter gave it room) the same parameters go back to large knobs with the value underneath */
+  .insp { container: insp / size; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 10px var(--pad) 10px; min-width: 0; min-height: 0; overflow: auto; }
+  .insp-h { flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; }
   .insp-h .bar { align-self: stretch; width: 4px; border-radius: 2px; background: var(--cc); }
-  .insp-h h2 { font-size: 20px; line-height: 24px; font-weight: 700; }
-  .insp-h p { font-size: 11.5px; color: var(--tx2); }
-  .tagq { padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); font-size: 11px; color: var(--tx2); white-space: nowrap; }
-  .sect { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .sect-h { display: flex; align-items: baseline; gap: 10px; }
-  .sect-h small { font-size: 11px; color: var(--tx2); }
-  .models { display: flex; flex-wrap: wrap; gap: 5px; }
-  .mchip { height: 25px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line2); background: transparent; color: var(--tx2); font-size: 12px; white-space: nowrap; }
-  .mchip[aria-pressed="true"] { background: var(--tx); border-color: var(--tx); color: #0a0e13; font-weight: 700; }
-  .mchip.more { border-style: dashed; color: var(--tx); }
-  .params { display: flex; flex-wrap: wrap; gap: 8px; }
-  .pc { width: 96px; padding: 8px 6px 7px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); display: grid; justify-items: center; text-align: center; }
+  .who { display: grid; font-size: 11px; line-height: 15px; color: var(--tx2); white-space: nowrap; }
+  .who b { color: var(--tx); font-weight: 700; }
+  /* The model is one select that doubles as the title of the block */
+  .msel { flex: 0 1 auto; min-width: 96px; max-width: 230px; height: 32px; padding: 0 28px 0 10px; border-radius: 8px; border: 1px solid var(--line2); color: var(--tx); font-size: 16px; font-weight: 700; appearance: none; -webkit-appearance: none; color-scheme: dark; text-overflow: ellipsis;
+    background: var(--s2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23aab8c8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 10px 6px; }
+  .msel:hover { background-color: var(--s3); }
+  .tagq { flex: none; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); font-size: 11px; color: var(--tx2); white-space: nowrap; }
+  /* Parameters: always one row. A cell is the knob (or the switch) with name, value and range beside it */
+  .params { --kn: 52px; flex: none; display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+  .pc { flex: 1 1 0; min-width: max-content; max-width: 196px; display: flex; align-items: center; gap: 7px; height: 62px; padding: 0 9px 0 5px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); color: inherit; text-align: left; }
+  button.pc { padding-left: 9px; }
+  button.pc:focus-visible { outline-offset: -3px; }
   .pc.chg { border-color: var(--acc); background: linear-gradient(180deg, rgba(245, 185, 66, .1), var(--s1)); }
   .pc.pend { border-style: dashed; }
-  .ctl { width: var(--kn); height: var(--kn); display: grid; place-items: center; }
-  .knob { width: var(--kn); height: var(--kn); border-radius: 50%; cursor: ns-resize; touch-action: none; }
+  .knob { flex: none; width: var(--kn); height: var(--kn); border-radius: 50%; cursor: ns-resize; touch-action: none; }
   .knob svg { display: block; width: 100%; height: 100%; }
   .knob .trk { fill: none; stroke: var(--line2); stroke-width: 5; stroke-linecap: round; }
   .knob .val { fill: none; stroke: var(--cc); stroke-width: 5; stroke-linecap: round; }
@@ -370,88 +438,120 @@
   .knob .cap2 { fill: var(--s3); stroke: var(--line2); }
   .knob .ptr { stroke: var(--tx); stroke-width: 2.5; stroke-linecap: round; }
   .knob .btk { stroke: var(--tx); stroke-width: 2; stroke-linecap: round; }
-  .pn { margin-top: 4px; font-size: 11.5px; color: var(--tx2); }
-  .pv { font-size: 16px; line-height: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pt { display: grid; min-width: 0; }
+  .pn { font-size: 11px; line-height: 13px; color: var(--tx2); white-space: nowrap; }
+  .pv { font-size: 15px; line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pc.chg .pv { color: var(--acc); }
-  .pm { font-size: 10.5px; line-height: 13px; color: var(--tx3); white-space: nowrap; }
+  .pm { font-size: 10px; line-height: 12px; color: var(--tx3); white-space: nowrap; }
   .pc.chg .pm { color: var(--tx2); }
-  .pc select { max-width: 84px; height: 24px; border-radius: 6px; border: 1px solid var(--line2); background: var(--s3); font-size: 11.5px; }
-  .inscn { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-  .app.dual .inscn { grid-template-columns: minmax(0, .8fr) repeat(4, minmax(0, 1fr)); }
-  .isc { display: block; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--s1); text-align: left; min-width: 0; font-size: 11.5px; line-height: 15px; color: var(--tx2); }
-  .isc b { color: var(--tx); font-weight: 800; margin-right: 5px; }
-  .isc span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .app.serial .isc .what { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .isc.dif { border-left: 3px solid var(--acc); }
-  .isc.dif .what { color: var(--acc); font-weight: 600; }
+  .pc select { max-width: 84px; height: 32px; border-radius: 6px; border: 1px solid var(--line2); background: var(--s3); font-size: 11.5px; }
+  /* This block in every scene: one strip of pills, 32 px tall */
+  .inscn { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .inscn .cap { flex: none; margin-right: 3px; }
+  .inscn small { flex: none; margin-left: 4px; font-size: 11px; color: var(--tx2); white-space: nowrap; }
+  .isc { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 16px; border: 1px solid var(--line); background: var(--s1); font-size: 11.5px; color: var(--tx2); white-space: nowrap; overflow: hidden; }
+  .isc b { flex: none; color: var(--tx); font-weight: 800; }
+  .isc .on { flex: none; }
+  .isc .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .isc.dif { border-color: rgba(245, 185, 66, .55); }
+  .isc .on.c, .isc .what { color: var(--acc); font-weight: 600; }
   .isc[aria-pressed="true"] { background: var(--s3); border-color: var(--tx2); }
-  .isc.dif[aria-pressed="true"] { border-left-color: var(--acc); }
-  /* Wide content (library hidden on a large window): same structure, the parameter cards (and, on a tall window, the knobs) grow into the extra width */
-  .app.wide .pc { flex: 1 1 96px; max-width: 200px; }
+  .isc.dif[aria-pressed="true"] { border-color: var(--acc); }
+  .isc:focus-visible { outline-offset: -2px; }
+  @container insp (min-height: 208px) {
+    .params { --kn: clamp(52px, calc(100cqh - 156px), var(--kn-max, 88px)); gap: 8px; }
+    .pc { flex: 0 1 104px; min-width: 76px; flex-direction: column; justify-content: center; gap: 4px; height: auto; padding: 8px 6px 7px; text-align: center; }
+    button.pc { padding-left: 6px; }
+    .pc > .tgv { margin: calc((var(--kn) - 20px) / 2) 0; }
+    .pt { justify-items: center; }
+    .pn { font-size: 11.5px; line-height: 14px; }
+    .pv { font-size: 16px; line-height: 19px; }
+  }
+  /* Tall inspector (single chain on a large window): larger knobs and the one-line hint on how to use them */
+  .pwrap { flex: none; display: grid; gap: 7px; min-width: 0; }
+  .phint { display: none; font-size: 11px; line-height: 14px; color: var(--tx2); }
+  @container insp (min-height: 330px) {
+    .params { --kn-max: 96px; }
+    .pc { flex-basis: 116px; }
+    .phint { display: block; }
+  }
+  /* Wide content (library hidden on a large window): the parameter cells, and the knobs when there is height, grow into the extra width */
+  .app.wide .pc { flex-grow: 1; max-width: 200px; }
+  @container insp (min-height: 330px) { .app.wide .params { --kn-max: 104px; } }
 
-  .app.dual .side { gap: 8px; padding: 8px; }
-  .app.dual .isc { padding-left: 6px; padding-right: 6px; }
-  .app.dual .isc .what { letter-spacing: -.2px; }
-  .app.dual .card:first-child .note { display: none; }
-  .side { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--s1); border-left: 1px solid var(--line); min-height: 0; overflow: auto; }
-  .card { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 9px 10px; }
-  .card > h3 { margin-bottom: 5px; }
+  /* Side panel: two tabs instead of two stacked cards. The table rows are 32 px tall when the panel has the height, and never under 24 px */
+  .side { container: side / size; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px; background: var(--s1); border-left: 1px solid var(--line); min-height: 0; overflow: hidden; }
+  .tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+  .tabs button { height: 32px; padding: 0 6px; border: 0; background: transparent; color: var(--tx2); font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs button + button { border-left: 1px solid var(--line2); }
+  .tabs button[aria-selected="true"] { background: var(--s3); color: var(--tx); font-weight: 700; box-shadow: inset 0 -2px 0 var(--tx); }
+  .tabs button:focus-visible { outline-offset: -3px; }
+  .tabs em { font-style: normal; font-weight: 500; color: var(--tx2); }
+  .panel { --row-h: clamp(24px, calc((100cqh - var(--side-oh, 58px)) / (var(--rows, 7) + 1)), 33px); flex: 1; min-height: 0; overflow: auto; padding: 3px 10px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+  .panel.rt-p { --row-h: 34px; }
+  .panel:focus-visible { outline-offset: -2px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-  th, td { height: var(--row-h, 26px); padding: 0 4px; text-align: center; border-top: 1px solid var(--line); white-space: nowrap; }
-  thead th { border-top: 0; height: calc(var(--row-h, 26px) - 2px); }
+  th, td { height: var(--row-h); padding: 0 4px; text-align: center; border-top: 1px solid var(--line); white-space: nowrap; }
+  thead th { border-top: 0; }
   tbody th { text-align: left; font-weight: 500; padding-left: 0; }
-  tbody th button { border: 0; background: transparent; padding: 2px 4px; border-radius: 4px; color: var(--tx2); font-size: 12px; }
+  tbody th button { display: block; width: 100%; height: calc(var(--row-h) - 1px); border: 0; background: transparent; padding: 0 4px; border-radius: 4px; color: var(--tx2); font-size: 12px; text-align: left; }
   tbody th button:hover { color: var(--tx); }
+  tbody th button:focus-visible { outline-offset: -2px; }
   tbody th button b { color: var(--tx); font-weight: 700; }
   thead th:first-child { text-align: left; font-size: 11px; font-weight: 500; color: var(--tx2); }
-  thead button { min-width: 30px; height: 20px; border-radius: 5px; border: 1px solid var(--line2); background: var(--s2); font-size: 11px; font-weight: 800; padding: 0 5px; }
+  thead button { position: relative; min-width: 30px; height: calc(var(--row-h) - 6px); border-radius: 5px; border: 1px solid var(--line2); background: var(--s2); font-size: 11px; font-weight: 800; padding: 0 5px; }
+  thead button::after { content: ""; position: absolute; inset: -4px 0; }
   thead button[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
   td { color: var(--tx2); }
   td.c { color: var(--acc); font-weight: 800; }
   td.cur { background: rgba(255, 255, 255, .05); color: var(--tx); }
   td.cur.c { background: var(--acc-bg); color: var(--acc); }
-  .note { margin-top: 6px; font-size: 11px; line-height: 14px; color: var(--tx2); }
+  .note { display: none; margin-top: 6px; font-size: 11px; line-height: 14px; color: var(--tx2); }
+  .rt-p .note { display: block; }
+  @container side (min-height: 372px) { .note { display: block; } }
   .rt { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
-  .rr { display: flex; align-items: center; gap: 7px; height: var(--row-h, 26px); font-size: 12px; color: var(--tx2); white-space: nowrap; min-width: 0; }
+  .rr { display: flex; align-items: center; gap: 7px; height: var(--row-h); font-size: 12px; color: var(--tx2); white-space: nowrap; min-width: 0; }
   .rr > span:first-child, .rr > label { flex: none; }
   .rr b { color: var(--tx); font-weight: 600; }
   .rr output { margin-left: auto; color: var(--tx); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 26px; text-align: right; }
-  .rr input[type="range"] { flex: 1; min-width: 40px; height: 16px; margin: 0; accent-color: var(--acc); }
+  .rr input[type="range"] { flex: 1; min-width: 40px; height: 32px; margin: 0; accent-color: var(--acc); }
   .rr.wide { grid-column: 1 / -1; }
+  .rr .two { display: grid; min-width: 0; font-size: 11px; line-height: 14px; }
+  .rr .two > span:first-child { font-size: 12px; }
   .rr .tog, .rr .seg { margin-left: auto; }
+  .rr .seg button { height: 32px; }
 
   .status { grid-column: 1 / -1; grid-row: 4; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 var(--pad); background: var(--s1); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
 
   /* Compact sizes for narrow content. The script sets "compact" when the area right of the library is under 1168 px: a small window,
      or a 1440 window with the library docked. :where() keeps the specificity these rules had when they were a media query */
-  .app.compact { --side-w: 336px; --gap: 8px; --jack-w: 32px; --loop-w: 52px; --split: 24px; --merge: 18px; --mix-w: 96px; --lp: 4px; }
+  .app.compact { --side-w: 336px; --gap: 8px; --jack-w: 32px; --snd-w: 34px; --rtn-w: 46px; --split: 24px; --merge: 18px; --mix-w: 96px; --lp: 4px; }
   .app.compact .main { --pad: 12px; }
   :where(.app.compact) .main .hide-s { display: none; }
   :where(.app.compact) .dspn { display: none; }
   :where(.app.compact) .st-dsp { display: inline; }
   :where(.app.compact) .sc[aria-pressed="false"] span { display: none; }
-  .app.dual:where(.compact) { --nfs: 11px; }
+  :where(.app.compact) .lph .pill { font-size: 8.5px; letter-spacing: .1px; }
+  .app.dual:where(.compact) { --nfs: 11px; --gap: 7px; --snd-w: 32px; --rtn-w: 44px; --split: 20px; --merge: 16px; --lp: 3px; }
   .app.dual:where(.compact) .lg1 { display: none; }
+  .app.dual:where(.compact) .jack > span { font-size: 9.5px; }
   .app.dual:where(.compact) .delta { font-size: 10px; }
   .app.dual:where(.compact) .ro:not(.c) { gap: 3px; letter-spacing: -.2px; }
   .app.serial:where(.compact) { --nfs: 12px; }
   .app.serial:where(.compact) .tile { padding-left: 6px; padding-right: 6px; }
   .app.serial:where(.compact) .tile .st { left: 6px; right: 6px; }
-  .app.dual:where(.compact) .tile { padding-left: 4px; padding-right: 4px; }
-  .app.dual:where(.compact) .tile .st { left: 4px; right: 4px; }
+  .app.dual:where(.compact) .tile { padding-left: 3px; padding-right: 3px; }
+  .app.dual:where(.compact) .tile .st { left: 3px; right: 3px; }
   .app.dual:where(.compact) .tile .nm { letter-spacing: -.2px; }
   .app.dual:where(.compact) .tile .num { display: none; }
   .app.dual:where(.compact) .mix { padding-left: 19px; padding-right: 4px; }
-  :where(.app.compact) .pc { width: 88px; }
   :where(.app.compact) table { font-size: 11.5px; }
   :where(.app.compact) th, :where(.app.compact) td { padding: 0 2px; }
   :where(.app.compact) thead button { min-width: 26px; padding: 0 3px; }
-  :where(.app.compact) .side .card { padding-left: 8px; padding-right: 8px; }
+  :where(.app.compact) .panel { padding-left: 8px; padding-right: 8px; }
   @media (min-height: 821px) {
-    .app.serial:where(.compact) { --nfs: 13px; --row-h: 25px; }
+    .app.serial:where(.compact) { --nfs: 13px; }
     .app.serial:where(.compact) .delta { font-size: 10px; }
-    .app.wide.serial { --kn: 104px; }
-    .app.wide.dual { --kn: 60px; }
   }
   /* Smaller window: 1080 x 760 */
   @media (max-width: 1240px) {
@@ -461,6 +561,14 @@
     .rail button { font-size: 9px; }
     .top { gap: 8px; }
     .libtog { padding: 0 8px; }
+    .hide-n { display: none; }
+    .proto { gap: 6px; padding: 0 8px; }
+    .proto button { padding: 2px 7px; }
+  }
+  /* The prototype strip has one more state (a frozen drag): it switches to its short labels before the rest of the window does */
+  @media (max-width: 1400px) {
+    .proto .hide-s { display: none; }
+    .proto .only-s { display: inline-flex; }
   }
   /* Under 1384 px a docked library would leave the editor less than 1024 px: it does not take a column, it opens over the content */
   @media (max-width: 1383px) {
@@ -473,24 +581,36 @@
   }
   @media (max-height: 820px) {
     :root { --proto-h: 26px; --top-h: 48px; --sc-h: 40px; --st-h: 22px; }
-    .app.serial { --mtr-up: 6px; --tile-h: 92px; --thru-y: 64px; --delta-h: 32px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 56px; --stage-pt: 10px; --stage-pb: 4px; --insp-gap: 12px; --row-h: 24px; }
-    .side .card:last-child .note { display: none; }
-    .app.dual { --mtr-up: 34px; --tile-h: 78px; --thru-y: 54px; --delta-h: 30px; --nlh: 14px; --tp: 6px; --sb: 4px; --kn: 44px; --kn: 40px; --lane-lab: 16px; --lane-gap: 8px; --mix-h: 108px; --stage-pt: 2px; --stage-pb: 0px; --row-h: 19px; }
-    .app.dual .insp { gap: 7px; padding-top: 6px; padding-bottom: 6px; }
-    .app.dual .side { gap: 6px; padding: 6px; }
-    .app.dual .card { padding: 5px 10px; }
-    .app.dual .card:first-child > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .app.dual .card .rr[style] { margin-bottom: 0 !important; }
-    .app.dual .note { display: none; }
+    .app.serial { --mtr-up: 6px; --b-tile: 92px; --b-thru: 64px; --b-delta: 32px; --nlh: 15px; --tp: 9px; --sb: 6px; --stage-pt: 10px; --stage-pb: 4px; }
+    .app.dual { --mtr-up: 34px; --b-tile: 88px; --b-thru: 61px; --b-delta: 31px; --nlh: 15px; --tp: 8px; --sb: 5px; --lane-lab: 16px; --lane-gap: 8px; --mix-h: 108px; --stage-pt: 2px; --stage-pb: 0px; }
     .app.dual .mix { padding-top: 5px; }
     .app.dual .mix .big { margin: 1px 0 5px; }
-    .app.dual .pc { padding: 4px 6px 3px; }
-    .app.dual .pv { font-size: 14px; line-height: 16px; }
-    .app.dual .isc { padding: 3px 6px; }
-    .insp-h h2 { font-size: 18px; line-height: 21px; }
     .flow { padding-top: 4px; padding-bottom: 4px; }
-    .legend { margin-top: 2px; padding-top: 4px; }
+    .flow-f { margin-top: 2px; padding-top: 4px; }
+    .insp { padding-top: 8px; padding-bottom: 8px; }
+    .side { --side-oh: 50px; gap: 5px; padding: 8px 8px 6px; }
+    .panel { padding-top: 2px; padding-bottom: 4px; }
   }
+  /* Zoomed out (under 100 %): tighter tile padding and input/output labels, so names still fit in narrower tiles.
+     Low zoom (under 80 %): simpler tiles, so the whole Dual Chain fits in less room. No parameter summary under the tiles, no position number,
+     and the mix box keeps only BLEND. Block names keep a legible size: the tiles stop shrinking at --tw-min */
+  .app.zlow { --mix-h: 72px; --mix-min: 64px; --stage-pb: 6px; --lane-pb: 0px; }
+  .app.zlow .delta { display: none; }
+  .app.zout .tile { padding-left: 3px; padding-right: 3px; }
+  .app.zout .tile .st { left: 3px; right: 3px; }
+  .app.zout .jack > span { font-size: 9px; }
+  .app.zlow .tile { padding-top: 4px; }
+  .app.zlow .tile .st { bottom: 3px; }
+  .app.zlow .tile .num { display: none; }
+  .app.zlow .tile .slot { line-height: 11px; }
+  .app.zlow .tile .nm { margin-top: 1px; font-size: 10.5px; line-height: 12px; letter-spacing: -.2px; }
+  .app.zlow .bdg { top: 5px; right: 3px; }
+  .app.zlow .mix { padding: 6px 4px 0 17px; }
+  .app.zlow .mix .cap, .app.zlow .mix .ab, .app.zlow .mix .al { display: none; }
+  .app.zlow .mix .big { margin: 0 0 5px; font-size: 10px; line-height: 13px; }
+  .app.zlow .mix .big strong { display: block; margin: 0; font-size: 15px; line-height: 17px; }
+  .app.zlow .mix .pa, .app.zlow .mix .pb { left: 5px; }
+  .app.zlow .loopbox span { display: none; }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
     #wires .wl { animation: none; }
@@ -505,14 +625,15 @@
     <b class="hide-s">Prototipo · no es la app</b>
     <span class="pg" role="group" aria-label="Conexión">
       <button type="button" data-act="p-conn" data-v="0" data-fid="pc0">Desconectada</button>
-      <button type="button" data-act="p-conn" data-v="1" data-fid="pc1"><span class="hide-s">Conectada en vivo</span><span class="only-s">En vivo</span></button>
+      <button type="button" data-act="p-conn" data-v="1" data-fid="pc1">En vivo</button>
     </span>
     <span class="pg"><button type="button" data-act="p-unsaved" data-fid="pu">Sin guardar</button></span>
-    <span class="pg"><button type="button" data-act="p-edit" data-fid="pe"><span class="hide-s">Escena en edición</span><span class="only-s">En edición</span></button></span>
+    <span class="pg"><button type="button" data-act="p-edit" data-fid="pe">En edición</button></span>
     <span class="pg" role="group" aria-label="Cadena">
       <button type="button" data-act="p-dual" data-v="0" data-fid="pd0">Serie<span class="hide-s">&nbsp;(dato real)</span></button>
       <button type="button" data-act="p-dual" data-v="1" data-fid="pd1"><span class="hide-s">Ejemplo de cadena doble</span><span class="only-s">Doble (ejemplo)</span></button>
     </span>
+    <span class="pg"><button type="button" data-act="p-fdrag" data-fid="pfd"><span class="hide-s">Arrastrando bloque</span><span class="only-s">Arrastrando</span></button></span>
     <span class="pl hide-s" id="pl-lib">Presets:</span>
     <span class="pg" role="group" aria-label="Gestión de presets">
       <button type="button" data-act="p-lib" data-v="menu" data-fid="pl-menu">Menú</button>
@@ -586,7 +707,7 @@
       <div class="sc-sum" id="scsum" aria-live="polite"></div>
     </section>
 
-    <section class="flow" aria-labelledby="flow-t">
+    <section class="flow" id="flow" aria-labelledby="flow-t">
       <div class="flow-h">
         <h2 class="cap" id="flow-t">Ruta de la señal</h2>
         <span class="modechip" id="modechip"></span>
@@ -596,16 +717,32 @@
         <span class="usbchip" id="usbchip" role="status"><i></i><span></span></span>
         <span class="dspn">· Carga de DSP: en la pantalla de la GP-200</span>
         <span class="sep"></span>
+        <span class="zoom" role="group" aria-label="Zoom de la ruta de la señal">
+          <button type="button" class="zb" id="z-out" data-act="zoom" data-v="-1" data-fid="z-out" aria-label="Alejar la ruta" title="Alejar (⌘−)">−</button>
+          <span class="zv" id="zv" title="Zoom de la ruta. 100 % = la cadena ajustada al ancho">100 %</span>
+          <button type="button" class="zb" id="z-in" data-act="zoom" data-v="1" data-fid="z-in" aria-label="Acercar la ruta" title="Acercar (⌘+)">+</button>
+          <button type="button" class="zb fit" id="z-fit" data-act="fit" data-fid="z-fit" aria-label="Ajustar la ruta al ancho" title="Ajustar al ancho (⌘0)">Ajustar</button>
+        </span>
+        <span class="sep"></span>
         <label class="swl" id="dual-l">Cadena doble
           <button type="button" class="tog" role="switch" aria-checked="false" aria-labelledby="dual-l" data-act="dual" data-fid="dual" id="dualtog"><i></i></button>
         </label>
       </div>
-      <div class="stage" id="stage">
-        <svg id="wires" aria-hidden="true"></svg>
-        <div class="chain" id="chain"></div>
+      <div class="stage" id="stage" tabindex="0" role="group" aria-label="Bloques de la ruta, en el orden en que suenan">
+        <div class="canvas" id="canvas">
+          <svg id="wires" aria-hidden="true"></svg>
+          <div class="chain" id="chain"></div>
+        </div>
       </div>
-      <ul class="legend" id="legend" aria-label="Cómo leer la ruta"></ul>
+      <div class="flow-f">
+        <ul class="legend" id="legend" aria-label="Cómo leer la ruta"></ul>
+        <p class="flowmsg" id="flowmsg" aria-hidden="true" hidden></p>
+      </div>
+      <p class="vh" id="live" role="status" aria-live="polite"></p>
+      <p id="dnd-h" hidden>Para cambiarlo de sitio, arrástralo o usa Opción con flecha izquierda o derecha. En cadena doble, Opción con flecha arriba o abajo lo pasa de una rama a la otra.</p>
     </section>
+
+    <div class="split" id="split" role="separator" aria-orientation="horizontal" tabindex="0" aria-controls="flow" aria-label="Altura de la ruta de la señal" title="Arrastra para repartir la altura entre la ruta y el bloque · doble clic: automático"></div>
 
     <div class="bottom">
       <section class="insp" id="insp" aria-label="Bloque seleccionado"></section>
@@ -671,7 +808,7 @@ const SC = {
 };
 const SCENES = ['BASE', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 /* Example only: the song has no Dual Chain and no FX loop */
-const DUAL = { in: ['PRE', 'WAH', 'DST', 'AMP', 'NR', 'CAB', 'EQ'], a: ['MOD'], b: ['DLY', 'RVB'], out: ['VOL'], blend: 50, align: 0, phaseB: false, panA: -30, panB: 30, loopAfter: 'NR', loopMode: 'serie' };
+const DUAL = { in: ['PRE', 'WAH', 'DST', 'AMP', 'NR', 'SND', 'RTN', 'CAB', 'EQ'], a: ['MOD'], b: ['DLY', 'RVB'], out: ['VOL'], blend: 50, align: 0, phaseB: false, panA: -30, panB: 30, loopMode: 'serie' };
 /* Library (illustrative positions): the 256 slots of the pedal, 64 banks x A-D, and the presets stored on this Mac */
 const SEED = ['75 Chocolate', '75 The Sound', '75 Robbers', '75 Somebody Else', '75 Sex', '75 Girls', '75 Love It If We', null, '75 Give Yourself', '75 Not Living', '75 About You', '75 Im In Love', '75 Settle Down'];
 let SLOTS = Array.from({ length: 256 }, (_, i) => SEED[i] || null);
@@ -685,9 +822,11 @@ const L = { src: 'gp', cur: 0, name: '75 Chocolate', q: '', multi: false, sel: n
 
 /* Under 1384 px the library opens over the content and starts hidden; on a larger window it is a docked column and starts shown */
 const MQ = matchMedia('(max-width: 1383px)'), SMALL = matchMedia('(max-width: 1240px)');
-const S = { live: false, unsaved: false, editing: false, dual: false, scene: 'BASE', sel: 'DLY', pending: {}, lib: !MQ.matches };
+const S = { live: false, unsaved: false, editing: false, dual: false, scene: 'BASE', sel: 'DLY', pending: {}, lib: !MQ.matches, fdemo: false };
 /* anim: transitions on (after the first toggle). docked: what the library was on a large window, restored when the window grows back */
-const UI = { anim: false, docked: true };
+/* Kept for the session (sessionStorage): zoom of the flow, height the splitter gave the flow per routing, tab of the side panel */
+const SS = { get(k, d) { try { const v = sessionStorage.getItem('gp200.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { sessionStorage.setItem('gp200.' + k, JSON.stringify(v)); } catch (e) { /* private mode: not kept */ } } };
+const UI = { anim: false, docked: true, zoom: SS.get('zoom', 100), split: SS.get('split', {}), tab: SS.get('tab', 'scenes'), fmsg: null, dragAt: -1e9 };
 /* Width tier of the editor area, measured: 'compact' (narrow), '' or 'wide'. It depends on the window and on the docked library */
 let TIER = '';
 const tierNow = () => { const w = $('#main').clientWidth; return SMALL.matches || w < 1168 ? 'compact' : w >= 1344 ? 'wide' : ''; };
@@ -742,12 +881,111 @@ function capture() {
 }
 function groupOf(id) { if (!S.dual) return 'cadena en serie'; return DUAL.a.includes(id) ? 'rama A' : DUAL.b.includes(id) ? 'rama B' : DUAL.out.includes(id) ? 'común, salida' : 'común, entrada'; }
 
+/* ---------- Chain model: the order of the blocks, the four Dual Chain groups and the two FX loop endpoints ---------- */
+/* The groups are cuts in one order, so the serial chain and the Dual Chain are the same chain seen two ways: moving a block in one moves it in the other.
+   SEND and RETURN are items of a group, between blocks. Prototype rules for the loop (to confirm against the firmware): both endpoints in the same
+   common group, RETURN after SEND, never inside a lane */
+const GROUPS = ['in', 'a', 'b', 'out'], LOOPN = { SND: 'SEND', RTN: 'RETURN' };
+const GTXT = { chain: 'la cadena', in: 'la parte común, antes de dividir', a: 'la rama A', b: 'la rama B', out: 'la parte común de salida' };
+const isBlk = t => !(t in LOOPN);
+const tname = t => LOOPN[t] || t;
+const listOf = g => (g === 'chain' ? ORDER : DUAL[g]);
+function where(t) {
+  if (!S.dual) return { g: 'chain', i: ORDER.indexOf(t) };
+  for (const g of GROUPS) { const i = DUAL[g].indexOf(t); if (i >= 0) return { g, i }; }
+  return null;
+}
+function syncOrder() { ORDER.splice(0, ORDER.length, ...GROUPS.flatMap(g => DUAL[g].filter(isBlk))); }
+function syncDual() { let k = 0; for (const g of GROUPS) DUAL[g] = DUAL[g].map(t => (isBlk(t) ? ORDER[k++] : t)); }
+const chainSnap = () => JSON.stringify([ORDER, GROUPS.map(g => DUAL[g])]);
+function chainRestore(s) { const [o, gs] = JSON.parse(s); ORDER.splice(0, ORDER.length, ...o); GROUPS.forEach((g, i) => { DUAL[g] = gs[i]; }); }
+/* blocks left between SEND and RETURN: with the loop in series the signal skips them */
+function loopBetween() { for (const g of GROUPS) { const l = DUAL[g], s = l.indexOf('SND'), r = l.indexOf('RTN'); if (s >= 0 && r > s) return l.slice(s + 1, r).filter(isBlk); } return []; }
+/* why the loop is wrong as it stands, or '' */
+function loopWhy() {
+  const pos = t => { for (const g of GROUPS) { const i = DUAL[g].indexOf(t); if (i >= 0) return { g, i }; } return { g: '', i: -1 }; }, s = pos('SND'), r = pos('RTN'), lane = g => g === 'a' || g === 'b';
+  if (lane(s.g) || lane(r.g)) return 'El loop de efectos va en la parte común (antes de dividir o en la salida), no dentro de una rama.';
+  if (s.g !== r.g) return 'SEND y RETURN tienen que quedar en el mismo tramo común. Para llevar el loop entero al otro tramo, arrastra la caja «Pedales externos».';
+  if (r.i < s.i) return 'RETURN no puede ir antes que SEND: la señal sale por SEND hacia los pedales externos y vuelve por RETURN.';
+  return '';
+}
+function posTxt(t) {
+  const { g, i } = where(t), l = listOf(g), p = l[i - 1], n = l[i + 1], at = p ? 'después de ' + tname(p) : n ? 'antes de ' + tname(n) : 'sin más bloques';
+  return S.dual ? `en ${GTXT[g]}, ${at}` : at;
+}
+function loopTxt() {
+  const { g, i } = where('SND'), l = DUAL[g], p = l.slice(0, i).filter(isBlk).pop(), n = l.slice(l.indexOf('RTN') + 1).find(isBlk);
+  return `en ${GTXT[g]}, ${p ? 'después de ' + p : n ? 'antes de ' + n : 'sin más bloques'}`;
+}
+/* Put a block, a loop endpoint or the whole loop ('LOOP') at slot k of group g (k counts the items of the group as they are now).
+   dry = only tell what would happen. Returns why it is not valid, whether nothing changes, and the new place in words */
+function moveTok(t, g, k, dry) {
+  const before = chainSnap();
+  if (t === 'LOOP') { const n = listOf(g).slice(0, k).filter(isBlk).length; for (const q of GROUPS) DUAL[q] = DUAL[q].filter(isBlk); DUAL[g].splice(n, 0, 'SND', 'RTN'); }
+  else { const f = where(t); listOf(f.g).splice(f.i, 1); listOf(g).splice(f.g === g && f.i < k ? k - 1 : k, 0, t); }
+  if (S.dual) syncOrder(); else syncDual();
+  const why = S.dual ? loopWhy() : '', same = chainSnap() === before, txt = why || same ? '' : t === 'LOOP' ? loopTxt() : posTxt(t);
+  if (why || same || dry) chainRestore(before);
+  return { why, same, txt };
+}
+function movedTxt(t) {
+  if (t === 'LOOP') return `Loop de efectos movido: SEND y RETURN ${loopTxt()}.`;
+  if (isBlk(t)) return `${t} movido: ${posTxt(t)}. Es el bloque ${ORDER.indexOf(t) + 1} de ${ORDER.length}.`;
+  const sk = DUAL.loopMode === 'serie' ? loopBetween() : [];
+  return `${tname(t)} movido: ${posTxt(t)}.` + (sk.length ? ` Con el loop en serie, ${sk.join(', ')} ${sk.length === 1 ? 'queda' : 'quedan'} entre SEND y RETURN y la señal ${sk.length === 1 ? 'lo' : 'los'} salta.` : '');
+}
+const fidOf = t => (t === 'LOOP' ? 'lp-box' : isBlk(t) ? 't-' + t : 'lp-' + t);
+/* Move for real. An invalid move changes nothing and says why */
+function commitMove(t, g, k) {
+  const r = moveTok(t, g, k);
+  if (r.why) { say(r.why, 'bad'); return false; }
+  if (r.same) return false;
+  S.unsaved = true; if (t !== 'LOOP' && isBlk(t)) S.sel = t;
+  L.focus = fidOf(t); say(movedTxt(t), 'ok'); return true;
+}
+/* Keyboard alternative to dragging: Option + ←/→ moves one place (and crosses to the next group at the end of one); Option + ↑/↓ changes lane */
+function kbMove(t, key) {
+  const dir = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1, vert = key === 'ArrowUp' || key === 'ArrowDown', f = where(t === 'LOOP' ? 'SND' : t), l = listOf(f.g);
+  if (t === 'LOOP') {
+    if (vert) return say('El loop de efectos se mueve con ⌥← y ⌥→, dentro de la parte común.');
+    const n = l.slice(0, f.i).filter(isBlk).length + dir, max = l.filter(isBlk).length, slot = (g, c) => { const q = DUAL[g]; let b = 0; for (let i = 0; i < q.length; i++) { if (isBlk(q[i])) { if (b === c) return i; b++; } } return q.length; };
+    if (n >= 0 && n <= max) return commitMove(t, f.g, slot(f.g, n));
+    if (f.g === 'in' && dir > 0) return commitMove(t, 'out', 0);
+    if (f.g === 'out' && dir < 0) return commitMove(t, 'in', DUAL.in.length);
+    return say(`El loop de efectos ya está al ${dir < 0 ? 'principio' : 'final'} de la cadena.`);
+  }
+  if (vert) {
+    if (!S.dual) return say('En cadena en serie los bloques solo se mueven con ⌥← y ⌥→.');
+    if (!isBlk(t)) return say('El loop de efectos va en la parte común, no dentro de una rama: muévelo con ⌥← y ⌥→.', 'bad');
+    if (f.g !== 'a' && f.g !== 'b') return say(`⌥↑ y ⌥↓ pasan un bloque de una rama a la otra. ${t} está en ${GTXT[f.g]}: llévalo a una rama con ⌥← o ⌥→.`);
+    const to = dir < 0 ? 'a' : 'b';
+    if (to === f.g) return say(`${t} ya está en ${GTXT[to]}.`);
+    return commitMove(t, to, Math.min(f.i, DUAL[to].length));
+  }
+  if (f.i + dir >= 0 && f.i + dir < l.length) return commitMove(t, f.g, dir > 0 ? f.i + 2 : f.i - 1);
+  const next = S.dual ? { in: dir > 0 ? 'a' : '', a: dir > 0 ? 'out' : 'in', b: dir > 0 ? 'out' : 'in', out: dir < 0 ? 'a' : '' }[f.g] : '';
+  if (!next) return say(`${tname(t)} ya está al ${dir < 0 ? 'principio' : 'final'} de la cadena.`);
+  const into = (f.g === 'in' || f.g === 'out') && isBlk(t);
+  if (commitMove(t, next, dir > 0 ? 0 : DUAL[next].length) && into) say(movedTxt(t) + ' Con ⌥↓ pasa a la rama B.', 'ok');
+}
+/* Messages of the flow (a move, an invalid drop). They take the place of the legend for a few seconds and go to the live region; tell() is for screen readers only */
+let msgT = 0;
+function tell(t) { const l = $('#live'); l.textContent = ''; setTimeout(() => { l.textContent = t; }, 40); }
+function showMsg() {
+  const m = UI.fmsg, el = $('#flowmsg');
+  el.hidden = !m; $('#legend').hidden = !!m;
+  if (m) { el.className = 'flowmsg' + (m.kind === 'bad' ? ' bad' : ''); el.textContent = (m.kind === 'bad' ? '✕ ' : m.kind === 'ok' ? '✓ ' : '') + m.t; el.title = m.t; }
+}
+function say(t, kind) { UI.fmsg = { t, kind: kind || '' }; tell(t); clearTimeout(msgT); msgT = setTimeout(() => { UI.fmsg = null; showMsg(); }, 9000); showMsg(); }
+
 /* ---------- Render: chrome ---------- */
 function renderChrome() {
   const a = $('#app');
-  const cls = 'app ' + (S.dual ? 'dual' : 'serial') + (S.live ? ' live' : '') + (S.unsaved ? ' unsaved' : '') + (S.editing ? ' editing' : '') + (S.lib ? ' lib-open' : '') + (UI.anim ? ' anim' : '');
+  const cls = 'app ' + (S.dual ? 'dual' : 'serial') + (S.live ? ' live' : '') + (S.unsaved ? ' unsaved' : '') + (S.editing ? ' editing' : '') + (S.lib ? ' lib-open' : '') + (UI.anim ? ' anim' : '') + (UI.zoom < 100 ? ' zout' : '') + (UI.zoom < ZLOW ? ' zlow' : '');
   /* apply the library state first, then measure: while the column animates this reads the old width and the observer below catches up */
   a.className = cls + (TIER ? ' ' + TIER : ''); TIER = tierNow(); a.className = cls + (TIER ? ' ' + TIER : '');
+  /* sizes of the flow for this zoom, and the height the splitter gave it for this routing */
+  applyZoom(a); applySplit();
   $('#savechip span').textContent = S.unsaved ? 'Cambios sin guardar' : 'Guardado';
   $('#connchip span').textContent = S.live ? 'GP-200 conectada · en vivo' : 'GP-200 desconectada';
   const cb = $('#connbtn'); cb.textContent = S.live ? 'Desconectar' : 'Conectar'; cb.className = 'btn' + (S.live ? '' : ' pri');
@@ -756,16 +994,18 @@ function renderChrome() {
   $('#dualtog').setAttribute('aria-checked', S.dual);
   $('#modechip').textContent = S.dual ? 'Ejemplo de cadena doble' : 'Cadena en serie · 11 bloques';
   $('#modenote').innerHTML = S.dual ? 'No es el dato de la canción<span class="hide-s">: 75 Chocolate usa cadena en serie, sin loop</span>.' : '';
+  $('#modenote').title = S.dual ? 'No es el dato de la canción: 75 Chocolate usa cadena en serie, sin loop.' : '';
   $('#st-l').textContent = S.live ? 'Conectada en vivo: cada cambio se envía al pedal al instante' : 'Sin dispositivo conectado: los cambios quedan en el documento local';
   $('#st-r').textContent = 'Firmware Custom 0.8.4 · ' + (S.dual ? 'cadena doble (ejemplo)' : 'cadena en serie');
   $('#slotchip').textContent = L.cur < 0 ? 'sin slot' : sid(L.cur);
   $('#pname').textContent = L.name;
-  $('#usbchip span').innerHTML = S.live ? 'Niveles E/S: audio USB<span class="hide-s"> de la GP-200</span>' : 'Niveles E/S: sin audio USB';
+  $('#usbchip span').innerHTML = '<span class="hide-n">Niveles </span>E/S: ' + (S.live ? 'audio USB<span class="hide-s"> de la GP-200</span>' : 'sin audio USB');
   const pr = (sel, on) => document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', on(b)));
   pr('[data-act="p-conn"]', b => (b.dataset.v === '1') === S.live);
   pr('[data-act="p-dual"]', b => (b.dataset.v === '1') === S.dual);
   pr('[data-act="p-unsaved"]', () => S.unsaved);
   pr('[data-act="p-edit"]', () => S.editing);
+  pr('[data-act="p-fdrag"]', () => S.fdemo);
   pr('[data-act="p-lib"]', b => demoOn(b.dataset.v));
 }
 
@@ -794,6 +1034,32 @@ function renderScenes(E) {
 
 /* ---------- Render: signal flow ---------- */
 let RO_LINES = 2;
+/* Zoom of the flow. 100 % = the chain fits the width of the stage. Widths follow the zoom; heights and type follow it more gently, so tiles
+   keep their proportions when zoomed in and stay legible when zoomed out. Under 80 % the tiles simplify (class "zlow") */
+const ZMIN = 60, ZMAX = 150, ZLOW = 80;
+function applyZoom(a) {
+  const cs = getComputedStyle(a), b = n => parseFloat(cs.getPropertyValue(n)), z = UI.zoom / 100, low = UI.zoom < ZLOW;
+  const zh = z < 1 ? 1 - (1 - z) * .8 : 1 + (z - 1) * .5, zf = z < 1 ? Math.max(.8, z) : 1 + (z - 1) * .4;
+  const th = Math.max(70, Math.round(b('--b-tile') * zh)), dh = low ? 0 : Math.max(Math.round(5 + 26 * Math.max(1, zf)), Math.round(b('--b-delta') * (z > 1 ? 1 + (z - 1) * 1.2 : zh)));
+  const set = (k, v) => a.style.setProperty(k, v);
+  set('--z', z); set('--zh', zh); set('--zf', zf); set('--tile-h', th + 'px'); set('--thru-y', Math.round(th * b('--b-thru') / b('--b-tile')) + 'px'); set('--delta-h', dh + 'px');
+  set('--tw-min', z < 1 ? '60px' : '0px');
+  /* columns of tiles and gaps in one row of the chain as it is now (an empty group shows one placeholder) */
+  const n = g => DUAL[g].filter(isBlk).length || (DUAL[g].length ? 0 : 1), it = g => DUAL[g].length || 1;
+  set('--cols', S.dual ? n('in') + Math.max(n('a'), n('b')) + n('out') : ORDER.length); set('--gaps', S.dual ? it('in') + Math.max(it('a'), it('b')) + it('out') + 2 : ORDER.length + 1);
+  RO_LINES = Math.max(2, Math.floor((dh - 5) / (13 * Math.max(1, zf))));
+  $('#zv').textContent = UI.zoom + ' %';
+  $('#z-out').setAttribute('aria-disabled', UI.zoom <= ZMIN); $('#z-in').setAttribute('aria-disabled', UI.zoom >= ZMAX); $('#z-fit').setAttribute('aria-pressed', UI.zoom === 100);
+}
+/* Set the zoom and keep the same part of the chain in view (ax = a point of the stage, in px from its left edge; default its centre) */
+function setZoom(v, ax) {
+  v = Math.min(ZMAX, Math.max(ZMIN, Math.round(v)));
+  if (v === UI.zoom) return;
+  const st = $('#stage'), at = ax === undefined ? st.clientWidth / 2 : ax, f = (st.scrollLeft + at) / st.scrollWidth;
+  UI.zoom = v; SS.set('zoom', v); render();
+  st.scrollLeft = f * st.scrollWidth - at;
+  tell(`Zoom de la ruta: ${v} %${v === 100 ? ', ajustada al ancho' : v < ZLOW ? ', bloques simplificados' : ''}.`);
+}
 function readout(id, b) {
   const rows = b.chg.slice(0, 2).map(c => `<div class="ro c${c.pend ? ' p' : ''}"><span class="k">${c.k === 'Estado' ? cap1(turn(c)) : c.k}</span>${c.k === 'Estado' ? '' : `<span class="v"><span class="was"><s>${c.base}</s>→</span>${c.v}</span>`}</div>`);
   if (b.chg.length > 2) rows[1] = `<div class="ro c"><span class="k">+${b.chg.length - 1} cambios</span></div>`;
@@ -801,10 +1067,10 @@ function readout(id, b) {
   for (const n of P.blocks[id].lead) { if (rows.length >= RO_LINES) break; if (!used.has(n)) rows.push(`<div class="ro"><span class="k">${n}</span><span class="v">${show(id, n, b.params[n])}</span></div>`); }
   return rows.join('');
 }
-function node(id, E) {
+function node(id, E, skip) {
   const b = E[id], i = ORDER.indexOf(id) + 1, pend = b.chg.some(c => c.pend), fx = P.blocks[id].fx;
-  const lab = `Bloque ${i} ${id}: ${fx}, ${b.on ? 'encendido' : 'apagado, la señal pasa sin cambios'}${b.chg.length ? `, ${b.chg.length} ${b.chg.length === 1 ? 'cambio' : 'cambios'} en la escena ${S.scene}` : ''}`;
-  return `<div class="node"><button type="button" class="tile ${b.on ? 'on' : 'off'}${b.chg.length ? ' chg' : ''}${pend ? ' pend' : ''}" style="--cc:${CAT[id][1]}" data-act="sel" data-id="${id}" data-fid="t-${id}" aria-pressed="${S.sel === id}" aria-label="${lab}">` +
+  const lab = `Bloque ${i} ${id}: ${fx}, ${b.on ? 'encendido' : 'apagado, la señal pasa sin cambios'}${b.chg.length ? `, ${b.chg.length} ${b.chg.length === 1 ? 'cambio' : 'cambios'} en la escena ${S.scene}` : ''}${skip ? ', entre SEND y RETURN: con el loop en serie la señal lo salta' : ''}`;
+  return `<div class="node${skip ? ' skip' : ''}"><button type="button" class="tile ${b.on ? 'on' : 'off'}${b.chg.length ? ' chg' : ''}${pend ? ' pend' : ''}" style="--cc:${CAT[id][1]}" data-act="sel" data-id="${id}" data-fid="t-${id}" aria-pressed="${S.sel === id}" aria-label="${lab}" aria-describedby="dnd-h" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight">` +
     `<span class="slot"><span class="num">${String(i).padStart(2, '0')}</span> ${id}</span><span class="nm">${fx.replace(/-/g, '\u2011')}</span><span class="thru"></span><span class="st"><i class="led"></i>${onTxt(b.on)}</span>${b.chg.length ? `<span class="bdg" aria-hidden="true">${S.scene}</span>` : ''}</button>` +
     `<div class="delta">${readout(id, b)}</div></div>`;
 }
@@ -816,25 +1082,26 @@ function jack(k, t, lvl) {
     `<span class="db">${S.live ? db : '—'}</span><span class="bars"><i><b style="height:${l}%"></b></i><i><b style="height:${r}%"></b></i></span><span class="lr">LR</span></div><i class="plug"></i><span>${t}</span></div>`;
 }
 function renderFlow(E) {
-  RO_LINES = Math.max(2, Math.floor((parseFloat(getComputedStyle($('#app')).getPropertyValue('--delta-h')) - 5) / 13));
   let h;
   if (!S.dual) h = jack('in', 'Entrada') + ORDER.map(id => node(id, E)).join('') + jack('out', 'Salida');
   else {
-    const par = DUAL.loopMode === 'paralelo';
-    const loop = `<div class="loopgap" id="loopgap"><div class="loopbox" id="loopbox"><b>Pedales externos</b><span>loop de efectos · en ${DUAL.loopMode}</span></div><span class="lp-s">SEND ↑</span><span class="lp-r">↓ RETURN</span></div>`;
+    const skip = DUAL.loopMode === 'serie' ? loopBetween() : [], what = `loop de efectos · en ${DUAL.loopMode}${skip.length ? ` · salta ${skip.join(', ')}` : ''}`;
+    const lph = t => `<button type="button" class="lph ${t === 'SND' ? 'snd' : 'rtn'}" data-drag="${t}" data-fid="lp-${t}" aria-label="${LOOPN[t]} del loop de efectos, ${posTxt(t)}" aria-describedby="dnd-h" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title="${LOOPN[t]}: arrástralo a otro punto entre bloques"><span class="pill">${LOOPN[t]}</span></button>`;
+    const items = g => DUAL[g].map(t => (isBlk(t) ? node(t, E, skip.includes(t)) : lph(t))).join('') || `<div class="ph"><i class="thru"></i><span>${g === 'a' || g === 'b' ? 'Rama vacía' : 'Sin bloques'}</span></div>`;
     h = jack('in', 'Entrada', 1) +
-      `<div class="grp lvl" id="g-in"><span class="grp-lab">Común <em>· antes de dividir</em></span>${DUAL.in.map(id => node(id, E) + (id === DUAL.loopAfter ? loop : '')).join('')}</div>` +
-      `<div class="lanes" id="lanes"><div class="lane" id="la"><div class="lane-lab">Rama A <em>· pan ${signed(DUAL.panA)}</em></div><div class="lane-row">${DUAL.a.map(id => node(id, E)).join('')}</div></div>` +
-      `<div class="lane" id="lb"><div class="lane-lab">Rama B <em>· pan ${signed(DUAL.panB)}</em></div><div class="lane-row">${DUAL.b.map(id => node(id, E)).join('')}</div></div></div>` +
+      `<div class="grp lvl" id="g-in"><span class="grp-lab">Común <em>· antes de dividir</em></span>${items('in')}</div>` +
+      `<div class="lanes" id="lanes"><div class="lane" id="la"><div class="lane-lab">Rama A <em>· pan ${signed(DUAL.panA)}</em></div><div class="lane-row">${items('a')}</div></div>` +
+      `<div class="lane" id="lb"><div class="lane-lab">Rama B <em>· pan ${signed(DUAL.panB)}</em></div><div class="lane-row">${items('b')}</div></div></div>` +
       `<div class="mix" id="mix" role="group" aria-label="Mezcla de las ramas A y B: BLEND ${DUAL.blend}, ALIGN ${DUAL.align} muestras, fase B ${DUAL.phaseB ? 'invertida' : 'normal'}"><span class="pa" aria-hidden="true">A</span><span class="pb" aria-hidden="true">B</span>` +
-      `<span class="cap">Mezcla A/B</span><div class="big">BLEND<strong>${DUAL.blend}</strong></div><div class="bar"><i style="left:${DUAL.blend}%"></i></div><div class="ab"><span>A</span><span>B</span></div><div>ALIGN ${signed(DUAL.align)}<span class="hide-s"> muestras</span></div><div>Fase B ${DUAL.phaseB ? 'invertida' : 'normal'}</div></div>` +
-      `<div class="grp lvl" id="g-out"><span class="grp-lab">Común <em>· salida</em></span>${DUAL.out.map(id => node(id, E)).join('')}</div>` + jack('out', 'Salida', 1);
-    void par;
+      `<span class="cap">Mezcla A/B</span><div class="big">BLEND<strong>${DUAL.blend}</strong></div><div class="bar"><i style="left:${DUAL.blend}%"></i></div><div class="ab"><span>A</span><span>B</span></div><div class="al">ALIGN ${signed(DUAL.align)}<span class="hide-s"> muestras</span></div><div class="al">Fase B ${DUAL.phaseB ? 'invertida' : 'normal'}</div></div>` +
+      `<div class="grp lvl" id="g-out"><span class="grp-lab">Común <em>· salida</em></span>${items('out')}</div>` + jack('out', 'Salida', 1) +
+      `<button type="button" class="loopbox" id="loopbox" data-drag="LOOP" data-fid="lp-box" aria-label="Pedales externos, ${what}: ${loopTxt()}. Mueve SEND y RETURN a la vez" aria-describedby="dnd-h" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title="Arrástrala para mover SEND y RETURN a la vez"><b>Pedales externos</b><span>${what}</span></button>`;
   }
   $('#chain').innerHTML = h;
   fitReadouts();
-  const L = ['<li class="lg1"><i class="lg-flow"></i>De izquierda a derecha: el orden en que suena</li>', '<li><i class="lg-off"></i>Punteado: bloque apagado, la señal pasa igual</li>', '<li><i class="lg-chg"></i>Ámbar: lo cambia la escena (antes→ahora)</li>'];
+  const L = ['<li class="lg1"><i class="lg-flow"></i>De izquierda a derecha: el orden en que suena</li>', '<li><i class="lg-off"></i>Punteado: apagado, la señal pasa igual</li>', '<li><i class="lg-chg"></i>Ámbar: lo cambia la escena (antes→ahora)</li>'];
   if (S.dual) L.push('<li><i class="lg-ab">A B</i>Las ramas suenan a la vez; BLEND las mezcla</li>');
+  L.push('<li><i class="lg-grip"></i>Arrastra para reordenar<span class="hide-s lg-kb"> · con teclado, ⌥ y flechas</span></li>');
   $('#legend').innerHTML = L.join('');
   drawWires();
 }
@@ -842,38 +1109,67 @@ function renderFlow(E) {
 function fitReadouts() {
   document.querySelectorAll('#chain .ro.c').forEach(r => { const k = r.querySelector('.k'); r.classList.remove('tight'); if (k.scrollWidth > k.clientWidth) r.classList.add('tight'); });
 }
+/* Cables, in canvas coordinates (the canvas scrolls with the chain). It also places the box of the external pedals above the two loop handles */
 function drawWires() {
-  const st = $('#stage'), o = st.getBoundingClientRect(), r = Math.round;
+  const cv = $('#canvas'), st = $('#chain'), o = cv.getBoundingClientRect(), r = Math.round, q = 8;
   const A = el => {
-    const box = (el.classList.contains('jack') ? el.querySelector('.plug') : el).getBoundingClientRect();
-    const th = (el.querySelector('.thru') || el.querySelector('.plug') || el).getBoundingClientRect();
+    const core = el.classList.contains('jack') ? el.querySelector('.plug') : el.classList.contains('lph') ? el.querySelector('.pill') : el;
+    const box = core.getBoundingClientRect(), th = (el.querySelector('.thru') || core).getBoundingClientRect();
     return { l: r(box.left - o.left), r: r(box.right - o.left), t: r(box.top - o.top), b: r(box.bottom - o.top), y: r(th.top + th.height / 2 - o.top) };
   };
   const d = [], dd = [];
-  const curve = (x0, y0, x1, y1) => { const m = (x0 + x1) / 2; d.push(`M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}`); };
-  const link = (a, b) => (a.y === b.y ? d.push(`M${a.r} ${a.y}H${b.l}`) : curve(a.r, a.y, b.l, b.y));
-  const seq = els => { for (let i = 0; i < els.length - 1; i++) link(A(els[i]), A(els[i + 1])); };
-  const tiles = sel => [...st.querySelectorAll(sel + ' .tile')];
-  if (!S.dual) seq([st.querySelector('.jack.in'), ...tiles('.chain'), st.querySelector('.jack.out')]);
-  else {
-    const gin = [st.querySelector('.jack.in'), ...tiles('#g-in')];
-    for (let i = 0; i < gin.length - 1; i++) {
-      const a = A(gin[i]), b = A(gin[i + 1]);
-      if (gin[i].dataset.id === DUAL.loopAfter) {
-        const g = A($('#loopgap')), by = A($('#loopbox')).b, cx = (g.l + g.r) / 2, x1 = r(cx - 14), x2 = r(cx + 14), q = 8;
-        d.push(`M${a.r} ${a.y}H${x1 - q}Q${x1} ${a.y} ${x1} ${a.y - q}V${by}`, `M${x2} ${by}V${b.y - q}Q${x2} ${b.y} ${x2 + q} ${b.y}H${b.l}`);
-        if (DUAL.loopMode === 'paralelo') dd.push(`M${x1} ${a.y}H${x2}`);
-      } else link(a, b);
+  const curve = (x0, y0, x1, y1, to = d) => { const m = (x0 + x1) / 2; to.push(`M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}`); };
+  const link = (a, b, to = d) => (a.y === b.y ? to.push(`M${a.r} ${a.y}H${b.l}`) : curve(a.r, a.y, b.l, b.y, to));
+  const els = sel => [...st.querySelectorAll(`${sel} > .node > .tile, ${sel} > .lph, ${sel} > .ph`)];
+  const jin = st.querySelector('.jack.in'), jout = st.querySelector('.jack.out');
+  /* a group label moves to the other end of its group when a loop cable would rise through it */
+  st.querySelectorAll('.grp').forEach(g => {
+    const lab = g.querySelector('.grp-lab'), w = lab.offsetWidth, gw = g.offsetWidth, xs = [...g.querySelectorAll('.lph')].map(h => h.offsetLeft + h.offsetWidth / 2);
+    const hit = a => xs.some(x => x > a - 6 && x < a + w + 6), own = g.id === 'g-out' ? gw - w : 0, other = g.id === 'g-out' ? 0 : gw - w;
+    lab.classList.toggle('flip', hit(own) && !hit(other) && gw >= w);
+  });
+  /* the box: centred over the two handles, kept between the meter of its side and the lanes */
+  const box = $('#loopbox'), snd = st.querySelector('.lph.snd'), rtn = st.querySelector('.lph.rtn');
+  let LB = null;
+  if (box && snd && rtn) {
+    const s = A(snd), t = A(rtn), c = st.getBoundingClientRect(), w = box.offsetWidth, hh = box.offsetHeight, lanes = A($('#lanes')), out = snd.parentElement.id === 'g-out';
+    const lo = out ? lanes.r + 6 : r(jin.getBoundingClientRect().right - o.left) + 8, hi = (out ? r(jout.getBoundingClientRect().left - o.left) - 8 : lanes.l - 6) - w;
+    const x = hi < lo ? r((lo + hi) / 2) : Math.min(hi, Math.max(lo, r((s.l + s.r + t.l + t.r) / 4 - w / 2))), y = Math.max(0, r(snd.getBoundingClientRect().top - o.top) - 26 - hh);
+    box.style.left = x - r(c.left - o.left) + 'px'; box.style.top = y - r(c.top - o.top) + 'px';
+    LB = { l: x, r: x + w, b: y + hh, y: r(y + hh / 2) };
+  }
+  /* from a handle up into the box (out = true) or from the box down to a handle: straight when the handle is under the box, else an elbow into its side */
+  const loop = (a, out) => {
+    const x = r((a.l + a.r) / 2);
+    if (x >= LB.l + 3 && x <= LB.r - 3) return out ? `M${x} ${a.t}V${LB.b}` : `M${x} ${LB.b}V${a.t}`;
+    const left = x < LB.l + 3, side = left ? LB.l : LB.r, k = Math.min(q, Math.max(0, left ? side - x : x - side)), e = x + (left ? k : -k);
+    return out ? `M${x} ${a.t}V${LB.y + k}Q${x} ${LB.y} ${e} ${LB.y}H${side}` : `M${side} ${LB.y}H${e}Q${x} ${LB.y} ${x} ${LB.y + k}V${a.t}`;
+  };
+  /* a run of elements joined left to right. Between SEND and RETURN the internal path is dotted: skipped in series, the direct path in parallel */
+  const run = (list, from) => {
+    let prev = from, pk = '', inside = false;
+    for (const el of list) {
+      const a = A(el), k = el.dataset.drag || '';
+      if (prev && !inside) link(prev, a);
+      else if (prev && (DUAL.loopMode === 'paralelo' || !(pk === 'SND' && k === 'RTN'))) link(prev, a, dd);
+      if (k === 'SND' && LB) { inside = true; d.push(loop(a, true)); }
+      if (k === 'RTN' && LB) { inside = false; d.push(loop(a, false)); }
+      prev = a; pk = k;
     }
-    const last = A(gin[gin.length - 1]), mix = A($('#mix')), lr = A($('#lanes')).r, h = mix.b - mix.t;
+    return prev;
+  };
+  if (!S.dual) run([jin, ...els('#chain'), jout]);
+  else {
+    const last = run(els('#g-in'), A(jin)), mix = A($('#mix')), lr = A($('#lanes')).r, h = mix.b - mix.t;
     [['#la', .28], ['#lb', .72]].forEach(([sel, f]) => {
-      const t = tiles(sel), first = A(t[0]), end = A(t[t.length - 1]), py = r(mix.t + h * f);
-      curve(last.r, last.y, first.l, first.y); seq(t);
+      const t = els(sel + ' > .lane-row'), first = A(t[0]), py = r(mix.t + h * f);
+      curve(last.r, last.y, first.l, first.y);
+      const end = run(t);
       if (end.r < lr) d.push(`M${end.r} ${end.y}H${lr}`);
       curve(lr, end.y, mix.l, py);
     });
-    const outs = [...tiles('#g-out'), st.querySelector('.jack.out')], f = A(outs[0]);
-    d.push(`M${mix.r} ${f.y}H${f.l}`); seq(outs);
+    const outs = [...els('#g-out'), jout];
+    run(outs, { r: mix.r, y: A(outs[0]).y });
   }
   const all = d.join('');
   $('#wires').innerHTML = `<path class="ws" d="${all}"/><path class="w" d="${all}"/>${dd.length ? `<path class="wd" d="${dd.join('')}"/>` : ''}<path class="wl" d="${all}"/>`;
@@ -883,36 +1179,42 @@ function drawWires() {
 const pt = (a, rad) => [30 + rad * Math.cos(a * Math.PI / 180), 30 + rad * Math.sin(a * Math.PI / 180)].map(v => v.toFixed(1)).join(' ');
 const arc = (a0, a1) => `M${pt(a0, 23)}A23 23 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(a1, 23)}`;
 const ang = (d, v) => 135 + 270 * Math.min(1, Math.max(0, (v - d.min) / (d.max - d.min)));
+/* One parameter = one cell: the control, then name, value and range (or the base value when the scene changes it) */
 function paramCard(id, d, b) {
-  const v = b.params[d.n], c = b.chg.find(x => x.k === d.n), cls = `pc${c ? ' chg' : ''}${c && c.pend ? ' pend' : ''}`;
+  const v = b.params[d.n], c = b.chg.find(x => x.k === d.n), cls = `pc${c ? ' chg' : ''}${c && c.pend ? ' pend' : ''}`, tip = c && c.pend ? ' title="Cambio sin capturar en la escena"' : '';
   const meta = c ? `${c.pend ? 'antes' : 'base'} ${c.base}` : null;
+  const txt = (val, m) => `<span class="pt"><span class="pn">${d.n}</span><span class="pv">${val}</span><span class="pm">${m}</span></span>`;
   if (d.t === 'knob') {
     const a = ang(d, v), base = c ? ang(d, Number(String(c.base).replace('−', '-'))) : null;
-    return `<div class="${cls}"${c && c.pend ? ' title="Cambio sin capturar en la escena"' : ''}><div class="ctl"><div class="knob" role="slider" tabindex="0" data-knob="${d.n}" data-fid="k-${d.n}" aria-label="${d.n}" aria-valuemin="${d.min}" aria-valuemax="${d.max}" aria-valuenow="${v}" aria-valuetext="${num(v)}${c ? ', ' + meta : ''}">` +
-      `<svg viewBox="0 0 60 60" aria-hidden="true"><path class="trk" d="${arc(135, 405)}"/>${a > 135.5 ? `<path class="val" d="${arc(135, a)}"/>` : ''}<circle class="cap2" cx="30" cy="30" r="15"/><path class="ptr" d="M${pt(a, 6)}L${pt(a, 13)}"/>${base !== null ? `<path class="btk" d="M${pt(base, 26.5)}L${pt(base, 30)}"/>` : ''}</svg></div></div>` +
-      `<div class="pn">${d.n}</div><div class="pv">${num(v)}</div><div class="pm">${meta || num(d.min) + ' a ' + num(d.max)}</div></div>`;
+    return `<div class="${cls}"${tip}><div class="knob" role="slider" tabindex="0" data-knob="${d.n}" data-fid="k-${d.n}" aria-label="${d.n}" aria-valuemin="${d.min}" aria-valuemax="${d.max}" aria-valuenow="${v}" aria-valuetext="${num(v)}${c ? ', ' + meta : ''}" title="${d.n}: arrastra arriba o abajo, o usa las flechas">` +
+      `<svg viewBox="0 0 60 60" aria-hidden="true"><path class="trk" d="${arc(135, 405)}"/>${a > 135.5 ? `<path class="val" d="${arc(135, a)}"/>` : ''}<circle class="cap2" cx="30" cy="30" r="15"/><path class="ptr" d="M${pt(a, 6)}L${pt(a, 13)}"/>${base !== null ? `<path class="btk" d="M${pt(base, 26.5)}L${pt(base, 30)}"/>` : ''}</svg></div>` +
+      `${txt(num(v), meta || num(d.min) + ' a ' + num(d.max))}</div>`;
   }
-  if (d.opts.length === 2) return `<div class="${cls}"><div class="ctl"><button type="button" class="tog" role="switch" aria-checked="${v === 1}" aria-label="${d.n}" data-act="psw" data-p="${d.n}" data-fid="s-${d.n}"><i></i></button></div><div class="pn">${d.n}</div><div class="pv">${d.opts[v]}</div><div class="pm">${meta || 'interruptor'}</div></div>`;
-  return `<div class="${cls}"><div class="ctl"><select aria-label="${d.n}" data-sel="${d.n}" data-fid="c-${d.n}">${d.opts.map((o, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${o}</option>`).join('')}</select></div><div class="pn">${d.n}</div><div class="pv">${d.opts[v]}</div><div class="pm">${meta || 'selector'}</div></div>`;
+  if (d.opts.length === 2) return `<button type="button" class="${cls} sw" role="switch" aria-checked="${v === 1}" aria-label="${d.n}${meta ? ', ' + meta : ''}" data-act="psw" data-p="${d.n}" data-fid="s-${d.n}"${tip}><span class="tgv"><i></i></span>${txt(d.opts[v], meta || 'interruptor')}</button>`;
+  return `<div class="${cls}"${tip}><select aria-label="${d.n}" data-sel="${d.n}" data-fid="c-${d.n}">${d.opts.map((o, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${o}</option>`).join('')}</select>${txt(d.opts[v], meta || 'selector')}</div>`;
 }
 function renderInspector(E) {
   const id = S.sel, b = E[id], blk = P.blocks[id], i = ORDER.indexOf(id) + 1, [count, names] = MODELS[id];
   const scn = ['BASE', 'A', 'B', 'C', 'D'].map(s => {
-    const e = eff(s, false)[id], what = e.chg.length ? e.chg.map(c => (c.k === 'Estado' ? turn(c) : `${c.k} ${c.v}`)).join(' · ') : (s === 'BASE' ? 'preset guardado' : 'igual que BASE');
-    return `<button type="button" class="isc${e.chg.length ? ' dif' : ''}" data-act="scene" data-v="${s}" data-fid="i-${s}" aria-pressed="${S.scene === s}"><span><b>${s}</b>${onTxt(e.on)}</span><span class="what" title="${what}">${what}</span></button>`;
+    const e = eff(s, false)[id], st = e.chg.some(c => c.k === 'Estado'), what = e.chg.filter(c => c.k !== 'Estado').map(c => `${c.k} ${c.v}`).join(' · ');
+    const full = `${s === 'BASE' ? 'BASE, el preset guardado' : `Escena ${s}${SC[s] ? ', ' + SC[s].name : ''}`}: ${e.on ? 'encendido' : 'apagado'}` +
+      (e.chg.length ? '; cambia ' + e.chg.map(c => (c.k === 'Estado' ? turn(c) : `${c.k} de ${c.base} a ${c.v}`)).join(', ') : s === 'BASE' ? '' : ', igual que BASE');
+    return `<button type="button" class="isc${e.chg.length ? ' dif' : ''}" data-act="scene" data-v="${s}" data-fid="i-${s}" aria-pressed="${S.scene === s}" aria-label="${full}" title="${full}"><b>${s}</b><span class="on${st ? ' c' : ''}">${onTxt(e.on)}</span>${what ? `<span class="what">${what}</span>` : ''}</button>`;
   }).join('');
+  const opts = names.map(n => `<option${n === blk.fx ? ' selected' : ''}>${n}</option>`).join('') + (count > names.length ? `<option value="">Ver los ${count} modelos…</option>` : '');
   $('#insp').style.setProperty('--cc', CAT[id][1]);
   $('#insp').innerHTML =
-    `<div class="insp-h"><span class="bar"></span><div><p>Bloque ${String(i).padStart(2, '0')} · ${id} · ${CAT[id][0]}</p><h2>${blk.fx}</h2></div><span class="tagq">${groupOf(id)}</span>${S.scene !== 'BASE' ? `<span class="tagq">viendo escena ${S.scene}</span>` : ''}` +
+    `<div class="insp-h"><span class="bar"></span><p class="who"><b>Bloque ${String(i).padStart(2, '0')} · ${id}</b><span>${CAT[id][0]} · ${count} ${count === 1 ? 'modelo' : 'modelos'}</span></p><h2 class="vh">${blk.fx}</h2>` +
+    `<select class="msel" data-model="${id}" data-fid="model" aria-label="Modelo de ${CAT[id][0].toLowerCase()}" title="Modelo del bloque. En este prototipo el modelo no cambia">${opts}</select>` +
+    `<span class="tagq">${groupOf(id)}</span>${S.scene !== 'BASE' ? `<span class="tagq hide-s">viendo escena ${S.scene}</span>` : ''}` +
     `<span class="spacer"></span><label class="swl" id="pw-l">Encendido<button type="button" class="tog" role="switch" aria-checked="${b.on}" aria-labelledby="pw-l" data-act="power" data-fid="power"><i></i></button></label></div>` +
-    `<div class="sect"><div class="sect-h"><h3 class="cap">Modelo</h3><small>${count} ${count === 1 ? 'modelo' : 'modelos'} de ${CAT[id][0].toLowerCase()}</small></div><div class="models">${names.map(n => `<button type="button" class="mchip" aria-pressed="${n === blk.fx}">${n}</button>`).join('')}${count > names.length ? `<button type="button" class="mchip more">Ver los ${count}…</button>` : ''}</div></div>` +
-    `<div class="sect"><div class="sect-h"><h3 class="cap">Parámetros</h3><small>Perillas: arrastra o usa las flechas · interruptores: clic</small></div><div class="params">${FX[blk.fx].map(d => paramCard(id, d, b)).join('')}</div></div>` +
-    `<div class="sect"><div class="sect-h"><h3 class="cap">Este bloque en cada escena</h3><small>E a H vacías</small></div><div class="inscn">${scn}</div></div>`;
+    `<div class="pwrap"><div class="params" role="group" aria-label="Parámetros de ${blk.fx}">${FX[blk.fx].map(d => paramCard(id, d, b)).join('')}</div><p class="phint">Perillas: arrastra arriba o abajo, o usa las flechas · interruptores: clic</p></div>` +
+    `<div class="inscn" role="group" aria-label="Este bloque en cada escena"><span class="cap">En cada escena</span>${scn}<small class="hide-s">E a H vacías</small></div>`;
 }
 
-/* ---------- Render: scenes table + routing ---------- */
+/* ---------- Render: side panel, two tabs: what every scene changes · routing ---------- */
 function renderSide() {
-  const cols = ['BASE', 'A', 'B', 'C', 'D'], effs = cols.map(s => eff(s, false)), rows = [];
+  const cols = ['BASE', 'A', 'B', 'C', 'D'], effs = cols.map(s => eff(s, false)), rows = [], tab = UI.tab;
   for (const id of ORDER) {
     const keys = new Set();
     for (const s of ['A', 'B', 'C', 'D']) { const c = SC[s] && SC[s].changes[id]; if (c) { if ('on' in c) keys.add('on'); Object.keys(c.params || {}).forEach(k => keys.add(k)); } }
@@ -922,15 +1224,23 @@ function renderSide() {
     }
   }
   const d = DUAL, rng = (k, lab, min, max, v, txt) => `<div class="rr"><label for="r-${k}">${lab}</label><input type="range" id="r-${k}" data-rng="${k}" min="${min}" max="${max}" value="${v}"><output for="r-${k}">${txt}</output></div>`;
-  const routing = S.dual
-    ? `<div class="rt"><div class="rr wide"><span>Loop de efectos</span> <b>NR → CAB</b><span class="seg" role="group" aria-label="Modo del loop de efectos">${['serie', 'paralelo'].map(m => `<button type="button" data-act="loop" data-v="${m}" data-fid="lp-${m}" aria-pressed="${d.loopMode === m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</span></div>` +
-      rng('blend', 'BLEND', 0, 100, d.blend, d.blend) + rng('align', 'ALIGN', -32, 32, d.align, signed(d.align)) + rng('panA', 'Pan A', -100, 100, d.panA, signed(d.panA)) + rng('panB', 'Pan B', -100, 100, d.panB, signed(d.panB)) +
-      `<div class="rr"><span>Divide tras</span> <b>EQ</b></div><div class="rr"><span id="ph-l">Invertir fase B</span><button type="button" class="tog" role="switch" aria-checked="${d.phaseB}" aria-labelledby="ph-l" data-act="phase" data-fid="phase"><i></i></button></div></div>`
-    : `<div class="rr"><span>Cadena</span> <b>en serie, 11 bloques</b></div><div class="rr"><span>Loop de efectos</span> <b>sin usar en este preset</b></div><p class="note">Con Cadena doble la señal se divide en dos ramas que suenan a la vez (A y B) y se vuelven a mezclar con BLEND, ALIGN, fase y pan.</p>`;
-  $('#side').innerHTML =
-    `<section class="card"><h3 class="cap">Qué cambia cada escena</h3><table><thead><tr><th scope="col">Bloque<span class="hide-s"> · parámetro</span></th>${cols.map(s => `<th scope="col"><button type="button" data-act="scene" data-v="${s}" data-fid="th-${s}" aria-pressed="${S.scene === s}"${s === 'BASE' ? '' : ` aria-label="Escena ${s}"`}>${s}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` +
-    `<p class="note">Una escena solo enciende o apaga bloques y cambia sus parámetros; no cambia modelos ni el orden. E a H están vacías.</p></section>` +
-    `<section class="card"><div class="rr" style="height:auto;margin-bottom:4px"><h3 class="cap" id="rt-l">Enrutamiento${S.dual ? '<span class="hide-s"> · ejemplo</span>' : ''}</h3><span class="spacer"></span><label class="swl" id="rd-l" style="font-weight:500;color:var(--tx2)">Cadena doble<button type="button" class="tog" role="switch" aria-checked="${S.dual}" aria-labelledby="rd-l" data-act="dual" data-fid="dual2"><i></i></button></label></div>${routing}</section>`;
+  const tb = (k, t) => `<button type="button" role="tab" id="tab-${k}" data-act="tab" data-v="${k}" data-fid="tab-${k}" aria-selected="${tab === k}" aria-controls="pan" tabindex="${tab === k ? 0 : -1}">${t}</button>`;
+  let pan;
+  if (tab === 'scenes') pan = `<div class="panel" id="pan" role="tabpanel" aria-labelledby="tab-scenes" tabindex="0" style="--rows:${rows.length}"><table><caption class="vh">Qué cambia cada escena respecto a BASE</caption><thead><tr><th scope="col">Bloque<span class="hide-s"> · parámetro</span></th>${cols.map(s => `<th scope="col"><button type="button" data-act="scene" data-v="${s}" data-fid="th-${s}" aria-pressed="${S.scene === s}"${s === 'BASE' ? '' : ` aria-label="Escena ${s}"`}>${s}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` +
+    `<p class="note">Una escena solo enciende o apaga bloques y cambia sus parámetros; no cambia modelos ni el orden. E a H están vacías.</p></div>`;
+  else {
+    let routing = `<div class="rr"><span>Cadena</span> <b>en serie, ${ORDER.length} bloques</b></div><div class="rr"><span>Loop de efectos</span> <b>sin usar en este preset</b></div><p class="note">Con Cadena doble la señal se divide en dos ramas que suenan a la vez (A y B) y se vuelven a mezclar con BLEND, ALIGN, fase y pan.</p>`;
+    if (S.dual) {
+      const { g, i } = where('SND'), l = d[g], j = l.indexOf('RTN'), last = a => a.filter(isBlk).pop(), skip = d.loopMode === 'serie' ? loopBetween() : [];
+      const sp = last(l.slice(0, i)), rp = last(l.slice(0, j)), nx = l.slice(j + 1).find(isBlk), at = b => (b ? 'tras <b>' + b + '</b>' : g === 'in' ? 'tras <b>la entrada</b>' : 'tras <b>la mezcla</b>');
+      const pos = j === i + 1 ? (sp && nx ? `Entre <b>${sp}</b> y <b>${nx}</b>` : `${cap1(at(sp))}`) : `Sale ${at(sp)}, vuelve ${at(rp)}`, full = `SEND ${at(sp)}, RETURN ${at(rp)}${skip.length ? '; en serie la señal salta ' + skip.join(', ') : ''}`.replace(/<\/?b>/g, '');
+      routing = `<div class="rt"><div class="rr wide" title="${full}"><span class="two"><span>Loop de efectos</span><span>${pos}</span></span><span class="seg" role="group" aria-label="Modo del loop de efectos">${['serie', 'paralelo'].map(m => `<button type="button" data-act="loop" data-v="${m}" data-fid="lp-${m}" aria-pressed="${d.loopMode === m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</span></div>` +
+        rng('blend', 'BLEND', 0, 100, d.blend, d.blend) + rng('align', 'ALIGN', -32, 32, d.align, signed(d.align)) + rng('panA', 'Pan A', -100, 100, d.panA, signed(d.panA)) + rng('panB', 'Pan B', -100, 100, d.panB, signed(d.panB)) +
+        `<div class="rr"><span>Divide tras</span> <b>${last(d.in) || 'la entrada'}</b></div><div class="rr"><span id="ph-l">Invertir fase B</span><button type="button" class="tog" role="switch" aria-checked="${d.phaseB}" aria-labelledby="ph-l" data-act="phase" data-fid="phase"><i></i></button></div></div>`;
+    }
+    pan = `<div class="panel rt-p" id="pan" role="tabpanel" aria-labelledby="tab-routing" tabindex="0"><div class="rr"><h3 class="cap" id="rt-l">Enrutamiento${S.dual ? '<span class="hide-s"> · ejemplo</span>' : ''}</h3><span class="spacer"></span><label class="swl" id="rd-l" style="font-weight:500;color:var(--tx2)">Cadena doble<button type="button" class="tog" role="switch" aria-checked="${S.dual}" aria-labelledby="rd-l" data-act="dual" data-fid="dual2"><i></i></button></label></div>${routing}</div>`;
+  }
+  $('#side').innerHTML = `<div class="tabs" role="tablist" aria-label="Escenas y enrutamiento">${tb('scenes', 'Cambios por escena')}${tb('routing', `Enrutamiento <em>· ${S.dual ? 'doble' : 'serie'}</em>`)}</div>${pan}`;
 }
 /* ---------- Preset management: every write to the pedal makes an automatic backup first ---------- */
 function backup(why) { L.backups.unshift({ k: 'Automático', t: now(), why, snap: SLOTS.slice() }); L.backups.length = Math.min(L.backups.length, 4); }
@@ -1141,9 +1451,14 @@ function dialogHtml() {
 }
 
 function render() {
+  /* never rebuild the chain under a drag; a frozen demo drag is drawn again at the end */
+  if (DG && DG.on && !DG.frozen) return;
+  if (DG) { dragClean(); if (DG.ghost) DG.ghost.remove(); DG = null; }
   const fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fid : null;
   const E = eff(S.scene, true), dlg = $('#dlg');
   renderChrome(); renderScenes(E); renderFlow(E); renderInspector(E); renderSide(); renderLib();
+  splitInfo(); showMsg();
+  if (S.fdemo) demoFlowDrag();
   if (L.confirm) { if (!dlg.open) { dlg.innerHTML = dialogHtml(); dlg.showModal(); } return; }
   if (dlg.open) dlg.close();
   const want = L.focus || fid; L.focus = null;
@@ -1177,6 +1492,10 @@ const ACT = {
   'psw': b => edit(S.sel, b.dataset.p, eff(S.scene, true)[S.sel].params[b.dataset.p] ? 0 : 1),
   'loop': b => { DUAL.loopMode = b.dataset.v; },
   'phase': () => { DUAL.phaseB = !DUAL.phaseB; },
+  'tab': b => { UI.tab = b.dataset.v; SS.set('tab', UI.tab); },
+  'zoom': b => zoomStep(+b.dataset.v),
+  'fit': () => setZoom(100),
+  'p-fdrag': () => { S.fdemo = !S.fdemo; },
   /* library */
   'src': b => { if (L.src !== b.dataset.v) { L.src = b.dataset.v; L.sel.clear(); L.last = null; L.rename = null; L.q = ''; $('#q').value = ''; $('#liblist').scrollTop = 0; } },
   'multi': () => { L.multi = !L.multi; L.sel.clear(); L.last = null; L.rename = null; },
@@ -1196,8 +1515,11 @@ const ACT = {
   'p-lib': b => libDemo(b.dataset.v)
 };
 document.addEventListener('click', e => {
+  /* the click that ends a drag is not a click on the tile */
+  if (performance.now() - UI.dragAt < 150) return;
   const b = e.target.closest('[data-act]');
   let dirty = false;
+  if (S.fdemo && !(b && b.dataset.act === 'p-fdrag')) { S.fdemo = false; dirty = true; }
   if (L.menu && !e.target.closest('#menu, [data-act="menu"], [data-act="p-lib"]')) { L.menu = null; dirty = true; }
   if (b && ACT[b.dataset.act] && b.getAttribute('aria-disabled') !== 'true') { ACT[b.dataset.act](b, e); dirty = true; }
   if (dirty) render();
@@ -1287,6 +1609,8 @@ document.addEventListener('input', e => {
     r.val = clean; $('#ren-c').textContent = clean.length + '/16'; $('#ren-c').classList.toggle('full', clean.length === 16); $('#ren-h').textContent = r.bad || RENH;
     return;
   }
+  /* the prototype has one model per block: the select goes back to it */
+  if (t.dataset.model) { render(); return; }
   if (t.dataset.rng) {
     DUAL[t.dataset.rng] = Number(t.value);
     t.nextElementSibling.textContent = t.dataset.rng === 'blend' ? t.value : signed(Number(t.value));
@@ -1299,19 +1623,167 @@ MQ.addEventListener('change', () => { if (MQ.matches) { UI.docked = S.lib; S.lib
 /* The flow changes width while the library column opens or closes: keep the cables on the tiles, and re-render when the width tier changes */
 let tierRaf = 0;
 new ResizeObserver(() => {
+  if (DG && DG.on) return;
   if (tierNow() !== TIER) { cancelAnimationFrame(tierRaf); tierRaf = requestAnimationFrame(() => render()); }
   else { fitReadouts(); drawWires(); }
 }).observe($('#stage'));
 window.addEventListener('load', drawWires);
 
-/* Deep link used for checks: #dual,live,unsaved,edit,par,library=hidden|shown,scene=A,sel=AMP,src=mac,demo=menu|rename|drag|multi|confirm|backup */
+/* ---------- Flow: drag and drop of blocks, of the SEND and RETURN handles and of the whole loop ---------- */
+/* DG = the drag in progress. Pointer events, not HTML drag and drop: the indicator, the ghost and the drop zones are plain elements placed from the
+   pointer, so it works the same at any zoom and while the stage scrolls. Nothing re-renders until the drop (a render would rebuild the chain under the pointer) */
+let DG = null;
+/* The slot under a point of the window: the group, the index in that group and where to draw the insertion bar */
+function slotAt(x, y) {
+  const st = $('#stage').getBoundingClientRect();
+  if (x < st.left || x > st.right || y < st.top - 24 || y > st.bottom + 24) return null;
+  let g = 'chain', box = $('#chain'), zone = null;
+  if (S.dual) {
+    const ln = $('#lanes').getBoundingClientRect(), gi = $('#g-in').getBoundingClientRect(), mx = $('#mix').getBoundingClientRect(), la = $('#la').getBoundingClientRect(), lb = $('#lb').getBoundingClientRect();
+    g = x < (gi.right + ln.left) / 2 ? 'in' : x >= mx.left ? 'out' : y < (la.bottom + lb.top) / 2 ? 'a' : 'b';
+    zone = $({ in: '#g-in', a: '#la', b: '#lb', out: '#g-out' }[g]); box = g === 'a' || g === 'b' ? zone.querySelector('.lane-row') : zone;
+  }
+  const its = [...box.children].filter(c => c.matches('.node, .lph')).map(c => c.getBoundingClientRect()), n = its.length;
+  const ref = n ? its[0] : (box.querySelector('.ph') || box).getBoundingClientRect(), gp = parseFloat(getComputedStyle(box).columnGap) || 8;
+  let k = n;
+  for (let i = 0; i < n; i++) if (x < its[i].left + its[i].width / 2) { k = i; break; }
+  const ix = !n ? ref.left - gp / 2 : k === 0 ? its[0].left - gp / 2 : k === n ? its[n - 1].right + gp / 2 : (its[k - 1].right + its[k].left) / 2;
+  return { g, k, ix, top: ref.top, h: parseFloat($('#app').style.getPropertyValue('--tile-h')), zone };
+}
+function dragStart() {
+  const t = DG.tok, loop = t === 'LOOP' || !isBlk(t), g = document.createElement('div'), ins = document.createElement('i');
+  DG.on = true; $('#app').classList.add('dragging'); DG.el.closest('.node, .lph, .loopbox').classList.add('dsrc');
+  /* drop zones, one per group; a loop handle cannot go into a lane */
+  document.querySelectorAll('#g-in, #la, #lb, #g-out').forEach(z => { z.classList.add('dz'); if (loop && z.classList.contains('lane')) z.classList.add('no'); });
+  g.className = 'fghost'; g.setAttribute('aria-hidden', 'true');
+  g.innerHTML = `<b>${t === 'LOOP' ? 'Loop de efectos · SEND y RETURN' : loop ? LOOPN[t] + ' · loop de efectos' : t + ' · ' + P.blocks[t].fx}</b><span class="to"></span>`;
+  if (!loop) g.style.setProperty('--cc', CAT[t][1]);
+  ins.className = 'ins'; ins.style.display = 'none';
+  document.body.append(g); $('#canvas').append(ins); DG.ghost = g; DG.ins = ins;
+}
+function dragMove(x, y) {
+  const g = DG.ghost, t = slotAt(x, y), cv = $('#canvas').getBoundingClientRect(), res = t ? moveTok(DG.tok, t.g, t.k, true) : null, show = !!t && !res.same;
+  DG.x = x; DG.y = y; DG.tgt = t ? { ...t, ...res } : null;
+  document.querySelectorAll('.dz.on').forEach(z => z.classList.remove('on'));
+  if (t && t.zone && !res.why) t.zone.classList.add('on');
+  DG.ins.style.display = show ? 'block' : 'none';
+  if (show) { DG.ins.className = 'ins' + (res.why ? ' bad' : ''); DG.ins.style.left = t.ix - cv.left + 'px'; DG.ins.style.top = t.top - cv.top + 'px'; DG.ins.style.height = t.h + 'px'; }
+  g.classList.toggle('bad', !!t && !!res.why);
+  g.querySelector('.to').textContent = !t ? 'Fuera de la ruta: vuelve a su sitio' : res.why ? '✕ ' + res.why : res.same ? 'Misma posición' : '→ ' + cap1(res.txt);
+  g.style.left = Math.max(4, Math.min(x + 14, innerWidth - g.offsetWidth - 8)) + 'px'; g.style.top = Math.max(4, Math.min(y + 12, innerHeight - g.offsetHeight - 8)) + 'px';
+}
+/* near the left or right edge of the stage the chain scrolls under the pointer (it only can above 100 % zoom) */
+function dragScroll() {
+  cancelAnimationFrame(DG.raf);
+  const st = $('#stage'), r = st.getBoundingClientRect(), v = DG.x < r.left + 44 ? -14 : DG.x > r.right - 44 ? 14 : 0, was = st.scrollLeft;
+  if (!v || DG.y < r.top - 24 || DG.y > r.bottom + 24) return;
+  st.scrollLeft += v;
+  if (st.scrollLeft !== was) { dragMove(DG.x, DG.y); DG.raf = requestAnimationFrame(() => { if (DG && DG.on && !DG.frozen) dragScroll(); }); }
+}
+function dragClean() {
+  if (!DG) return;
+  cancelAnimationFrame(DG.raf);
+  if (DG.ins) DG.ins.remove();
+  document.querySelectorAll('.dz').forEach(z => z.classList.remove('dz', 'on', 'no'));
+  document.querySelectorAll('#chain .dsrc').forEach(z => z.classList.remove('dsrc'));
+  $('#app').classList.remove('dragging');
+}
+/* Drop: a valid slot moves the item and the cables are drawn again; anything else says why (if there is a reason) and the ghost flies back */
+function dragEnd(drop) {
+  const g = DG.ghost, t = DG.tgt, tok = DG.tok, home = DG.el.getBoundingClientRect();
+  dragClean(); DG = null; UI.dragAt = performance.now();
+  if (drop && t && !t.why && !t.same && commitMove(tok, t.g, t.k)) { g.remove(); render(); return; }
+  if (drop && t && t.why) say(t.why, 'bad');
+  g.classList.add('back'); g.style.left = home.left + 'px'; g.style.top = home.top + 'px'; setTimeout(() => g.remove(), 240);
+  render();
+}
+document.addEventListener('pointerdown', e => {
+  const el = e.button === 0 && e.target.closest ? e.target.closest('#chain .tile, #chain .lph, #loopbox') : null;
+  if (el && !DG) DG = { tok: el.dataset.id || el.dataset.drag, el, x0: e.clientX, y0: e.clientY, on: false };
+});
+window.addEventListener('pointermove', e => {
+  if (!DG || DG.frozen) return;
+  if (!DG.on) { if (Math.hypot(e.clientX - DG.x0, e.clientY - DG.y0) < 5) return; dragStart(); }
+  dragMove(e.clientX, e.clientY); dragScroll();
+});
+window.addEventListener('pointerup', () => { if (DG && !DG.frozen) { if (DG.on) dragEnd(true); else DG = null; } });
+window.addEventListener('pointercancel', () => { if (DG && !DG.frozen) { if (DG.on) dragEnd(false); else DG = null; } });
+/* Esc cancels the drag before anything else reacts to the key */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !DG || !DG.on || DG.frozen) return;
+  e.preventDefault(); e.stopPropagation(); dragEnd(false); say('Arrastre cancelado: todo sigue en su sitio.');
+}, true);
+/* Prototype switcher: one frozen moment of a drag, drawn with the same code as a real one */
+function demoFlowDrag() {
+  const tok = S.dual ? (DUAL.b.filter(isBlk).pop() || DUAL.in.filter(isBlk).pop()) : ORDER[7], el = document.querySelector(`#chain .tile[data-id="${tok}"]`);
+  const row = S.dual ? $('#la .lane-row') : $('#chain'), its = [...row.children].filter(c => c.matches('.node, .lph')).map(c => c.getBoundingClientRect());
+  const k = S.dual ? its.length : Math.min(3, its.length - 1), ref = its.length ? its[Math.min(k, its.length - 1)] : (row.querySelector('.ph') || row).getBoundingClientRect();
+  if (!el) return;
+  DG = { tok, el, on: false, frozen: true }; dragStart();
+  dragMove(!its.length ? ref.left + 4 : k >= its.length ? ref.right + 5 : ref.left - 3, ref.top + ref.height * .42);
+}
+
+/* ---------- Flow: keyboard (move, zoom, tabs, splitter) and zoom with the wheel or a pinch ---------- */
+const zoomStep = dir => setZoom(dir > 0 ? Math.floor(UI.zoom / 10) * 10 + 10 : Math.ceil(UI.zoom / 10) * 10 - 10);
+document.addEventListener('keydown', e => {
+  const t = e.target, K = e.key, arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(K);
+  if (!t.closest) return;
+  const item = t.closest('#chain .tile, #chain .lph, #loopbox');
+  if (item && e.altKey && !e.metaKey && !e.ctrlKey && arrow) { e.preventDefault(); kbMove(item.dataset.id || item.dataset.drag, K); render(); return; }
+  /* ⌘/Ctrl with + − 0 zooms the flow while the focus is in it; elsewhere the keys keep their usual meaning */
+  if ((e.metaKey || e.ctrlKey) && t.closest('#flow') && ['+', '=', '-', '_', '0'].includes(K)) { e.preventDefault(); if (K === '0') setZoom(100); else zoomStep(K === '-' || K === '_' ? -1 : 1); return; }
+  if (t.getAttribute('role') === 'tab' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(K)) {
+    e.preventDefault(); UI.tab = K === 'ArrowLeft' || K === 'Home' ? 'scenes' : 'routing'; SS.set('tab', UI.tab); L.focus = 'tab-' + UI.tab; render(); return;
+  }
+  if (t.id === 'split') {
+    const h = $('#flow').offsetHeight, step = e.shiftKey ? 48 : 16;
+    if (K === 'ArrowUp' || K === 'ArrowDown') { e.preventDefault(); setSplit(h + (K === 'ArrowUp' ? -step : step)); render(); }
+    else if (K === 'Home' || K === 'End') { e.preventDefault(); setSplit(K === 'Home' ? SPMIN : 1e4); render(); }
+    else if (K === 'Enter') { e.preventDefault(); resetSplit(); }
+  }
+});
+let zAcc = 0, zRaf = 0;
+$('#flow').addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  zAcc -= e.deltaY * (e.deltaMode ? 4 : .4);
+  const st = $('#stage'), ax = Math.max(0, Math.min(st.clientWidth, e.clientX - st.getBoundingClientRect().left));
+  if (!zRaf) zRaf = requestAnimationFrame(() => { zRaf = 0; const v = Math.min(ZMAX, Math.max(ZMIN, Math.round(UI.zoom + zAcc))); if (v !== UI.zoom) { zAcc = 0; setZoom(v, ax); } });
+}, { passive: false });
+
+/* ---------- Splitter between the flow and the inspector. Automatic until the user moves it; kept per routing for the session ---------- */
+const SPMIN = 132, mode = () => (S.dual ? 'dual' : 'serial');
+function applySplit() { const h = UI.split[mode()]; $('#main').style.setProperty('--flow-row', h ? `minmax(0, ${h}px)` : 'auto'); }
+function splitInfo() {
+  const sp = $('#split'), m = $('#main'), h = $('#flow').offsetHeight, max = Math.max(SPMIN, Math.floor(m.clientHeight - $('.scenes').offsetHeight - sp.offsetHeight - parseFloat(getComputedStyle(m).getPropertyValue('--bot-min'))));
+  sp.setAttribute('aria-valuemin', SPMIN); sp.setAttribute('aria-valuemax', max); sp.setAttribute('aria-valuenow', h);
+  sp.setAttribute('aria-valuetext', UI.split[mode()] ? `Ruta de ${h} píxeles de alto` : `Automático: la ruta ocupa los ${h} píxeles que necesita`);
+}
+function setSplit(h) { UI.split[mode()] = Math.min(+$('#split').getAttribute('aria-valuemax'), Math.max(SPMIN, Math.round(h))); SS.set('split', UI.split); applySplit(); splitInfo(); }
+function resetSplit() { delete UI.split[mode()]; SS.set('split', UI.split); render(); tell('Altura automática: la ruta ocupa lo que necesita.'); }
+let SPL = null;
+$('#split').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const sp = e.currentTarget; SPL = { y: e.clientY, h: $('#flow').offsetHeight }; sp.classList.add('on'); sp.setPointerCapture(e.pointerId); sp.focus(); e.preventDefault();
+});
+$('#split').addEventListener('pointermove', e => { if (SPL) setSplit(SPL.h + e.clientY - SPL.y); });
+const splitDone = e => { if (SPL) { SPL = null; e.currentTarget.classList.remove('on'); render(); } };
+$('#split').addEventListener('pointerup', splitDone);
+$('#split').addEventListener('pointercancel', splitDone);
+$('#split').addEventListener('dblclick', resetSplit);
+/* Deep link used for checks, items separated by "," or "&": #dual,live,unsaved,edit,par,library=hidden|shown,scene=A,sel=AMP,src=mac,
+   demo=menu|rename|drag|multi|confirm|backup|flowdrag, routing=dual|single, zoom=60..150, tab=scenes|routing */
 let demo = null;
-for (const tok of decodeURIComponent(location.hash.slice(1)).split(',').filter(Boolean)) {
+for (const tok of decodeURIComponent(location.hash.slice(1)).split(/[,&]/).filter(Boolean)) {
   const [k, v] = tok.split('=');
   if (k === 'scene' && SCENES.includes(v)) S.scene = v;
   else if (k === 'sel' && ORDER.includes(v)) S.sel = v;
   else if (k === 'src' && v === 'mac') L.src = 'mac';
+  else if (k === 'demo' && (v === 'flowdrag' || v === 'arrastrando')) S.fdemo = true;
   else if (k === 'demo') demo = v;
+  else if (k === 'routing') S.dual = v === 'dual' || v === 'doble';
+  else if (k === 'zoom' && +v) UI.zoom = Math.min(ZMAX, Math.max(ZMIN, Math.round(+v)));
+  else if (k === 'tab') UI.tab = v === 'routing' ? 'routing' : 'scenes';
   else if (k === 'library' || k === 'lib') S.lib = v !== 'hidden';
   else if (k === 'par') DUAL.loopMode = 'paralelo';
   else if (k === 'edit') { if (S.scene === 'BASE') S.scene = 'A'; seedPending(); S.unsaved = true; }
