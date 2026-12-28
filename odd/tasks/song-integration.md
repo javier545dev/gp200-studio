@@ -16,6 +16,7 @@ Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); editor work
   - "Comparar A/B en vivo": "Alterna con una tecla entre el preset original y el editado mientras ajustas."
   - "Macros y mapeo MIDI/teclado": "Una perilla que mueve varios parámetros, más atajos y asignación de un controlador MIDI."
   - "Tempo y práctica por canción": "Fija el BPM de la canción al cargarla y arranca batería y escena para ensayar cada sección."
+- **S9** Third request (user): "creo que podemos tambien agregar un apartado para generar preset a partir de una cancion usando ia como lo hace una web que propusiste". Provider (user): "debe ser ambas o incluso gemini ya que es el mejor para analisis de audio y video, pero si consideras algun otro correcto lo ponemos". Where (user): "Ambos, terminal primero".
 - **S7** Constraints carried over: scenes only document what research supports (no invented song sections); Goaltoday upstream files stay untouched, new editor features live in our own module; backups before any pedal write.
 
 ## Tasks
@@ -33,6 +34,8 @@ Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); editor work
 | T9 | S8 | Editor A/B compare of original vs edited live preset (after hardware check) | blocked | |
 | T10 | S8 | Editor macros (one control -> several params with ranges) + keyboard shortcuts + MIDI controller mapping (after hardware check) | blocked | |
 | T11 | S8 | Song tempo on load + practice mode (drums + scene per section) (after hardware check) | blocked | |
+| T12 | S9 S5 S7 | `tools/suggest.mjs`: AI draft of a song spec (providers: gemini with optional audio/YouTube analysis, claude, openai, prompt-only), validated by the build catalog checks, marked as AI draft | inline | |
+| T13 | S9 | Mac editor panel that uses T12 (after hardware check) | blocked | |
 
 ## Log
 
@@ -46,3 +49,4 @@ Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); editor work
 - **L8** (T7, 23497d4): `node tools/import.mjs <file.prst>... [--artist <name>]` prints a song spec. Rebuilding the 12 imported presets is byte-identical. It errors on a non-preset, a checksum mismatch or an effect id outside the stock catalog (Custom NAM/FX Lab/Drop Tune), with exit 1 and no stdout. RED (module missing, 4 failing) was observed before the code. node --test 35/35. README documents import plus the scene schema and memory estimate. Limit: routing and template bytes are not imported, so they come from the repo template.
 - **L9** (user, 2026-12-28): "toma uno de los creados", clarified as "Plantilla para generar escenas": build the scene file for one of our presets (01-Chocolate, BASE + A-D) from scratch in the Goaltoday format, validated by the editor's own reader, with no pedal write and no firmware test. CoreMIDI showed no ports, so no pedal is connected. Explorer launched to map Mx42SceneSnapshot/ScenePresetBundle construction.
 - **L10** (T3 finding, 2026-12-28): Offline generation for 01-Chocolate is blocked by device-specific catalog state. Validation (`Mx42PresetBundle.Validate`, Services/Mx42PresetTransactions.cs) requires the MX42 profile and, per block, the identity, scene key (`SceneKeyForIdentity`, Model/Mx42Model.cs:331) and mask (`SceneMask`) of the pedal's catalog. For CAB codes with top byte 0x0a (every song: Chocolate CAB = 0x0a000011), the scene key depends on the pedal's CAB map (`HasMx42DeviceCabMap`, set only from a device read, Mx42Model.cs:322). Without that map the editor uses a baseline order, and on the pedal it refuses with "This firmware does not publish the complete CAB map. Read a stable live Scene context to verify this CAB identity". Universal EQ codes also need `EqModels` from the pedal ("Read an EQ NONE preset on the pedal", Mx42Model.cs:334). A file built offline could pass the editor parser and still name the wrong CAB in its scenes. Decision: do not fabricate. One read of a live scene context on the user's GP-200 provides the CAB map and EQ models; after that, generation for every song can run offline. Snapshot layout for the generator is mapped (header 0-63, identity 66 / order 77 / keys 94 / ownership 138, states at 160+664i, BASE 2816, LIVE 3480, bypass +660, CRC32 at 36).
+- **L11** (user, 2026-12-28): S9 request; providers = Gemini (audio/video), Claude, OpenAI, plus a prompt-only mode; terminal first, then the editor.
