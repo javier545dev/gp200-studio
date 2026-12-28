@@ -1,0 +1,107 @@
+{
+  "tolerance": {
+    "db": 0.3,
+    "centroidRatio": 0.03,
+    "durationSec": 0.02
+  },
+  "cases": [
+    {
+      "name": "sine 440",
+      "ffmpeg": [
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:d=2"
+      ],
+      "seconds": 2,
+      "section": null,
+      "expect": {
+        "durationSec": 2,
+        "rmsDb": -21.1,
+        "peakDb": -18.1,
+        "crestDb": 3,
+        "centroidHz": 440,
+        "bandsDb": {
+          "low 80-250 Hz": -87.8,
+          "lowMid 250-800 Hz": 0,
+          "mid 800 Hz-2 kHz": -92.1,
+          "highMid 2-5 kHz": -84.8,
+          "high 5-10 kHz": -85.2
+        }
+      }
+    },
+    {
+      "name": "sine 3000",
+      "ffmpeg": [
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=3000:d=2"
+      ],
+      "seconds": 2,
+      "section": null,
+      "expect": {
+        "durationSec": 2,
+        "rmsDb": -21.1,
+        "peakDb": -17.9,
+        "crestDb": 3.2,
+        "centroidHz": 3000,
+        "bandsDb": {
+          "low 80-250 Hz": -142.8,
+          "lowMid 250-800 Hz": -95.8,
+          "mid 800 Hz-2 kHz": -95.8,
+          "highMid 2-5 kHz": 0,
+          "high 5-10 kHz": -85.1
+        }
+      }
+    },
+    {
+      "name": "sine 440 + 3000",
+      "ffmpeg": [
+        "-filter_complex",
+        "sine=frequency=440:d=3[a];sine=frequency=3000:d=3[b];[a][b]amix"
+      ],
+      "seconds": 3,
+      "section": null,
+      "expect": {
+        "durationSec": 3,
+        "rmsDb": -24.1,
+        "peakDb": -18.1,
+        "crestDb": 6,
+        "centroidHz": 1720,
+        "bandsDb": {
+          "low 80-250 Hz": -90.3,
+          "lowMid 250-800 Hz": -3,
+          "mid 800 Hz-2 kHz": -88.9,
+          "highMid 2-5 kHz": -3,
+          "high 5-10 kHz": -81.7
+        }
+      }
+    },
+    {
+      "name": "section 1-2.5 of 4 s",
+      "ffmpeg": [
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=1000:d=4"
+      ],
+      "seconds": 4,
+      "section": "1-2.5",
+      "expect": {
+        "durationSec": 1.5,
+        "rmsDb": -21.1,
+        "peakDb": -18.1,
+        "crestDb": 3,
+        "centroidHz": 1000,
+        "bandsDb": {
+          "low 80-250 Hz": -101.9,
+          "lowMid 250-800 Hz": -86.2,
+          "mid 800 Hz-2 kHz": 0,
+          "highMid 2-5 kHz": -85,
+          "high 5-10 kHz": -86
+        }
+      }
+    }
+  ]
+}
