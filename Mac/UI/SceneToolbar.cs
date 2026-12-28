@@ -49,6 +49,10 @@ internal sealed class SceneToolbar : StackPanel
         Refresh();
     }
 
+    // Status 4 means Scenes mode is off (upstream: command 1 enables -> status != 4, command 2 disables -> status 4).
+    // BASE is status 5 (SceneMailbox.StatusFor(255)), so recall stays enabled from BASE, as in upstream SceneToolbar.
+    internal const int ScenesOff = 4;
+
     internal static int RecallCommandFor(int scene) => scene is >= 0 and < 4 ? 3 + scene : scene is >= 4 and < 8 ? 7 + scene : throw new ArgumentOutOfRangeException(nameof(scene));
     internal static int CaptureCommandFor(int scene) => scene is >= 0 and < 4 ? 7 + scene : scene is >= 4 and < 8 ? 11 + scene : throw new ArgumentOutOfRangeException(nameof(scene));
 
@@ -112,7 +116,7 @@ internal sealed class SceneToolbar : StackPanel
             Buttons[index].Foreground = selected ? Brushes.White : Brushes.LightGray;
             Buttons[index].FontWeight = selected ? FontWeight.Bold : FontWeight.Normal;
             Buttons[index].IsVisible = index < 4 || Mx42SceneUsb.Universal;
-            Buttons[index].IsEnabled = connected && Status is not null and not 4 && !busy && !paused && (index < 4 || Mx42SceneUsb.Universal);
+            Buttons[index].IsEnabled = connected && Status is not null and not ScenesOff && !busy && !paused && (index < 4 || Mx42SceneUsb.Universal);
         }
     }
 }

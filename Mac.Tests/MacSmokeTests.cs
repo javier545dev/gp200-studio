@@ -97,4 +97,47 @@ public sealed class MacSmokeTests
         var target = new RenderTargetBitmap(new PixelSize(1380, 930));
         target.Render(control);
     }
+
+    [AvaloniaFact]
+    public void Window_without_auto_connect_does_not_reconnect_on_refresh()
+    {
+        Assert.False(new EditorWindow([], autoConnect: false).AutoReconnectEnabled);
+        Assert.True(new EditorWindow([], autoConnect: true).AutoReconnectEnabled);
+    }
+
+    [AvaloniaFact]
+    public void Scene_buttons_stay_enabled_at_base_and_disable_when_scenes_are_off()
+    {
+        var toolbar = new SceneToolbar();
+        toolbar.Session(custom: true, ready: true, slot: 0);
+        toolbar.Confirm(5); // BASE
+        Assert.True(toolbar.Buttons[0].IsEnabled);
+        toolbar.Confirm(SceneToolbar.ScenesOff);
+        Assert.False(toolbar.Buttons[0].IsEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task Save_as_adopts_the_new_file_so_a_later_save_does_not_touch_the_old_one()
+    {
+        var dir = Directory.CreateTempSubdirectory("gp200-saveas-");
+        try
+        {
+            var bytes = new EditorWindow([], autoConnect: false).ExportCurrentBytes();
+            var oldPath = Path.Combine(dir.FullName, "old.prst");
+            var newPath = Path.Combine(dir.FullName, "new.prst");
+            File.WriteAllBytes(oldPath, bytes);
+            File.WriteAllBytes(newPath, []);
+            var stamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(oldPath, stamp);
+            var window = new EditorWindow([oldPath], autoConnect: false);
+
+            window.AdoptSavedPath(newPath);
+            await window.SaveCurrentForTestAsync();
+
+            Assert.Equal(Path.GetFullPath(newPath), window.CurrentPath);
+            Assert.Equal(bytes, File.ReadAllBytes(newPath));
+            Assert.Equal(stamp, File.GetLastWriteTimeUtc(oldPath));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 }

@@ -57,11 +57,12 @@ public sealed partial class EditorWindow : Window
             RenderEmpty();
         SetDisconnected();
 
+        autoReconnect = autoConnect;
         refreshTimer.Tick += async (_, _) => await RefreshDeviceAsync();
         Loaded += async (_, _) =>
         {
             refreshTimer.Start();
-            if (autoConnect)
+            if (autoReconnect)
                 await TryAutoConnectAsync();
         };
         Closed += (_, _) => refreshTimer.Stop();
@@ -168,9 +169,9 @@ public sealed partial class EditorWindow : Window
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         actions.Children.Add(ActionButton(UiText.T("Importar"), () => _ = ImportAsync()));
-        actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = SaveAsync(saveAs: false)));
-        actions.Children.Add(ActionButton(UiText.T("Guardar como"), () => _ = SaveAsync(saveAs: true)));
-        actions.Children.Add(ActionButton(UiText.T("Exportar"), () => _ = SaveAsync(saveAs: true)));
+        actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = SaveAsync(SaveMode.Save)));
+        actions.Children.Add(ActionButton(UiText.T("Guardar como"), () => _ = SaveAsync(SaveMode.SaveAs)));
+        actions.Children.Add(ActionButton(UiText.T("Exportar"), () => _ = SaveAsync(SaveMode.Export)));
         actions.Children.Add(ActionButton(UiText.T("Conectar"), () => _ = ToggleLiveAsync()));
         actions.Children.Add(ActionButton(UiText.T("Deshacer"), () => UndoLastChange()));
         actions.Children.Add(ActionButton(UiText.T("Rehacer"), () => RedoLastChange()));
@@ -320,6 +321,8 @@ public sealed partial class EditorWindow : Window
             return;
         if (live is not null)
         {
+            if (!automatic)
+                autoReconnect = false;
             live = null;
             liveEntry = null;
             liveEdits.Clear();
@@ -333,6 +336,8 @@ public sealed partial class EditorWindow : Window
         {
             var connected = await LiveEditing.ConnectAsync();
             live = connected;
+            if (!automatic)
+                autoReconnect = true;
             OpenSnapshot(connected.Baseline);
             // ConnectAsync performs the MX42 capability probe and records EightScenes in DeviceSession.
             status.Text = CatalogRuntime.Current.IsMx42
@@ -445,11 +450,16 @@ public sealed partial class EditorWindow : Window
         finally { liveBusy = false; }
     }
 
+    // Off when the window was created without auto-connect or the user disconnected; a manual Connect turns it back on.
+    bool autoReconnect;
+    internal bool AutoReconnectEnabled => autoReconnect;
+
     async Task RefreshDeviceAsync()
     {
         if (live is null)
         {
-            await TryAutoConnectAsync();
+            if (autoReconnect)
+                await TryAutoConnectAsync();
             return;
         }
         await RefreshSceneToolbarAsync();
@@ -553,11 +563,13 @@ public sealed partial class EditorWindow : Window
         RenderDocument();
     }
 
-    async Task SaveAsync(bool saveAs)
+    internal enum SaveMode { Save, SaveAs, Export }
+
+    async Task SaveAsync(SaveMode mode)
     {
         if (current is null)
             return;
-        if (!saveAs && current.Path.EndsWith(".prst", StringComparison.OrdinalIgnoreCase) && File.Exists(current.Path))
+        if (mode == SaveMode.Save && current.Path.EndsWith(".prst", StringComparison.OrdinalIgnoreCase) && File.Exists(current.Path))
         {
             await File.WriteAllBytesAsync(current.Path, current.Document.ToBytes());
             current.Original = current.Document.ToBytes();
@@ -567,17 +579,42 @@ public sealed partial class EditorWindow : Window
         }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = UiText.T("Exportar preset"),
+            Title = mode == SaveMode.Export ? UiText.T("Exportar preset") : UiText.T("Guardar preset como"),
             SuggestedFileName = Path.GetFileNameWithoutExtension(current.Path) + "-replica.prst",
             DefaultExtension = "prst",
             FileTypeChoices = [new FilePickerFileType("GP-200 preset") { Patterns = ["*.prst"] }]
         });
         if (file is null)
             return;
-        await using var stream = await file.OpenWriteAsync();
-        await stream.WriteAsync(current.Document.ToBytes());
-        status.Text = UiText.T("Copia exportada: ") + file.Name;
+        await using (var stream = await file.OpenWriteAsync())
+            await stream.WriteAsync(current.Document.ToBytes());
+        if (mode == SaveMode.Export || file.TryGetLocalPath() is not { } local)
+        {
+            status.Text = UiText.T("Copia exportada: ") + file.Name;
+            return;
+        }
+        AdoptSavedPath(local);
+        status.Text = UiText.T("Preset guardado como: ") + file.Name;
+        RenderDocument();
     }
+
+    // Save As makes the new file the current entry, so a later Save writes there and not to the old source.
+    internal void AdoptSavedPath(string path)
+    {
+        if (current is null)
+            return;
+        var bytes = current.Document.ToBytes();
+        var adopted = new LibraryEntry { Path = Path.GetFullPath(path), Original = bytes, Document = new PresetDocument(bytes), PresetCatalog = current.PresetCatalog };
+        int index = entries.IndexOf(current);
+        if (index >= 0)
+            entries[index] = adopted;
+        else
+            entries.Add(adopted);
+        current = adopted;
+    }
+
+    internal string? CurrentPath => current?.Path;
+    internal Task SaveCurrentForTestAsync() => SaveAsync(SaveMode.Save);
 
     internal byte[] ExportCurrentBytes() => current?.Document.ToBytes() ?? throw new InvalidOperationException("No document is open.");
     internal void RequestDragReorderForTest(byte module, int target) => workspace?.RequestMove(module, target);
