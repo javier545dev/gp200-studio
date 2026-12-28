@@ -2,6 +2,7 @@
 // Ask an AI model for a GP-200 preset draft of a song, validate it with the build rules and write a song spec.
 // Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>]
 //        [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]
+//        node tools/suggest.mjs --refine <spec.json> "<feedback>" [--provider ...] [--out <spec.json>]
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
 import { SLOT_MODULES } from './lib/prst.mjs';
@@ -9,7 +10,7 @@ import { buildSong } from './lib/song.mjs';
 import { decodeAudio, describeFeatures, measureAudio, parseSection, sectionWav } from './lib/audio.mjs';
 
 const USAGE =
-  'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]';
+  'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]\n       node tools/suggest.mjs --refine <spec.json> "<feedback>" [--provider ...] [--model <id>] [--response <file>] [--out <spec.json>]';
 const MAX_ATTEMPTS = 3;
 // Gemini caps the whole inline request at 20 MB; base64 adds a third, and the prompt needs room too.
 const MAX_INLINE_AUDIO = 14 * 1024 * 1024;
@@ -27,7 +28,7 @@ const PROVIDERS = {
 const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/m4a', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg' };
 
 function parseArgs(argv) {
-  const args = { request: null, provider: null, model: null, youtube: null, audio: null, section: null, response: null, out: null };
+  const args = { request: null, provider: null, model: null, youtube: null, audio: null, section: null, response: null, out: null, refine: null };
   const value = (i, flag) => {
     if (argv[i + 1] === undefined) throw new Error(`${flag} needs a value`);
     return argv[i + 1];
@@ -35,14 +36,15 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') return { help: true };
-    if (['--provider', '--model', '--youtube', '--audio', '--section', '--response', '--out'].includes(a)) {
+    if (['--provider', '--model', '--youtube', '--audio', '--section', '--response', '--out', '--refine'].includes(a)) {
       args[a.slice(2)] = value(i, a);
       i++;
     } else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else if (!args.request) args.request = a;
     else throw new Error(`unexpected argument "${a}"`);
   }
-  if (!args.request) throw new Error('missing "<song - artist>"');
+  if (!args.request) throw new Error(args.refine ? 'missing "<feedback>"' : 'missing "<song - artist>"');
+  if (args.refine && (args.audio || args.youtube || args.section)) throw new Error('--refine cannot be combined with --audio, --youtube or --section');
   args.provider ??= 'gemini';
   if (!PROVIDERS[args.provider]) throw new Error(`unknown provider "${args.provider}"`);
   if (args.youtube && args.audio) throw new Error('use --youtube or --audio, not both');
@@ -324,6 +326,49 @@ function check(text, template) {
   return song;
 }
 
+// ---------- refine ----------
+
+/** The song spec back in the provider-neutral draft shape, so the model edits what it would return. */
+function toDraft(song, notes) {
+  const list = (params = {}) => Object.entries(params).map(([name, value]) => ({ name, value }));
+  return {
+    file: song.file,
+    name: song.name,
+    song: song.song,
+    album: song.album,
+    bpm: song.bpm,
+    guitar: song.guitar,
+    notes: notes ?? '',
+    blocks: Object.fromEntries(Object.entries(song.blocks).map(([m, b]) => [m, { effect: b.effect, on: b.on, params: list(b.params) }])),
+    scenes: Object.entries(song.scenes ?? {}).map(([id, sc]) => ({
+      id,
+      label: sc.label,
+      changes: Object.entries(sc.changes).map(([block, c]) => ({ block, on: c.on ?? null, params: list(c.params) })),
+    })),
+  };
+}
+
+function readRefine(path) {
+  let spec;
+  try {
+    spec = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    throw new Error(`could not read ${path}`);
+  }
+  const count = Array.isArray(spec?.songs) ? spec.songs.length : 0;
+  if (count !== 1) throw new Error(`--refine needs a spec with one song (${path} has ${count})`);
+  return { spec, song: spec.songs[0] };
+}
+
+const refinePrompt = (prompt, draft, feedback) =>
+  `${prompt}\n\nCurrent preset (JSON, same schema):\n${JSON.stringify(draft)}\n\nRevise it with this feedback from the player: ${feedback}\nChange only what the feedback needs and keep the rest as it is. Return the complete JSON object.`;
+
+/** Next free "<name>-rN.json" next to the refined file, chosen before any billed request. */
+function nextRefinePath(path) {
+  const base = path.replace(/\.json$/i, '').replace(/-r\d+$/, '');
+  for (let n = 1; ; n++) if (!existsSync(`${base}-r${n}.json`)) return `${base}-r${n}.json`;
+}
+
 // ---------- main ----------
 
 async function main() {
@@ -336,7 +381,13 @@ async function main() {
   if (args.out && existsSync(args.out)) throw new Error(`${args.out} already exists; choose another --out`);
   const template = readFileSync(new URL('./data/template.prst', import.meta.url));
   const recording = recordingFor(args);
-  const prompt = basePrompt(args.request, Boolean(recording.part || recording.features), recording.measured);
+  const original = args.refine ? readRefine(args.refine) : null;
+  const request = original ? original.song.source?.request ?? `${original.song.song ?? original.song.name} - ${original.spec.artist}` : args.request;
+  const draftNotes = original ? original.spec.notes?.filter((n) => !/^AI draft \(/.test(n)).join(' ') : null;
+  const prompt = original
+    ? refinePrompt(basePrompt(request, false, null), toDraft(original.song, draftNotes), args.request)
+    : basePrompt(request, Boolean(recording.part || recording.features), recording.measured);
+  const fixedOut = args.out ?? (original ? nextRefinePath(args.refine) : null);
 
   if (args.provider === 'prompt' && !args.response) {
     process.stdout.write(`${prompt}\n\nJSON schema:\n${JSON.stringify(DRAFT_SCHEMA, null, 2)}\n`);
@@ -367,14 +418,15 @@ async function main() {
     if (!song) throw new Error(`AI draft still invalid after ${MAX_ATTEMPTS} attempts: ${lastError}`);
   }
 
-  const out = args.out ?? `songs/ai/${song.file}.json`;
+  const out = fixedOut ?? `songs/ai/${song.file}.json`;
   const { notes, ...rest } = song;
-  rest.source = { type: 'ai-draft', provider: args.provider, model: args.model, request: args.request };
+  rest.source = { ...(original?.song.source ?? {}), type: 'ai-draft', provider: args.provider, model: args.model, request };
+  if (original) Object.assign(rest.source, { refinedFrom: args.refine, feedback: args.request });
   if (args.youtube || args.audio) rest.source.recording = args.youtube ?? args.audio;
   if (args.section) rest.source.section = args.section;
   if (recording.features) rest.source.features = recording.features;
   const spec = {
-    artist: args.request.includes(' - ') ? args.request.split(' - ').slice(1).join(' - ') : 'AI draft',
+    artist: original?.spec.artist ?? (request.includes(' - ') ? request.split(' - ').slice(1).join(' - ') : 'AI draft'),
     author: AUTHOR,
     notes: [`AI draft (${args.provider}, ${args.model}): not researched. Check the tone by ear before using it live.`, ...(notes ? [notes] : [])],
     songs: [rest],
@@ -387,7 +439,7 @@ async function main() {
     if (err.code === 'EEXIST') throw new Error(`${out} already exists; choose another --out`);
     throw err;
   }
-  console.log(`Wrote AI draft "${song.name}" to ${out} (${args.provider}, ${args.model}, ${attempts} attempt${attempts === 1 ? '' : 's'})`);
+  console.log(`Wrote ${original ? 'refined' : 'AI'} draft "${song.name}" to ${out} (${args.provider}, ${args.model}, ${attempts} attempt${attempts === 1 ? '' : 's'})`);
 }
 
 main().catch((err) => {

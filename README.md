@@ -42,6 +42,7 @@ ANTHROPIC_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider cla
 OPENAI_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider openai
 node tools/suggest.mjs "Robbers - The 1975" --provider prompt > prompt.txt   # paste into any chat
 node tools/suggest.mjs "Robbers - The 1975" --provider prompt --response answer.json
+node tools/suggest.mjs --refine songs/ai/robbers.json "darker, less chorus" --provider claude
 node tools/build.mjs songs/ai/<file>.json
 ```
 
@@ -73,6 +74,11 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
   so a clash there is refused at write time (the call is already billed).
 - Default models follow the providers' docs as of 2026-12 (`gemini-helium`, `claude-opus-5-6`,
   `gpt-6.3-astra`); use `--model` to change them.
+- `--refine <spec.json> "<feedback>"` sends an existing one-song draft back with your feedback
+  ("darker", "less gain on the chorus") and asks for only the needed changes. The result goes to
+  the next free `<name>-rN.json` next to it (chosen before any request), keeps the original
+  `source` (request, recording, features) and adds `refinedFrom` and `feedback`. The original is
+  never modified. It works with every provider, including `prompt` (+ `--response`).
 - Drafts are marked `source.type: "ai-draft"` and their notes say they are not researched: check
   them by ear before playing live.
 

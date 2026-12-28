@@ -69,7 +69,7 @@ async function runWith(provider, drafts, args, env = {}, status = 200) {
   return { code, stdout, stderr, requests };
 }
 
-const USAGE = 'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]';
+const USAGE = 'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]\n       node tools/suggest.mjs --refine <spec.json> "<feedback>" [--provider ...] [--model <id>] [--response <file>] [--out <spec.json>]';
 
 test('claude draft is validated, marked as AI draft and builds into a preset', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
@@ -311,4 +311,65 @@ test('a failed gemini interaction is reported instead of parsed', async () => {
   const r = await runWith('gemini', [{ __raw: { status: 'failed', steps: [] } }], ['Chocolate - The 1975'], { GEMINI_API_KEY: KEY });
   assert.equal(r.code, 1);
   assert.equal(r.stderr, `error: gemini stopped: failed\n${USAGE}\n`);
+});
+
+/** Write an AI draft spec through prompt mode, the same path a real draft takes. */
+function draftSpec(dir) {
+  const answer = join(dir, 'answer.json');
+  writeFileSync(answer, JSON.stringify(valid));
+  const out = join(dir, 'chocolate.json');
+  const r = spawnSync(process.execPath, [suggest, 'Chocolate - The 1975', '--provider', 'prompt', '--response', answer, '--out', out], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return out;
+}
+
+test('--refine sends the current draft plus the feedback and writes a new numbered file', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const base = draftSpec(dir);
+  const before = readFileSync(base, 'utf8');
+  const darker = structuredClone(valid);
+  darker.blocks.AMP.params.find((p) => p.name === 'Treble').value = 45;
+  const r = await runWith('claude', [darker], ['--refine', base, 'darker, less treble', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(r.code, 0, r.stderr);
+  const out = join(dir, 'chocolate-r1.json');
+  assert.equal(r.stdout, `Wrote refined draft "${valid.name}" to ${out} (claude, claude-opus-5-6, 1 attempt)\n`);
+  const prompt = JSON.stringify(r.requests[0].body.messages);
+  assert.match(prompt, /darker, less treble/);
+  assert.match(prompt, /Current preset/);
+  assert.match(prompt, /J-120 CL/);
+  const refined = JSON.parse(readFileSync(out, 'utf8')).songs[0];
+  assert.equal(refined.blocks.AMP.params.Treble, 45);
+  assert.equal(refined.source.refinedFrom, base);
+  assert.equal(refined.source.feedback, 'darker, less treble');
+  assert.equal(refined.source.request, 'Chocolate - The 1975');
+  assert.equal(readFileSync(base, 'utf8'), before);
+
+  const again = await runWith('claude', [darker], ['--refine', out, 'a bit more delay', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(again.code, 0, again.stderr);
+  assert.match(again.stdout, /chocolate-r2\.json/);
+});
+
+test('--refine needs a spec with exactly one song and no new recording', async () => {
+  const many = fileURLToPath(new URL('../songs/the-1975.json', import.meta.url));
+  const a = await runWith('claude', [valid], ['--refine', many, 'darker', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(a.code, 1);
+  assert.equal(a.requests.length, 0);
+  assert.equal(a.stderr, `error: --refine needs a spec with one song (${many} has 12)\n${USAGE}\n`);
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const base = draftSpec(dir);
+  const b = await runWith('gemini', [valid], ['--refine', base, 'darker', '--youtube', 'https://youtu.be/x'], { GEMINI_API_KEY: KEY });
+  assert.equal(b.requests.length, 0);
+  assert.equal(b.stderr, `error: --refine cannot be combined with --audio, --youtube or --section\n${USAGE}\n`);
+  const c = await runWith('claude', [valid], ['--refine', join(dir, 'nope.json'), 'darker', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(c.requests.length, 0);
+  assert.equal(c.stderr, `error: could not read ${join(dir, 'nope.json')}\n${USAGE}\n`);
+});
+
+test('--refine in prompt mode prints the prompt with the current draft and the feedback', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const base = draftSpec(dir);
+  const r = spawnSync(process.execPath, [suggest, '--refine', base, 'less chorus', '--provider', 'prompt'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /less chorus/);
+  assert.match(r.stdout, /Current preset/);
 });
