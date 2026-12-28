@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Ask an AI model for a GP-200 preset draft of a song, validate it with the build rules and write a song spec.
 // Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>]
-//        [--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]
-import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+//        [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
 import { SLOT_MODULES } from './lib/prst.mjs';
 import { buildSong } from './lib/song.mjs';
+import { decodeAudio, describeFeatures, measureAudio, parseSection, sectionWav } from './lib/audio.mjs';
 
 const USAGE =
-  'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]';
+  'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]';
 const MAX_ATTEMPTS = 3;
 // Gemini caps the whole inline request at 20 MB; base64 adds a third, and the prompt needs room too.
 const MAX_INLINE_AUDIO = 14 * 1024 * 1024;
@@ -26,7 +27,7 @@ const PROVIDERS = {
 const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/m4a', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg' };
 
 function parseArgs(argv) {
-  const args = { request: null, provider: null, model: null, youtube: null, audio: null, response: null, out: null };
+  const args = { request: null, provider: null, model: null, youtube: null, audio: null, section: null, response: null, out: null };
   const value = (i, flag) => {
     if (argv[i + 1] === undefined) throw new Error(`${flag} needs a value`);
     return argv[i + 1];
@@ -34,7 +35,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') return { help: true };
-    if (['--provider', '--model', '--youtube', '--audio', '--response', '--out'].includes(a)) {
+    if (['--provider', '--model', '--youtube', '--audio', '--section', '--response', '--out'].includes(a)) {
       args[a.slice(2)] = value(i, a);
       i++;
     } else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
@@ -44,8 +45,10 @@ function parseArgs(argv) {
   if (!args.request) throw new Error('missing "<song - artist>"');
   args.provider ??= 'gemini';
   if (!PROVIDERS[args.provider]) throw new Error(`unknown provider "${args.provider}"`);
-  if ((args.youtube || args.audio) && args.provider !== 'gemini') throw new Error('--youtube and --audio need --provider gemini');
   if (args.youtube && args.audio) throw new Error('use --youtube or --audio, not both');
+  if (args.youtube && args.provider !== 'gemini') throw new Error('--youtube needs --provider gemini');
+  if (args.section && !args.youtube && !args.audio) throw new Error('--section needs --audio or --youtube');
+  if (args.section) parseSection(args.section);
   if (args.response && args.provider !== 'prompt') throw new Error('--response needs --provider prompt');
   args.model ??= PROVIDERS[args.provider].model;
   return args;
@@ -119,12 +122,13 @@ export const DRAFT_SCHEMA = {
   additionalProperties: false,
 };
 
-function basePrompt(request, hasRecording) {
+function basePrompt(request, hasRecording, measured) {
   return [
     `Design a Valeton GP-200 preset that recreates the main guitar tone of: ${request}.`,
     hasRecording
       ? 'Listen to the attached recording and base the tone on what you hear (gain, EQ, modulation, delay, reverb), then refine it with what is known about the guitarist\'s gear.'
       : 'Base it on what is publicly known about the guitarist\'s gear and the recorded tone.',
+    ...(measured ? [measured] : []),
     'Rules:',
     '- Use ONLY effect names and parameter names from the catalog below, in the block they are listed under, with values inside the shown ranges (or option ids for {…} params).',
     '- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.',
@@ -232,14 +236,26 @@ const ask = {
   },
 };
 
+/**
+ * Measure the local recording (or its section) with code; Gemini also gets the same section as WAV to listen to.
+ * Returns { part, measured, features } where part is the model input (or null).
+ */
 function recordingFor(args) {
-  if (args.youtube) return { type: 'video', uri: args.youtube };
-  if (!args.audio) return null;
-  const mime = AUDIO_TYPES[extname(args.audio).toLowerCase()];
-  if (!mime) throw new Error(`unsupported audio type ${extname(args.audio) || '(none)'}; use ${Object.keys(AUDIO_TYPES).join(' ')}`);
-  if (statSync(args.audio).size > MAX_INLINE_AUDIO) throw new Error('audio file is over 14 MB; use a shorter excerpt or --youtube');
-  const bytes = readFileSync(args.audio);
-  return { type: 'audio', data: bytes.toString('base64'), mime_type: mime };
+  const section = args.section ? parseSection(args.section) : null;
+  if (args.youtube) {
+    const part = { type: 'video', uri: args.youtube };
+    return { part, measured: args.section ? `Focus on ${args.section} of the video.` : null, features: null };
+  }
+  if (!args.audio) return { part: null, measured: null, features: null };
+  if (!AUDIO_TYPES[extname(args.audio).toLowerCase()]) {
+    throw new Error(`unsupported audio type ${extname(args.audio) || '(none)'}; use ${Object.keys(AUDIO_TYPES).join(' ')}`);
+  }
+  const features = measureAudio(decodeAudio(args.audio, section));
+  const measured = describeFeatures(features, args.section);
+  if (args.provider !== 'gemini') return { part: null, measured, features };
+  const wav = sectionWav(args.audio, section);
+  if (wav.length > MAX_INLINE_AUDIO) throw new Error('the audio section is over 14 MB as WAV; use a shorter --section');
+  return { part: { type: 'audio', data: wav.toString('base64'), mime_type: 'audio/wav' }, measured, features };
 }
 
 // ---------- draft -> song ----------
@@ -320,7 +336,7 @@ async function main() {
   if (args.out && existsSync(args.out)) throw new Error(`${args.out} already exists; choose another --out`);
   const template = readFileSync(new URL('./data/template.prst', import.meta.url));
   const recording = recordingFor(args);
-  const prompt = basePrompt(args.request, Boolean(recording));
+  const prompt = basePrompt(args.request, Boolean(recording.part || recording.features), recording.measured);
 
   if (args.provider === 'prompt' && !args.response) {
     process.stdout.write(`${prompt}\n\nJSON schema:\n${JSON.stringify(DRAFT_SCHEMA, null, 2)}\n`);
@@ -340,7 +356,7 @@ async function main() {
     let lastError = null;
     while (!song && attempts < MAX_ATTEMPTS) {
       attempts++;
-      const answer = await ask[args.provider]({ model: args.model, key, text, recording });
+      const answer = await ask[args.provider]({ model: args.model, key, text, recording: recording.part });
       try {
         song = check(answer, template);
       } catch (err) {
@@ -355,6 +371,8 @@ async function main() {
   const { notes, ...rest } = song;
   rest.source = { type: 'ai-draft', provider: args.provider, model: args.model, request: args.request };
   if (args.youtube || args.audio) rest.source.recording = args.youtube ?? args.audio;
+  if (args.section) rest.source.section = args.section;
+  if (recording.features) rest.source.features = recording.features;
   const spec = {
     artist: args.request.includes(' - ') ? args.request.split(' - ').slice(1).join(' - ') : 'AI draft',
     author: AUTHOR,

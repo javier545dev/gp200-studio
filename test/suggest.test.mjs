@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tone } from './helpers/tone.mjs';
 
 const suggest = fileURLToPath(new URL('../tools/suggest.mjs', import.meta.url));
 const build = fileURLToPath(new URL('../tools/build.mjs', import.meta.url));
@@ -68,7 +69,7 @@ async function runWith(provider, drafts, args, env = {}, status = 200) {
   return { code, stdout, stderr, requests };
 }
 
-const USAGE = 'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]';
+const USAGE = 'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]';
 
 test('claude draft is validated, marked as AI draft and builds into a preset', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
@@ -162,11 +163,34 @@ test('gemini sends a YouTube recording for audio analysis', async () => {
   assert.equal(req.body.response_format.mime_type, 'application/json');
 });
 
-test('recordings are only accepted with gemini', async () => {
+test('a YouTube recording is only accepted with gemini', async () => {
   const r = await runWith('claude', [valid], ['Chocolate - The 1975', '--provider', 'claude', '--youtube', 'https://youtu.be/x'], { ANTHROPIC_API_KEY: KEY });
   assert.equal(r.code, 1);
   assert.equal(r.requests.length, 0);
-  assert.equal(r.stderr, `error: --youtube and --audio need --provider gemini\n${USAGE}\n`);
+  assert.equal(r.stderr, `error: --youtube needs --provider gemini\n${USAGE}\n`);
+});
+
+test('any provider gets measured audio features; only the section is measured', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const audio = tone(dir, 'take.wav', 'sine=frequency=440', 3);
+  const out = join(dir, 's.json');
+  const r = await runWith('claude', [valid], ['Chocolate - The 1975', '--provider', 'claude', '--audio', audio, '--section', '0:01-0:02', '--out', out], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(r.code, 0, r.stderr);
+  const prompt = JSON.stringify(r.requests[0].body.messages);
+  assert.match(prompt, /Measured from the recording by code/);
+  assert.match(prompt, /spectral centroid: 4\d\d Hz/);
+  assert.doesNotMatch(JSON.stringify(r.requests[0].body), /"type":"audio"/);
+  const source = JSON.parse(readFileSync(out, 'utf8')).songs[0].source;
+  assert.equal(source.recording, audio);
+  assert.equal(source.section, '0:01-0:02');
+  assert.ok(Math.abs(source.features.durationSec - 1) < 0.05, source.features.durationSec);
+});
+
+test('--section needs a recording', async () => {
+  const r = await runWith('claude', [valid], ['Chocolate - The 1975', '--provider', 'claude', '--section', '1:00-1:10'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(r.code, 1);
+  assert.equal(r.requests.length, 0);
+  assert.equal(r.stderr, `error: --section needs --audio or --youtube\n${USAGE}\n`);
 });
 
 test('prompt mode prints the prompt and validates a pasted answer without network', async () => {
@@ -259,13 +283,15 @@ for (const [title, mutate, message] of [
   });
 }
 
-test('gemini sends an audio file inline with its mime type', async () => {
+test('gemini also gets the measured section as inline WAV audio', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
-  const audio = join(dir, 'riff.mp3');
-  writeFileSync(audio, Buffer.from('ID3fake'));
+  const audio = tone(dir, 'riff.wav', 'sine=frequency=440', 2);
   const r = await runWith('gemini', [valid], ['Chocolate - The 1975', '--audio', audio, '--out', join(dir, 's.json')], { GEMINI_API_KEY: KEY });
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(r.requests[0].body.input.find((p) => p.type === 'audio'), { type: 'audio', data: Buffer.from('ID3fake').toString('base64'), mime_type: 'audio/mpeg' });
+  const part = r.requests[0].body.input.find((p) => p.type === 'audio');
+  assert.equal(part.mime_type, 'audio/wav');
+  assert.equal(Buffer.from(part.data, 'base64').toString('ascii', 0, 4), 'RIFF');
+  assert.match(r.requests[0].body.input[0].text, /Measured from the recording by code/);
   assert.equal(r.requests[0].headers['api-revision'], '2026-05-20');
 });
 

@@ -53,8 +53,15 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
   must match a JSON schema. Every draft goes through the same checks as the build (effects,
   parameter ranges, scenes, scene memory); an invalid draft is sent back with the error, up to
   3 attempts, and nothing is written if it is still invalid.
-- Gemini (default) can listen to the recording: `--youtube <public url>` or `--audio <file>`
-  (mp3, wav, m4a, aac, flac, ogg, up to 14 MB so the base64 request stays under Gemini's 20 MB). Claude and OpenAI work from the song name.
+- `--audio <file>` (mp3, wav, m4a, aac, flac, ogg; needs ffmpeg) is measured by code for every
+  provider: level, crest factor (compression/distortion), spectral centroid (brightness) and energy
+  in five bands from 80 Hz to 10 kHz go into the prompt as numbers. Gemini also gets the same audio
+  as WAV to listen to (up to 14 MB, so the base64 request stays under its 20 MB limit).
+  `--section 1:30-2:10` measures and sends only that part; an isolated guitar track gives the best
+  numbers, a full mix also counts bass, drums and vocals. The measurements are stored in
+  `source.features` of the draft.
+- `--youtube <public url>` works with Gemini only (the video is not downloaded or measured
+  locally); `--section` is then passed as an instruction.
 - `prompt` makes no network call: it prints the prompt and schema, and `--response` validates an
   answer pasted from any chat (code fences and surrounding text are ignored).
 - API keys are read only from `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, are sent
