@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildSong } from '../lib/song.mjs';
 import { check } from '../lib/draft.mjs';
-import { decodeAudio, measureAudio, parseSection } from '../lib/audio.mjs';
+import { decodeAudio, describeFeatures, measureAudio, parseSection } from '../lib/audio.mjs';
+import { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } from '../lib/prompt.mjs';
 
 const root = new URL('../../', import.meta.url);
 const template = readFileSync(new URL('tools/data/template.prst', root));
@@ -97,8 +98,26 @@ const audioVectors = audioCases.map(([name, source, seconds, section]) => {
   return { name, ffmpeg: graph, seconds, section, expect: measureAudio(decodeAudio(file, section ? parseSection(section) : null)) };
 });
 
+// 4. Prompts and schemas sent to the models
+const request = 'Chocolate - The 1975';
+const features = { durationSec: 1.5, rmsDb: -3, peakDb: 0, crestDb: 3, centroidHz: 1000, bandsDb: { 'low 80-250 Hz': -40.2, 'lowMid 250-800 Hz': -20.5, 'mid 800 Hz-2 kHz': -0.1, 'highMid 2-5 kHz': -30, 'high 5-10 kHz': -55.3 } };
+const plain = basePrompt(request, false, null);
+const prompts = {
+  request,
+  features,
+  basePlain: plain,
+  baseMeasured: basePrompt(request, true, describeFeatures(features, '0:01-0:02')),
+  baseYoutubeSection: basePrompt(request, true, 'Focus on 1:00-1:30 of the video.'),
+  repair: repairPrompt(plain, 'PREVIOUS ANSWER', 'AMP J-120 CL: Gain=150 outside 0..100'),
+  refineDraft: toDraft(base, 'Bright clean amp.'),
+  refine: refinePrompt(plain, toDraft(base, 'Bright clean amp.'), 'darker, less chorus'),
+  draftSchema: DRAFT_SCHEMA,
+  claudeSchema: CLAUDE_SCHEMA,
+};
+
 const write = (name, data) => writeFileSync(new URL(`fixtures/ai/${name}`, root), `${JSON.stringify(data, null, 2)}\n`);
 write('songs.json', songVectors);
 write('drafts.json', draftVectors);
+write('prompts.json', prompts);
 write('audio.json', { tolerance: { db: 0.3, centroidRatio: 0.03, durationSec: 0.02 }, cases: audioVectors });
 console.log(`songs ${songVectors.length}, drafts ${draftVectors.length}, audio ${audioVectors.length}`);

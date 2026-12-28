@@ -52,3 +52,18 @@ for (const v of audio.cases) {
     }
   });
 }
+
+test('contract prompts and schemas match the JS prompt builders', async () => {
+  const { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } = await import('../tools/lib/prompt.mjs');
+  const { describeFeatures } = await import('../tools/lib/audio.mjs');
+  const p = fixture('prompts.json');
+  const song = JSON.parse(readFileSync(new URL('../songs/the-1975.json', import.meta.url), 'utf8')).songs[0];
+  assert.equal(basePrompt(p.request, false, null), p.basePlain);
+  assert.equal(basePrompt(p.request, true, describeFeatures(p.features, '0:01-0:02')), p.baseMeasured);
+  assert.equal(basePrompt(p.request, true, 'Focus on 1:00-1:30 of the video.'), p.baseYoutubeSection);
+  assert.equal(repairPrompt(p.basePlain, 'PREVIOUS ANSWER', 'AMP J-120 CL: Gain=150 outside 0..100'), p.repair);
+  assert.deepEqual(toDraft(song, 'Bright clean amp.'), p.refineDraft);
+  assert.equal(refinePrompt(p.basePlain, p.refineDraft, 'darker, less chorus'), p.refine);
+  assert.deepEqual(DRAFT_SCHEMA, p.draftSchema);
+  assert.deepEqual(CLAUDE_SCHEMA, p.claudeSchema);
+});
