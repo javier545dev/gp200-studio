@@ -1,0 +1,1177 @@
+{
+  "artist": "The 1975",
+  "author": "gp200-presets",
+  "notes": [
+    "Starting points inspired by the recorded guitar parts, not transcriptions. Adam Hann's core sound is a bright clean amp (Roland JC-120 / Fender Twin) with a stereo chorus (MXR M134), compression and short delays; the heavier songs add a Rat or a fuzz.",
+    "Delay times are fixed in milliseconds from an approximate tempo (Sync OFF). Tap tempo or adjust Time if your version of the song differs.",
+    "Levels are not matched against a real rig: set the VOL block per preset at rehearsal volume.",
+    "EXP 1 controls the VOL block on every preset (device default), handy for volume swells.",
+    "Scenes (Custom 0.8.4 only): the saved preset is BASE; the firmware supports up to eight captured scenes A-H plus BASE. These guides list only research-documented sections (A-D), leaving E-H free for your own variations."
+  ],
+  "songs": [
+    {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Dry rhythm: MOD off, DLY Mix 8.",
+        "B": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+        "C": "Big chorus: MOD Depth 65, RVB Mix 30.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "02-The-Sound",
+      "name": "75 The Sound",
+      "song": "The Sound",
+      "album": "I like it when you sleep... (2016)",
+      "bpm": 120,
+      "guitar": "Bridge+middle single coil, staccato funk chords.",
+      "blocks": {
+        "PRE": {
+          "effect": "S-Comp",
+          "on": true,
+          "params": {
+            "Threshold": 35,
+            "Ratio": 55,
+            "Volume": 55,
+            "Attack": 30,
+            "Release": 40,
+            "Tone": 60,
+            "Blend": 70
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Blues OD",
+          "on": false,
+          "params": {
+            "Gain": 35,
+            "Tone": 55,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 35,
+            "Bass": 35,
+            "Middle": 50,
+            "Treble": 70,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "M-Chorus",
+          "on": true,
+          "params": {
+            "Mix": 35,
+            "Rate": 0.6
+          }
+        },
+        "DLY": {
+          "effect": "Pure",
+          "on": true,
+          "params": {
+            "Mix": 12,
+            "Time": 250,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Plate",
+          "on": true,
+          "params": {
+            "Mix": 18,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chorus hits: MOD Mix 50, RVB Mix 25.",
+        "B": "Solo/fills: DST on, DLY Mix 22.",
+        "C": "Breakdown: MOD off, DLY off, RVB Mix 10.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "03-Robbers",
+      "name": "75 Robbers",
+      "song": "Robbers",
+      "album": "The 1975 (2013)",
+      "bpm": 85,
+      "guitar": "Neck pickup, clean arpeggios; dig in for the outro.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 30,
+            "Volume": 50
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Blues OD",
+          "on": false,
+          "params": {
+            "Gain": 45,
+            "Tone": 55,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "Dark Twin",
+          "on": true,
+          "params": {
+            "Gain": 30,
+            "Volume": 55,
+            "Bass": 45,
+            "Middle": 45,
+            "Treble": 60,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 12
+          }
+        },
+        "CAB": {
+          "effect": "Dark Twin",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": false,
+          "params": {
+            "Depth": 35,
+            "Rate": 0.5
+          }
+        },
+        "DLY": {
+          "effect": "Tape",
+          "on": true,
+          "params": {
+            "Mix": 22,
+            "Time": 530,
+            "Feedback": 30,
+            "Trail": 1
+          }
+        },
+        "RVB": {
+          "effect": "Hall",
+          "on": true,
+          "params": {
+            "Mix": 35,
+            "Pre Delay": 30,
+            "Decay": 60,
+            "Trail": 1
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chorus: MOD on.",
+        "B": "Outro: DST on, DLY Mix 30, RVB Mix 40.",
+        "C": "Intro wash: RVB Mix 50, Decay 75, DLY Feedback 45.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "04-Somebody-Else",
+      "name": "75 Somebody Else",
+      "song": "Somebody Else",
+      "album": "I like it when you sleep... (2016)",
+      "bpm": 101,
+      "guitar": "Neck pickup, soft attack; use EXP 1 for volume swells.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 50,
+            "Volume": 50
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 20,
+            "Tone": 50,
+            "Volume": 55
+          }
+        },
+        "AMP": {
+          "effect": "Dark Twin",
+          "on": true,
+          "params": {
+            "Gain": 25,
+            "Volume": 55,
+            "Bass": 50,
+            "Middle": 45,
+            "Treble": 55,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": false
+        },
+        "CAB": {
+          "effect": "Dark Twin",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 35,
+            "Rate": 0.4
+          }
+        },
+        "DLY": {
+          "effect": "Ambience 1",
+          "on": true,
+          "params": {
+            "Mix": 30,
+            "Time": 445,
+            "Feedback": 45,
+            "Trail": 1
+          }
+        },
+        "RVB": {
+          "effect": "Shimmer",
+          "on": true,
+          "params": {
+            "Mix": 35,
+            "Pre Delay": 40,
+            "Decay": 70,
+            "Trail": 1
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Clearer chords: RVB Mix 20, DLY Mix 18.",
+        "B": "Lead: DST on, DLY Mix 35.",
+        "C": "Ambient tail: RVB Mix 55, Decay 90.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "05-Sex",
+      "name": "75 Sex",
+      "song": "Sex",
+      "album": "The 1975 (2013)",
+      "bpm": 150,
+      "guitar": "Bridge humbucker or bridge single coil, power chords and the main riff.",
+      "blocks": {
+        "PRE": {
+          "effect": "Micro Boost",
+          "on": false,
+          "params": {
+            "Gain": 40
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Darktale",
+          "on": true,
+          "params": {
+            "Gain": 55,
+            "Filter": 45,
+            "Volume": 55
+          }
+        },
+        "AMP": {
+          "effect": "UK 800",
+          "on": true,
+          "params": {
+            "Gain": 35,
+            "Presence": 55,
+            "Volume": 50,
+            "Bass": 50,
+            "Middle": 60,
+            "Treble": 55
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 30
+          }
+        },
+        "CAB": {
+          "effect": "UK GRN 1",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": false,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 12,
+            "Time": 380,
+            "Feedback": 20
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 18,
+            "Decay": 40
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 80
+          }
+        }
+      },
+      "scenes": {
+        "A": "Clean verse: DST off, MOD on, AMP Gain 20.",
+        "B": "Lead: PRE on, DLY Mix 20.",
+        "C": "Bigger chorus: DST Gain 65, RVB Mix 25.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "06-Girls",
+      "name": "75 Girls",
+      "song": "Girls",
+      "album": "The 1975 (2013)",
+      "bpm": 117,
+      "guitar": "Middle or neck+middle single coil, clean funky strumming.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 40,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "Silver Twin",
+          "on": true,
+          "params": {
+            "Gain": 35,
+            "Volume": 55,
+            "Bass": 40,
+            "Middle": 50,
+            "Treble": 65
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "Dark Twin",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 55,
+            "Rate": 1
+          }
+        },
+        "DLY": {
+          "effect": "Pure",
+          "on": true,
+          "params": {
+            "Mix": 10,
+            "Time": 115,
+            "Feedback": 10
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 18,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chorus: MOD Depth 70, RVB Mix 25.",
+        "B": "Solo: DST on, DLY Time 380, Mix 20.",
+        "C": "Dry funk: MOD off, DLY off.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "07-Love-It-If-We-Made-It",
+      "name": "75 Love It If We",
+      "song": "Love It If We Made It",
+      "album": "A Brief Inquiry into Online Relationships (2018)",
+      "bpm": 103,
+      "guitar": "Bridge pickup, driven 8th-note rhythm.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": false,
+          "params": {
+            "Sustain": 30,
+            "Volume": 50
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": true,
+          "params": {
+            "Gain": 25,
+            "Tone": 55,
+            "Volume": 65
+          }
+        },
+        "AMP": {
+          "effect": "Foxy 30TB",
+          "on": true,
+          "params": {
+            "Gain": 50,
+            "Tone Cut": 40,
+            "Volume": 55,
+            "Bass": 50,
+            "Treble": 60,
+            "Char": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 25
+          }
+        },
+        "CAB": {
+          "effect": "FOXY 2",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": false,
+          "params": {
+            "Depth": 40,
+            "Rate": 0.6
+          }
+        },
+        "DLY": {
+          "effect": "Digital Delay S",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 290,
+            "Feedback": 20
+          }
+        },
+        "RVB": {
+          "effect": "Plate",
+          "on": true,
+          "params": {
+            "Mix": 22,
+            "Decay": 45
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 80
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chorus wall: AMP Gain 60, RVB Mix 30.",
+        "B": "Clean break: DST off, AMP Gain 25, MOD on.",
+        "C": "Bridge: DLY Mix 25, Feedback 35.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "08-Give-Yourself-A-Try",
+      "name": "75 Give Yourself",
+      "song": "Give Yourself a Try",
+      "album": "A Brief Inquiry into Online Relationships (2018)",
+      "bpm": 125,
+      "guitar": "Bridge single coil, tight muted single-note riff high on the neck.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": false,
+          "params": {
+            "Sustain": 30,
+            "Volume": 50
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Sora Fuzz",
+          "on": true,
+          "params": {
+            "Fuzz": 65,
+            "Volume": 55
+          }
+        },
+        "AMP": {
+          "effect": "Foxy 30N",
+          "on": true,
+          "params": {
+            "Gain": 35,
+            "Tone Cut": 40,
+            "Volume": 50,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 35,
+            "Attack": 10,
+            "Release": 30
+          }
+        },
+        "CAB": {
+          "effect": "FOXY 1",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": true,
+          "params": {
+            "125Hz": -12,
+            "400Hz": -5,
+            "800Hz": 6,
+            "1.6kHz": 10,
+            "4kHz": 6,
+            "Volume": 50
+          }
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": false,
+          "params": {
+            "Depth": 40,
+            "Rate": 0.6
+          }
+        },
+        "DLY": {
+          "effect": "Pure",
+          "on": false,
+          "params": {
+            "Mix": 10,
+            "Time": 120,
+            "Feedback": 10
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 12,
+            "Decay": 30
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 80
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chords: EQ off, DST Fuzz 50.",
+        "B": "Slap room: DLY on.",
+        "C": "Clean: DST off, EQ off, MOD on.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "09-Its-Not-Living",
+      "name": "75 Not Living",
+      "song": "It's Not Living (If It's Not with You)",
+      "album": "A Brief Inquiry into Online Relationships (2018)",
+      "bpm": 114,
+      "guitar": "Neck+middle single coil, bright jangly 80s strumming.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Blues OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 50,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "M-Chorus",
+          "on": true,
+          "params": {
+            "Mix": 45,
+            "Rate": 0.7
+          }
+        },
+        "DLY": {
+          "effect": "Digital Delay S",
+          "on": true,
+          "params": {
+            "Mix": 18,
+            "Time": 330,
+            "Feedback": 25
+          }
+        },
+        "RVB": {
+          "effect": "Plate",
+          "on": true,
+          "params": {
+            "Mix": 25,
+            "Decay": 45
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chorus: MOD Mix 60, DLY Mix 22.",
+        "B": "Solo: DST on.",
+        "C": "Dry: MOD off, DLY off.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "10-About-You",
+      "name": "75 About You",
+      "song": "About You",
+      "album": "Being Funny in a Foreign Language (2022)",
+      "bpm": 87,
+      "guitar": "Neck humbucker or neck single coil, slow strums that ring out.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 35,
+            "Volume": 50
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Lazaro",
+          "on": false,
+          "params": {
+            "Sustain": 45,
+            "Tone": 40,
+            "Volume": 50
+          }
+        },
+        "AMP": {
+          "effect": "Dark Twin",
+          "on": true,
+          "params": {
+            "Gain": 35,
+            "Volume": 55,
+            "Bass": 50,
+            "Middle": 45,
+            "Treble": 55,
+            "Bright": 0
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": false
+        },
+        "CAB": {
+          "effect": "Dark Twin",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 60,
+            "Rate": 0.3
+          }
+        },
+        "DLY": {
+          "effect": "Tape Delay S",
+          "on": true,
+          "params": {
+            "Mix": 30,
+            "Time": 520,
+            "Feedback": 45,
+            "Trail": 1
+          }
+        },
+        "RVB": {
+          "effect": "Sweet Space",
+          "on": true,
+          "params": {
+            "Mix": 45,
+            "Pre Delay": 30,
+            "Decay": 80,
+            "Trail": 1
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Wall of sound: DST on, RVB Mix 55.",
+        "B": "Clearer verse: RVB Mix 30, DLY Mix 20.",
+        "C": "Outro: DST on, DLY Feedback 60, RVB Decay 95.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "11-Im-In-Love-With-You",
+      "name": "75 Im In Love",
+      "song": "I'm in Love with You",
+      "album": "Being Funny in a Foreign Language (2022)",
+      "bpm": 120,
+      "guitar": "Middle single coil, bright pop strumming.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "Foxy 30N",
+          "on": true,
+          "params": {
+            "Gain": 30,
+            "Tone Cut": 45,
+            "Volume": 55,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "FOXY 2",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 40,
+            "Rate": 0.7
+          }
+        },
+        "DLY": {
+          "effect": "Pure",
+          "on": true,
+          "params": {
+            "Mix": 12,
+            "Time": 250,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 40
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chorus: MOD Depth 55, RVB Mix 28.",
+        "B": "Solo: DST on, DLY Mix 20.",
+        "C": "Dry: MOD off, DLY off.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    },
+    {
+      "file": "12-Settle-Down",
+      "name": "75 Settle Down",
+      "song": "Settle Down",
+      "album": "The 1975 (2013)",
+      "bpm": 118,
+      "guitar": "Neck+middle single coil, choppy 16th-note funk.",
+      "blocks": {
+        "PRE": {
+          "effect": "S-Comp",
+          "on": true,
+          "params": {
+            "Threshold": 30,
+            "Ratio": 50,
+            "Volume": 55,
+            "Attack": 30,
+            "Release": 40,
+            "Tone": 60,
+            "Blend": 65
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 35,
+            "Bass": 40,
+            "Middle": 50,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 55,
+            "Rate": 0.9
+          }
+        },
+        "DLY": {
+          "effect": "Pure",
+          "on": true,
+          "params": {
+            "Mix": 10,
+            "Time": 125,
+            "Feedback": 10
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 18,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": "Chorus: MOD Depth 70, RVB Mix 25.",
+        "B": "Lead: DST on, DLY Time 380, Mix 20.",
+        "C": "Dry funk: MOD off, DLY off.",
+        "D": "Solo/level boost: VOL Volume +10 over the base value."
+      }
+    }
+  ]
+}
