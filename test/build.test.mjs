@@ -60,10 +60,11 @@ test('an invalid song fails with exit 1, a clear message and writes nothing', ()
   assert.equal(existsSync(out), false);
 });
 
-function runBadScene(mutate) {
+function runBadScene(mutate, mutateSong = () => {}) {
   const dir = mkdtempSync(join(tmpdir(), 'gp200-'));
   const bad = JSON.parse(readFileSync(spec, 'utf8'));
   mutate(bad.songs[0].scenes);
+  mutateSong(bad.songs[0]);
   const badSpec = join(dir, 'bad.json');
   writeFileSync(badSpec, JSON.stringify(bad));
   const out = join(dir, 'out');
@@ -106,6 +107,36 @@ test('the guide shows each scene label verbatim', () => {
   const guide = readFileSync(join(out, 'README.md'), 'utf8');
   assert.match(guide, /^- Scene D: Solo\/level boost: VOL Volume \+10 over the base value\.$/m);
   assert.match(guide, /^- Scene A: Dry rhythm: MOD off, DLY Mix 8\.$/m);
+});
+
+test('scenes that exceed the estimated SC10 memory fail and write nothing', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../tools/data/effects.json', import.meta.url), 'utf8'));
+  const knob = (module, blockSpec, name) =>
+    Object.values(catalog).find((e) => e.name === blockSpec.effect && e.modules.includes(module))?.params.find((p) => p.name.trim() === name && p.type === 'knob');
+  const { res, out } = runBadScene((scenes) => {}, (song) => {
+    ['A', 'B', 'C', 'D'].forEach((id, k) => {
+      const changes = {};
+      for (const [module, blockSpec] of Object.entries(song.blocks)) {
+        for (const [name, value] of Object.entries(blockSpec.params ?? {})) {
+          const def = knob(module, blockSpec, name);
+          if (!def) continue;
+          const step = 0.1 + 0.1 * k;
+          (changes[module] ??= { params: {} }).params[name] = value + step <= def.max ? value + step : value - step;
+        }
+      }
+      song.scenes[id] = { label: `dense ${id}`, changes };
+    });
+  });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /^error: 01-Chocolate: scene memory estimate \d+ bytes exceeds 380 \(SC10, four scenes\)\n/);
+  assert.equal(existsSync(out), false);
+});
+
+test('the guide reports the scene memory estimate per song', () => {
+  const out = mkdtempSync(join(tmpdir(), 'gp200-'));
+  assert.equal(run(spec, '--out', out).status, 0);
+  const guide = readFileSync(join(out, 'README.md'), 'utf8');
+  assert.equal([...guide.matchAll(/^- Scene memory \(estimate\): \d+ of 380 bytes$/gm)].length, 12);
 });
 
 test('missing spec argument prints usage and exits 1', () => {

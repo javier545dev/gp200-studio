@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { buildPreset, decodePreset, resolveBlock, SLOT_MODULES } from './lib/prst.mjs';
+import { SC10_CAPACITY, songSceneSize } from './lib/scenes.mjs';
 
 const USAGE = 'Usage: node tools/build.mjs <spec.json> [--out <dir>]';
 
@@ -69,13 +70,14 @@ function guide(spec, built) {
     '- These guides list only research-documented scenes A-D. E-H remain free for your own variations.',
     '',
   ];
-  for (const { song, file, decoded } of built) {
+  for (const { song, file, decoded, sceneBytes } of built) {
     lines.push(`## ${song.song}`, '');
     lines.push(`- File: \`${file}\` (patch name \`${decoded.name}\`)`);
     lines.push(`- Album: ${song.album}`, `- Approx. tempo: ${song.bpm} BPM`, `- Guitar: ${song.guitar}`, '');
     lines.push('| Block | Effect | On | Settings |', '| --- | --- | --- | --- |');
     for (const b of decoded.blocks) lines.push(`| ${b.module} | ${b.effect} | ${b.on ? 'on' : 'off'} | ${formatParams(b)} |`);
     lines.push('', '**Documented scenes (Custom firmware):** BASE is the saved preset.', '');
+    if (sceneBytes !== null) lines.push(`- Scene memory (estimate): ${sceneBytes} of ${SC10_CAPACITY} bytes`);
     for (const [scene, { label }] of Object.entries(song.scenes)) lines.push(`- Scene ${scene}: ${label}`);
     lines.push('');
   }
@@ -98,7 +100,11 @@ function main() {
         if (!SLOT_MODULES.includes(key)) throw new Error(`unknown block ${key}`);
       }
       for (const [id, scene] of Object.entries(song.scenes ?? {})) checkScene(song, id, scene);
-      return { song, buf, file: `${song.file}.prst`, decoded: decodePreset(buf) };
+      const sceneBytes = songSceneSize(song);
+      if (sceneBytes !== null && sceneBytes > SC10_CAPACITY) {
+        throw new Error(`scene memory estimate ${sceneBytes} bytes exceeds ${SC10_CAPACITY} (SC10, four scenes)`);
+      }
+      return { song, buf, file: `${song.file}.prst`, decoded: decodePreset(buf), sceneBytes };
     } catch (err) {
       throw new Error(`${song.file}: ${err.message}`);
     }

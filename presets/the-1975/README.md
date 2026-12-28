@@ -37,6 +37,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 106 of 380 bytes
 - Scene A: Dry rhythm: MOD off, DLY Mix 8.
 - Scene B: Lead line: DST on, DLY Mix 25, Feedback 25.
 - Scene C: Big chorus: MOD Depth 65, RVB Mix 30.
@@ -65,6 +66,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 112 of 380 bytes
 - Scene A: Chorus hits: MOD Mix 50, RVB Mix 25.
 - Scene B: Solo/fills: DST on, DLY Mix 22.
 - Scene C: Breakdown: MOD off, DLY off, RVB Mix 10.
@@ -93,6 +95,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 100 of 380 bytes
 - Scene A: Chorus: MOD on.
 - Scene B: Outro: DST on, DLY Mix 30, RVB Mix 40.
 - Scene C: Intro wash: RVB Mix 50, Decay 75, DLY Feedback 45.
@@ -121,6 +124,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 112 of 380 bytes
 - Scene A: Clearer chords: RVB Mix 20, DLY Mix 18.
 - Scene B: Lead: DST on, DLY Mix 35.
 - Scene C: Ambient tail: RVB Mix 55, Decay 90.
@@ -149,6 +153,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 106 of 380 bytes
 - Scene A: Clean verse: DST off, MOD on, AMP Gain 20.
 - Scene B: Lead: PRE on, DLY Mix 20.
 - Scene C: Bigger chorus: DST Gain 65, RVB Mix 25.
@@ -177,6 +182,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 117 of 380 bytes
 - Scene A: Chorus: MOD Depth 70, RVB Mix 25.
 - Scene B: Solo: DST on, DLY Time 380, Mix 20.
 - Scene C: Dry funk: MOD off, DLY off.
@@ -205,6 +211,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 115 of 380 bytes
 - Scene A: Chorus wall: AMP Gain 60, RVB Mix 30.
 - Scene B: Clean break: DST off, AMP Gain 25, MOD on.
 - Scene C: Bridge: DLY Mix 25, Feedback 35.
@@ -233,6 +240,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 97 of 380 bytes
 - Scene A: Chords: EQ off, DST Fuzz 50.
 - Scene B: Slap room: DLY on.
 - Scene C: Clean: DST off, EQ off, MOD on.
@@ -261,6 +269,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 109 of 380 bytes
 - Scene A: Chorus: MOD Mix 60, DLY Mix 22.
 - Scene B: Solo: DST on.
 - Scene C: Dry: MOD off, DLY off.
@@ -289,6 +298,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 106 of 380 bytes
 - Scene A: Wall of sound: DST on, RVB Mix 55.
 - Scene B: Clearer verse: RVB Mix 30, DLY Mix 20.
 - Scene C: Outro: DST on, DLY Feedback 60, RVB Decay 95.
@@ -317,6 +327,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 112 of 380 bytes
 - Scene A: Chorus: MOD Depth 55, RVB Mix 28.
 - Scene B: Solo: DST on, DLY Mix 20.
 - Scene C: Dry: MOD off, DLY off.
@@ -345,6 +356,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 
 **Documented scenes (Custom firmware):** BASE is the saved preset.
 
+- Scene memory (estimate): 117 of 380 bytes
 - Scene A: Chorus: MOD Depth 70, RVB Mix 25.
 - Scene B: Lead: DST on, DLY Time 380, Mix 20.
 - Scene C: Dry funk: MOD off, DLY off.
