@@ -29,6 +29,25 @@ Spec format: each song names a `.prst` `file`, a patch `name` (1-16 ASCII charac
 11 `blocks` (`PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL`), each with `effect`, `on` and optional
 `params` by display name. Unset params use the device defaults.
 
+Scenes (Custom firmware) are `{ "label", "changes" }` per scene, where `changes` maps a block to
+`{ "on"?, "params"? }` with absolute values relative to BASE. The build checks each change against
+the preset chain and estimates the four-scene memory with Goaltoday's SC10 formula (380 bytes);
+the guide shows `Scene memory (estimate): N of 380 bytes` per song.
+
+## Import
+
+```sh
+node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > songs/imported.json
+```
+
+`node tools/import.mjs <file.prst>... [--artist <name>]` turns `.prst` files (for example ones
+exported from the pedal or another editor) into a song spec on stdout, so tone changes can be
+kept in git as readable JSON. Song details a preset does not hold (`album`, `bpm`, `guitar`,
+scenes) are left empty to fill in. Rebuilding an imported spec gives byte-identical blocks; the
+routing and other template bytes come from this repo's template. Files that are not presets,
+have a bad checksum or use effects outside the stock catalog (Custom firmware NAM, FX Lab,
+Drop Tune) fail with exit code 1 and print nothing.
+
 ## Credits
 
 The `.prst` layout, the effect catalog (`tools/data/effects.json`, generated from Valeton's
