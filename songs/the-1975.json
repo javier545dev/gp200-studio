@@ -98,10 +98,58 @@
         }
       },
       "scenes": {
-        "A": "Dry rhythm: MOD off, DLY Mix 8.",
-        "B": "Lead line: DST on, DLY Mix 25, Feedback 25.",
-        "C": "Big chorus: MOD Depth 65, RVB Mix 30.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -198,10 +246,60 @@
         }
       },
       "scenes": {
-        "A": "Chorus hits: MOD Mix 50, RVB Mix 25.",
-        "B": "Solo/fills: DST on, DLY Mix 22.",
-        "C": "Breakdown: MOD off, DLY off, RVB Mix 10.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chorus hits: MOD Mix 50, RVB Mix 25.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Mix": 50
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 25
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Solo/fills: DST on, DLY Mix 22.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 22
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Breakdown: MOD off, DLY off, RVB Mix 10.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "on": false
+            },
+            "RVB": {
+              "params": {
+                "Mix": 10
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -297,10 +395,58 @@
         }
       },
       "scenes": {
-        "A": "Chorus: MOD on.",
-        "B": "Outro: DST on, DLY Mix 30, RVB Mix 40.",
-        "C": "Intro wash: RVB Mix 50, Decay 75, DLY Feedback 45.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chorus: MOD on.",
+          "changes": {
+            "MOD": {
+              "on": true
+            }
+          }
+        },
+        "B": {
+          "label": "Outro: DST on, DLY Mix 30, RVB Mix 40.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 30
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 40
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Intro wash: RVB Mix 50, Decay 75, DLY Feedback 45.",
+          "changes": {
+            "RVB": {
+              "params": {
+                "Mix": 50,
+                "Decay": 75
+              }
+            },
+            "DLY": {
+              "params": {
+                "Feedback": 45
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -393,10 +539,55 @@
         }
       },
       "scenes": {
-        "A": "Clearer chords: RVB Mix 20, DLY Mix 18.",
-        "B": "Lead: DST on, DLY Mix 35.",
-        "C": "Ambient tail: RVB Mix 55, Decay 90.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Clearer chords: RVB Mix 20, DLY Mix 18.",
+          "changes": {
+            "RVB": {
+              "params": {
+                "Mix": 20
+              }
+            },
+            "DLY": {
+              "params": {
+                "Mix": 18
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead: DST on, DLY Mix 35.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 35
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Ambient tail: RVB Mix 55, Decay 90.",
+          "changes": {
+            "RVB": {
+              "params": {
+                "Mix": 55,
+                "Decay": 90
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -488,10 +679,60 @@
         }
       },
       "scenes": {
-        "A": "Clean verse: DST off, MOD on, AMP Gain 20.",
-        "B": "Lead: PRE on, DLY Mix 20.",
-        "C": "Bigger chorus: DST Gain 65, RVB Mix 25.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Clean verse: DST off, MOD on, AMP Gain 20.",
+          "changes": {
+            "DST": {
+              "on": false
+            },
+            "MOD": {
+              "on": true
+            },
+            "AMP": {
+              "params": {
+                "Gain": 20
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead: PRE on, DLY Mix 20.",
+          "changes": {
+            "PRE": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 20
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Bigger chorus: DST Gain 65, RVB Mix 25.",
+          "changes": {
+            "DST": {
+              "params": {
+                "Gain": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 25
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 90
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -583,10 +824,56 @@
         }
       },
       "scenes": {
-        "A": "Chorus: MOD Depth 70, RVB Mix 25.",
-        "B": "Solo: DST on, DLY Time 380, Mix 20.",
-        "C": "Dry funk: MOD off, DLY off.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chorus: MOD Depth 70, RVB Mix 25.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 70
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 25
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Solo: DST on, DLY Time 380, Mix 20.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Time": 380,
+                "Mix": 20
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Dry funk: MOD off, DLY off.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "on": false
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -679,10 +966,58 @@
         }
       },
       "scenes": {
-        "A": "Chorus wall: AMP Gain 60, RVB Mix 30.",
-        "B": "Clean break: DST off, AMP Gain 25, MOD on.",
-        "C": "Bridge: DLY Mix 25, Feedback 35.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chorus wall: AMP Gain 60, RVB Mix 30.",
+          "changes": {
+            "AMP": {
+              "params": {
+                "Gain": 60
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Clean break: DST off, AMP Gain 25, MOD on.",
+          "changes": {
+            "DST": {
+              "on": false
+            },
+            "AMP": {
+              "params": {
+                "Gain": 25
+              }
+            },
+            "MOD": {
+              "on": true
+            }
+          }
+        },
+        "C": {
+          "label": "Bridge: DLY Mix 25, Feedback 35.",
+          "changes": {
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 35
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 90
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -782,10 +1117,51 @@
         }
       },
       "scenes": {
-        "A": "Chords: EQ off, DST Fuzz 50.",
-        "B": "Slap room: DLY on.",
-        "C": "Clean: DST off, EQ off, MOD on.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chords: EQ off, DST Fuzz 50.",
+          "changes": {
+            "EQ": {
+              "on": false
+            },
+            "DST": {
+              "params": {
+                "Fuzz": 50
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Slap room: DLY on.",
+          "changes": {
+            "DLY": {
+              "on": true
+            }
+          }
+        },
+        "C": {
+          "label": "Clean: DST off, EQ off, MOD on.",
+          "changes": {
+            "DST": {
+              "on": false
+            },
+            "EQ": {
+              "on": false
+            },
+            "MOD": {
+              "on": true
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 90
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -877,10 +1253,50 @@
         }
       },
       "scenes": {
-        "A": "Chorus: MOD Mix 60, DLY Mix 22.",
-        "B": "Solo: DST on.",
-        "C": "Dry: MOD off, DLY off.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chorus: MOD Mix 60, DLY Mix 22.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Mix": 60
+              }
+            },
+            "DLY": {
+              "params": {
+                "Mix": 22
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Solo: DST on.",
+          "changes": {
+            "DST": {
+              "on": true
+            }
+          }
+        },
+        "C": {
+          "label": "Dry: MOD off, DLY off.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "on": false
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -973,10 +1389,62 @@
         }
       },
       "scenes": {
-        "A": "Wall of sound: DST on, RVB Mix 55.",
-        "B": "Clearer verse: RVB Mix 30, DLY Mix 20.",
-        "C": "Outro: DST on, DLY Feedback 60, RVB Decay 95.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Wall of sound: DST on, RVB Mix 55.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "RVB": {
+              "params": {
+                "Mix": 55
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Clearer verse: RVB Mix 30, DLY Mix 20.",
+          "changes": {
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            },
+            "DLY": {
+              "params": {
+                "Mix": 20
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Outro: DST on, DLY Feedback 60, RVB Decay 95.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Feedback": 60
+              }
+            },
+            "RVB": {
+              "params": {
+                "Decay": 95
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -1067,10 +1535,55 @@
         }
       },
       "scenes": {
-        "A": "Chorus: MOD Depth 55, RVB Mix 28.",
-        "B": "Solo: DST on, DLY Mix 20.",
-        "C": "Dry: MOD off, DLY off.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chorus: MOD Depth 55, RVB Mix 28.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 55
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 28
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Solo: DST on, DLY Mix 20.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 20
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Dry: MOD off, DLY off.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "on": false
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     },
     {
@@ -1167,10 +1680,56 @@
         }
       },
       "scenes": {
-        "A": "Chorus: MOD Depth 70, RVB Mix 25.",
-        "B": "Lead: DST on, DLY Time 380, Mix 20.",
-        "C": "Dry funk: MOD off, DLY off.",
-        "D": "Solo/level boost: VOL Volume +10 over the base value."
+        "A": {
+          "label": "Chorus: MOD Depth 70, RVB Mix 25.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 70
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 25
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead: DST on, DLY Time 380, Mix 20.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Time": 380,
+                "Mix": 20
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Dry funk: MOD off, DLY off.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "on": false
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
       }
     }
   ]

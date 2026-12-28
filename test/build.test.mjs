@@ -60,6 +60,54 @@ test('an invalid song fails with exit 1, a clear message and writes nothing', ()
   assert.equal(existsSync(out), false);
 });
 
+function runBadScene(mutate) {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-'));
+  const bad = JSON.parse(readFileSync(spec, 'utf8'));
+  mutate(bad.songs[0].scenes);
+  const badSpec = join(dir, 'bad.json');
+  writeFileSync(badSpec, JSON.stringify(bad));
+  const out = join(dir, 'out');
+  return { res: run(badSpec, '--out', out), out };
+}
+
+for (const [title, mutate, message] of [
+  ['unknown block', (s) => { s.A.changes = { XYZ: { on: true } }; }, '01-Chocolate: scene A: unknown block XYZ'],
+  ['unknown param', (s) => { s.A.changes = { DLY: { params: { Bogus: 1 } } }; }, '01-Chocolate: scene A: DLY Analog: unknown param "Bogus"'],
+  ['value out of range', (s) => { s.D.changes = { VOL: { params: { Volume: 150 } } }; }, '01-Chocolate: scene D: VOL Volume: Volume=150 outside 0..100'],
+  ['empty changes', (s) => { s.B.changes = {}; }, '01-Chocolate: scene B: no changes'],
+  ['unknown change field', (s) => { s.C.changes = { MOD: { bypass: true } }; }, '01-Chocolate: scene C: MOD: unknown field "bypass"'],
+  ['text-only scene', (s) => { s.A = 'Dry rhythm'; }, '01-Chocolate: scene A: expected { label, changes }'],
+]) {
+  test(`a scene with ${title} fails with exit 1, a clear message and writes nothing`, () => {
+    const { res, out } = runBadScene(mutate);
+    assert.equal(res.status, 1);
+    assert.equal(res.stdout, '');
+    assert.equal(res.stderr, `error: ${message}\nUsage: node tools/build.mjs <spec.json> [--out <dir>]\n`);
+    assert.equal(existsSync(out), false);
+  });
+}
+
+test('every scene is structured and level boosts are BASE + 10', () => {
+  const songs = JSON.parse(readFileSync(spec, 'utf8')).songs;
+  for (const song of songs) {
+    for (const [id, scene] of Object.entries(song.scenes)) {
+      assert.equal(typeof scene.label, 'string', `${song.file} ${id}`);
+      assert.ok(Object.keys(scene.changes).length > 0, `${song.file} ${id}`);
+      if (scene.label.includes('+10 over the base value')) {
+        assert.deepEqual(scene.changes, { VOL: { params: { Volume: song.blocks.VOL.params.Volume + 10 } } });
+      }
+    }
+  }
+});
+
+test('the guide shows each scene label verbatim', () => {
+  const out = mkdtempSync(join(tmpdir(), 'gp200-'));
+  assert.equal(run(spec, '--out', out).status, 0);
+  const guide = readFileSync(join(out, 'README.md'), 'utf8');
+  assert.match(guide, /^- Scene D: Solo\/level boost: VOL Volume \+10 over the base value\.$/m);
+  assert.match(guide, /^- Scene A: Dry rhythm: MOD off, DLY Mix 8\.$/m);
+});
+
 test('missing spec argument prints usage and exits 1', () => {
   const res = run();
   assert.equal(res.status, 1);

@@ -3,7 +3,7 @@
 // Usage: node tools/build.mjs <spec.json> [--out <dir>]
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { buildPreset, decodePreset, SLOT_MODULES } from './lib/prst.mjs';
+import { buildPreset, decodePreset, resolveBlock, SLOT_MODULES } from './lib/prst.mjs';
 
 const USAGE = 'Usage: node tools/build.mjs <spec.json> [--out <dir>]';
 
@@ -19,6 +19,34 @@ function parseArgs(argv) {
   if (args.out === undefined) throw new Error('--out needs a directory');
   args.out ??= join('presets', basename(args.spec, '.json'));
   return args;
+}
+
+const CHANGE_FIELDS = ['on', 'params'];
+
+/**
+ * Validate a scene: { label, changes: { BLOCK: { on?, params? } } }, values absolute and relative to BASE.
+ * Each changed block is merged over the song's BASE block and checked like a preset block.
+ */
+function checkScene(song, id, scene) {
+  const fail = (msg) => { throw new Error(`scene ${id}: ${msg}`); };
+  if (typeof scene !== 'object' || scene === null || typeof scene.label !== 'string' || typeof scene.changes !== 'object' || scene.changes === null) {
+    fail('expected { label, changes }');
+  }
+  const entries = Object.entries(scene.changes);
+  if (entries.length === 0) fail('no changes');
+  for (const [module, change] of entries) {
+    const base = song.blocks[module];
+    if (!base) fail(`unknown block ${module}`);
+    for (const field of Object.keys(change)) {
+      if (!CHANGE_FIELDS.includes(field)) fail(`${module}: unknown field "${field}"`);
+    }
+    if (Object.keys(change).length === 0) fail(`${module}: no changes`);
+    try {
+      resolveBlock(module, { ...base, on: change.on ?? base.on, params: { ...base.params, ...change.params } });
+    } catch (err) {
+      fail(err.message);
+    }
+  }
 }
 
 function formatParams(block) {
@@ -48,7 +76,7 @@ function guide(spec, built) {
     lines.push('| Block | Effect | On | Settings |', '| --- | --- | --- | --- |');
     for (const b of decoded.blocks) lines.push(`| ${b.module} | ${b.effect} | ${b.on ? 'on' : 'off'} | ${formatParams(b)} |`);
     lines.push('', '**Documented scenes (Custom firmware):** BASE is the saved preset.', '');
-    for (const [scene, text] of Object.entries(song.scenes)) lines.push(`- Scene ${scene}: ${text}`);
+    for (const [scene, { label }] of Object.entries(song.scenes)) lines.push(`- Scene ${scene}: ${label}`);
     lines.push('');
   }
   return lines.join('\n');
@@ -69,6 +97,7 @@ function main() {
       for (const key of Object.keys(song.blocks)) {
         if (!SLOT_MODULES.includes(key)) throw new Error(`unknown block ${key}`);
       }
+      for (const [id, scene] of Object.entries(song.scenes ?? {})) checkScene(song, id, scene);
       return { song, buf, file: `${song.file}.prst`, decoded: decodePreset(buf) };
     } catch (err) {
       throw new Error(`${song.file}: ${err.message}`);
