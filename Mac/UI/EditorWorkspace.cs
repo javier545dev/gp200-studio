@@ -7,8 +7,6 @@ using Avalonia.Media;
 
 namespace Gp200.Replica;
 
-/// <summary>The document-facing portion of the Avalonia shell. It deliberately owns no MIDI state;
-/// EditorWindow supplies a local document while the Core live-edit seam remains disconnected.</summary>
 internal sealed class EditorWorkspace : Grid
 {
     readonly StackPanel chain = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -21,15 +19,10 @@ internal sealed class EditorWorkspace : Grid
     readonly Action<byte, int> resetParameter;
     readonly Action<byte, bool> setBypass;
     readonly Action<byte, int> moveBlock;
+    readonly Dictionary<int, Control> parameterControls = [];
 
-    internal EditorWorkspace(
-        PresetDocument document,
-        Catalog catalog,
-        byte selectedModule,
-        Action<byte> select,
-        Action<byte, int, float> setParameter,
-        Action<byte, int> resetParameter,
-        Action<byte, bool> setBypass,
+    internal EditorWorkspace(PresetDocument document, Catalog catalog, byte selectedModule, Action<byte> select,
+        Action<byte, int, float> setParameter, Action<byte, int> resetParameter, Action<byte, bool> setBypass,
         Action<byte, int> moveBlock)
     {
         this.document = document;
@@ -39,7 +32,6 @@ internal sealed class EditorWorkspace : Grid
         this.resetParameter = resetParameter;
         this.setBypass = setBypass;
         this.moveBlock = moveBlock;
-
         RowDefinitions = new RowDefinitions("Auto,*");
         var chainScroll = new ScrollViewer
         {
@@ -56,8 +48,20 @@ internal sealed class EditorWorkspace : Grid
 
     internal int ChainBlockCount => chain.Children.OfType<ChainBlock>().Count();
     internal RotaryKnob? FirstKnob { get; private set; }
-
+    internal Control? ParameterControlForTest(int slot) => parameterControls.GetValueOrDefault(slot);
     internal void RequestMove(byte module, int target) => moveBlock(module, target);
+
+    static Control? FindByTag(Control root, string tag)
+    {
+        if (Equals(root.Tag, tag))
+            return root;
+        return root switch
+        {
+            ContentControl { Content: Control child } => FindByTag(child, tag),
+            Panel panel => panel.Children.OfType<Control>().Select(child => FindByTag(child, tag)).FirstOrDefault(child => child is not null),
+            _ => null
+        };
+    }
 
     internal void Refresh(byte selectedModule)
     {
@@ -81,37 +85,63 @@ internal sealed class EditorWorkspace : Grid
         content.Children.Add(new TextBlock
         {
             Text = UiText.T("Arrastra verticalmente un control o usa la rueda. Doble clic restaura el valor predeterminado."),
-            Foreground = Brush.Parse("#91A1B4"),
-            TextWrapping = TextWrapping.Wrap
+            Foreground = Brush.Parse("#91A1B4"), TextWrapping = TextWrapping.Wrap
         });
 
         var parameters = new WrapPanel { ItemWidth = 104, ItemHeight = 142, HorizontalAlignment = HorizontalAlignment.Left };
+        parameterControls.Clear();
         FirstKnob = null;
         foreach (var parameter in selectedAlgorithm?.Parameters ?? [])
         {
             var slot = parameter.Slot;
-            var (minimum, maximum) = parameter.Bounds(effectForInspector);
-            if (!float.IsFinite(effectForInspector.Parameters[slot]) || maximum <= minimum)
-                continue;
             var value = effectForInspector.Parameters[slot];
+            var card = new Border
+            {
+                Padding = new Thickness(6), Margin = new Thickness(3), Background = Brush.Parse("#19212C"),
+                CornerRadius = new CornerRadius(6)
+            };
+            var stack = new StackPanel { Spacing = 4 };
+            stack.Children.Add(new TextBlock { Text = parameter.Name, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            if (parameter.Kind == "Switch")
+            {
+                var toggle = new CheckBox { Tag = $"parameter-{slot}", Content = parameter.Name, IsChecked = value > 0, HorizontalAlignment = HorizontalAlignment.Center };
+                toggle.IsCheckedChanged += (_, _) => setParameter(selectedModule, slot, toggle.IsChecked == true ? 1 : 0);
+                parameterControls[slot] = toggle;
+                stack.Children.Add(toggle);
+                card.Child = stack;
+                parameters.Children.Add(card);
+                continue;
+            }
+            if (parameter.Kind == "Combox" && parameter.Menus.Count > 0)
+            {
+                var menu = new ComboBox
+                {
+                    Tag = $"parameter-{slot}", ItemsSource = parameter.Menus, SelectedItem = parameter.Menus.FirstOrDefault(item => item.Value == value),
+                    HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+                menu.SelectionChanged += (_, _) =>
+                {
+                    if (menu.SelectedItem is ParameterMenu choice)
+                        setParameter(selectedModule, slot, choice.Value);
+                };
+                parameterControls[slot] = menu;
+                stack.Children.Add(menu);
+                card.Child = stack;
+                parameters.Children.Add(card);
+                continue;
+            }
+
+            var (minimum, maximum) = parameter.Bounds(effectForInspector);
+            // Unknown/non-finite inputs stay preserved in the document; invalid knobs are not rendered.
+            if (!float.IsFinite(value) || !float.IsFinite(minimum) || !float.IsFinite(maximum) || maximum <= minimum)
+                continue;
             var knob = new RotaryKnob
             {
-                Tag = $"knob-{selectedModule}-{slot}",
-                Minimum = minimum,
-                Maximum = maximum,
-                Value = value,
-                TickFrequency = Math.Max(parameter.Number("step", 1), .0001f),
-                PeqWord = parameter.IsPeq ? slot : null,
-                Width = 76,
-                Height = 76,
-                HorizontalAlignment = HorizontalAlignment.Center
+                Tag = $"parameter-{slot}", Minimum = minimum, Maximum = maximum, Value = Math.Clamp(value, minimum, maximum),
+                TickFrequency = Math.Max(parameter.Number("step", 1), .0001f), PeqWord = parameter.IsPeq ? slot : null,
+                Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center
             };
-            var valueText = new TextBlock
-            {
-                Text = parameter.EditText(value),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = Brush.Parse("#EAF0F7")
-            };
+            var valueText = new TextBlock { Text = parameter.EditText((float)knob.Value), HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brush.Parse("#EAF0F7") };
             knob.ValueChanged += (_, change) =>
             {
                 valueText.Text = parameter.EditText((float)change.NewValue);
@@ -119,23 +149,11 @@ internal sealed class EditorWorkspace : Grid
             };
             knob.DoubleTapped += (_, _) => resetParameter(selectedModule, slot);
             FirstKnob ??= knob;
-            parameters.Children.Add(new Border
-            {
-                Padding = new Thickness(6),
-                Margin = new Thickness(3),
-                Background = Brush.Parse("#19212C"),
-                CornerRadius = new CornerRadius(6),
-                Child = new StackPanel
-                {
-                    Spacing = 4,
-                    Children =
-                    {
-                        new TextBlock { Text = parameter.Name, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap },
-                        knob,
-                        valueText
-                    }
-                }
-            });
+            parameterControls[slot] = knob;
+            stack.Children.Add(knob);
+            stack.Children.Add(valueText);
+            card.Child = stack;
+            parameters.Children.Add(card);
         }
         content.Children.Add(parameters);
         inspector.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

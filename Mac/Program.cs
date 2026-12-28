@@ -17,13 +17,14 @@ internal static class Program
                 return 2;
             }
             UiText.Language = args.Contains("--spanish") ? "es" : args.Contains("--english") ? "en" : AppPreferences.Load().Language;
+            App.InstallGlobalExceptionHandlers();
             App.LaunchPaths = args.Where(path => path.EndsWith(".prst", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".gpscene", StringComparison.OrdinalIgnoreCase)).ToArray();
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
             return 0;
         }
         catch (Exception error)
         {
-            Console.Error.WriteLine(error.Message);
+            Console.Error.WriteLine(error);
             return 1;
         }
     }

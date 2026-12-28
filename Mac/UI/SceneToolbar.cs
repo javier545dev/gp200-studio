@@ -10,6 +10,8 @@ namespace Gp200.Replica;
 /// <summary>Scene recall/capture gestures; Core owns the mailbox transaction and readback.</summary>
 internal sealed class SceneToolbar : StackPanel
 {
+    internal readonly CheckBox Toggle = new() { Content = "Enable Scenes", Tag = "scene-toggle", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 12, 0) };
+    internal readonly StackPanel Choices = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
     internal readonly Button[] Buttons = new Button[8];
     internal Func<int, Task<int>> Execute { get; set; } = _ => throw new InvalidOperationException("Disconnected");
     internal Action<Exception>? Failed { get; set; }
@@ -23,34 +25,44 @@ internal sealed class SceneToolbar : StackPanel
     {
         Orientation = Orientation.Horizontal;
         HorizontalAlignment = HorizontalAlignment.Center;
-        Spacing = 4;
+        Children.Add(Toggle);
+        Children.Add(Choices);
+        Toggle.Click += async (_, _) => await Run(Status == ScenesOff ? 2 : 1);
         for (var index = 0; index < Buttons.Length; index++)
         {
             var scene = index;
-            var button = new Button
-            {
-                Content = ((char)('A' + index)).ToString(),
-                Tag = $"scene-{index}",
-                MinWidth = 28,
-                Padding = new Thickness(6, 7)
-            };
+            var button = new Button { Content = ((char)('A' + index)).ToString(), Tag = $"scene-{index}", MinWidth = 28, Padding = new Thickness(6, 7) };
             ToolTip.SetTip(button, UiText.T("Click to recall. Click the active Scene again to return to BASE. Right-click to capture. Save to retain Scenes."));
             button.Click += async (_, _) => await Run(RecallCommandFor(scene));
-            button.AddHandler(PointerPressedEvent, async (_, eventArgs) =>
+            var captureGesture = false;
+            button.AddHandler(PointerPressedEvent, (_, eventArgs) =>
             {
                 if (!eventArgs.GetCurrentPoint(button).Properties.IsRightButtonPressed)
+                    return;
+                captureGesture = true;
+                eventArgs.Pointer.Capture(button);
+                eventArgs.Handled = true;
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            button.AddHandler(PointerReleasedEvent, async (_, eventArgs) =>
+            {
+                var capture = captureGesture && button.Bounds.Contains(eventArgs.GetPosition(button));
+                captureGesture = false;
+                if (eventArgs.Pointer.Captured == button)
+                    eventArgs.Pointer.Capture(null);
+                if (!capture)
                     return;
                 eventArgs.Handled = true;
                 await Run(CaptureCommandFor(scene));
             }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            button.AddHandler(PointerCaptureLostEvent, (_, _) => captureGesture = false);
             Buttons[index] = button;
-            Children.Add(button);
+            Choices.Children.Add(button);
         }
         Refresh();
     }
 
-    // Status 4 means Scenes mode is off (upstream: command 1 enables -> status != 4, command 2 disables -> status 4).
-    // BASE is status 5 (SceneMailbox.StatusFor(255)), so recall stays enabled from BASE, as in upstream SceneToolbar.
+    // Upstream SceneToolbar.cs:59: enabled=Status!=4. Status 4 means Scenes mode is off.
+    // BASE is status 5 (SceneMailbox.StatusFor(255)), so recall stays enabled from BASE.
     internal const int ScenesOff = 4;
 
     internal static int RecallCommandFor(int scene) => scene is >= 0 and < 4 ? 3 + scene : scene is >= 4 and < 8 ? 7 + scene : throw new ArgumentOutOfRangeException(nameof(scene));
@@ -80,6 +92,9 @@ internal sealed class SceneToolbar : StackPanel
         Refresh();
     }
 
+    internal Task CaptureForTestAsync(int scene, bool releasedInside) => releasedInside ? Run(CaptureCommandFor(scene)) : Task.CompletedTask;
+    internal Task ToggleForTestAsync() => Run(Status == ScenesOff ? 2 : 1);
+
     async Task Run(int command)
     {
         if (busy || paused || !connected || Status is null || (command >= 11 && !Mx42SceneUsb.Universal))
@@ -87,14 +102,11 @@ internal sealed class SceneToolbar : StackPanel
             Refresh();
             return;
         }
-        if (command >= 3 && Status == 4)
+        if (command >= 3 && Status == ScenesOff)
             return;
         busy = true;
         Refresh();
-        try
-        {
-            Confirm(await Execute(command));
-        }
+        try { Confirm(await Execute(command)); }
         catch (Exception error)
         {
             Confirm(null);
@@ -109,6 +121,10 @@ internal sealed class SceneToolbar : StackPanel
 
     void Refresh()
     {
+        var enabled = Status.HasValue ? Status != ScenesOff : connected && Toggle.IsChecked == true;
+        Toggle.IsChecked = enabled;
+        Toggle.IsEnabled = connected && Status.HasValue && !busy && !paused;
+        Choices.IsVisible = enabled;
         for (var index = 0; index < Buttons.Length; index++)
         {
             var selected = Status == SceneMailbox.StatusFor(index);
@@ -116,7 +132,7 @@ internal sealed class SceneToolbar : StackPanel
             Buttons[index].Foreground = selected ? Brushes.White : Brushes.LightGray;
             Buttons[index].FontWeight = selected ? FontWeight.Bold : FontWeight.Normal;
             Buttons[index].IsVisible = index < 4 || Mx42SceneUsb.Universal;
-            Buttons[index].IsEnabled = connected && Status is not null and not ScenesOff && !busy && !paused && (index < 4 || Mx42SceneUsb.Universal);
+            Buttons[index].IsEnabled = enabled && Toggle.IsEnabled && (index < 4 || Mx42SceneUsb.Universal);
         }
     }
 }

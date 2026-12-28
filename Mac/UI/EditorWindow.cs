@@ -32,8 +32,11 @@ public sealed partial class EditorWindow : Window
     bool rendering;
     bool liveBusy;
     bool polling;
+    bool sceneStatusPolling;
     DateTime nextConnect;
     DateTime nextSceneStatus;
+    DateTime lastSceneCommand;
+    internal string? SavePathForTest { get; set; }
 
     public EditorWindow(string[] paths, bool autoConnect = true)
     {
@@ -72,6 +75,7 @@ public sealed partial class EditorWindow : Window
     internal SceneToolbar SceneToolbar => sceneToolbar;
     internal PresetDocument? CurrentDocument => current?.Document;
     internal RotaryKnob? FirstKnob => workspace?.FirstKnob;
+    internal Control? ParameterControlForTest(int slot) => workspace?.ParameterControlForTest(slot);
     internal string StatusText => status.Text ?? string.Empty;
     Catalog Catalog => current?.SceneFile?.Catalog ?? current?.PresetCatalog ?? CatalogRuntime.Current;
 
@@ -99,7 +103,7 @@ public sealed partial class EditorWindow : Window
         return true;
     }
 
-    void TryLoad(string path)
+    void TryLoad(string path, bool reportFailure = false)
     {
         try
         {
@@ -113,7 +117,10 @@ public sealed partial class EditorWindow : Window
         }
         catch (Exception error)
         {
-            status.Text = error.Message;
+            if (reportFailure)
+                ReportError(error, UiText.T("Importar preset"));
+            else
+                status.Text = error.Message;
         }
     }
 
@@ -163,16 +170,16 @@ public sealed partial class EditorWindow : Window
         header.Children.Add(brand);
         sceneToolbar.HorizontalAlignment = HorizontalAlignment.Center;
         sceneToolbar.Execute = ExecuteToolbarSceneAsync;
-        sceneToolbar.Failed = error => status.Text = error.Message;
+        sceneToolbar.Failed = error => ReportError(error, UiText.T("Escenas"));
         Grid.SetColumn(sceneToolbar, 1);
         header.Children.Add(sceneToolbar);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(ActionButton(UiText.T("Importar"), () => _ = ImportAsync()));
-        actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = SaveAsync(SaveMode.Save)));
-        actions.Children.Add(ActionButton(UiText.T("Guardar como"), () => _ = SaveAsync(SaveMode.SaveAs)));
-        actions.Children.Add(ActionButton(UiText.T("Exportar"), () => _ = SaveAsync(SaveMode.Export)));
-        actions.Children.Add(ActionButton(UiText.T("Conectar"), () => _ = ToggleLiveAsync()));
+        actions.Children.Add(ActionButton(UiText.T("Importar"), () => _ = GuardAsync(ImportAsync, UiText.T("Importar"))));
+        actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
+        actions.Children.Add(ActionButton(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))));
+        actions.Children.Add(ActionButton(UiText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), UiText.T("Exportar"))));
+        actions.Children.Add(ActionButton(UiText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200"))));
         actions.Children.Add(ActionButton(UiText.T("Deshacer"), () => UndoLastChange()));
         actions.Children.Add(ActionButton(UiText.T("Rehacer"), () => RedoLastChange()));
         Grid.SetColumn(actions, 2);
@@ -206,8 +213,29 @@ public sealed partial class EditorWindow : Window
     Button ActionButton(string label, Action action)
     {
         var button = new Button { Content = label, Background = Brush.Parse("#263442"), Foreground = TextBrush, Padding = new Thickness(11, 8), BorderBrush = Brush.Parse("#3A4858") };
-        button.Click += (_, _) => action();
+        button.Click += (_, _) => Guard(action);
         return button;
+    }
+
+    void Guard(Action action)
+    {
+        try { action(); }
+        catch (Exception error) { ReportError(error, UiText.T("GP200 Replica")); }
+    }
+
+    async Task GuardAsync(Func<Task> action, string caption)
+    {
+        try { await action(); }
+        catch (Exception error) { ReportError(error, caption); }
+    }
+
+    internal void InvokeGuardForTest(Action action) => Guard(action);
+
+    internal void ReportError(Exception error, string caption)
+    {
+        status.Text = error.Message;
+        if (IsVisible)
+            _ = UiDialogs.ShowAsync(this, error.Message, caption);
     }
 
     void RenderEmpty()
@@ -233,7 +261,12 @@ public sealed partial class EditorWindow : Window
             library.ItemsSource = entries;
             library.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(LibraryEntry.DisplayLabel));
             library.SelectedItem = current;
-            workspace = new EditorWorkspace(document, catalog, selectedModule, SelectModule, SetParameter, ResetParameter, SetBypass, MoveBlock);
+            workspace = new EditorWorkspace(document, catalog, selectedModule,
+                module => Guard(() => SelectModule(module)),
+                (module, slot, value) => Guard(() => SetParameter(module, slot, value)),
+                (module, slot) => Guard(() => ResetParameter(module, slot)),
+                (module, enabled) => Guard(() => SetBypass(module, enabled)),
+                (module, target) => Guard(() => MoveBlock(module, target)));
             var body = (Grid)root.Children[1];
             var left = (Grid)body.Children[0];
             ((ContentControl)left.Children[0]).Content = workspace;
@@ -261,7 +294,13 @@ public sealed partial class EditorWindow : Window
             return;
         var parameter = Catalog.Find(module, current.Document.GetEffect(module).Code)?.Parameters.FirstOrDefault(item => item.Slot == slot);
         if (parameter is not null)
-            Edit(document => document.SetParameter(module, slot, Catalog.DefaultValue(parameter.Default), Catalog));
+            Edit(document =>
+            {
+                var active = document.GetEffect(module);
+                var value = !parameter.Power && parameter.Bind is >= 0 and < 15 && active.Parameters[parameter.Bind] > 0
+                    ? 4 : Catalog.DefaultValue(parameter.Default);
+                document.SetParameter(module, slot, value, Catalog);
+            });
     }
 
     void SetBypass(byte module, bool enabled) => Edit(document =>
@@ -306,7 +345,7 @@ public sealed partial class EditorWindow : Window
 
     async Task TryAutoConnectAsync()
     {
-        if (live is not null || DateTime.UtcNow < nextConnect)
+        if (AppPreferences.ProfileSelectionRequired || live is not null || DateTime.UtcNow < nextConnect)
             return;
         nextConnect = DateTime.UtcNow.AddSeconds(3);
         if (ReadOnlyMidi.IsDeviceAvailable())
@@ -319,10 +358,19 @@ public sealed partial class EditorWindow : Window
     {
         if (liveBusy)
             return;
+        if (AppPreferences.ProfileSelectionRequired)
+        {
+            var error = new InvalidOperationException(AppPreferences.LoadWarning ?? "Select device profile before connecting.");
+            status.Text = error.Message;
+            if (!automatic)
+                ReportError(error, UiText.T("Perfil de dispositivo"));
+            return;
+        }
         if (live is not null)
         {
             if (!automatic)
                 autoReconnect = false;
+            DeviceSession.Current.Reset();
             live = null;
             liveEntry = null;
             liveEdits.Clear();
@@ -356,6 +404,7 @@ public sealed partial class EditorWindow : Window
         finally
         {
             liveBusy = false;
+            PumpQueuedLive();
         }
     }
 
@@ -398,9 +447,15 @@ public sealed partial class EditorWindow : Window
             _ = PumpLiveAsync(live, liveEntry);
     }
 
+    void PumpQueuedLive()
+    {
+        if (!liveBusy && live is { } session && liveEntry is { } entry && liveEdits.Pending is not null && !liveEdits.Running)
+            _ = PumpLiveAsync(session, entry);
+    }
+
     async Task PumpLiveAsync(LiveEditing session, LibraryEntry entry)
     {
-        if (liveBusy)
+        if (liveBusy || liveEdits.Running)
             return;
         liveBusy = true;
         try
@@ -413,16 +468,28 @@ public sealed partial class EditorWindow : Window
         }
         catch (Exception error)
         {
-            if (live == session)
-            {
-                live = null;
-                liveEntry = null;
-                SetDisconnected(error.Message);
-            }
+            HandleLiveFailure(session, error, UiText.T("Edición en vivo"));
         }
         finally
         {
             liveBusy = false;
+            PumpQueuedLive();
+        }
+    }
+
+    void HandleLiveFailure(LiveEditing session, Exception error, string caption)
+    {
+        // A policy rejection means nothing was sent; keep the verified session connected.
+        if (error is NotSupportedException)
+        {
+            ReportError(error, caption);
+            return;
+        }
+        if (live == session)
+        {
+            live = null;
+            liveEntry = null;
+            SetDisconnected(error.Message);
         }
     }
 
@@ -440,14 +507,13 @@ public sealed partial class EditorWindow : Window
         }
         catch (Exception error)
         {
-            if (live == session)
-            {
-                live = null;
-                liveEntry = null;
-                SetDisconnected(error.Message);
-            }
+            HandleLiveFailure(session, error, UiText.T("Edición en vivo"));
         }
-        finally { liveBusy = false; }
+        finally
+        {
+            liveBusy = false;
+            PumpQueuedLive();
+        }
     }
 
     // Off when the window was created without auto-connect or the user disconnected; a manual Connect turns it back on.
@@ -467,33 +533,63 @@ public sealed partial class EditorWindow : Window
             return;
         polling = true;
         var session = live;
+        var entry = liveEntry;
         try
         {
             var actual = await session.ReadCurrentAsync();
-            if (live != session || liveEntry is null)
+            // The read may have yielded to a queued edit; do not apply stale data over it.
+            if (live != session || liveEntry != entry || liveBusy || liveEdits.Running || liveEdits.Pending is not null)
                 return;
-            var changed = !PresetComparison.EquivalentFunctional(actual, liveEntry.Document, Catalog);
+            var changed = actual.Index != entry.DeviceSlot || !PresetComparison.EquivalentFunctional(actual, entry.Document, Catalog);
             if (changed)
             {
-                liveEntry.Document = actual;
                 session.AcceptSnapshot(actual);
-                if (current == liveEntry)
-                    RenderDocument();
+                if (actual.Index != entry.DeviceSlot)
+                {
+                    if (entry.Dirty)
+                    {
+                        var backup = Path.Combine(AppPaths.Backups, "departed-working");
+                        Directory.CreateDirectory(backup);
+                        await File.WriteAllBytesAsync(Path.Combine(backup, $"{BankService.Position(entry.Document.Index)}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.prst"), entry.WorkingCopy().ToBytes());
+                    }
+                    entry.DiscardSceneChanges();
+                    entry.Document = new PresetDocument(entry.Original);
+                    entry.EditingBaseline = null;
+                    entry.Undo.Clear();
+                    entry.Redo.Clear();
+                    OpenSnapshot(actual);
+                }
+                else
+                {
+                    entry.Document = actual;
+                    if (current == entry)
+                        RenderDocument();
+                }
                 status.Text = UiText.T("GP-200 · Estado actualizado desde la pedalera.");
             }
             devicePollSchedule.Complete(DateTime.UtcNow, changed);
         }
         catch (Exception error)
         {
-            if (live == session)
-            {
-                live = null;
-                liveEntry = null;
-                SetDisconnected(error.Message);
-            }
+            HandleLiveFailure(session, error, UiText.T("Lectura GP-200"));
         }
-        finally { polling = false; }
+        finally
+        {
+            polling = false;
+            PumpQueuedLive();
+        }
     }
+
+    async Task<int?> PollSceneStatusAsync(Func<Task<int>> read)
+    {
+        if (sceneStatusPolling)
+            return null;
+        sceneStatusPolling = true;
+        try { return await read(); }
+        finally { sceneStatusPolling = false; }
+    }
+
+    internal Task<int?> PollSceneStatusForTestAsync(Func<Task<int>> read) => PollSceneStatusAsync(read);
 
     async Task RefreshSceneToolbarAsync(bool force = false)
     {
@@ -501,99 +597,145 @@ public sealed partial class EditorWindow : Window
         var entry = liveEntry;
         sceneToolbar.Session(Catalog.IsMx42, session is not null && entry is not null, entry?.DeviceSlot);
         sceneToolbar.Pause(liveBusy || liveEdits.Running || polling || current != entry);
-        if (session is null || entry?.DeviceSlot is not int slot || !Catalog.IsMx42 || (!force && DateTime.UtcNow < nextSceneStatus))
+        if (session is null || entry?.DeviceSlot is not int slot || !Catalog.IsMx42 || sceneStatusPolling || (!force && DateTime.UtcNow < nextSceneStatus))
             return;
         try
         {
-            var result = await SceneMailbox.Command(slot, session.Baseline.GetEffect(10).Code, 0, null);
-            if (live == session && liveEntry == entry)
+            var result = await PollSceneStatusAsync(() => SceneMailbox.Command(slot, session.Baseline.GetEffect(10).Code, 0, null));
+            if (result.HasValue && live == session && liveEntry == entry && !liveBusy && !liveEdits.Running)
                 sceneToolbar.Confirm(result);
         }
-        catch
-        {
-            sceneToolbar.Confirm(null);
-        }
+        catch { sceneToolbar.Confirm(null); }
         finally { nextSceneStatus = DateTime.UtcNow.AddSeconds(2); }
     }
 
     async Task<int> ExecuteToolbarSceneAsync(int command)
     {
-        if (live is null || liveEntry is null || current != liveEntry || liveBusy || liveEdits.Running)
-            throw new InvalidOperationException(UiText.T("Conecta la edición en vivo del preset activo."));
+        Mx42Policy.RequireScenes();
+        if (live is null || liveEntry is null || current != liveEntry || liveBusy || liveEdits.Running || liveEdits.Pending is not null)
+            throw new InvalidOperationException(UiText.T("Espera a que termine la edición pendiente."));
+        liveBusy = true;
         var session = live;
         var entry = liveEntry;
-        liveBusy = true;
         try
         {
+            while (polling || sceneStatusPolling)
+                await Task.Delay(15);
+            var wait = lastSceneCommand.AddMilliseconds(500) - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero)
+                await Task.Delay(wait);
+            var before = await session.ReadCurrentAsync();
+            if (before.Index != entry.DeviceSlot)
+                throw new IOException("Active preset changed. No Scene command sent.");
             var evidence = Path.Combine(AppPaths.Evidence, $"scene-toolbar-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.json");
-            var (actual, returnedToBase) = await SceneMailbox.ToolbarCommand(session.Baseline, command, evidence);
+            lastSceneCommand = DateTime.UtcNow;
+            var (actual, returnedToBase) = await SceneMailbox.ToolbarCommand(before, command, evidence);
             var after = await session.ReadCurrentAsync();
-            if (after.Index != entry.DeviceSlot)
-                throw new IOException("Active preset changed during Scene command.");
+            if (after.Index != before.Index)
+                throw new IOException("Active preset changed during Scene command. No command was repeated.");
+            if ((command >= 3 && !returnedToBase && actual != SceneMailbox.StatusFor(SceneMailbox.Index(command))) ||
+                (command == 1 && actual != SceneToolbar.ScenesOff) || (command == 2 && actual == SceneToolbar.ScenesOff))
+                throw new IOException("The GP-200 did not confirm the requested Scene operation. No command was repeated.");
             session.AcceptSnapshot(after);
             entry.Document = after;
             if (SceneMailbox.IsCapture(command))
                 entry.MarkSceneCaptured();
+            liveEdits.Clear();
             RenderDocument();
             status.Text = returnedToBase ? "BASE" : SceneMailbox.IsCapture(command)
                 ? UiText.T($"Escena {(char)('A' + SceneMailbox.Index(command))} capturada. Guardar conserva las escenas.")
-                : $"Scene {(char)('A' + SceneMailbox.Index(command))}";
+                : actual == SceneToolbar.ScenesOff ? "Scenes OFF" : "Scenes ON";
             return actual;
         }
-        finally { liveBusy = false; }
+        finally
+        {
+            liveBusy = false;
+            PumpQueuedLive();
+        }
     }
 
     async Task ImportAsync()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        try
         {
-            Title = UiText.T("Importar preset"),
-            AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("GP-200 preset") { Patterns = ["*.prst"] }]
-        });
-        foreach (var file in files)
-        {
-            var path = file.TryGetLocalPath();
-            if (path is not null)
-                TryLoad(path);
-            else
-                await using (var stream = await file.OpenReadAsync())
-                    AddImportedBytes(await ReadAllBytesAsync(stream), file.Name);
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = UiText.T("Importar preset"), AllowMultiple = true,
+                FileTypeFilter = [new FilePickerFileType("GP-200 preset") { Patterns = ["*.prst"] }]
+            });
+            foreach (var file in files)
+            {
+                var path = file.TryGetLocalPath();
+                if (path is not null)
+                    TryLoad(path, reportFailure: true);
+                else
+                    await using (var stream = await file.OpenReadAsync())
+                        AddImportedBytes(await ReadAllBytesAsync(stream), file.Name);
+            }
+            RenderDocument();
         }
-        RenderDocument();
+        catch (Exception error) { ReportError(error, UiText.T("Importar preset")); }
     }
 
     internal enum SaveMode { Save, SaveAs, Export }
+
+    static bool IsBundledPresetPath(string path)
+    {
+        var data = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Data")) + Path.DirectorySeparatorChar;
+        return Path.GetFullPath(path).StartsWith(data, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool CanOverwrite(string path) => !IsBundledPresetPath(path) && File.Exists(path) &&
+        (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0;
+
+    static async Task WriteNewAsync(string path, byte[] bytes)
+    {
+        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true);
+        await stream.WriteAsync(bytes);
+    }
 
     async Task SaveAsync(SaveMode mode)
     {
         if (current is null)
             return;
-        if (mode == SaveMode.Save && current.Path.EndsWith(".prst", StringComparison.OrdinalIgnoreCase) && File.Exists(current.Path))
+        var bytes = current.Document.ToBytes();
+        if (mode == SaveMode.Save && CanOverwrite(current.Path))
         {
-            await File.WriteAllBytesAsync(current.Path, current.Document.ToBytes());
-            current.Original = current.Document.ToBytes();
+            await File.WriteAllBytesAsync(current.Path, bytes);
+            current.Original = bytes;
             status.Text = UiText.T("Preset guardado.");
+            RenderDocument();
+            return;
+        }
+        // Bundled/read-only files always take the Save As path and are never overwritten.
+        if (SavePathForTest is { } testPath)
+        {
+            await WriteNewAsync(testPath, bytes);
+            if (mode != SaveMode.Export)
+                AdoptSavedPath(testPath);
+            status.Text = UiText.T("Preset guardado como: ") + Path.GetFileName(testPath);
             RenderDocument();
             return;
         }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = mode == SaveMode.Export ? UiText.T("Exportar preset") : UiText.T("Guardar preset como"),
-            SuggestedFileName = Path.GetFileNameWithoutExtension(current.Path) + "-replica.prst",
-            DefaultExtension = "prst",
+            SuggestedFileName = Path.GetFileNameWithoutExtension(current.Path) + "-replica.prst", DefaultExtension = "prst",
             FileTypeChoices = [new FilePickerFileType("GP-200 preset") { Patterns = ["*.prst"] }]
         });
         if (file is null)
             return;
-        await using (var stream = await file.OpenWriteAsync())
-            await stream.WriteAsync(current.Document.ToBytes());
-        if (mode == SaveMode.Export || file.TryGetLocalPath() is not { } local)
+        if (file.TryGetLocalPath() is { } local)
+            await WriteNewAsync(local, bytes);
+        else
+            await using (var stream = await file.OpenWriteAsync())
+                await stream.WriteAsync(bytes);
+        if (mode == SaveMode.Export || file.TryGetLocalPath() is not { } saved)
         {
             status.Text = UiText.T("Copia exportada: ") + file.Name;
             return;
         }
-        AdoptSavedPath(local);
+        AdoptSavedPath(saved);
         status.Text = UiText.T("Preset guardado como: ") + file.Name;
         RenderDocument();
     }
@@ -603,21 +745,34 @@ public sealed partial class EditorWindow : Window
     {
         if (current is null)
             return;
-        var bytes = current.Document.ToBytes();
-        var adopted = new LibraryEntry { Path = Path.GetFullPath(path), Original = bytes, Document = new PresetDocument(bytes), PresetCatalog = current.PresetCatalog };
-        int index = entries.IndexOf(current);
+        var prior = current;
+        var bytes = prior.Document.ToBytes();
+        var adopted = new LibraryEntry
+        {
+            Path = Path.GetFullPath(path), Original = bytes, Document = new PresetDocument(bytes), PresetCatalog = prior.PresetCatalog,
+            DeviceSnapshot = prior.DeviceSnapshot, DeviceSlot = prior.DeviceSlot, EditingBaseline = prior.EditingBaseline
+        };
+        int index = entries.IndexOf(prior);
         if (index >= 0)
             entries[index] = adopted;
         else
             entries.Add(adopted);
         current = adopted;
+        if (liveEntry == prior)
+            liveEntry = adopted;
     }
 
     internal string? CurrentPath => current?.Path;
-    internal Task SaveCurrentForTestAsync() => SaveAsync(SaveMode.Save);
+    internal Task SaveCurrentForTestAsync(string? path = null)
+    {
+        SavePathForTest = path;
+        return SaveAsync(SaveMode.Save);
+    }
+    internal static bool IsBundledPresetPathForTest(string path) => IsBundledPresetPath(path);
 
     internal byte[] ExportCurrentBytes() => current?.Document.ToBytes() ?? throw new InvalidOperationException("No document is open.");
     internal void RequestDragReorderForTest(byte module, int target) => workspace?.RequestMove(module, target);
+    internal void SelectModuleForTest(byte module) => SelectModule(module);
 
     internal void AddImportedBytes(byte[] bytes, string name = "imported.prst")
     {

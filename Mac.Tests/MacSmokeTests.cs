@@ -53,6 +53,133 @@ public sealed class MacSmokeTests
     }
 
     [AvaloniaFact]
+    public void Drop_handler_moves_the_dragged_source_by_chain_position_not_module_id()
+    {
+        var chain = new StackPanel();
+        var source = new ChainBlock(9, "source", false, true);
+        chain.Children.Add(source);
+        chain.Children.Add(new ChainBlock(1, "middle", false, true));
+        var target = new ChainBlock(3, "target", false, true);
+        chain.Children.Add(target);
+        int? movedTo = null;
+        target.MoveRequested += position => movedTo = position;
+
+        Assert.True(target.Drop("9"));
+        Assert.Equal(1, movedTo); // [9, 1, 3] -> [1, 9, 3]
+    }
+
+    [AvaloniaFact]
+    public void Bypass_checkbox_state_matches_the_effect_enabled_state()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+        var module = window.CurrentDocument!.Chain[0];
+        var effect = window.CurrentDocument.GetEffect(module);
+        var block = new ChainBlock(module, "effect", false, effect.Enabled);
+
+        Assert.Equal(effect.Enabled, block.BypassChecked);
+    }
+
+    [AvaloniaFact]
+    public void Combox_parameter_renders_a_combo_with_its_catalog_options()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+        var catalog = CatalogRuntime.Current;
+        var found = Enumerable.Range(0, 11)
+            .SelectMany(module => catalog.ForModule(module)
+                .SelectMany(algorithm => algorithm.Parameters.Where(parameter => parameter.Kind == "Combox" && parameter.Menus.Count > 0)
+                    .Select(parameter => (module, algorithm, parameter))))
+            .First();
+        var document = new PresetDocument(window.CurrentDocument!.ToBytes());
+        document.SetAlgorithm(found.module, found.algorithm);
+        var workspace = new EditorWorkspace(document, catalog, (byte)found.module, _ => { }, (_, _, _) => { }, (_, _) => { }, (_, _) => { }, (_, _) => { });
+
+        var combo = Assert.IsType<ComboBox>(workspace.ParameterControlForTest(found.parameter.Slot));
+        Assert.Equal(found.parameter.Menus.Select(option => option.Name), combo.ItemsSource!.Cast<ParameterMenu>().Select(option => option.Name));
+    }
+
+    [AvaloniaFact]
+    public async Task Right_click_released_outside_scene_button_does_not_capture()
+    {
+        var toolbar = new SceneToolbar();
+        toolbar.Session(custom: true, ready: true, slot: 0);
+        toolbar.Confirm(5);
+        var calls = 0;
+        toolbar.Execute = _ => { calls++; return Task.FromResult(5); };
+
+        await toolbar.CaptureForTestAsync(0, releasedInside: false);
+
+        Assert.Equal(0, calls);
+    }
+
+    [AvaloniaFact]
+    public async Task Enable_scenes_toggle_sends_the_upstream_enable_or_disable_command()
+    {
+        var toolbar = new SceneToolbar();
+        toolbar.Session(custom: true, ready: true, slot: 0);
+        var commands = new List<int>();
+        toolbar.Execute = command => { commands.Add(command); return Task.FromResult(command == 2 ? 5 : SceneToolbar.ScenesOff); };
+
+        toolbar.Confirm(SceneToolbar.ScenesOff);
+        await toolbar.ToggleForTestAsync();
+        toolbar.Confirm(5);
+        await toolbar.ToggleForTestAsync();
+
+        Assert.Equal(new[] { 2, 1 }, commands);
+    }
+
+    [AvaloniaFact]
+    public void Synchronous_handler_exception_is_reported_without_escaping()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+
+        window.InvokeGuardForTest(() => throw new InvalidOperationException("bad edit"));
+
+        Assert.Contains("bad edit", window.StatusText);
+    }
+
+    [AvaloniaFact]
+    public async Task Saving_a_bundled_preset_uses_a_new_path_and_does_not_modify_the_source()
+    {
+        var data = Path.Combine(AppContext.BaseDirectory, "Data");
+        Directory.CreateDirectory(data);
+        var source = Path.Combine(data, $"bundled-{Guid.NewGuid():N}.prst");
+        var destination = Path.Combine(Path.GetTempPath(), $"gp200-save-{Guid.NewGuid():N}.prst");
+        var bytes = new EditorWindow([], autoConnect: false).ExportCurrentBytes();
+        File.WriteAllBytes(source, bytes);
+        var window = new EditorWindow([source], autoConnect: false);
+
+        await window.SaveCurrentForTestAsync(destination);
+
+        Assert.True(EditorWindow.IsBundledPresetPathForTest(source));
+        Assert.Equal(bytes, File.ReadAllBytes(source));
+        Assert.Equal(bytes, File.ReadAllBytes(destination));
+    }
+
+    [AvaloniaFact]
+    public async Task Scene_status_poll_does_not_overlap_a_slow_execute()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource<int>();
+        var calls = 0;
+        Task<int> Poll()
+        {
+            calls++;
+            started.SetResult();
+            return release.Task;
+        }
+
+        var first = window.PollSceneStatusForTestAsync(Poll);
+        await started.Task;
+        var second = await window.PollSceneStatusForTestAsync(Poll);
+        release.SetResult(5);
+
+        Assert.Null(second);
+        Assert.Equal(5, await first);
+        Assert.Equal(1, calls);
+    }
+
+    [AvaloniaFact]
     public void Knob_keyboard_steps_respect_tick_frequency_and_bounds()
     {
         var knob = new RotaryKnob { Minimum = 0, Maximum = 10, Value = 5, TickFrequency = 2, IsSnapToTickEnabled = true };

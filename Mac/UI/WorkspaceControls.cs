@@ -18,6 +18,7 @@ internal sealed class ChainBlock : Button
     {
         Module = module;
         Tag = $"chain-module-{module}";
+        // This checkbox reflects effect.Enabled (the block is active), not its inverse.
         bypass = new CheckBox { Content = "Bypass", IsChecked = enabled, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center };
         bypass.IsCheckedChanged += (_, _) => BypassChanged?.Invoke(bypass.IsChecked == true);
         Content = new StackPanel
@@ -47,6 +48,7 @@ internal sealed class ChainBlock : Button
     }
 
     internal byte Module { get; }
+    internal bool BypassChecked => bypass.IsChecked == true;
     internal event Action<bool>? BypassChanged;
     internal event Action<int>? MoveRequested;
     internal void RequestMove(int target) => MoveRequested?.Invoke(target);
@@ -83,14 +85,24 @@ internal sealed class ChainBlock : Button
 
     void OnDrop(object? sender, DragEventArgs e)
     {
-        var text = e.DataTransfer.TryGetText();
+        if (Drop(e.DataTransfer.TryGetText()))
+            e.Handled = true;
+    }
+
+    // Kept separate so the data-transfer path and the headless drag regression use identical ordering logic.
+    internal bool Drop(string? text)
+    {
         if (text is null || !byte.TryParse(text, CultureInfo.InvariantCulture, out var source) || source == Module || Parent is not Panel panel)
-            return;
-        var target = panel.Children.IndexOf(this);
-        if (source < Module)
-            target--;
-        MoveRequested?.Invoke(target);
-        e.Handled = true;
+            return false;
+        var sourcePosition = panel.Children.OfType<ChainBlock>().ToList().FindIndex(block => block.Module == source);
+        var targetPosition = panel.Children.OfType<ChainBlock>().ToList().FindIndex(block => ReferenceEquals(block, this));
+        if (sourcePosition < 0 || targetPosition < 0)
+            return false;
+        // Chain position, rather than module id, is the insertion coordinate (upstream ConfigureChainDrop).
+        if (sourcePosition < targetPosition)
+            targetPosition--;
+        MoveRequested?.Invoke(targetPosition);
+        return true;
     }
 }
 
