@@ -267,4 +267,20 @@ public sealed class MacSmokeTests
         }
         finally { dir.Delete(recursive: true); }
     }
+
+    [AvaloniaFact]
+    public void Save_never_overwrites_a_scene_file_in_place()
+    {
+        var dir = Directory.CreateTempSubdirectory("gp200-scene-");
+        try
+        {
+            var scene = Path.Combine(dir.FullName, "song.gpscene");
+            var preset = Path.Combine(dir.FullName, "song.prst");
+            File.WriteAllBytes(scene, [1, 2, 3]);
+            File.WriteAllBytes(preset, [1, 2, 3]);
+            Assert.False(EditorWindow.CanOverwrite(scene));
+            Assert.True(EditorWindow.CanOverwrite(preset));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 }

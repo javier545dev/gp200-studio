@@ -685,8 +685,9 @@ public sealed partial class EditorWindow : Window
         return Path.GetFullPath(path).StartsWith(data, StringComparison.OrdinalIgnoreCase);
     }
 
-    static bool CanOverwrite(string path) => !IsBundledPresetPath(path) && File.Exists(path) &&
-        (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0;
+    // Only a .prst holds exactly PresetDocument bytes; a .gpscene container must never be overwritten by Save.
+    internal static bool CanOverwrite(string path) => path.EndsWith(".prst", StringComparison.OrdinalIgnoreCase) &&
+        !IsBundledPresetPath(path) && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0;
 
     static async Task WriteNewAsync(string path, byte[] bytes)
     {
