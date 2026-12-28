@@ -35,13 +35,21 @@ public sealed class AiDraftServiceTests
     /// <summary>Run the service against a loopback fake that answers `answers` in order (the last repeats).</summary>
     static async Task<(Exception? Error, DraftResult? Result, List<Seen> Requests)> RunWith(string provider, string[] answers, DraftRequest request, Dictionary<string, string?> env, int status = 200)
     {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        using var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Start();
+        // Pick a free port and bind it; retry if another test grabbed it between the probe and the bind.
+        HttpListener listener = null!;
+        int port = 0;
+        for (int attempt = 0; ; attempt++)
+        {
+            var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            try { listener.Start(); break; }
+            catch (HttpListenerException) when (attempt < 10) { listener.Close(); }
+        }
+        using var _ = listener;
         var seen = new List<Seen>();
         var cts = new CancellationTokenSource();
         var server = Task.Run(async () =>
@@ -195,6 +203,34 @@ public sealed class AiDraftServiceTests
 
         var r2 = await RunWith("claude", [ValidDraft()], new DraftRequest { Request = "more delay", Provider = "claude", RefineSpecPath = r1.Result.OutPath }, new() { ["ANTHROPIC_API_KEY"] = Key });
         Assert.Equal(Path.Combine(dir, "chocolate-r2.json"), r2.Result!.OutPath);
+    }
+
+    [Fact]
+    public void The_request_never_prints_the_api_key()
+    {
+        var request = new DraftRequest { Request = "x", ApiKey = Key };
+        Assert.DoesNotContain(Key, request.ToString());
+        Assert.DoesNotContain(Key, $"{request}");
+    }
+
+    [Fact]
+    public async Task An_output_or_refine_path_that_is_a_directory_is_refused_before_any_request()
+    {
+        string dir = TempDir();
+        var a = await RunWith("claude", [ValidDraft()], new DraftRequest { Request = "x", Provider = "claude", OutPath = dir }, new() { ["ANTHROPIC_API_KEY"] = Key });
+        Assert.Equal($"{dir} already exists; choose another --out", a.Error!.Message);
+        Assert.Empty(a.Requests);
+        Directory.CreateDirectory(Path.Combine(dir, "song-r1.json"));
+        Assert.Equal(Path.Combine(dir, "song-r2.json"), AiDraftService.NextRefinePath(Path.Combine(dir, "song.json")));
+    }
+
+    [Fact]
+    public async Task A_refine_spec_with_a_non_object_song_is_a_clear_error()
+    {
+        string path = Path.Combine(TempDir(), "odd.json");
+        File.WriteAllText(path, "{\"artist\": 3, \"songs\": [\"x\"]}");
+        var err = await Assert.ThrowsAsync<SongException>(() => new AiDraftService(environment: _ => null).RunAsync(new DraftRequest { Request = "darker", Provider = "prompt", ResponseText = ValidDraft(), RefineSpecPath = path }));
+        Assert.Equal($"--refine needs a spec with one song ({path} has 1)", err.Message);
     }
 
     [Fact]

@@ -9,7 +9,8 @@ public static class Draft
 {
     public const string Author = "gp200-presets";
     static readonly string[] SceneIds = ["A", "B", "C", "D"];
-    static readonly Regex SafeFile = new("^[A-Za-z0-9][A-Za-z0-9-]*$");
+    // \z, not $: in .NET "$" also matches before a final newline, JS does not.
+    static readonly Regex SafeFile = new("^[A-Za-z0-9][A-Za-z0-9-]*\\z");
     static readonly Regex NonAlnum = new("[^A-Za-z0-9]+");
 
     public static JsonNode? ParseDraft(string text)

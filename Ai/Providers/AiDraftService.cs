@@ -26,6 +26,9 @@ public sealed record DraftRequest
     public string SongsDirectory { get; init; } = "songs";
     /// <summary>Optional key from the UI; otherwise the provider's environment variable is used. Never written or logged.</summary>
     public string? ApiKey { get; init; }
+
+    /// <summary>The generated record ToString would print <see cref="ApiKey"/>; never include it.</summary>
+    public override string ToString() => $"DraftRequest {{ Provider = {Provider}, Request = {Request} }}";
 }
 
 public sealed record DraftResult(string OutPath, JsonObject Spec, string SongName, string Provider, string Model, int Attempts, bool Refined);
@@ -49,11 +52,12 @@ public sealed class AiDraftService
     readonly HttpClient http;
     readonly Func<string, string?> environment;
 
-    /// <param name="http">Injected for tests; the default never follows redirects (a redirect would carry the key elsewhere).</param>
     /// <param name="environment">Reads API keys and GP200_AI_ENDPOINT; defaults to the process environment.</param>
-    public AiDraftService(HttpClient? http = null, Func<string, string?>? environment = null)
+    /// <remarks>The HTTP client is not injectable: it must never follow redirects (only Authorization is dropped on a
+    /// redirect, x-api-key / x-goog-api-key would reach the other host) and must keep the timeout.</remarks>
+    public AiDraftService(Func<string, string?>? environment = null)
     {
-        this.http = http ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = RequestTimeout };
+        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = RequestTimeout };
         this.environment = environment ?? Environment.GetEnvironmentVariable;
     }
 
@@ -210,7 +214,7 @@ public sealed class AiDraftService
         }
         if (spec is null) throw new SongException($"could not read {path}");
         int count = spec["songs"] is JsonArray songs ? songs.Count : 0;
-        if (count != 1) throw new SongException($"--refine needs a spec with one song ({path} has {count})");
+        if (count != 1 || spec["songs"]![0] is not JsonObject) throw new SongException($"--refine needs a spec with one song ({path} has {count})");
         return (spec, (JsonObject)spec["songs"]![0]!);
     }
 
@@ -218,7 +222,7 @@ public sealed class AiDraftService
     public static string NextRefinePath(string path)
     {
         string stem = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(path, "\\.json$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase), "-r\\d+$", "");
-        for (int n = 1; ; n++) if (!File.Exists($"{stem}-r{n}.json")) return $"{stem}-r{n}.json";
+        for (int n = 1; ; n++) if (!Path.Exists($"{stem}-r{n}.json")) return $"{stem}-r{n}.json";
     }
 
     static JsonObject FeaturesJson(AudioFeatures f) => new()
@@ -265,7 +269,7 @@ public sealed class AiDraftService
     {
         Validate(r);
         // Refuse an existing output before any billed request.
-        if (r.OutPath is not null && File.Exists(r.OutPath)) throw new SongException($"{r.OutPath} already exists; choose another --out");
+        if (r.OutPath is not null && Path.Exists(r.OutPath)) throw new SongException($"{r.OutPath} already exists; choose another --out");
         var (prompt, recording, original, request) = Prepare(r);
         string model = r.Model ?? Providers[r.Provider].Model;
         string? fixedOut = r.OutPath ?? (original is not null ? NextRefinePath(r.RefineSpecPath!) : null);
@@ -292,7 +296,7 @@ public sealed class AiDraftService
                 {
                     song = Draft.Check(answer);
                 }
-                catch (SongException err)
+                catch (Exception err) when (err is not OperationCanceledException)
                 {
                     lastError = err.Message;
                     text = Prompts.RepairPrompt(prompt, answer, lastError);
@@ -332,7 +336,7 @@ public sealed class AiDraftService
             await using var stream = new FileStream(outPath, FileMode.CreateNew, FileAccess.Write);
             await stream.WriteAsync(Encoding.UTF8.GetBytes(spec.ToJsonString(new JsonSerializerOptions(Prompts.JsStringify) { WriteIndented = true }) + "\n"), token);
         }
-        catch (IOException) when (File.Exists(outPath))
+        catch (IOException) when (Path.Exists(outPath))
         {
             throw new SongException($"{outPath} already exists; choose another --out");
         }
