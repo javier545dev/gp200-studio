@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GP-200 Editor · 75 Chocolate · ruta de la señal</title>
+<style>
+  :root {
+    --bg: #0a0e13; --s1: #11171f; --s2: #161e28; --s3: #1e2834; --line: #263140; --line2: #3a4859;
+    --tx: #eef2f7; --tx2: #aab8c8; --tx3: #8797aa;
+    --acc: #f5b942; --acc-ink: #1c1400; --acc-bg: rgba(245, 185, 66, .13);
+    --live: #4ade80; --cable: #cdd7e2;
+    --rail-w: 72px; --proto-h: 30px; --top-h: 56px; --sc-h: 46px; --st-h: 24px; --lib-w: 232px; --side-w: 392px;
+    --gap: 10px; --jack-w: 40px; --loop-w: 58px; --split: 36px; --merge: 30px; --mix-w: 122px; --lp: 8px; --pad: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--tx); font-size: 13px; line-height: 1.35; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  h1, h2, h3, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cap { font-size: 10.5px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; color: var(--tx2); }
+  .spacer { flex: 1; }
+  .only-s { display: none; align-items: center; }
+
+  /* Size sets: serial is roomy, dual is compact */
+  .app.serial { --tile-h: 128px; --thru-y: 87px; --delta-h: 48px; --nfs: 15px; --nlh: 18px; --tp: 13px; --sb: 11px; --M: 0px; --kn: 80px; --stage-pt: 24px; --stage-pb: 10px; --insp-gap: 16px;
+    --tw: min(112px, calc((100cqw - 2 * var(--jack-w) - 12 * var(--gap)) / 11)); }
+  .app.dual { --row-h: 22px; --tile-h: 88px; --thru-y: 61px; --delta-h: 32px; --nfs: 13px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 50px; --stage-pt: 6px; --stage-pb: 2px;
+    --lane-lab: 18px; --lane-gap: 10px; --mix-h: 124px;
+    --lane-h: calc(var(--lane-lab) + var(--tile-h) + var(--delta-h));
+    --M: calc(var(--lane-lab) + (var(--lane-h) + var(--lane-gap)) / 2);
+    --tw: min(100px, calc((100cqw - 2 * var(--jack-w) - var(--loop-w) - var(--split) - var(--merge) - var(--mix-w) - 2 * var(--lp) - 13 * var(--gap)) / 10)); }
+
+  .app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--proto-h) var(--top-h) minmax(0, 1fr) var(--st-h); height: 100vh; min-height: 680px; min-width: 1000px; }
+
+  /* Prototype state switcher (not part of the app) */
+  .proto { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 11px; color: var(--tx2);
+    background: repeating-linear-gradient(135deg, #171b22 0 10px, #13171d 10px 20px); border-bottom: 1px dashed var(--line2); white-space: nowrap; }
+  .proto b { color: var(--tx); letter-spacing: .6px; text-transform: uppercase; font-size: 10px; }
+  .proto .pg { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+  .proto button { border: 0; background: #0d1117; color: var(--tx2); font-size: 11px; padding: 2px 9px; line-height: 16px; }
+  .proto .pg button + button { border-left: 1px solid var(--line2); }
+  .proto button[aria-pressed="true"] { background: var(--tx); color: #0a0e13; font-weight: 700; }
+  .proto button:focus-visible { outline-offset: -2px; }
+
+  /* Top bar */
+  .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 var(--pad) 0 0; background: var(--s1); border-bottom: 1px solid var(--line); }
+  .brand { width: var(--rail-w); align-self: stretch; display: grid; place-items: center; border-right: 1px solid var(--line); font-size: 10px; font-weight: 800; letter-spacing: .8px; color: var(--tx2); text-align: center; line-height: 1.15; }
+  .brand b { display: block; color: var(--tx); font-size: 12px; }
+  .slotchip { margin-left: 6px; padding: 4px 8px; border-radius: 6px; background: var(--s3); border: 1px solid var(--line2); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--tx2); }
+  .ident h1 { font-size: 19px; line-height: 22px; font-weight: 700; letter-spacing: .1px; white-space: nowrap; }
+  .ident p { font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--tx3); }
+  .app.unsaved .savechip { color: var(--acc); border-color: var(--acc); background: var(--acc-bg); }
+  .app.unsaved .savechip i { background: var(--acc); }
+  .app.live .connchip { color: var(--live); border-color: rgba(74, 222, 128, .5); }
+  .app.live .connchip i { background: var(--live); box-shadow: 0 0 8px var(--live); }
+  .btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--s2); color: var(--tx); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .btn:hover { background: var(--s3); }
+  .btn.pri { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+  .btn.sm { height: 24px; padding: 0 9px; font-size: 11.5px; border-radius: 6px; }
+  .sep { width: 1px; height: 22px; background: var(--line); }
+  .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--tx2); padding: 3px 9px; font-size: 11.5px; line-height: 16px; }
+  .seg button[aria-pressed="true"] { background: var(--s3); color: var(--tx); font-weight: 700; }
+  .seg button:focus-visible { outline-offset: -2px; }
+
+  /* Rail: entry points to the other editor areas */
+  .rail { background: var(--s1); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 6px 0; gap: 2px; overflow: hidden; }
+  .rail button { border: 0; background: transparent; color: var(--tx2); display: grid; justify-items: center; gap: 3px; padding: 7px 2px; font-size: 10px; font-weight: 600; position: relative; }
+  .rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .rail button:hover { color: var(--tx); }
+  .rail button[aria-current="page"] { color: var(--tx); }
+  .rail button[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc); }
+  .rail button:focus-visible { outline-offset: -3px; }
+  .rail hr { width: 36px; border: 0; border-top: 1px solid var(--line); margin: 4px auto; }
+
+  .main { display: grid; grid-template-rows: var(--sc-h) auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+
+  /* Scenes bar */
+  .scenes { display: flex; align-items: center; gap: 10px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); min-width: 0; }
+  .sc-list { display: flex; gap: 4px; }
+  .sc { display: inline-flex; align-items: baseline; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line2); background: var(--s2); color: var(--tx); font-size: 12px; white-space: nowrap; line-height: 26px; }
+  .sc b { font-weight: 800; }
+  .sc span { color: var(--tx2); font-size: 11.5px; }
+  .sc.empty { background: transparent; border-color: var(--line); color: var(--tx3); padding: 0 9px; }
+  .sc[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+  .sc[aria-pressed="true"] span { color: var(--acc-ink); font-weight: 600; }
+  .app.editing .sc[aria-pressed="true"] { background: var(--acc-bg); color: var(--acc); border-style: dashed; }
+  .app.editing .sc[aria-pressed="true"] span { color: var(--acc); }
+  .sc-sum { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tx2); overflow: hidden; white-space: nowrap; }
+  .sc-sum > span { overflow: hidden; text-overflow: ellipsis; }
+  .sc-sum > .lead { flex: none; }
+  .chips { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+  .sc-sum b { color: var(--tx); }
+  .dchip { flex: none; padding: 2px 7px; border-radius: 5px; background: var(--acc-bg); border: 1px solid rgba(245, 185, 66, .45); color: var(--acc); font-size: 11.5px; font-weight: 600; }
+  .dchip s { color: var(--tx2); font-weight: 500; }
+  .dchip.p { border-style: dashed; }
+  .pendtag { flex: none; padding: 2px 7px; border-radius: 5px; background: var(--acc); color: var(--acc-ink); font-size: 10.5px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+
+  /* Signal flow */
+  .flow { padding: 8px var(--pad) 8px; background: radial-gradient(120% 140% at 50% 0%, #131b25 0%, var(--bg) 70%); min-width: 0; }
+  .flow-h { display: flex; align-items: center; gap: 10px; height: 26px; white-space: nowrap; }
+  .modechip { font-size: 11.5px; color: var(--tx2); }
+  .app.dual .modechip { padding: 2px 8px; border-radius: 5px; border: 1px solid var(--acc); color: var(--acc); font-weight: 700; }
+  .modenote { font-size: 11.5px; color: var(--tx2); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .livetag { display: none; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800; letter-spacing: .6px; color: var(--live); }
+  .livetag i { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+  .app.live .livetag { display: inline-flex; }
+  .swl { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
+  .tog { flex: none; width: 34px; height: 20px; border-radius: 10px; border: 1px solid var(--line2); background: var(--s3); position: relative; padding: 0; }
+  .tog i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--tx2); transition: transform .15s; }
+  .tog[aria-checked="true"] { background: var(--acc); border-color: var(--acc); }
+  .tog[aria-checked="true"] i { transform: translateX(14px); background: var(--acc-ink); }
+
+  .stage { position: relative; container-type: inline-size; padding: var(--stage-pt) 0 var(--stage-pb); }
+  #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #wires .ws { fill: none; stroke: #05080b; stroke-width: 6; stroke-linecap: round; opacity: .7; }
+  #wires .w { fill: none; stroke: var(--cable); stroke-width: 2; stroke-linecap: round; }
+  #wires .wd { fill: none; stroke: var(--tx3); stroke-width: 1.5; stroke-dasharray: 2 4; }
+  #wires .wl { fill: none; stroke: var(--live); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 17; display: none; animation: run 1.1s linear infinite; }
+  .app.live #wires .wl { display: block; }
+  @keyframes run { to { stroke-dashoffset: -18; } }
+  .chain { position: relative; display: flex; align-items: flex-start; justify-content: center; gap: var(--gap); }
+  .lvl { margin-top: var(--M); }
+  .node { flex: none; width: var(--tw); min-width: 0; }
+  .jack { flex: none; width: var(--jack-w); height: var(--tile-h); position: relative; }
+  .plug { position: absolute; left: 50%; top: var(--thru-y); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid var(--cable); background: radial-gradient(circle, #05080b 0 4px, #5b6878 5px 100%); }
+  .jack span { position: absolute; top: calc(var(--thru-y) + 14px); font-size: 10px; line-height: 13px; font-weight: 600; color: var(--tx2); white-space: nowrap; }
+  .jack.in span { left: 0; }
+  .jack.out span { right: 0; }
+
+  .tile { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: var(--tile-h); padding: var(--tp) 8px 0; text-align: left; border: 1px solid var(--line2); border-radius: 9px; color: var(--tx); overflow: hidden;
+    background: linear-gradient(180deg, #212c3a, #18212c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 6px 14px rgba(0, 0, 0, .4); }
+  .tile::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--cc); }
+  .tile .slot { display: block; font-size: 9.5px; line-height: 12px; font-weight: 700; letter-spacing: .6px; color: var(--tx2); white-space: nowrap; }
+  .tile .num { font-weight: 500; }
+  .tile .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-size: var(--nfs); line-height: var(--nlh); font-weight: 700; letter-spacing: -.1px; text-wrap: balance; overflow-wrap: anywhere; }
+  .tile .thru { position: absolute; left: 0; right: 0; top: calc(var(--thru-y) - 1px); height: 0; border-top: 2px dashed transparent; }
+  .tile.on .thru::before, .tile.on .thru::after { content: ""; position: absolute; top: -5px; width: 5px; height: 8px; background: var(--cable); }
+  .tile.on .thru::before { left: 0; border-radius: 0 2px 2px 0; }
+  .tile.on .thru::after { right: 0; border-radius: 2px 0 0 2px; }
+  .tile .st { position: absolute; left: 8px; right: 8px; bottom: var(--sb); display: flex; align-items: center; gap: 5px; font-size: 10px; line-height: 12px; font-weight: 700; letter-spacing: .5px; color: var(--tx2); }
+  .led { width: 7px; height: 7px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 7px var(--cc); }
+  .tile.off { background: rgba(22, 30, 40, .55); border-style: dashed; box-shadow: none; }
+  .tile.off::before { opacity: .45; }
+  .tile.off .nm { color: var(--tx2); font-weight: 600; }
+  .tile.off .thru { border-top-color: var(--tx3); }
+  .tile.off .led { background: transparent; box-shadow: none; border: 1.5px solid var(--tx3); }
+  .tile[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--tx), 0 8px 18px rgba(0, 0, 0, .5); }
+  .tile.on[aria-pressed="true"] { background: linear-gradient(180deg, #2a384a, #1f2a38); }
+  .tile.chg { border-color: var(--acc); }
+  .tile.pend { border-style: dashed; }
+  .bdg { position: absolute; top: 7px; right: 6px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--acc); color: var(--acc-ink); font-size: 9.5px; line-height: 15px; font-weight: 800; text-align: center; }
+  .delta { height: var(--delta-h); padding: 5px 0 0; font-size: 10.5px; line-height: 13px; color: var(--tx3); font-variant-numeric: tabular-nums; }
+  .ro { display: flex; justify-content: flex-start; gap: 5px; white-space: nowrap; }
+  .ro .v { color: var(--tx2); font-weight: 600; }
+  .ro.c .v { color: inherit; font-weight: 700; }
+  .ro .k { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ro.c { color: var(--acc); font-weight: 700; font-size: 10px; letter-spacing: -.3px; gap: 2px; }
+  .ro.c s { color: var(--tx2); font-weight: 500; }
+  .ro.c .was { font-size: 9px; }
+  .ro.tight .was { display: none; }
+
+  .grp { position: relative; display: flex; gap: var(--gap); flex: none; }
+  .grp-lab, .lane-lab { font-size: 9.5px; font-weight: 700; letter-spacing: .7px; color: var(--tx2); white-space: nowrap; text-transform: uppercase; }
+  .grp-lab { position: absolute; left: 0; top: -16px; line-height: 12px; }
+  .grp-lab em, .lane-lab em { font-style: normal; font-weight: 500; text-transform: none; letter-spacing: .2px; }
+  .lanes { flex: none; display: flex; flex-direction: column; gap: var(--lane-gap); margin-left: var(--split); margin-right: var(--merge); }
+  .lane { height: var(--lane-h); padding: 0 var(--lp); border-radius: 10px; background: rgba(255, 255, 255, .03); outline: 1px dashed var(--line2); outline-offset: -1px; }
+  .lane-lab { height: var(--lane-lab); line-height: var(--lane-lab); }
+  .lane-row { display: flex; gap: var(--gap); }
+  .mix { flex: none; width: var(--mix-w); height: var(--mix-h); margin-top: calc(var(--M) + var(--thru-y) - var(--mix-h) / 2); position: relative; padding: 8px 8px 0 22px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s2); box-shadow: 0 6px 14px rgba(0, 0, 0, .4); font-size: 10.5px; line-height: 13px; color: var(--tx2); white-space: nowrap; }
+  .mix .pa, .mix .pb { position: absolute; left: 7px; font-size: 10px; font-weight: 800; color: var(--tx); transform: translateY(-50%); }
+  .mix .pa { top: 28%; } .mix .pb { top: 72%; }
+  .mix .big { margin: 3px 0 6px; font-size: 12px; color: var(--tx); font-weight: 600; }
+  .mix .big strong { font-size: 16px; font-weight: 800; margin-left: 3px; }
+  .mix .bar { position: relative; height: 4px; border-radius: 2px; background: var(--line2); margin-bottom: 3px; }
+  .mix .bar i { position: absolute; top: -3px; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px; background: var(--tx); }
+  .mix .ab { display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; margin-bottom: 4px; }
+  .loopgap { flex: none; width: var(--loop-w); height: var(--tile-h); position: relative; }
+  .loopbox { position: absolute; left: 50%; bottom: calc(100% + 26px); transform: translateX(-50%); width: 168px; padding: 4px 8px 5px; border: 1px dashed var(--tx3); border-radius: 8px; background: var(--s2); text-align: center; white-space: nowrap; line-height: 14px; }
+  .loopbox b { display: block; font-size: 11px; }
+  .loopbox span { font-size: 10px; color: var(--tx2); }
+  .lp-s, .lp-r { position: absolute; bottom: calc(100% + 7px); font-size: 9px; line-height: 12px; font-weight: 700; letter-spacing: .5px; color: var(--tx2); white-space: nowrap; }
+  .lp-s { right: calc(50% + 21px); } .lp-r { left: calc(50% + 21px); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 3px 18px; margin: 4px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 11.5px; color: var(--tx2); }
+  .legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .legend i { flex: none; display: inline-block; }
+  .lg-flow { width: 18px; height: 0; border-top: 2px solid var(--cable); position: relative; }
+  .lg-flow::after { content: ""; position: absolute; right: -2px; top: -5px; border: 4px solid transparent; border-left: 6px solid var(--cable); border-right: 0; }
+  .lg-off { width: 16px; height: 11px; border: 1px dashed var(--tx3); border-radius: 3px; }
+  .lg-chg { width: 13px; height: 13px; border-radius: 7px; background: var(--acc); }
+  .lg-ab { font-style: normal; font-size: 9.5px; font-weight: 800; color: var(--tx); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; }
+
+  /* Bottom: library · inspector · scenes table + routing */
+  .bottom { position: relative; display: grid; grid-template-columns: var(--lib-w) minmax(0, 1fr) var(--side-w); min-height: 0; border-top: 1px solid var(--line); }
+  .lib { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 0; background: var(--s1); border-right: 1px solid var(--line); min-height: 0; }
+  .lib-h { display: flex; align-items: baseline; justify-content: space-between; padding: 0 12px; }
+  .lib-h small { color: var(--tx2); font-size: 11px; }
+  .lib input { margin: 0 12px; height: 28px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg); font-size: 12px; }
+  .lib input::placeholder { color: var(--tx3); }
+  .lib-list { overflow: auto; min-height: 0; padding-bottom: 8px; }
+  .bank { padding: 7px 12px 2px; }
+  .lib-list button { display: flex; align-items: center; gap: 9px; width: 100%; height: 25px; padding: 0 12px; border: 0; border-left: 3px solid transparent; background: transparent; text-align: left; font-size: 12.5px; color: var(--tx2); white-space: nowrap; }
+  .lib-list button:hover { background: var(--s2); color: var(--tx); }
+  .lib-list button span { color: var(--tx3); font-size: 11px; font-variant-numeric: tabular-nums; width: 30px; flex: none; }
+  .lib-list button[aria-current="true"] { background: var(--s3); border-left-color: var(--acc); color: var(--tx); font-weight: 700; }
+  .lib-list button:focus-visible { outline-offset: -2px; }
+  .lib-list .dot { display: none; margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
+  .app.unsaved .lib-list [aria-current="true"] .dot { display: block; }
+
+  .insp { display: flex; flex-direction: column; justify-content: space-between; gap: var(--insp-gap, 12px); padding: 12px var(--pad); min-width: 0; min-height: 0; overflow: auto; }
+  .insp-h { display: flex; align-items: center; gap: 10px; }
+  .insp-h .bar { align-self: stretch; width: 4px; border-radius: 2px; background: var(--cc); }
+  .insp-h h2 { font-size: 20px; line-height: 24px; font-weight: 700; }
+  .insp-h p { font-size: 11.5px; color: var(--tx2); }
+  .tagq { padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); font-size: 11px; color: var(--tx2); white-space: nowrap; }
+  .sect { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .sect-h { display: flex; align-items: baseline; gap: 10px; }
+  .sect-h small { font-size: 11px; color: var(--tx2); }
+  .models { display: flex; flex-wrap: wrap; gap: 5px; }
+  .mchip { height: 25px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line2); background: transparent; color: var(--tx2); font-size: 12px; white-space: nowrap; }
+  .mchip[aria-pressed="true"] { background: var(--tx); border-color: var(--tx); color: #0a0e13; font-weight: 700; }
+  .mchip.more { border-style: dashed; color: var(--tx); }
+  .params { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pc { width: 96px; padding: 8px 6px 7px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); display: grid; justify-items: center; text-align: center; }
+  .pc.chg { border-color: var(--acc); background: linear-gradient(180deg, rgba(245, 185, 66, .1), var(--s1)); }
+  .pc.pend { border-style: dashed; }
+  .ctl { width: var(--kn); height: var(--kn); display: grid; place-items: center; }
+  .knob { width: var(--kn); height: var(--kn); border-radius: 50%; cursor: ns-resize; touch-action: none; }
+  .knob svg { display: block; width: 100%; height: 100%; }
+  .knob .trk { fill: none; stroke: var(--line2); stroke-width: 5; stroke-linecap: round; }
+  .knob .val { fill: none; stroke: var(--cc); stroke-width: 5; stroke-linecap: round; }
+  .pc.chg .knob .val { stroke: var(--acc); }
+  .knob .cap2 { fill: var(--s3); stroke: var(--line2); }
+  .knob .ptr { stroke: var(--tx); stroke-width: 2.5; stroke-linecap: round; }
+  .knob .btk { stroke: var(--tx); stroke-width: 2; stroke-linecap: round; }
+  .pn { margin-top: 4px; font-size: 11.5px; color: var(--tx2); }
+  .pv { font-size: 16px; line-height: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pc.chg .pv { color: var(--acc); }
+  .pm { font-size: 10.5px; line-height: 13px; color: var(--tx3); white-space: nowrap; }
+  .pc.chg .pm { color: var(--tx2); }
+  .pc select { max-width: 84px; height: 24px; border-radius: 6px; border: 1px solid var(--line2); background: var(--s3); font-size: 11.5px; }
+  .inscn { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .isc { display: block; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--s1); text-align: left; min-width: 0; font-size: 11.5px; line-height: 15px; color: var(--tx2); }
+  .isc b { color: var(--tx); font-weight: 800; margin-right: 5px; }
+  .isc span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app.serial .isc .what { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .isc.dif { border-left: 3px solid var(--acc); }
+  .isc.dif .what { color: var(--acc); font-weight: 600; }
+  .isc[aria-pressed="true"] { background: var(--s3); border-color: var(--tx2); }
+  .isc.dif[aria-pressed="true"] { border-left-color: var(--acc); }
+
+  .app.dual .side { gap: 8px; padding: 8px; }
+  .app.dual .isc { padding-left: 6px; padding-right: 6px; }
+  .app.dual .card:first-child .note { display: none; }
+  .side { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--s1); border-left: 1px solid var(--line); min-height: 0; overflow: auto; }
+  .card { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 9px 10px; }
+  .card > h3 { margin-bottom: 5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { height: var(--row-h, 26px); padding: 0 4px; text-align: center; border-top: 1px solid var(--line); white-space: nowrap; }
+  thead th { border-top: 0; height: calc(var(--row-h, 26px) - 2px); }
+  tbody th { text-align: left; font-weight: 500; padding-left: 0; }
+  tbody th button { border: 0; background: transparent; padding: 2px 4px; border-radius: 4px; color: var(--tx2); font-size: 12px; }
+  tbody th button:hover { color: var(--tx); }
+  tbody th button b { color: var(--tx); font-weight: 700; }
+  thead th:first-child { text-align: left; font-size: 11px; font-weight: 500; color: var(--tx2); }
+  thead button { min-width: 30px; height: 20px; border-radius: 5px; border: 1px solid var(--line2); background: var(--s2); font-size: 11px; font-weight: 800; padding: 0 5px; }
+  thead button[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+  td { color: var(--tx2); }
+  td.c { color: var(--acc); font-weight: 800; }
+  td.cur { background: rgba(255, 255, 255, .05); color: var(--tx); }
+  td.cur.c { background: var(--acc-bg); color: var(--acc); }
+  .note { margin-top: 6px; font-size: 11px; line-height: 14px; color: var(--tx2); }
+  .rt { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .rr { display: flex; align-items: center; gap: 7px; height: var(--row-h, 26px); font-size: 12px; color: var(--tx2); white-space: nowrap; min-width: 0; }
+  .rr > span:first-child, .rr > label { flex: none; }
+  .rr b { color: var(--tx); font-weight: 600; }
+  .rr output { margin-left: auto; color: var(--tx); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 26px; text-align: right; }
+  .rr input[type="range"] { flex: 1; min-width: 40px; height: 16px; margin: 0; accent-color: var(--acc); }
+  .rr.wide { grid-column: 1 / -1; }
+  .rr .tog, .rr .seg { margin-left: auto; }
+
+  .status { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 var(--pad); background: var(--s1); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
+
+  /* Smaller window: 1080 x 760 */
+  @media (max-width: 1240px) {
+    :root { --rail-w: 56px; --side-w: 336px; --gap: 8px; --jack-w: 32px; --loop-w: 52px; --split: 24px; --merge: 18px; --mix-w: 96px; --lp: 4px; --pad: 12px; }
+    .only-s { display: inline-flex; }
+    .hide-s { display: none; }
+    .bottom { grid-template-columns: minmax(0, 1fr) var(--side-w); }
+    .lib { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 236px; z-index: 5; box-shadow: 12px 0 30px rgba(0, 0, 0, .6); }
+    .app.lib-open .lib { display: flex; }
+    .sc[aria-pressed="false"] span { display: none; }
+    .rail button { font-size: 9px; }
+    .app.dual { --nfs: 11px; }
+    .app.dual .lg1 { display: none; }
+    .app.dual .delta { font-size: 10px; }
+    .app.serial { --nfs: 12px; }
+    .app.serial .tile { padding-left: 6px; padding-right: 6px; }
+    .app.serial .tile .st { left: 6px; right: 6px; }
+    .app.dual .tile { padding-left: 4px; padding-right: 4px; }
+    .app.dual .tile .st { left: 4px; right: 4px; }
+    .app.dual .tile .nm { letter-spacing: -.2px; }
+    .app.dual .tile .num { display: none; }
+    .app.dual .mix { padding-left: 19px; padding-right: 4px; }
+    .pc { width: 88px; }
+    table { font-size: 11.5px; }
+    th, td { padding: 0 2px; }
+    thead button { min-width: 26px; padding: 0 3px; }
+    .side .card { padding-left: 8px; padding-right: 8px; }
+    .top { gap: 8px; }
+  }
+  @media (max-height: 820px) {
+    :root { --proto-h: 26px; --top-h: 48px; --sc-h: 40px; --st-h: 22px; }
+    .app.serial { --tile-h: 92px; --thru-y: 64px; --delta-h: 32px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 56px; --stage-pt: 10px; --stage-pb: 4px; --insp-gap: 12px; --row-h: 24px; }
+    .side .card:last-child .note { display: none; }
+    .app.dual { --tile-h: 78px; --thru-y: 54px; --delta-h: 30px; --nlh: 14px; --tp: 6px; --sb: 4px; --kn: 44px; --kn: 40px; --lane-lab: 16px; --lane-gap: 8px; --mix-h: 108px; --stage-pt: 2px; --stage-pb: 0px; --row-h: 19px; }
+    .app.dual .insp { gap: 7px; padding-top: 6px; padding-bottom: 6px; }
+    .app.dual .side { gap: 6px; padding: 6px; }
+    .app.dual .card { padding: 5px 10px; }
+    .app.dual .card:first-child > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .app.dual .card .rr[style] { margin-bottom: 0 !important; }
+    .app.dual .note { display: none; }
+    .app.dual .mix { padding-top: 5px; }
+    .app.dual .mix .big { margin: 1px 0 5px; }
+    .app.dual .pc { padding: 4px 6px 3px; }
+    .app.dual .pv { font-size: 14px; line-height: 16px; }
+    .app.dual .isc { padding: 3px 8px; }
+    .insp-h h2 { font-size: 18px; line-height: 21px; }
+    .flow { padding-top: 4px; padding-bottom: 4px; }
+    .legend { margin-top: 2px; padding-top: 4px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    #wires .wl { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app serial" id="app">
+
+  <aside class="proto" aria-label="Estados del prototipo (no forma parte de la app)">
+    <b>Estados del prototipo</b>
+    <span class="pg" role="group" aria-label="Conexión">
+      <button type="button" data-act="p-conn" data-v="0" data-fid="pc0">Desconectada</button>
+      <button type="button" data-act="p-conn" data-v="1" data-fid="pc1">Conectada en vivo</button>
+    </span>
+    <span class="pg"><button type="button" data-act="p-unsaved" data-fid="pu">Cambios sin guardar</button></span>
+    <span class="pg"><button type="button" data-act="p-edit" data-fid="pe">Escena en edición</button></span>
+    <span class="pg" role="group" aria-label="Cadena">
+      <button type="button" data-act="p-dual" data-v="0" data-fid="pd0">Cadena doble OFF (dato real)</button>
+      <button type="button" data-act="p-dual" data-v="1" data-fid="pd1">Ejemplo de cadena doble</button>
+    </span>
+    <span class="spacer"></span>
+    <span class="hide-s">Esta franja es del artboard, no de la app</span>
+  </aside>
+
+  <header class="top">
+    <div class="brand"><span><b>GP-200</b>EDITOR</span></div>
+    <span class="slotchip" title="Banco 01, posición A">01-A</span>
+    <div class="ident">
+      <h1>75 Chocolate</h1>
+      <p>The 1975 · <span class="hide-s">Chocolate · </span>100 BPM</p>
+    </div>
+    <span class="chip savechip" id="savechip" role="status"><i></i><span></span></span>
+    <span class="spacer"></span>
+    <span class="chip connchip" id="connchip" role="status"><i></i><span></span></span>
+    <button type="button" class="btn" id="connbtn" data-act="conn" data-fid="conn"></button>
+    <span class="sep"></span>
+    <button type="button" class="btn only-s" data-act="lib" data-fid="libbtn" aria-controls="lib" aria-expanded="false" id="libbtn">Presets</button>
+    <button type="button" class="btn">Preset con IA</button>
+    <button type="button" class="btn" id="savebtn" data-act="save" data-fid="save">Guardar</button>
+    <span class="seg" role="group" aria-label="Idioma">
+      <button type="button" aria-pressed="true" aria-label="Español">ES</button>
+      <button type="button" aria-pressed="false" aria-label="English">EN</button>
+    </span>
+  </header>
+
+  <nav class="rail" aria-label="Áreas del editor">
+    <button type="button" aria-current="page" title="Editor de presets"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2"/><rect x="9.5" y="7.5" width="5" height="9" rx="1.5"/><circle cx="20" cy="12" r="2"/><path d="M6 12h3.5M14.5 12H18"/></svg>Editor</button>
+    <hr>
+    <button type="button" title="Modelos NAM (32 espacios)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M7.5 13l2-4 2.5 7 2-9 2.5 6"/></svg>NAM</button>
+    <button type="button" title="Cargar respuestas de impulso (IR)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M6 18V5M10 18v-8M14 18v-5M18 18v-2"/></svg>IR</button>
+    <button type="button" title="SnapTone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2"/></svg>SnapTone</button>
+    <button type="button" title="FX Lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></svg>FX Lab</button>
+    <hr>
+    <button type="button" title="Ajustes de footswitches"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4"/></svg>Footswitch</button>
+    <button type="button" title="Batería y ritmos"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8"/></svg>Batería</button>
+    <hr>
+    <button type="button" title="Ajustes globales"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Ajustes</button>
+    <button type="button" title="Perfil del dispositivo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h4M7 14h2"/><circle cx="16" cy="12" r="1.5"/></svg>Perfil</button>
+  </nav>
+
+  <main class="main">
+    <section class="scenes" aria-labelledby="sc-h">
+      <h2 class="cap" id="sc-h">Escenas</h2>
+      <div class="sc-list" id="sclist" role="group" aria-labelledby="sc-h"></div>
+      <div class="sc-sum" id="scsum" aria-live="polite"></div>
+    </section>
+
+    <section class="flow" aria-labelledby="flow-t">
+      <div class="flow-h">
+        <h2 class="cap" id="flow-t">Ruta de la señal</h2>
+        <span class="modechip" id="modechip"></span>
+        <span class="modenote" id="modenote"></span>
+        <span class="livetag"><i></i>EN VIVO</span>
+        <span class="spacer"></span>
+        <label class="swl" id="dual-l">Cadena doble
+          <button type="button" class="tog" role="switch" aria-checked="false" aria-labelledby="dual-l" data-act="dual" data-fid="dual" id="dualtog"><i></i></button>
+        </label>
+      </div>
+      <div class="stage" id="stage">
+        <svg id="wires" aria-hidden="true"></svg>
+        <div class="chain" id="chain"></div>
+      </div>
+      <ul class="legend" id="legend" aria-label="Cómo leer la ruta"></ul>
+    </section>
+
+    <div class="bottom">
+      <aside class="lib" id="lib" aria-label="Biblioteca de presets">
+        <div class="lib-h"><h2 class="cap">Presets</h2><small>12 · The 1975</small></div>
+        <label class="vh" for="q">Buscar preset o canción</label>
+        <input id="q" type="search" placeholder="Buscar preset o canción">
+        <div class="lib-list" id="liblist"></div>
+      </aside>
+      <section class="insp" id="insp" aria-label="Bloque seleccionado"></section>
+      <aside class="side" id="side" aria-label="Escenas y enrutamiento"></aside>
+    </div>
+  </main>
+
+  <footer class="status"><span id="st-l"></span><span id="st-r"></span></footer>
+</div>
+
+<script>
+'use strict';
+/* ---------- Data: songs/the-1975.json ("75 Chocolate") + tools/data/effects.json ---------- */
+const ORDER = ['PRE', 'WAH', 'DST', 'AMP', 'NR', 'CAB', 'EQ', 'MOD', 'DLY', 'RVB', 'VOL'];
+const CAT = {
+  PRE: ['Preefecto', '#c5d86d'], WAH: ['Wah', '#e6a0c4'], DST: ['Distorsión', '#ef6a5b'], AMP: ['Amplificador', '#f08a4b'],
+  NR: ['Puerta de ruido', '#93a1b2'], CAB: ['Gabinete', '#b89473'], EQ: ['Ecualizador', '#63cfa0'], MOD: ['Modulación', '#a98bf5'],
+  DLY: ['Delay', '#5aa5f5'], RVB: ['Reverb', '#5fd3e6'], VOL: ['Volumen', '#e6ebf2']
+};
+const K = (n, min, max, step, def) => ({ n, t: 'knob', min, max, step, def });
+const SW = (n, def) => ({ n, t: 'switch', opts: ['OFF', 'ON'], def });
+const FX = {
+  'COMP': [K('Sustain', 0, 100, 1, 20), K('Volume', 0, 100, 1, 50)],
+  'V-Wah': [K('Range', 0, 100, 1, 50), K('Q', 0, 100, 1, 50), K('Volume', 0, 100, 1, 50), K('Position', 0, 100, 1, 50)],
+  'Green OD': [K('Gain', 0, 100, 1, 40), K('Tone', 0, 100, 1, 70), K('Volume', 0, 100, 1, 50)],
+  'J-120 CL': [K('Gain', 0, 100, 1, 50), K('Bass', 0, 100, 1, 50), K('Middle', 0, 100, 1, 50), K('Treble', 0, 100, 1, 50), SW('Bright', 0)],
+  'Gate 2': [K('Threshold', 0, 100, 1, 20), K('Attack', 0, 100, 1, 25), K('Release', 0, 100, 1, 60)],
+  'J-120': [K('Volume', 0, 100, 1, 50), K('Low Cut', 19, 2000, 1, 19), K('High Cut', 2000, 20001, 1, 20001)],
+  'Guitar EQ 1': [K('125Hz', -50, 50, 1, 0), K('400Hz', -50, 50, 1, 0), K('800Hz', -50, 50, 1, 0), K('1.6kHz', -50, 50, 1, 0), K('4kHz', -50, 50, 1, 0), K('Volume', 0, 100, 1, 50)],
+  'G-Chorus': [K('Depth', 0, 100, 1, 50), K('Rate', 0.1, 10, 0.1, 0.5), K('Volume', 0, 100, 1, 50), SW('Sync', 0)],
+  'Analog': [K('Mix', 0, 100, 1, 20), K('Time', 20, 4000, 1, 500), K('Feedback', 0, 100, 1, 50), SW('Sync', 0), SW('Trail', 0)],
+  'Room': [K('Mix', 0, 100, 1, 30), K('Pre Delay', 0, 100, 1, 50), K('Decay', 0, 100, 1, 50), SW('Trail', 0)],
+  'Volume': [K('Volume', 0, 100, 1, 100)]
+};
+const MODELS = {
+  PRE: [31, ['COMP', 'COMP4', 'S-Comp', 'AC Boost', 'B-Boost', 'P-Boost']], WAH: [6, ['Hammy', 'V-Wah', 'S-Wah', 'B-Wah', 'C-Wah', 'P-Wah']],
+  DST: [43, ['FAT BB', 'Boost', 'Green OD', 'OD 9', 'Yellow OD', 'Swarm']], AMP: [76, ['Foxy 15TB', 'Foxy 30N', 'J-120 CL', 'Match CL', 'L-Star CL', 'BogSV CL']],
+  NR: [4, ['Gate 1', 'Gate 2', 'Gate 3', 'Auto Swell']], CAB: [90, ['FOXY 2', 'Match', 'J-120', 'Dark Twin', 'UK GRN 1', 'TWD SUP']],
+  EQ: [6, ['Guitar EQ 1', 'Guitar EQ 2', 'Bass EQ 1', 'Bass EQ 2', 'Mess EQ', 'Hyper EQ']], MOD: [28, ['Bit Smash', 'A-Chorus', 'G-Chorus', 'C-Chorus', 'B-Chorus', 'M-Chorus']],
+  DLY: [22, ['Pure', 'Analog', 'Tape', 'Dual Echo', 'Ping Pong', 'Slapback']], RVB: [15, ['Room', 'Hall', 'Church', 'Plate', 'Spring', 'N-Star']], VOL: [1, ['Volume']]
+};
+const RAW = {
+  PRE: ['COMP', true, { Sustain: 45, Volume: 55 }], WAH: ['V-Wah', false, {}], DST: ['Green OD', false, { Gain: 30, Tone: 60, Volume: 60 }],
+  AMP: ['J-120 CL', true, { Gain: 40, Bass: 40, Middle: 55, Treble: 65, Bright: 1 }], NR: ['Gate 2', true, { Threshold: 15 }], CAB: ['J-120', true, {}],
+  EQ: ['Guitar EQ 1', false, {}], MOD: ['G-Chorus', true, { Depth: 45, Rate: 0.8 }], DLY: ['Analog', true, { Mix: 15, Time: 150, Feedback: 15 }],
+  RVB: ['Room', true, { Mix: 20, Decay: 35 }], VOL: ['Volume', true, { Volume: 85 }]
+};
+const P = { blocks: {} };
+for (const id of ORDER) {
+  const [fx, on, set] = RAW[id], params = {};
+  for (const d of FX[fx]) params[d.n] = d.n in set ? set[d.n] : d.def;
+  /* order used under each tile: the params the song sets first, then the catalog order */
+  const lead = [...Object.keys(set), ...FX[fx].map(d => d.n).filter(n => !(n in set))];
+  P.blocks[id] = { fx, on, params, lead };
+}
+const SC = {
+  A: { name: 'Ritmo seco', changes: { MOD: { on: false }, DLY: { params: { Mix: 8 } } } },
+  B: { name: 'Línea principal', changes: { DST: { on: true }, DLY: { params: { Mix: 25, Feedback: 25 } } } },
+  C: { name: 'Gran chorus', changes: { MOD: { params: { Depth: 65 } }, RVB: { params: { Mix: 30 } } } },
+  D: { name: 'Solo, subida de nivel', changes: { VOL: { params: { Volume: 95 } } } }
+};
+const SCENES = ['BASE', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+/* Example only: the song has no Dual Chain and no FX loop */
+const DUAL = { in: ['PRE', 'WAH', 'DST', 'AMP', 'NR', 'CAB', 'EQ'], a: ['MOD'], b: ['DLY', 'RVB'], out: ['VOL'], blend: 50, align: 0, phaseB: false, panA: -30, panB: 30, loopAfter: 'NR', loopMode: 'serie' };
+const LIB = [['Banco 01 · The 1975', ['75 Chocolate', '75 The Sound', '75 Robbers', '75 Somebody Else']], ['Banco 02 · The 1975', ['75 Sex', '75 Girls', '75 Love It If We', '75 Give Yourself']], ['Banco 03 · The 1975', ['75 Not Living', '75 About You', '75 Im In Love', '75 Settle Down']]];
+
+const S = { live: false, unsaved: false, editing: false, dual: false, scene: 'BASE', sel: 'DLY', pending: {}, lib: false };
+
+/* ---------- Helpers ---------- */
+const $ = s => document.querySelector(s);
+const num = v => (typeof v === 'number' ? String(Math.round(v * 10) / 10) : String(v)).replace('-', '−');
+const signed = v => (v > 0 ? '+' : '') + num(v);
+const onTxt = b => (b ? 'ON' : 'OFF');
+const turn = c => (c.v === 'ON' ? 'se enciende' : 'se apaga');
+const cap1 = t => t[0].toUpperCase() + t.slice(1);
+const def = (id, n) => FX[P.blocks[id].fx].find(d => d.n === n);
+const show = (id, n, v) => { const d = def(id, n); return d && d.t !== 'knob' ? d.opts[v] : num(v); };
+
+/* Effective state of every block for a scene: on, params and the list of changes vs BASE */
+function eff(scene, withPending) {
+  const out = {};
+  for (const id of ORDER) {
+    const b = P.blocks[id], sc = scene !== 'BASE' && SC[scene] ? SC[scene].changes[id] : null;
+    let on = b.on; const params = { ...b.params }, chg = [];
+    if (sc) {
+      if ('on' in sc && sc.on !== b.on) { on = sc.on; chg.push({ k: 'Estado', v: onTxt(on), base: onTxt(b.on) }); }
+      for (const [k, v] of Object.entries(sc.params || {})) if (v !== b.params[k]) { params[k] = v; chg.push({ k, v: show(id, k, v), base: show(id, k, b.params[k]) }); }
+    }
+    const pd = withPending ? S.pending[id] : null;
+    if (pd) {
+      if ('on' in pd && pd.on !== on) { const i = chg.findIndex(c => c.k === 'Estado'); if (i >= 0) chg.splice(i, 1); chg.push({ k: 'Estado', v: onTxt(pd.on), base: onTxt(on), pend: true }); on = pd.on; }
+      for (const [k, v] of Object.entries(pd.params || {})) if (v !== params[k]) { const i = chg.findIndex(c => c.k === k); if (i >= 0) chg.splice(i, 1); chg.push({ k, v: show(id, k, v), base: show(id, k, params[k]), pend: true }); params[k] = v; }
+    }
+    out[id] = { on, params, chg };
+  }
+  return out;
+}
+function edit(id, key, val) {
+  if (S.scene === 'BASE') { if (key === 'on') P.blocks[id].on = val; else P.blocks[id].params[key] = val; }
+  else { const p = S.pending[id] || (S.pending[id] = { params: {} }); if (key === 'on') p.on = val; else p.params[key] = val; S.editing = true; }
+  S.unsaved = true;
+}
+function capture() {
+  const sc = SC[S.scene] || (SC[S.scene] = { name: 'Sin nombre', changes: {} });
+  for (const [id, p] of Object.entries(S.pending)) {
+    const c = sc.changes[id] || (sc.changes[id] = {});
+    if ('on' in p) c.on = p.on;
+    if (Object.keys(p.params || {}).length) c.params = { ...(c.params || {}), ...p.params };
+  }
+  S.pending = {}; S.editing = false; S.unsaved = true;
+}
+function groupOf(id) { if (!S.dual) return 'cadena en serie'; return DUAL.a.includes(id) ? 'rama A' : DUAL.b.includes(id) ? 'rama B' : DUAL.out.includes(id) ? 'común, salida' : 'común, entrada'; }
+
+/* ---------- Render: chrome ---------- */
+function renderChrome() {
+  const a = $('#app');
+  a.className = 'app ' + (S.dual ? 'dual' : 'serial') + (S.live ? ' live' : '') + (S.unsaved ? ' unsaved' : '') + (S.editing ? ' editing' : '') + (S.lib ? ' lib-open' : '');
+  $('#savechip span').textContent = S.unsaved ? 'Cambios sin guardar' : 'Guardado';
+  $('#connchip span').textContent = S.live ? 'GP-200 conectada · en vivo' : 'GP-200 desconectada';
+  const cb = $('#connbtn'); cb.textContent = S.live ? 'Desconectar' : 'Conectar'; cb.className = 'btn' + (S.live ? '' : ' pri');
+  $('#savebtn').className = 'btn' + (S.unsaved ? ' pri' : '');
+  $('#libbtn').setAttribute('aria-expanded', S.lib);
+  $('#dualtog').setAttribute('aria-checked', S.dual);
+  $('#modechip').textContent = S.dual ? 'Ejemplo de cadena doble' : 'Cadena en serie · 11 bloques';
+  $('#modenote').textContent = S.dual ? 'No es el dato de la canción: 75 Chocolate usa cadena en serie, sin loop.' : '';
+  $('#st-l').textContent = S.live ? 'Conectada en vivo: cada cambio se envía al pedal al instante' : 'Sin dispositivo conectado: los cambios quedan en el documento local';
+  $('#st-r').textContent = 'Firmware Custom 0.8.4 · ' + (S.dual ? 'cadena doble (ejemplo)' : 'cadena en serie');
+  const pr = (sel, on) => document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', on(b)));
+  pr('[data-act="p-conn"]', b => (b.dataset.v === '1') === S.live);
+  pr('[data-act="p-dual"]', b => (b.dataset.v === '1') === S.dual);
+  pr('[data-act="p-unsaved"]', () => S.unsaved);
+  pr('[data-act="p-edit"]', () => S.editing);
+}
+
+/* ---------- Render: scenes bar ---------- */
+function chips(E, max) {
+  const all = [];
+  for (const id of ORDER) for (const c of E[id].chg) all.push(`<span class="dchip${c.pend ? ' p' : ''}"${c.pend ? ' title="Sin capturar"' : ''}>${id} ${c.k === 'Estado' ? turn(c) : `${c.k} <s>${c.base}</s>→${c.v}`}</span>`);
+  return `<span class="chips">${all.slice(0, max).join('')}</span>` + (all.length > max ? `<span class="lead">+${all.length - max}</span>` : '');
+}
+function renderScenes(E) {
+  $('#sclist').innerHTML = SCENES.map(s => {
+    const sc = SC[s], cur = S.scene === s;
+    if (s === 'BASE') return `<button type="button" class="sc" data-act="scene" data-v="BASE" data-fid="sc-BASE" aria-pressed="${cur}"><b>BASE</b></button>`;
+    if (!sc) return `<button type="button" class="sc empty" data-act="scene" data-v="${s}" data-fid="sc-${s}" aria-pressed="${cur}" aria-label="Escena ${s}, vacía" title="Escena ${s}, vacía"><b>${s}</b></button>`;
+    return `<button type="button" class="sc" data-act="scene" data-v="${s}" data-fid="sc-${s}" aria-pressed="${cur}"><b>${s}</b><span>${sc.name}</span></button>`;
+  }).join('');
+  const sum = $('#scsum'), n = ORDER.reduce((t, id) => t + E[id].chg.length, 0);
+  if (S.editing) {
+    const pe = eff(S.scene, true), only = {};
+    for (const id of ORDER) only[id] = { chg: pe[id].chg.filter(c => c.pend) };
+    sum.innerHTML = `<span class="pendtag">Editando ${S.scene}</span><span class="lead hide-s">sin capturar:</span>${chips(only, 2)}<span class="spacer"></span><button type="button" class="btn sm pri" data-act="capture" data-fid="cap">Capturar en ${S.scene}</button><button type="button" class="btn sm" data-act="discard" data-fid="dis">Descartar</button>`;
+  } else if (S.scene === 'BASE') sum.innerHTML = '<span><b>BASE</b> es el preset guardado. Elige una escena y verás qué cambia.</span>';
+  else if (!n) sum.innerHTML = `<span><b>Escena ${S.scene}</b> vacía: suena igual que BASE.</span>`;
+  else sum.innerHTML = `<span class="lead"><b>Escena ${S.scene}</b> · ${n} ${n === 1 ? 'cambio' : 'cambios'} sobre BASE:</span>${chips(E, innerWidth < 1241 ? 2 : 3)}`;
+}
+
+/* ---------- Render: signal flow ---------- */
+let RO_LINES = 2;
+function readout(id, b) {
+  const rows = b.chg.slice(0, 2).map(c => `<div class="ro c${c.pend ? ' p' : ''}"><span class="k">${c.k === 'Estado' ? cap1(turn(c)) : c.k}</span>${c.k === 'Estado' ? '' : `<span class="v"><span class="was"><s>${c.base}</s>→</span>${c.v}</span>`}</div>`);
+  if (b.chg.length > 2) rows[1] = `<div class="ro c"><span class="k">+${b.chg.length - 1} cambios</span></div>`;
+  const used = new Set(b.chg.map(c => c.k));
+  for (const n of P.blocks[id].lead) { if (rows.length >= RO_LINES) break; if (!used.has(n)) rows.push(`<div class="ro"><span class="k">${n}</span><span class="v">${show(id, n, b.params[n])}</span></div>`); }
+  return rows.join('');
+}
+function node(id, E) {
+  const b = E[id], i = ORDER.indexOf(id) + 1, pend = b.chg.some(c => c.pend), fx = P.blocks[id].fx;
+  const lab = `Bloque ${i} ${id}: ${fx}, ${b.on ? 'encendido' : 'apagado, la señal pasa sin cambios'}${b.chg.length ? `, ${b.chg.length} ${b.chg.length === 1 ? 'cambio' : 'cambios'} en la escena ${S.scene}` : ''}`;
+  return `<div class="node"><button type="button" class="tile ${b.on ? 'on' : 'off'}${b.chg.length ? ' chg' : ''}${pend ? ' pend' : ''}" style="--cc:${CAT[id][1]}" data-act="sel" data-id="${id}" data-fid="t-${id}" aria-pressed="${S.sel === id}" aria-label="${lab}">` +
+    `<span class="slot"><span class="num">${String(i).padStart(2, '0')}</span> ${id}</span><span class="nm">${fx.replace(/-/g, '\u2011')}</span><span class="thru"></span><span class="st"><i class="led"></i>${onTxt(b.on)}</span>${b.chg.length ? `<span class="bdg" aria-hidden="true">${S.scene}</span>` : ''}</button>` +
+    `<div class="delta">${readout(id, b)}</div></div>`;
+}
+const jack = (k, t, lvl) => `<div class="jack ${k}${lvl ? ' lvl' : ''}"><i class="plug"></i><span>${t}</span></div>`;
+function renderFlow(E) {
+  RO_LINES = Math.max(2, Math.floor((parseFloat(getComputedStyle($('#app')).getPropertyValue('--delta-h')) - 5) / 13));
+  let h;
+  if (!S.dual) h = jack('in', 'Entrada') + ORDER.map(id => node(id, E)).join('') + jack('out', 'Salida');
+  else {
+    const par = DUAL.loopMode === 'paralelo';
+    const loop = `<div class="loopgap" id="loopgap"><div class="loopbox" id="loopbox"><b>Pedales externos</b><span>loop de efectos · en ${DUAL.loopMode}</span></div><span class="lp-s">SEND ↑</span><span class="lp-r">↓ RETURN</span></div>`;
+    h = jack('in', 'Entrada', 1) +
+      `<div class="grp lvl" id="g-in"><span class="grp-lab">Común <em>· antes de dividir</em></span>${DUAL.in.map(id => node(id, E) + (id === DUAL.loopAfter ? loop : '')).join('')}</div>` +
+      `<div class="lanes" id="lanes"><div class="lane" id="la"><div class="lane-lab">Rama A <em>· pan ${signed(DUAL.panA)}</em></div><div class="lane-row">${DUAL.a.map(id => node(id, E)).join('')}</div></div>` +
+      `<div class="lane" id="lb"><div class="lane-lab">Rama B <em>· pan ${signed(DUAL.panB)}</em></div><div class="lane-row">${DUAL.b.map(id => node(id, E)).join('')}</div></div></div>` +
+      `<div class="mix" id="mix" role="group" aria-label="Mezcla de las ramas A y B: BLEND ${DUAL.blend}, ALIGN ${DUAL.align} muestras, fase B ${DUAL.phaseB ? 'invertida' : 'normal'}"><span class="pa" aria-hidden="true">A</span><span class="pb" aria-hidden="true">B</span>` +
+      `<span class="cap">Mezcla A/B</span><div class="big">BLEND<strong>${DUAL.blend}</strong></div><div class="bar"><i style="left:${DUAL.blend}%"></i></div><div class="ab"><span>A</span><span>B</span></div><div>ALIGN ${signed(DUAL.align)}<span class="hide-s"> muestras</span></div><div>Fase B ${DUAL.phaseB ? 'invertida' : 'normal'}</div></div>` +
+      `<div class="grp lvl" id="g-out"><span class="grp-lab">Común <em>· salida</em></span>${DUAL.out.map(id => node(id, E)).join('')}</div>` + jack('out', 'Salida', 1);
+    void par;
+  }
+  $('#chain').innerHTML = h;
+  /* when a long name does not fit in a narrow tile, keep name + scene value; the base stays in the scenes bar, the inspector and the table */
+  document.querySelectorAll('#chain .ro.c').forEach(r => { const k = r.querySelector('.k'); if (k.scrollWidth > k.clientWidth) r.classList.add('tight'); });
+  const L = ['<li class="lg1"><i class="lg-flow"></i>De izquierda a derecha: el orden en que suena</li>', '<li><i class="lg-off"></i>Punteado: bloque apagado, la señal pasa igual</li>', '<li><i class="lg-chg"></i>Ámbar: lo cambia la escena (antes→ahora)</li>'];
+  if (S.dual) L.push('<li><i class="lg-ab">A B</i>Las ramas suenan a la vez; BLEND las mezcla</li>');
+  $('#legend').innerHTML = L.join('');
+  drawWires();
+}
+function drawWires() {
+  const st = $('#stage'), o = st.getBoundingClientRect(), r = Math.round;
+  const A = el => {
+    const box = (el.classList.contains('jack') ? el.querySelector('.plug') : el).getBoundingClientRect();
+    const th = (el.querySelector('.thru') || el.querySelector('.plug') || el).getBoundingClientRect();
+    return { l: r(box.left - o.left), r: r(box.right - o.left), t: r(box.top - o.top), b: r(box.bottom - o.top), y: r(th.top + th.height / 2 - o.top) };
+  };
+  const d = [], dd = [];
+  const curve = (x0, y0, x1, y1) => { const m = (x0 + x1) / 2; d.push(`M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}`); };
+  const link = (a, b) => (a.y === b.y ? d.push(`M${a.r} ${a.y}H${b.l}`) : curve(a.r, a.y, b.l, b.y));
+  const seq = els => { for (let i = 0; i < els.length - 1; i++) link(A(els[i]), A(els[i + 1])); };
+  const tiles = sel => [...st.querySelectorAll(sel + ' .tile')];
+  if (!S.dual) seq([st.querySelector('.jack.in'), ...tiles('.chain'), st.querySelector('.jack.out')]);
+  else {
+    const gin = [st.querySelector('.jack.in'), ...tiles('#g-in')];
+    for (let i = 0; i < gin.length - 1; i++) {
+      const a = A(gin[i]), b = A(gin[i + 1]);
+      if (gin[i].dataset.id === DUAL.loopAfter) {
+        const g = A($('#loopgap')), by = A($('#loopbox')).b, cx = (g.l + g.r) / 2, x1 = r(cx - 14), x2 = r(cx + 14), q = 8;
+        d.push(`M${a.r} ${a.y}H${x1 - q}Q${x1} ${a.y} ${x1} ${a.y - q}V${by}`, `M${x2} ${by}V${b.y - q}Q${x2} ${b.y} ${x2 + q} ${b.y}H${b.l}`);
+        if (DUAL.loopMode === 'paralelo') dd.push(`M${x1} ${a.y}H${x2}`);
+      } else link(a, b);
+    }
+    const last = A(gin[gin.length - 1]), mix = A($('#mix')), lr = A($('#lanes')).r, h = mix.b - mix.t;
+    [['#la', .28], ['#lb', .72]].forEach(([sel, f]) => {
+      const t = tiles(sel), first = A(t[0]), end = A(t[t.length - 1]), py = r(mix.t + h * f);
+      curve(last.r, last.y, first.l, first.y); seq(t);
+      if (end.r < lr) d.push(`M${end.r} ${end.y}H${lr}`);
+      curve(lr, end.y, mix.l, py);
+    });
+    const outs = [...tiles('#g-out'), st.querySelector('.jack.out')], f = A(outs[0]);
+    d.push(`M${mix.r} ${f.y}H${f.l}`); seq(outs);
+  }
+  const all = d.join('');
+  $('#wires').innerHTML = `<path class="ws" d="${all}"/><path class="w" d="${all}"/>${dd.length ? `<path class="wd" d="${dd.join('')}"/>` : ''}<path class="wl" d="${all}"/>`;
+}
+
+/* ---------- Render: inspector ---------- */
+const pt = (a, rad) => [30 + rad * Math.cos(a * Math.PI / 180), 30 + rad * Math.sin(a * Math.PI / 180)].map(v => v.toFixed(1)).join(' ');
+const arc = (a0, a1) => `M${pt(a0, 23)}A23 23 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(a1, 23)}`;
+const ang = (d, v) => 135 + 270 * Math.min(1, Math.max(0, (v - d.min) / (d.max - d.min)));
+function paramCard(id, d, b) {
+  const v = b.params[d.n], c = b.chg.find(x => x.k === d.n), cls = `pc${c ? ' chg' : ''}${c && c.pend ? ' pend' : ''}`;
+  const meta = c ? `${c.pend ? 'antes' : 'base'} ${c.base}` : null;
+  if (d.t === 'knob') {
+    const a = ang(d, v), base = c ? ang(d, Number(String(c.base).replace('−', '-'))) : null;
+    return `<div class="${cls}"${c && c.pend ? ' title="Cambio sin capturar en la escena"' : ''}><div class="ctl"><div class="knob" role="slider" tabindex="0" data-knob="${d.n}" data-fid="k-${d.n}" aria-label="${d.n}" aria-valuemin="${d.min}" aria-valuemax="${d.max}" aria-valuenow="${v}" aria-valuetext="${num(v)}${c ? ', ' + meta : ''}">` +
+      `<svg viewBox="0 0 60 60" aria-hidden="true"><path class="trk" d="${arc(135, 405)}"/>${a > 135.5 ? `<path class="val" d="${arc(135, a)}"/>` : ''}<circle class="cap2" cx="30" cy="30" r="15"/><path class="ptr" d="M${pt(a, 6)}L${pt(a, 13)}"/>${base !== null ? `<path class="btk" d="M${pt(base, 26.5)}L${pt(base, 30)}"/>` : ''}</svg></div></div>` +
+      `<div class="pn">${d.n}</div><div class="pv">${num(v)}</div><div class="pm">${meta || num(d.min) + ' a ' + num(d.max)}</div></div>`;
+  }
+  if (d.opts.length === 2) return `<div class="${cls}"><div class="ctl"><button type="button" class="tog" role="switch" aria-checked="${v === 1}" aria-label="${d.n}" data-act="psw" data-p="${d.n}" data-fid="s-${d.n}"><i></i></button></div><div class="pn">${d.n}</div><div class="pv">${d.opts[v]}</div><div class="pm">${meta || 'interruptor'}</div></div>`;
+  return `<div class="${cls}"><div class="ctl"><select aria-label="${d.n}" data-sel="${d.n}" data-fid="c-${d.n}">${d.opts.map((o, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${o}</option>`).join('')}</select></div><div class="pn">${d.n}</div><div class="pv">${d.opts[v]}</div><div class="pm">${meta || 'selector'}</div></div>`;
+}
+function renderInspector(E) {
+  const id = S.sel, b = E[id], blk = P.blocks[id], i = ORDER.indexOf(id) + 1, [count, names] = MODELS[id];
+  const scn = ['BASE', 'A', 'B', 'C', 'D'].map(s => {
+    const e = eff(s, false)[id], what = e.chg.length ? e.chg.map(c => (c.k === 'Estado' ? turn(c) : `${c.k} ${c.v}`)).join(' · ') : (s === 'BASE' ? 'preset guardado' : 'igual que BASE');
+    return `<button type="button" class="isc${e.chg.length ? ' dif' : ''}" data-act="scene" data-v="${s}" data-fid="i-${s}" aria-pressed="${S.scene === s}"><span><b>${s}</b>${onTxt(e.on)}</span><span class="what" title="${what}">${what}</span></button>`;
+  }).join('');
+  $('#insp').style.setProperty('--cc', CAT[id][1]);
+  $('#insp').innerHTML =
+    `<div class="insp-h"><span class="bar"></span><div><p>Bloque ${String(i).padStart(2, '0')} · ${id} · ${CAT[id][0]}</p><h2>${blk.fx}</h2></div><span class="tagq">${groupOf(id)}</span>${S.scene !== 'BASE' ? `<span class="tagq">viendo escena ${S.scene}</span>` : ''}` +
+    `<span class="spacer"></span><label class="swl" id="pw-l">Encendido<button type="button" class="tog" role="switch" aria-checked="${b.on}" aria-labelledby="pw-l" data-act="power" data-fid="power"><i></i></button></label></div>` +
+    `<div class="sect"><div class="sect-h"><h3 class="cap">Modelo</h3><small>${count} ${count === 1 ? 'modelo' : 'modelos'} de ${CAT[id][0].toLowerCase()}</small></div><div class="models">${names.map(n => `<button type="button" class="mchip" aria-pressed="${n === blk.fx}">${n}</button>`).join('')}${count > names.length ? `<button type="button" class="mchip more">Ver los ${count}…</button>` : ''}</div></div>` +
+    `<div class="sect"><div class="sect-h"><h3 class="cap">Parámetros</h3><small>Perillas: arrastra o usa las flechas · interruptores: clic</small></div><div class="params">${FX[blk.fx].map(d => paramCard(id, d, b)).join('')}</div></div>` +
+    `<div class="sect"><div class="sect-h"><h3 class="cap">Este bloque en cada escena</h3><small>E a H vacías</small></div><div class="inscn">${scn}</div></div>`;
+}
+
+/* ---------- Render: scenes table + routing ---------- */
+function renderSide() {
+  const cols = ['BASE', 'A', 'B', 'C', 'D'], effs = cols.map(s => eff(s, false)), rows = [];
+  for (const id of ORDER) {
+    const keys = new Set();
+    for (const s of ['A', 'B', 'C', 'D']) { const c = SC[s] && SC[s].changes[id]; if (c) { if ('on' in c) keys.add('on'); Object.keys(c.params || {}).forEach(k => keys.add(k)); } }
+    for (const k of keys) {
+      const vals = effs.map(e => (k === 'on' ? onTxt(e[id].on) : show(id, k, e[id].params[k])));
+      rows.push(`<tr><th scope="row"><button type="button" data-act="sel" data-id="${id}" data-fid="r-${id}-${k}"><b>${id}</b> · ${k === 'on' ? 'estado' : k}</button></th>${vals.map((v, i) => `<td class="${i && v !== vals[0] ? 'c' : ''}${cols[i] === S.scene ? ' cur' : ''}">${v}</td>`).join('')}</tr>`);
+    }
+  }
+  const d = DUAL, rng = (k, lab, min, max, v, txt) => `<div class="rr"><label for="r-${k}">${lab}</label><input type="range" id="r-${k}" data-rng="${k}" min="${min}" max="${max}" value="${v}"><output for="r-${k}">${txt}</output></div>`;
+  const routing = S.dual
+    ? `<div class="rt"><div class="rr wide"><span>Loop de efectos</span> <b>NR → CAB</b><span class="seg" role="group" aria-label="Modo del loop de efectos">${['serie', 'paralelo'].map(m => `<button type="button" data-act="loop" data-v="${m}" data-fid="lp-${m}" aria-pressed="${d.loopMode === m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</span></div>` +
+      rng('blend', 'BLEND', 0, 100, d.blend, d.blend) + rng('align', 'ALIGN', -32, 32, d.align, signed(d.align)) + rng('panA', 'Pan A', -100, 100, d.panA, signed(d.panA)) + rng('panB', 'Pan B', -100, 100, d.panB, signed(d.panB)) +
+      `<div class="rr"><span>Divide tras</span> <b>EQ</b></div><div class="rr"><span id="ph-l">Invertir fase B</span><button type="button" class="tog" role="switch" aria-checked="${d.phaseB}" aria-labelledby="ph-l" data-act="phase" data-fid="phase"><i></i></button></div></div>`
+    : `<div class="rr"><span>Cadena</span> <b>en serie, 11 bloques</b></div><div class="rr"><span>Loop de efectos</span> <b>sin usar en este preset</b></div><p class="note">Con Cadena doble la señal se divide en dos ramas que suenan a la vez (A y B) y se vuelven a mezclar con BLEND, ALIGN, fase y pan.</p>`;
+  $('#side').innerHTML =
+    `<section class="card"><h3 class="cap">Qué cambia cada escena</h3><table><thead><tr><th scope="col">Bloque<span class="hide-s"> · parámetro</span></th>${cols.map(s => `<th scope="col"><button type="button" data-act="scene" data-v="${s}" data-fid="th-${s}" aria-pressed="${S.scene === s}"${s === 'BASE' ? '' : ` aria-label="Escena ${s}"`}>${s}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` +
+    `<p class="note">Una escena solo enciende o apaga bloques y cambia sus parámetros; no cambia modelos ni el orden. E a H están vacías.</p></section>` +
+    `<section class="card"><div class="rr" style="height:auto;margin-bottom:4px"><h3 class="cap" id="rt-l">Enrutamiento${S.dual ? '<span class="hide-s"> · ejemplo</span>' : ''}</h3><span class="spacer"></span><label class="swl" id="rd-l" style="font-weight:500;color:var(--tx2)">Cadena doble<button type="button" class="tog" role="switch" aria-checked="${S.dual}" aria-labelledby="rd-l" data-act="dual" data-fid="dual2"><i></i></button></label></div>${routing}</section>`;
+}
+function renderLib() {
+  $('#liblist').innerHTML = LIB.map(([bank, items], bi) => `<div class="bank cap">${bank}</div>` + items.map((n, i) => `<button type="button"${bi + i === 0 ? ' aria-current="true"' : ''}><span>${String(bi + 1).padStart(2, '0')}-${'ABCD'[i]}</span>${n}<i class="dot" title="Cambios sin guardar"></i></button>`).join('')).join('');
+}
+
+function render() {
+  const fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fid : null;
+  const E = eff(S.scene, true);
+  renderChrome(); renderScenes(E); renderFlow(E); renderInspector(E); renderSide();
+  if (fid) { const el = document.querySelector(`[data-fid="${fid}"]`); if (el) el.focus(); }
+}
+
+/* ---------- Interaction ---------- */
+function setScene(s) { S.scene = s; S.pending = {}; S.editing = false; }
+function seedPending() { const cur = eff(S.scene, false).RVB.params.Mix; S.pending = { RVB: { params: { Mix: cur === 12 ? 16 : 12 } } }; S.editing = true; }
+const ACT = {
+  'scene': b => setScene(b.dataset.v),
+  'sel': b => { S.sel = b.dataset.id; },
+  'p-conn': b => { S.live = b.dataset.v === '1'; },
+  'p-unsaved': () => { S.unsaved = !S.unsaved; },
+  'p-edit': () => { if (S.editing) { S.pending = {}; S.editing = false; } else { if (S.scene === 'BASE') S.scene = 'A'; if (!Object.keys(S.pending).length) seedPending(); S.unsaved = true; } },
+  'p-dual': b => { S.dual = b.dataset.v === '1'; },
+  'dual': () => { S.dual = !S.dual; },
+  'conn': () => { S.live = !S.live; },
+  'save': () => { S.unsaved = false; },
+  'lib': () => { S.lib = !S.lib; },
+  'capture': capture,
+  'discard': () => { S.pending = {}; S.editing = false; },
+  'power': () => edit(S.sel, 'on', !eff(S.scene, true)[S.sel].on),
+  'psw': b => edit(S.sel, b.dataset.p, eff(S.scene, true)[S.sel].params[b.dataset.p] ? 0 : 1),
+  'loop': b => { DUAL.loopMode = b.dataset.v; },
+  'phase': () => { DUAL.phaseB = !DUAL.phaseB; }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || !ACT[b.dataset.act]) return;
+  ACT[b.dataset.act](b); render();
+});
+function setKnob(name, v) {
+  const d = def(S.sel, name), dec = d.step < 1 ? 10 : 1;
+  v = Math.min(d.max, Math.max(d.min, Math.round(v / d.step) * d.step)); v = Math.round(v * dec) / dec;
+  if (v !== eff(S.scene, true)[S.sel].params[name]) { edit(S.sel, name, v); render(); }
+}
+document.addEventListener('keydown', e => {
+  const k = e.target.closest && e.target.closest('[data-knob]');
+  if (!k) return;
+  const d = def(S.sel, k.dataset.knob), cur = eff(S.scene, true)[S.sel].params[d.n], big = e.shiftKey ? 10 : 1;
+  const to = { ArrowUp: cur + d.step * big, ArrowRight: cur + d.step * big, ArrowDown: cur - d.step * big, ArrowLeft: cur - d.step * big, Home: d.min, End: d.max }[e.key];
+  if (to === undefined) return;
+  e.preventDefault(); setKnob(d.n, to);
+});
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const k = e.target.closest('[data-knob]');
+  if (!k) return;
+  const d = def(S.sel, k.dataset.knob);
+  drag = { n: d.n, y: e.clientY, v: eff(S.scene, true)[S.sel].params[d.n], span: d.max - d.min };
+  k.focus(); e.preventDefault();
+});
+window.addEventListener('pointermove', e => { if (drag) setKnob(drag.n, drag.v + (drag.y - e.clientY) / 160 * drag.span); });
+window.addEventListener('pointerup', () => { drag = null; });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.rng) {
+    DUAL[t.dataset.rng] = Number(t.value);
+    t.nextElementSibling.textContent = t.dataset.rng === 'blend' ? t.value : signed(Number(t.value));
+    renderFlow(eff(S.scene, true));
+  } else if (t.dataset.sel) { edit(S.sel, t.dataset.sel, Number(t.value)); render(); }
+});
+window.addEventListener('resize', () => renderFlow(eff(S.scene, true)));
+window.addEventListener('load', drawWires);
+
+/* Deep link used for checks: #dual,live,unsaved,edit,par,lib,scene=A,sel=AMP */
+for (const tok of decodeURIComponent(location.hash.slice(1)).split(',').filter(Boolean)) {
+  const [k, v] = tok.split('=');
+  if (k === 'scene' && SCENES.includes(v)) S.scene = v;
+  else if (k === 'sel' && ORDER.includes(v)) S.sel = v;
+  else if (k === 'par') DUAL.loopMode = 'paralelo';
+  else if (k === 'edit') { if (S.scene === 'BASE') S.scene = 'A'; seedPending(); S.unsaved = true; }
+  else if (k in S && typeof S[k] === 'boolean') S[k] = true;
+}
+renderLib();
+render();
+</script>
+</body>
+</html>
