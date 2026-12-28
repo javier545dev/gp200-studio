@@ -1,0 +1,23 @@
+# C# port of the AI song generator
+
+Port of `gp-200-presets/tools/{lib/prst,lib/scenes,lib/song,lib/draft,lib/audio,suggest}.mjs` into `Ai/` (Gp200.Ai) for the macOS editor panel.
+The full feature document is `../odd/tasks/song-integration.md` (T13, T18-T21, S9-S11, L12-L21). Workers read this file until `## Log`.
+
+## Specs
+
+- **S1** User decision: "Portar el generador a C#" ("El editor queda autónomo, sin Node, pero duplica la validación y el análisis de audio en dos lenguajes.").
+- **S2** The C# port must satisfy the golden vectors in `../fixtures/ai` (`songs.json`, `drafts.json`, `audio.json`, see `../fixtures/ai/README.md`), exactly as `../test/contract.test.mjs` checks the JS side: same `.prst` bytes, same SC10 sizes, same error messages (verbatim), and audio features within the stated tolerance.
+- **S3** Reference behavior is the JS source in `../tools/`. Do not change it; if a vector seems wrong, report it instead of working around it.
+- **S4** Goaltoday upstream files (Editor/, Core/, Native/, Cli/) stay untouched.
+
+## Tasks
+
+| ID | Specs | Task | Route | Commit |
+| --- | --- | --- | --- | --- |
+| T19 | S1-S4 | `Ai/Song/**`: preset builder/decoder (port of prst.mjs over embedded effects.json/template.prst), song validation (buildSong/checkScene), SC10 estimate (scenes.mjs), draft conversion (draft.mjs); `Ai.Tests/SongContractTests.cs` + `DraftContractTests.cs` green on songs.json and drafts.json | worker | |
+| T20 | S1-S4 | `Ai/Audio/**`: ffmpeg decode (+section), FFT features, describeFeatures text (port of audio.mjs); `Ai.Tests/AudioContractTests.cs` green on audio.json | worker | |
+| T21 | S1-S4 | `Ai/Providers/**`: gemini/claude/openai/prompt clients, repair loop, refine, safe writes and key handling as suggest.mjs | worker | |
+
+## Log
+
+- **L1** (user): "ya terminaste la interfaz visual para esto ultimo de que hicimos?" -> "Portar el generador a C#".
