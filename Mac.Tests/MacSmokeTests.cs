@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Xunit;
 
@@ -15,6 +16,7 @@ public sealed class MacSmokeTests
         var window = new EditorWindow([], autoConnect: false);
 
         Assert.Equal("GP200 Replica · Editor local", window.Title);
+        Assert.Contains("Sin dispositivo conectado", window.StatusText);
         Assert.NotNull(window.Content);
         Assert.Equal(11, window.ChainBlockCount);
         Assert.NotNull(window.CurrentDocument);
@@ -22,12 +24,47 @@ public sealed class MacSmokeTests
     }
 
     [AvaloniaFact]
-    public void Scene_toolbar_shows_base_and_scenes_a_through_h()
+    public void Scene_toolbar_maps_recall_and_capture_commands_for_eight_scenes()
     {
-        var toolbar = new SceneToolbar();
+        Assert.Equal(new[] { 3, 4, 5, 6, 11, 12, 13, 14 }, Enumerable.Range(0, 8).Select(SceneToolbar.RecallCommandFor));
+        Assert.Equal(new[] { 7, 8, 9, 10, 15, 16, 17, 18 }, Enumerable.Range(0, 8).Select(SceneToolbar.CaptureCommandFor));
+    }
 
-        Assert.Equal("BASE", toolbar.BaseButton.Content);
-        Assert.Equal(new object?[] { "A", "B", "C", "D", "E", "F", "G", "H" }, toolbar.Buttons.Select(button => button.Content).ToArray());
+    [AvaloniaFact]
+    public void Exported_prst_bytes_can_be_imported_as_the_same_document()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+        var bytes = window.ExportCurrentBytes();
+
+        window.AddImportedBytes(bytes, "round-trip.prst");
+
+        Assert.Equal(bytes, window.CurrentDocument!.ToBytes());
+    }
+
+    [AvaloniaFact]
+    public void Drag_reorder_changes_the_document_chain_order()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+        var first = window.CurrentDocument!.Chain[0];
+
+        window.RequestDragReorderForTest(first, 10);
+
+        Assert.Equal(first, window.CurrentDocument!.Chain[10]);
+    }
+
+    [AvaloniaFact]
+    public void Knob_keyboard_steps_respect_tick_frequency_and_bounds()
+    {
+        var knob = new RotaryKnob { Minimum = 0, Maximum = 10, Value = 5, TickFrequency = 2, IsSnapToTickEnabled = true };
+
+        Assert.True(knob.KeyStep(Key.Right));
+        Assert.Equal(8, knob.Value);
+        Assert.True(knob.KeyStep(Key.Left));
+        Assert.Equal(6, knob.Value);
+        Assert.True(knob.KeyStep(Key.Home));
+        Assert.Equal(0, knob.Value);
+        Assert.True(knob.KeyStep(Key.End));
+        Assert.Equal(10, knob.Value);
     }
 
     [AvaloniaFact]

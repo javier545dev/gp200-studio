@@ -19,6 +19,8 @@ internal sealed class EditorWorkspace : Grid
     readonly Action<byte> select;
     readonly Action<byte, int, float> setParameter;
     readonly Action<byte, int> resetParameter;
+    readonly Action<byte, bool> setBypass;
+    readonly Action<byte, int> moveBlock;
 
     internal EditorWorkspace(
         PresetDocument document,
@@ -26,13 +28,17 @@ internal sealed class EditorWorkspace : Grid
         byte selectedModule,
         Action<byte> select,
         Action<byte, int, float> setParameter,
-        Action<byte, int> resetParameter)
+        Action<byte, int> resetParameter,
+        Action<byte, bool> setBypass,
+        Action<byte, int> moveBlock)
     {
         this.document = document;
         this.catalog = catalog;
         this.select = select;
         this.setParameter = setParameter;
         this.resetParameter = resetParameter;
+        this.setBypass = setBypass;
+        this.moveBlock = moveBlock;
 
         RowDefinitions = new RowDefinitions("Auto,*");
         var chainScroll = new ScrollViewer
@@ -51,6 +57,8 @@ internal sealed class EditorWorkspace : Grid
     internal int ChainBlockCount => chain.Children.OfType<ChainBlock>().Count();
     internal RotaryKnob? FirstKnob { get; private set; }
 
+    internal void RequestMove(byte module, int target) => moveBlock(module, target);
+
     internal void Refresh(byte selectedModule)
     {
         chain.Children.Clear();
@@ -58,8 +66,10 @@ internal sealed class EditorWorkspace : Grid
         {
             var effect = document.GetEffect(module);
             var algorithm = catalog.Find(module, effect.Code);
-            var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule);
+            var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule, effect.Enabled);
             block.Click += (_, _) => select(module);
+            block.BypassChanged += enabled => setBypass(module, enabled);
+            block.MoveRequested += target => moveBlock(module, target);
             chain.Children.Add(block);
         }
 

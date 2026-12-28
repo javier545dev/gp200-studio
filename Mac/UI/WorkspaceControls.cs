@@ -1,4 +1,5 @@
 // Ported from Editor/Source/UI/WorkspaceControls.cs @ b7c6615
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -9,21 +10,28 @@ namespace Gp200.Replica;
 
 internal sealed class ChainBlock : Button
 {
-    internal ChainBlock(byte module, string label, bool selected)
+    readonly CheckBox bypass;
+    Point? dragStart;
+    bool dragging;
+
+    internal ChainBlock(byte module, string label, bool selected, bool enabled)
     {
         Module = module;
         Tag = $"chain-module-{module}";
+        bypass = new CheckBox { Content = "Bypass", IsChecked = enabled, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center };
+        bypass.IsCheckedChanged += (_, _) => BypassChanged?.Invoke(bypass.IsChecked == true);
         Content = new StackPanel
         {
             Spacing = 2,
             Children =
             {
                 new TextBlock { Text = $"{module + 1:00}", FontSize = 10, Foreground = Brush.Parse("#91A1B4"), HorizontalAlignment = HorizontalAlignment.Center },
-                new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 11 }
+                new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 11 },
+                bypass
             }
         };
         MinWidth = 72;
-        Height = 74;
+        Height = 86;
         Padding = new Thickness(5);
         Background = Brush.Parse(selected ? "#1A4B4E" : "#151E28");
         BorderBrush = Brush.Parse(selected ? "#70E0BA" : "#354456");
@@ -31,11 +39,59 @@ internal sealed class ChainBlock : Button
         Foreground = Brushes.White;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Center;
-        AddHandler(PointerPressedEvent, (_, _) => PseudoClasses.Add(":pressed"), Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        AddHandler(PointerReleasedEvent, (_, _) => PseudoClasses.Remove(":pressed"), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(PointerPressedEvent, OnPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, OnPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
     internal byte Module { get; }
+    internal event Action<bool>? BypassChanged;
+    internal event Action<int>? MoveRequested;
+    internal void RequestMove(int target) => MoveRequested?.Invoke(target);
+
+    void OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is not CheckBox)
+            dragStart = e.GetPosition(this);
+    }
+
+    async void OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (dragging || dragStart is not Point origin || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || e.Source is CheckBox)
+            return;
+        var point = e.GetPosition(this);
+        if (Math.Abs(point.X - origin.X) + Math.Abs(point.Y - origin.Y) < 8)
+            return;
+        dragStart = null;
+        dragging = true;
+        try
+        {
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.CreateText(Module.ToString(CultureInfo.InvariantCulture)));
+            await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
+        }
+        finally { dragging = false; }
+    }
+
+    void OnDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    void OnDrop(object? sender, DragEventArgs e)
+    {
+        var text = e.DataTransfer.TryGetText();
+        if (text is null || !byte.TryParse(text, CultureInfo.InvariantCulture, out var source) || source == Module || Parent is not Panel panel)
+            return;
+        var target = panel.Children.IndexOf(this);
+        if (source < Module)
+            target--;
+        MoveRequested?.Invoke(target);
+        e.Handled = true;
+    }
 }
 
 internal sealed class WorkspaceSection : StackPanel

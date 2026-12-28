@@ -7,9 +7,9 @@ using Avalonia.Media;
 
 namespace Gp200.Replica;
 
+/// <summary>Scene recall/capture gestures; Core owns the mailbox transaction and readback.</summary>
 internal sealed class SceneToolbar : StackPanel
 {
-    internal readonly Button BaseButton = new() { Content = "BASE", Tag = "scene-base", MinWidth = 42 };
     internal readonly Button[] Buttons = new Button[8];
     internal Func<int, Task<int>> Execute { get; set; } = _ => throw new InvalidOperationException("Disconnected");
     internal Action<Exception>? Failed { get; set; }
@@ -24,38 +24,37 @@ internal sealed class SceneToolbar : StackPanel
         Orientation = Orientation.Horizontal;
         HorizontalAlignment = HorizontalAlignment.Center;
         Spacing = 4;
-        Children.Add(BaseButton);
-        BaseButton.Click += (_, _) => Confirm(4);
-        for (var i = 0; i < Buttons.Length; i++)
+        for (var index = 0; index < Buttons.Length; index++)
         {
-            var scene = i;
+            var scene = index;
             var button = new Button
             {
-                Content = ((char)('A' + i)).ToString(),
-                Tag = $"scene-{i}",
+                Content = ((char)('A' + index)).ToString(),
+                Tag = $"scene-{index}",
                 MinWidth = 28,
                 Padding = new Thickness(6, 7)
             };
-            ToolTip.SetTip(button, UiText.T("Click to recall. Right-click to capture. Save to retain Scenes."));
-            button.Click += async (_, _) => await Run(scene < 4 ? 3 + scene : 7 + scene);
+            ToolTip.SetTip(button, UiText.T("Click to recall. Click the active Scene again to return to BASE. Right-click to capture. Save to retain Scenes."));
+            button.Click += async (_, _) => await Run(RecallCommandFor(scene));
             button.AddHandler(PointerPressedEvent, async (_, eventArgs) =>
             {
                 if (!eventArgs.GetCurrentPoint(button).Properties.IsRightButtonPressed)
                     return;
                 eventArgs.Handled = true;
-                await Run(scene < 4 ? 7 + scene : 11 + scene);
+                await Run(CaptureCommandFor(scene));
             }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-            Buttons[i] = button;
+            Buttons[index] = button;
             Children.Add(button);
         }
         Refresh();
     }
 
+    internal static int RecallCommandFor(int scene) => scene is >= 0 and < 4 ? 3 + scene : scene is >= 4 and < 8 ? 7 + scene : throw new ArgumentOutOfRangeException(nameof(scene));
+    internal static int CaptureCommandFor(int scene) => scene is >= 0 and < 4 ? 7 + scene : scene is >= 4 and < 8 ? 11 + scene : throw new ArgumentOutOfRangeException(nameof(scene));
+
     internal void Session(bool custom, bool ready, int? slot)
     {
-        // Keep the control visible in the disconnected shell. Its state and commands remain inert
-        // until Core's session reports a confirmed custom-firmware device.
-        IsVisible = true;
+        IsVisible = custom;
         if (!ready || Slot != slot)
             Status = null;
         Slot = slot;
@@ -79,7 +78,7 @@ internal sealed class SceneToolbar : StackPanel
 
     async Task Run(int command)
     {
-        if (busy || paused || !connected || Status is null)
+        if (busy || paused || !connected || Status is null || (command >= 11 && !Mx42SceneUsb.Universal))
         {
             Refresh();
             return;
@@ -106,17 +105,14 @@ internal sealed class SceneToolbar : StackPanel
 
     void Refresh()
     {
-        var enabled = Status.HasValue ? Status != 4 : connected && Slot.HasValue;
-        BaseButton.Background = Status == 4 ? Brush.Parse("#1A5F59") : Brush.Parse("#24303E");
-        BaseButton.Foreground = Status == 4 ? Brushes.White : Brushes.LightGray;
-        BaseButton.IsEnabled = connected && Status.HasValue && !busy && !paused;
-        for (var i = 0; i < Buttons.Length; i++)
+        for (var index = 0; index < Buttons.Length; index++)
         {
-            var selected = Status == SceneMailbox.StatusFor(i);
-            Buttons[i].Background = selected ? Brush.Parse("#1A5F59") : Brush.Parse("#24303E");
-            Buttons[i].Foreground = selected ? Brushes.White : Brushes.LightGray;
-            Buttons[i].FontWeight = selected ? FontWeight.Bold : FontWeight.Normal;
-            Buttons[i].IsEnabled = enabled && BaseButton.IsEnabled && (i < 4 || Mx42SceneUsb.Universal);
+            var selected = Status == SceneMailbox.StatusFor(index);
+            Buttons[index].Background = selected ? Brush.Parse("#1A5F59") : Brush.Parse("#24303E");
+            Buttons[index].Foreground = selected ? Brushes.White : Brushes.LightGray;
+            Buttons[index].FontWeight = selected ? FontWeight.Bold : FontWeight.Normal;
+            Buttons[index].IsVisible = index < 4 || Mx42SceneUsb.Universal;
+            Buttons[index].IsEnabled = connected && Status is not null and not 4 && !busy && !paused && (index < 4 || Mx42SceneUsb.Universal);
         }
     }
 }
