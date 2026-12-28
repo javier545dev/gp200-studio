@@ -61,8 +61,9 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
   only to that provider (redirects are refused, errors use fixed wording) and are never written or
   printed. `GP200_AI_ENDPOINT` replaces the provider URL for the tests and is accepted only on
   localhost. Each call is billed by the provider and times out after 3 minutes.
-- AI drafts use scenes A-D only; `on` must be `true` or `false`; an existing output file is refused
-  before any request.
+- AI drafts use scenes A-D only; `on` must be `true` or `false`; an explicit `--out` that already exists is
+  refused before any request; the default `songs/ai/<file>.json` is only known after the answer,
+  so a clash there is refused at write time (the call is already billed).
 - Default models follow the providers' docs as of 2026-12 (`gemini-helium`, `claude-opus-5-6`,
   `gpt-6.3-astra`); use `--model` to change them.
 - Drafts are marked `source.type: "ai-draft"` and their notes say they are not researched: check

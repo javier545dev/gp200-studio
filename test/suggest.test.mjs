@@ -242,6 +242,7 @@ for (const [title, mutate, message] of [
   ['an on flag that is not a boolean', (d) => { d.blocks.AMP.on = 'false'; }, 'AMP J-120 CL: on must be true or false'],
   ['a duplicated scene', (d) => { d.scenes[1].id = 'A'; }, 'scene A appears twice'],
   ['an unknown block', (d) => { d.blocks.__proto__x = d.blocks.AMP; }, 'unknown block __proto__x'],
+  ['a __proto__ param', (d) => { d.blocks.AMP.params.push({ name: '__proto__', value: 5 }); }, 'AMP: invalid param name __proto__'],
 ]) {
   test(`a pasted answer with ${title} fails and writes nothing`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));

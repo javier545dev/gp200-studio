@@ -268,6 +268,7 @@ function toSong(draft) {
     const out = {};
     for (const p of list ?? []) {
       if (!p || !isText(p.name)) throw new Error(`${where}: param without a name`);
+      if (p.name === '__proto__') throw new Error(`${where}: invalid param name __proto__`);
       if (Object.hasOwn(out, p.name)) throw new Error(`${where}: param ${p.name} appears twice`);
       out[p.name] = p.value;
     }
