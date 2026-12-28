@@ -17,9 +17,9 @@ Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); editor work
 
 | ID | Specs | Task | Route | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S2 S5 S7 | Structured scenes in `songs/*.json` (per-scene block/param changes relative to BASE), validated against the preset chain; README still renders the human text | inline/worker | |
-| T2 | S5 | Generator validation: DSP load and scene-memory fit from Goaltoday data (pending exploration) | pending explore | |
-| T3 | S2 S7 | Offline `.gpscene` output (BASE + A-D) from a song, using Goaltoday's scene file format; no pedal write | pending explore | |
+| T1 | S2 S5 S7 | Structured scenes in `songs/*.json` (per-scene block/param changes relative to BASE), validated against the preset chain; README still renders the human text | inline | e637800 |
+| T2 | S5 | Scene-memory fit: port Goaltoday `Sc10Capacity.Estimate` (380-byte budget, 4 scenes) and `WideSize` (8 scenes) to the generator. DSP load cannot be computed: no per-effect DSP data exists (L5) | inline | |
+| T3 | S2 S7 | Offline scene bundle: needs a snapshot captured from the pedal as a template (L5); move after the hardware check | blocked | |
 | T4 | S2 S6 | Editor (Mac): load song -> preset + scenes to a chosen slot, with backup (after hardware check) | blocked | |
 | T5 | S3 S6 | Editor (Mac): setlist -> consecutive banks, backup of overwritten slots (after hardware check) | blocked | |
 | T6 | S4 S6 | Editor (Mac): live/stage view, A-H via CC80, song guide (after hardware check) | blocked | |
@@ -29,3 +29,5 @@ Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); editor work
 - **L1** (user, original request): "que funcionalidad adicional podemos integrar para aprovechar todo lo nuevo que tenemos ahora"
 - **L2** (user answers, 2026-12-28): functions = all four options; order = "Ya, en paralelo".
 - **L3** (context): Goaltoday 0.8.4 editor already handles 8 scenes, CC80 recall, offline Scene files (LocalSceneFile, since editor 0.8.2), FX Lab, NAM. Port state: editor-macos odd/tasks/macos-port.md L19 (review approved, hardware S5 pending).
+- **L4** (T1, e637800): Every scene is now {label, changes} with absolute values; "+10 over base" became BASE+10 (VOL 85->95, 80->90). The build checks unknown block, unknown param, out-of-range value, empty changes, unknown field and text-only scenes, and on failure it exits 1 with an exact message and writes nothing. RED: 7 failing tests observed first. GREEN: node --test 26/26. The 12 .prst files and the README are byte-identical (sha of presets/the-1975/*). Worker route gentle-ai-worker failed before editing ("model 'gpt-5.6-terra' not supported with a ChatGPT account", agent file ~/.pi/agent/agents/gentle-ai-worker.md), so T1 was done inline.
+- **L5** (explore, editor 0.8.4): No DSP cost/load data exists in Editor/Data or Source, and the pedal's live DSP % is never read. So S5 "DSP" is only achievable by measuring on the pedal or curating a table by hand. Scene memory: `Sc10Capacity.Estimate(preset, 4 scenes)` is an estimate (base 74 B; runs of equal words cost 2 B; small integer literals 0..200 cost 1 B; raw floats 5 B) against 380; `WideSize` handles 8 scenes. Scenes are addressed per (module, slot) as float words, 60 B per block = the 15 f32 of the .prst block. Offline scene files are JSON envelopes (`gp200-mx42-scene-preset/v1`) holding a 4144/6800-byte MBS1/MBS2 snapshot; `LocalSceneFile.Export` only rewrites an existing file, and no seam builds one from a .prst plus changes. Not read: Protocol/*.zip and Mx42SceneUsb transport.
