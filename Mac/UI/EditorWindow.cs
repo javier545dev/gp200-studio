@@ -137,7 +137,8 @@ public sealed partial class EditorWindow : Window
         var root = new Grid { Margin = new Thickness(16), RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         root.Children.Add(BuildHeader());
 
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("4,12,1.3*") };
+        // Upstream ModernWorkspace.cs:51: 4* | 12 px | 1.3* (the "*" was lost in the first translation).
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("4*,12,1.3*") };
         Grid.SetRow(body, 1);
         var left = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         var workspaceHost = new ContentControl { Tag = "workspace-host" };
@@ -311,6 +312,8 @@ public sealed partial class EditorWindow : Window
                 selectedModule = document.Chain.FirstOrDefault(module => catalog.Find(module, document.GetEffect(module).Code)?.Parameters.Count > 0);
             title.Text = document.Name + (current.Dirty ? "  •" : string.Empty);
             subtitle.Text = $"{(current == liveEntry && live is not null ? "EN VIVO" : "LOCAL")} · {document.Index / 4 + 1:00}-{(char)('A' + document.Index % 4)} · {document.Tempo} BPM";
+            // Upstream EditorWindow.cs:251 refreshes each label before binding; DisplayLabel is empty until then.
+            foreach (var entry in entries) entry.RefreshDisplayLabel();
             library.ItemsSource = entries;
             library.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(LibraryEntry.DisplayLabel));
             library.SelectedItem = current;

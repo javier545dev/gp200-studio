@@ -1,0 +1,28 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using Xunit;
+
+namespace Gp200.Replica;
+
+/// <summary>Real layout at the default window size: what the user sees, not just which controls exist.</summary>
+public sealed class LayoutTests
+{
+    [AvaloniaFact]
+    public void The_workspace_gets_most_of_the_width_and_the_library_shows_preset_names()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+        window.Show();
+        window.UpdateLayout();
+
+        var host = window.GetVisualDescendants().OfType<ContentControl>().Single(c => Equals(c.Tag, "workspace-host"));
+        var library = window.GetVisualDescendants().OfType<ListBox>().Single();
+        // Upstream ModernWorkspace: columns 4* | 12 | 1.3* -> the editing area is about three times the library.
+        Assert.True(host.Bounds.Width > 2.5 * library.Bounds.Width, $"workspace {host.Bounds.Width}, library {library.Bounds.Width}");
+
+        var labels = window.GetVisualDescendants().OfType<ListBoxItem>().Select(i => i.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text).ToList();
+        Assert.NotEmpty(labels);
+        Assert.All(labels, text => Assert.False(string.IsNullOrWhiteSpace(text)));
+        window.Close();
+    }
+}
