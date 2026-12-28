@@ -5,6 +5,7 @@ import { resolveBlock, SLOT_MODULES } from './prst.mjs';
 export const SC10_CAPACITY = 380;
 
 const VOL_EXTRA_SLOTS = [13, 14];
+const FOUR = ['A', 'B', 'C', 'D'];
 const bits = (value) => {
   const view = new DataView(new ArrayBuffer(4));
   view.setFloat32(0, value, true);
@@ -56,9 +57,13 @@ export function estimateSc10(baseWords, sceneWords4) {
   return size;
 }
 
-/** Estimated SC10 bytes for a song with exactly scenes A-D, or null when it does not use four scenes. */
+/**
+ * Estimated SC10 bytes for a song whose scenes are all within A-D, or null when it has no scenes or uses E-H
+ * (the eight-scene store needs Goaltoday WideSize, not ported). Missing A-D slots are counted as BASE, which is
+ * what the firmware stores in an unused slot.
+ */
 export function songSceneSize(song) {
-  const ids = Object.keys(song.scenes ?? {}).sort();
-  if (ids.join('') !== 'ABCD') return null;
-  return estimateSc10(sceneWords(song, null), ids.map((id) => sceneWords(song, song.scenes[id])));
+  const ids = Object.keys(song.scenes ?? {});
+  if (ids.length === 0 || ids.some((id) => !FOUR.includes(id))) return null;
+  return estimateSc10(sceneWords(song, null), FOUR.map((id) => sceneWords(song, song.scenes[id] ?? null)));
 }

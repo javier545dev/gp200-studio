@@ -54,11 +54,15 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
   parameter ranges, scenes, scene memory); an invalid draft is sent back with the error, up to
   3 attempts, and nothing is written if it is still invalid.
 - Gemini (default) can listen to the recording: `--youtube <public url>` or `--audio <file>`
-  (mp3, wav, m4a, aac, flac, ogg, up to 20 MB inline). Claude and OpenAI work from the song name.
+  (mp3, wav, m4a, aac, flac, ogg, up to 14 MB so the base64 request stays under Gemini's 20 MB). Claude and OpenAI work from the song name.
 - `prompt` makes no network call: it prints the prompt and schema, and `--response` validates an
   answer pasted from any chat (code fences and surrounding text are ignored).
 - API keys are read only from `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, are sent
-  only to that provider and are never written or printed. Each call is billed by the provider.
+  only to that provider (redirects are refused, errors use fixed wording) and are never written or
+  printed. `GP200_AI_ENDPOINT` replaces the provider URL for the tests and is accepted only on
+  localhost. Each call is billed by the provider and times out after 3 minutes.
+- AI drafts use scenes A-D only; `on` must be `true` or `false`; an existing output file is refused
+  before any request.
 - Default models follow the providers' docs as of 2026-12 (`gemini-helium`, `claude-opus-5-6`,
   `gpt-6.3-astra`); use `--model` to change them.
 - Drafts are marked `source.type: "ai-draft"` and their notes say they are not researched: check

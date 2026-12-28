@@ -3,6 +3,7 @@ import { buildPreset, decodePreset, resolveBlock, SLOT_MODULES } from './prst.mj
 import { SC10_CAPACITY, songSceneSize } from './scenes.mjs';
 
 const CHANGE_FIELDS = ['on', 'params'];
+const SCENE_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 /**
  * Validate a scene: { label, changes: { BLOCK: { on?, params? } } }, values absolute and relative to BASE.
@@ -10,6 +11,7 @@ const CHANGE_FIELDS = ['on', 'params'];
  */
 export function checkScene(song, id, scene) {
   const fail = (msg) => { throw new Error(`scene ${id}: ${msg}`); };
+  if (!SCENE_IDS.includes(id)) fail('id must be one of A-H');
   if (typeof scene !== 'object' || scene === null || typeof scene.label !== 'string' || typeof scene.changes !== 'object' || scene.changes === null) {
     fail('expected { label, changes }');
   }

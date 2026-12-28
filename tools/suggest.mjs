@@ -2,7 +2,7 @@
 // Ask an AI model for a GP-200 preset draft of a song, validate it with the build rules and write a song spec.
 // Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>]
 //        [--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
 import { SLOT_MODULES } from './lib/prst.mjs';
 import { buildSong } from './lib/song.mjs';
@@ -10,7 +10,10 @@ import { buildSong } from './lib/song.mjs';
 const USAGE =
   'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]';
 const MAX_ATTEMPTS = 3;
-const MAX_INLINE_AUDIO = 20 * 1024 * 1024;
+// Gemini caps the whole inline request at 20 MB; base64 adds a third, and the prompt needs room too.
+const MAX_INLINE_AUDIO = 14 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 180_000;
+const SCENE_IDS = ['A', 'B', 'C', 'D'];
 const AUTHOR = 'gp200-presets';
 
 // Defaults follow each provider's current documentation (2026-12); override with --model.
@@ -20,7 +23,7 @@ const PROVIDERS = {
   openai: { key: 'OPENAI_API_KEY', model: 'gpt-6.3-astra', base: 'https://api.openai.com/v1' },
   prompt: { key: null, model: 'manual', base: null },
 };
-const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg' };
+const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/m4a', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg' };
 
 function parseArgs(argv) {
   const args = { request: null, provider: null, model: null, youtube: null, audio: null, response: null, out: null };
@@ -42,6 +45,7 @@ function parseArgs(argv) {
   args.provider ??= 'gemini';
   if (!PROVIDERS[args.provider]) throw new Error(`unknown provider "${args.provider}"`);
   if ((args.youtube || args.audio) && args.provider !== 'gemini') throw new Error('--youtube and --audio need --provider gemini');
+  if (args.youtube && args.audio) throw new Error('use --youtube or --audio, not both');
   if (args.response && args.provider !== 'prompt') throw new Error('--response needs --provider prompt');
   args.model ??= PROVIDERS[args.provider].model;
   return args;
@@ -134,24 +138,56 @@ function basePrompt(request, hasRecording) {
   ].join('\n');
 }
 
+/** Claude structured outputs reject array limits other than minItems 0/1, so its schema drops maxItems. */
+function withoutMaxItems(schema) {
+  if (Array.isArray(schema)) return schema.map(withoutMaxItems);
+  if (!schema || typeof schema !== 'object') return schema;
+  return Object.fromEntries(Object.entries(schema).filter(([k]) => k !== 'maxItems').map(([k, v]) => [k, withoutMaxItems(v)]));
+}
+export const CLAUDE_SCHEMA = withoutMaxItems(DRAFT_SCHEMA);
+
 const repairPrompt = (prompt, previous, error) =>
   `${prompt}\n\nYour previous answer was:\n${previous}\n\nIt failed validation with: ${error}\nReturn the complete corrected JSON object.`;
 
 // ---------- providers ----------
 
+// GP200_AI_ENDPOINT exists for the tests' local fake provider; it is accepted only on loopback so an
+// inherited value can never send API keys to another host.
 function endpoint(provider, path) {
-  return `${process.env.GP200_AI_ENDPOINT ?? PROVIDERS[provider].base}/${path}`;
+  const override = process.env.GP200_AI_ENDPOINT;
+  if (override === undefined) return `${PROVIDERS[provider].base}/${path}`;
+  let host;
+  try {
+    host = new URL(override).hostname;
+  } catch {
+    host = null;
+  }
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) throw new Error('GP200_AI_ENDPOINT must point to localhost (it is for tests only)');
+  return `${override}/${path}`;
 }
 
 async function post(provider, url, headers, body) {
   let res;
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+      redirect: 'error', // a cross-origin redirect would carry x-api-key / x-goog-api-key along
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
   } catch (err) {
-    throw new Error(`${provider} request failed: ${err.cause?.code ?? err.message}`);
+    // Fixed wording only: library messages can echo header values.
+    if (err.name === 'TimeoutError') throw new Error(`${provider} request failed: timed out`);
+    const code = /^[A-Z_]+$/.test(err.cause?.code ?? '') ? ` (${err.cause.code})` : '';
+    throw new Error(`${provider} request failed: network error${code}`);
   }
   if (!res.ok) throw new Error(`${provider} request failed: HTTP ${res.status}`);
-  return res.json();
+  try {
+    return await res.json();
+  } catch {
+    throw new Error(`${provider} returned a response that is not JSON`);
+  }
 }
 
 const ask = {
@@ -160,7 +196,7 @@ const ask = {
       model,
       max_tokens: 16000,
       messages: [{ role: 'user', content: text }],
-      output_config: { format: { type: 'json_schema', schema: DRAFT_SCHEMA } },
+      output_config: { format: { type: 'json_schema', schema: CLAUDE_SCHEMA } },
     });
     if (data.stop_reason === 'max_tokens' || data.stop_reason === 'refusal') throw new Error(`claude stopped: ${data.stop_reason}`);
     const blocks = (data.content ?? []).filter((b) => b.type === 'text');
@@ -187,6 +223,7 @@ const ask = {
       input: [{ type: 'text', text }, ...(recording ? [recording] : [])],
       response_format: { type: 'text', mime_type: 'application/json', schema: DRAFT_SCHEMA },
     });
+    if (data.status === 'failed' || data.status === 'incomplete' || data.status === 'cancelled') throw new Error(`gemini stopped: ${data.status}`);
     if (typeof data.output_text === 'string') return data.output_text;
     const step = (data.steps ?? []).filter((s) => s.type === 'model_output').at(-1);
     const part = step?.content?.find((c) => typeof c.text === 'string');
@@ -200,8 +237,8 @@ function recordingFor(args) {
   if (!args.audio) return null;
   const mime = AUDIO_TYPES[extname(args.audio).toLowerCase()];
   if (!mime) throw new Error(`unsupported audio type ${extname(args.audio) || '(none)'}; use ${Object.keys(AUDIO_TYPES).join(' ')}`);
+  if (statSync(args.audio).size > MAX_INLINE_AUDIO) throw new Error('audio file is over 14 MB; use a shorter excerpt or --youtube');
   const bytes = readFileSync(args.audio);
-  if (bytes.length > MAX_INLINE_AUDIO) throw new Error('audio file is over 20 MB; use a shorter excerpt or --youtube');
   return { type: 'audio', data: bytes.toString('base64'), mime_type: mime };
 }
 
@@ -218,33 +255,49 @@ function parseDraft(text) {
   }
 }
 
+const isText = (v) => typeof v === 'string';
+
 function toSong(draft) {
-  const map = (params = []) => Object.fromEntries(params.map((p) => [p.name, p.value]));
-  if (!draft.blocks || typeof draft.blocks !== 'object') throw new Error('missing blocks');
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) throw new Error('the answer is not a JSON object');
+  if (!draft.blocks || typeof draft.blocks !== 'object' || Array.isArray(draft.blocks)) throw new Error('missing blocks');
+  for (const field of ['name', 'song', 'album', 'guitar']) if (!isText(draft[field])) throw new Error(`${field} must be text`);
+  if (draft.notes !== undefined && !isText(draft.notes)) throw new Error('notes must be text');
+  if (typeof draft.bpm !== 'number' || !(draft.bpm >= 20 && draft.bpm <= 400)) throw new Error('bpm must be a number from 20 to 400');
+  const params = (list, where) => {
+    if (!Array.isArray(list ?? [])) throw new Error(`${where}: params must be a list`);
+    const out = {};
+    for (const p of list ?? []) {
+      if (!p || !isText(p.name)) throw new Error(`${where}: param without a name`);
+      if (Object.hasOwn(out, p.name)) throw new Error(`${where}: param ${p.name} appears twice`);
+      out[p.name] = p.value;
+    }
+    return out;
+  };
+  const blocks = {};
+  for (const [m, b] of Object.entries(draft.blocks)) {
+    if (!SLOT_MODULES.includes(m)) throw new Error(`unknown block ${m}`);
+    blocks[m] = { effect: b?.effect, on: b?.on, params: params(b?.params, m) };
+  }
+  if (!Array.isArray(draft.scenes ?? [])) throw new Error('scenes must be a list');
   const scenes = {};
   for (const scene of draft.scenes ?? []) {
-    if (scenes[scene.id]) throw new Error(`scene ${scene.id} appears twice`);
+    if (!SCENE_IDS.includes(scene?.id)) throw new Error(`scene ${scene?.id}: AI drafts use scenes A-D only`);
+    if (Object.hasOwn(scenes, scene.id)) throw new Error(`scene ${scene.id} appears twice`);
+    if (!Array.isArray(scene.changes)) throw new Error(`scene ${scene.id}: changes must be a list`);
     const changes = {};
-    for (const c of scene.changes ?? []) {
+    for (const c of scene.changes) {
+      if (!SLOT_MODULES.includes(c?.block)) throw new Error(`scene ${scene.id}: unknown block ${c?.block}`);
+      if (Object.hasOwn(changes, c.block)) throw new Error(`scene ${scene.id}: block ${c.block} appears twice`);
       const change = {};
       if (c.on !== null && c.on !== undefined) change.on = c.on;
-      if (c.params?.length) change.params = map(c.params);
+      if (c.params?.length) change.params = params(c.params, `scene ${scene.id} ${c.block}`);
       changes[c.block] = change;
     }
     scenes[scene.id] = { label: scene.label, changes };
   }
-  const file = /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(draft.file ?? '') ? draft.file : String(draft.name ?? 'ai-draft').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ai-draft';
-  return {
-    file,
-    name: draft.name,
-    song: draft.song,
-    album: draft.album,
-    bpm: draft.bpm,
-    guitar: draft.guitar,
-    blocks: Object.fromEntries(Object.entries(draft.blocks).map(([m, b]) => [m, { effect: b.effect, on: b.on, params: map(b.params) }])),
-    scenes,
-    notes: draft.notes,
-  };
+  const slug = (v) => v.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const file = isText(draft.file) && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(draft.file) ? draft.file : slug(draft.name) || 'ai-draft';
+  return { file, name: draft.name, song: draft.song, album: draft.album, bpm: draft.bpm, guitar: draft.guitar, blocks, scenes, notes: draft.notes };
 }
 
 /** Parse and validate one answer; returns the song or throws with the validator message. */
@@ -262,6 +315,8 @@ async function main() {
     console.log(USAGE);
     return;
   }
+  // Refuse an existing --out before any billed request.
+  if (args.out && existsSync(args.out)) throw new Error(`${args.out} already exists; choose another --out`);
   const template = readFileSync(new URL('./data/template.prst', import.meta.url));
   const recording = recordingFor(args);
   const prompt = basePrompt(args.request, Boolean(recording));
@@ -296,11 +351,9 @@ async function main() {
   }
 
   const out = args.out ?? `songs/ai/${song.file}.json`;
-  if (existsSync(out)) throw new Error(`${out} already exists; choose another --out`);
   const { notes, ...rest } = song;
   rest.source = { type: 'ai-draft', provider: args.provider, model: args.model, request: args.request };
-  if (args.youtube) rest.source.recording = args.youtube;
-  if (args.audio) rest.source.recording = args.audio;
+  if (args.youtube || args.audio) rest.source.recording = args.youtube ?? args.audio;
   const spec = {
     artist: args.request.includes(' - ') ? args.request.split(' - ').slice(1).join(' - ') : 'AI draft',
     author: AUTHOR,
@@ -308,7 +361,13 @@ async function main() {
     songs: [rest],
   };
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify(spec, null, 2)}\n`);
+  try {
+    // wx: never replace a file (or follow a symlink) that appeared since the start.
+    writeFileSync(out, `${JSON.stringify(spec, null, 2)}\n`, { flag: 'wx' });
+  } catch (err) {
+    if (err.code === 'EEXIST') throw new Error(`${out} already exists; choose another --out`);
+    throw err;
+  }
   console.log(`Wrote AI draft "${song.name}" to ${out} (${args.provider}, ${args.model}, ${attempts} attempt${attempts === 1 ? '' : 's'})`);
 }
 

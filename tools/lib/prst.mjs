@@ -64,7 +64,8 @@ export function resolveBlock(module, block) {
     checkParam(where, def, value);
     values[def.idx] = value;
   }
-  return { effect, on: Boolean(block.on), values };
+  if (typeof block.on !== 'boolean') throw new Error(`${where}: on must be true or false`);
+  return { effect, on: block.on, values };
 }
 
 function writeText(buf, offset, text, label) {
