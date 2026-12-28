@@ -37,11 +37,11 @@ Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); editor work
 | T10 | S8 | Editor macros (one control -> several params with ranges) + keyboard shortcuts + MIDI controller mapping (after hardware check) | blocked | |
 | T11 | S8 | Song tempo on load + practice mode (drums + scene per section) (after hardware check) | blocked | |
 | T12 | S9 S5 S7 | `tools/suggest.mjs`: AI draft of a song spec (providers: gemini with optional audio/YouTube analysis, claude, openai, prompt-only), validated by the build catalog checks, marked as AI draft | inline | 5061a6b 23b1951 |
-| T13 | S9 S11 | Mac editor AI panel (song request, provider, audio + section, refine box, draft preview, build .prst); sending to the pedal waits for the hardware check | blocked | |
+| T13 | S9 S11 | Mac editor AI panel (song request, provider, audio + section, refine box, draft preview, build .prst); sending to the pedal waits for the hardware check | inline | editor-macos (ai-port.md) |
 | T18 | S11 | C# port, shared contract: `fixtures/ai/*.json` golden vectors (valid drafts, each validation error with exact message, SC10 sizes, audio features of the synthetic tones) checked by BOTH node --test and dotnet test | inline | 8695d65 |
-| T19 | S11 | C# port of the song spec + validation (`buildSong`, `checkScene`, SC10 estimate) over editor-macos Core (PresetDocument/Catalog), green on T18 vectors | pending | |
-| T20 | S11 | C# port of audio measurement (ffmpeg decode + FFT features + section) green on T18 vectors | pending | |
-| T21 | S11 | C# port of providers (gemini, claude, openai, prompt), repair loop, refine, safe writes, key handling as in L14 | pending | |
+| T19 | S11 | C# port of the song spec + validation (`buildSong`, `checkScene`, SC10 estimate) over editor-macos Core (PresetDocument/Catalog), green on T18 vectors | inline | editor-macos (ai-port.md) |
+| T20 | S11 | C# port of audio measurement (ffmpeg decode + FFT features + section) green on T18 vectors | inline | editor-macos (ai-port.md) |
+| T21 | S11 | C# port of providers (gemini, claude, openai, prompt), repair loop, refine, safe writes, key handling as in L14 | inline | editor-macos (ai-port.md) |
 | T14 | S10 | `tools/lib/audio.mjs`: decode a local recording with ffmpeg and measure loudness, band balance, brightness and crest factor; `suggest --audio` sends these numbers to any provider | inline | dd23861 |
 | T15 | S10 | `--section mm:ss-mm:ss`: measure and send only that range (local audio); described in the prompt for YouTube | inline | dd23861 |
 | T16 | S10 | `--refine <spec.json> "<feedback>"`: revise an existing AI draft with text feedback, same validation | inline | 35b8242 |
