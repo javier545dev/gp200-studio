@@ -71,3 +71,78 @@ Los primeros renders tuvieron fallos que se corrigieron antes de dar el artboard
 - **Sin probar:** lector de pantalla, arrastre de perillas con el ratón (solo se probó el teclado) y navegadores distintos de Chromium.
 - **Lienzo de diseño no abierto.** La herramienta `gentle_design` no está disponible en esta sesión; tampoco había subagentes, así que todo el trabajo se hizo en línea.
 - **Documento de la feature no actualizado.** `design.json` apunta a `editor-macos/odd/tasks/macos-port.md`; no se añadió la entrada en su registro porque está fuera de esta carpeta.
+
+---
+
+# Segunda pasada (BRIEF-04b): gestión de presets y medidores de nivel
+
+Archivos tocados: `04-signal-flow-pro.html`, la entrada 04 de `design.json` (cambió el *tradeoff*) y este informe. Las secciones anteriores no se reescribieron; donde esta pasada las contradice, vale lo que dice aquí (por ejemplo, "no hay medidores de nivel" ya no es cierto).
+
+## Resultado en una frase
+
+La biblioteca deja de ser una lista y pasa a ser el gestor de presets: separa lo que está **en la GP-200** (los 256 slots, con los vacíos) de lo que está **en este Mac**, y desde ahí se reordena, renombra, duplica, mueve, borra, exporta y respalda sin abrir ventanas nuevas. ENTRADA y SALIDA llevan un medidor de nivel L/R alimentado por el audio USB del pedal.
+
+## 1. Gestión de presets
+
+### Cómo se resolvió cada punto pedido
+
+| Pedido | Solución en el artboard |
+| --- | --- |
+| Dos orígenes, que se distingan | Dos pestañas con icono, "En la GP-200" y "En este Mac". Debajo, una nota de estado propia de cada origen (última lectura y conexión, o "N en este Mac"). En la GP-200 la lista va por banco, 64 bancos de A a D, con los slots vacíos como "vacío"; los bancos vacíos salen plegados. En el Mac hay dos grupos: "Archivos .prst" y "Borradores de IA". |
+| Reordenar arrastrando (= intercambiar) | Se arrastra un preset sobre otro slot. El destino se marca con borde punteado blanco y la etiqueta "⇄ Intercambiar"; el origen se atenúa. Soltar intercambia los dos slots. |
+| Alternativa de teclado | ⌥↑ y ⌥↓ sobre una fila intercambian con el slot vecino y el foco sigue al preset. Las mismas acciones están en el menú: "Subir una posición" y "Bajar una posición". |
+| Menú contextual por preset | Botón "⋯" en cada fila y clic derecho: Renombrar, Duplicar en…, Mover a…, Intercambiar con…, Subir, Bajar, Exportar .prst, Eliminar (vaciar slot). En un slot vacío: "Importar .prst aquí…". |
+| Menú del banco | "⋯" en la cabecera del banco: Copiar banco a…, Mover banco a…. |
+| Elegir destino sin ventana nueva | "Duplicar en…", "Mover a…", "Intercambiar con…" y las acciones de banco ponen la propia lista en modo "elige destino": un aviso arriba dice qué se está haciendo, con "Cancelar", y cada fila muestra "→ aquí". |
+| Renombrar en línea | El nombre se vuelve un campo con contador "10/16", botones ✓ y ✕, ↵ guarda y Esc cancela. Solo acepta ASCII imprimible: si se escribe una tilde, una ñ o un emoji, se descarta y lo avisa. |
+| Selección múltiple | Botón "Seleccionar" (casillas), o ⇧ clic y ⌘ clic. Barra inferior: en el Mac, "Enviar a slots consecutivos…" y "Exportar…"; en la GP-200, "Exportar .prst". Al enviar varios se elige el primer slot y cada fila enseña el rango que ocuparía ("→ 02-A a 02-C"). |
+| Confirmación de operaciones destructivas | Diálogo modal para Eliminar, Mover (siempre), Duplicar o Enviar sobre un slot ocupado, Mover banco, Copiar banco sobre un banco con presets y Restaurar. Dice qué se pierde, que antes se guarda un respaldo automático y dónde se restaura: "Presets › Respaldo › Restaurar un respaldo". El foco inicial está en "Cancelar". Ejemplo en la franja: "Confirmación". |
+| Entrada "Respaldo" | Botón "Respaldo" en la cabecera de la biblioteca: "Respaldar los 256 presets ahora" y la lista de respaldos (completos y automáticos) con "Restaurar…" en cada uno. |
+| Estado desconectado | "En la GP-200" muestra la última lectura con "sin conexión" y explica que hay que conectar. Las filas no se pueden arrastrar y las acciones del pedal aparecen deshabilitadas con el motivo dentro del propio menú. "En este Mac" sigue funcionando: renombrar, duplicar y eliminar. |
+
+### Decisiones y por qué
+
+- **Intercambiar no pide confirmación; mover sí.** Al intercambiar no se pierde nada. Mover vacía el origen y puede pisar el destino. Duplicar y enviar solo preguntan si el destino está ocupado.
+- **Blanco, no ámbar, para arrastrar, elegir destino y seleccionar.** El ámbar sigue significando solo "difiere de lo guardado". Se añade un rojo (`#ff7b72`) exclusivo para acciones destructivas.
+- **Las acciones deshabilitadas se pueden enfocar** (`aria-disabled`) para que quien navega con teclado o lector llegue a la explicación.
+- **El menú se abre al lado de la fila**, sobre el inspector, para no tapar la lista.
+- **La biblioteca crece de 232 a 288 px** (300 px como panel emergente bajo 1240 px). El inspector baja de 744 a 688 px a 1440 px.
+- **Después de cada escritura** aparece una línea de estado al pie de la biblioteca ("01-C y 02-B intercambiados. Respaldo automático guardado.").
+- **El preset abierto sigue a su slot**: si se mueve o se intercambia, el chip de la cabecera cambia; si su slot se vacía o se pisa, pasa a "sin slot" con cambios sin guardar.
+
+## 2. Medidores
+
+- **Función nueva: medidor de nivel de entrada y salida (L/R).** No existía en el editor. Va junto a los conectores ENTRADA y SALIDA, con el pico en dB encima. Se alimenta del audio USB de la GP-200 (CoreAudio en macOS), aparte del protocolo MIDI.
+- **Estado "sin audio USB":** barras vacías con borde punteado, "—" en lugar del valor, y el texto "Niveles E/S: sin audio USB" en la cabecera de la ruta. Con el pedal conectado pasa a "Niveles E/S: audio USB de la GP-200" y las barras van en verde, el mismo verde de "en vivo".
+- **No hay medidor de DSP.** Solo la nota "Carga de DSP: en la pantalla de la GP-200", junto a los niveles a 1440 px en serie; en cadena doble y a 1080 px pasa a la barra de estado para no recortar nada.
+
+## Cambios en lo que ya había
+
+- **Franja de estados:** grupo nuevo "Presets" (Menú, Renombrar, Arrastrar, Selección, Confirmación, Respaldo). Para que quepa se acortaron etiquetas ("Sin guardar", "Serie (dato real)") y el aviso "no es la app" pasó al título de la franja.
+- **Cabeceras de banco:** ya no llevan el artista ("Banco 01 · The 1975"), porque el pedal no tiene nombres de banco; muestran el uso ("4 de 4", "vacío").
+- **"Este bloque en cada escena":** en cadena doble la columna BASE es algo más estrecha para que "Mix 25 · Feedback 25" quepa con el inspector más angosto. De paso dejó de cortarse a 1080 px, donde ya se cortaba.
+- **Nota del ejemplo de cadena doble:** a 1080 px se acorta a "No es el dato de la canción." para dejar sitio al estado de los niveles.
+
+## Comprobaciones realizadas
+
+- **Sintaxis:** `node -e` con `new Function(...)` sobre el script en línea, sin errores. Cero URL externas, `src`, `href`, `url()` o `@import`.
+- **Renders pedidos**, abiertos y revisados tras el último cambio: `/tmp/gp200-shots/04b.png` (1440x900) y `/tmp/gp200-shots/04b-small.png` (1080x760).
+- **Renders de los demás estados** (enlace con `#`): `04b-live`, `04b-demomenu`, `04b-demorename`, `04b-demodrag`, `04b-demomulti`, `04b-democonfirm`, `04b-demobackup`, `04b-srcmaclive`, `04b-duallivesceneB`, `04b-small-lib` y `04b-small-dual`. Los modos "elige destino", selección en la GP-200 y mensaje de estado se revisaron en recortes temporales que no se conservaron. Tras los dos últimos ajustes de CSS se volvieron a generar todos, pero solo se reabrieron los dos pedidos; el resto lo cubre la comprobación automática.
+- **Maquetación automática:** 38 estados por 2 tamaños (76 combinaciones) sobre la copia temporal `/tmp/gp200-shots/04b-check.html`. Busca desbordes, texto recortado, elementos fuera de la ventana, solapes de los medidores con bloques y etiquetas, solapes dentro de la biblioteca, menús que tapen su fila y controles sin nombre accesible. Resultado final: 0 incidencias.
+- **Interacción:** 79 comprobaciones en `/tmp/gp200-shots/04b-interact.html`, todas correctas a 1440x900 y a 1080x760 (con la biblioteca abierta). Cubre el estado desconectado, renombrar con filtro ASCII y tope de 16, ⌥↑/⌥↓, intercambiar, mover, duplicar, vaciar, tecla Supr, copiar y mover banco, arrastrar y soltar, exportar, selección múltiple, envío a slots consecutivos, respaldo y restauración, búsqueda, los seis estados de la franja y que escenas, selección de bloque y cadena doble siguen funcionando.
+- **Contraste:** 12 pares nuevos calculados, entre 5,00:1 y 17,2:1.
+
+Fallos que aparecieron en los primeros renders y se corrigieron: la clase del botón "⋯" chocaba con la del chip "Ver los 22…" y lo deformaba; el menú se abría encima de la lista; la nota de lectura, la ayuda de renombrar y el título de "Mover banco" partían en dos líneas; "Mix 25 · Feedback 25" se cortaba en cadena doble.
+
+## Supuestos y pendientes
+
+- **Exportar sin conexión.** Se dejó deshabilitado. Si la última lectura guarda los presets completos, podría quedar activo; hay que confirmarlo con el motor.
+- **Dónde vive el respaldo.** El diálogo indica la ruta dentro de la app. No se encontró en el repositorio la carpeta en disco ni si el respaldo automático guarda los 256 presets o solo los slots afectados; el texto es neutro en ese punto.
+- **Audio USB.** Falta verificar qué canales entrega la GP-200 (señal directa y procesada) y cuáles corresponden a "entrada" y "salida". macOS pide permiso de micrófono para leer audio de entrada: "sin audio USB" debería cubrir también ese caso. En el prototipo los medidores se activan con el mismo interruptor de conexión y los valores son de muestra.
+- **Arrastre.** Probado con eventos sintéticos, no con ratón real. Arrastrar sobre un banco plegado no lo despliega (hay que abrirlo antes o usar "Mover a…") y no hay desplazamiento automático de la lista.
+- **Renombrar** no se confirma al perder el foco; el campo queda abierto hasta ↵, ✓, Esc o ✕.
+- **Sin comportamiento real:** elegir un preset de la lista no lo carga (el prototipo solo tiene los datos de 75 Chocolate); "Importar .prst aquí…" y "Exportar…" en el Mac solo muestran un mensaje, porque abren paneles de archivo de macOS.
+- **Pocas filas en cadena doble:** a 1440x900 se ven unos 8 slots en serie y unos 5 con cadena doble. Para llegar a un banco lejano está el buscador, que acepta nombre o slot ("31-").
+- **Datos ilustrativos:** posiciones, nombres de archivos locales, borradores de IA, fechas y respaldos de ejemplo.
+- **Sin probar:** lector de pantalla y navegadores distintos de Chromium.
+- **Herramientas no disponibles en esta sesión:** el lienzo `gentle_design`, los subagentes y la revisión `gentle_review`. Todo se hizo en línea y no se ejecutó ninguna revisión externa. El registro de `editor-macos/odd/tasks/macos-port.md` no se actualizó porque está fuera de los archivos permitidos.

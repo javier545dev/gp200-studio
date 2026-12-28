@@ -9,8 +9,8 @@
     --bg: #0a0e13; --s1: #11171f; --s2: #161e28; --s3: #1e2834; --line: #263140; --line2: #3a4859;
     --tx: #eef2f7; --tx2: #aab8c8; --tx3: #8797aa;
     --acc: #f5b942; --acc-ink: #1c1400; --acc-bg: rgba(245, 185, 66, .13);
-    --live: #4ade80; --cable: #cdd7e2;
-    --rail-w: 72px; --proto-h: 30px; --top-h: 56px; --sc-h: 46px; --st-h: 24px; --lib-w: 232px; --side-w: 392px;
+    --live: #4ade80; --cable: #cdd7e2; --danger: #ff7b72;
+    --rail-w: 72px; --proto-h: 30px; --top-h: 56px; --sc-h: 46px; --st-h: 24px; --lib-w: 288px; --side-w: 392px;
     --gap: 10px; --jack-w: 40px; --loop-w: 58px; --split: 36px; --merge: 30px; --mix-w: 122px; --lp: 8px; --pad: 16px;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   }
@@ -27,9 +27,9 @@
   .only-s { display: none; align-items: center; }
 
   /* Size sets: serial is roomy, dual is compact */
-  .app.serial { --tile-h: 128px; --thru-y: 87px; --delta-h: 48px; --nfs: 15px; --nlh: 18px; --tp: 13px; --sb: 11px; --M: 0px; --kn: 80px; --stage-pt: 24px; --stage-pb: 10px; --insp-gap: 16px;
+  .app.serial { --mtr-up: 0px; --tile-h: 128px; --thru-y: 87px; --delta-h: 48px; --nfs: 15px; --nlh: 18px; --tp: 13px; --sb: 11px; --M: 0px; --kn: 80px; --stage-pt: 24px; --stage-pb: 10px; --insp-gap: 16px;
     --tw: min(112px, calc((100cqw - 2 * var(--jack-w) - 12 * var(--gap)) / 11)); }
-  .app.dual { --row-h: 22px; --tile-h: 88px; --thru-y: 61px; --delta-h: 32px; --nfs: 13px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 50px; --stage-pt: 6px; --stage-pb: 2px;
+  .app.dual { --mtr-up: 40px; --row-h: 22px; --tile-h: 88px; --thru-y: 61px; --delta-h: 32px; --nfs: 13px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 50px; --stage-pt: 6px; --stage-pb: 2px;
     --lane-lab: 18px; --lane-gap: 10px; --mix-h: 124px;
     --lane-h: calc(var(--lane-lab) + var(--tile-h) + var(--delta-h));
     --M: calc(var(--lane-lab) + (var(--lane-h) + var(--lane-gap)) / 2);
@@ -46,6 +46,7 @@
   .proto .pg button + button { border-left: 1px solid var(--line2); }
   .proto button[aria-pressed="true"] { background: var(--tx); color: #0a0e13; font-weight: 700; }
   .proto button:focus-visible { outline-offset: -2px; }
+  .proto .pl { margin-left: 4px; margin-right: -2px; }
 
   /* Top bar */
   .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 var(--pad) 0 0; background: var(--s1); border-bottom: 1px solid var(--line); }
@@ -117,6 +118,14 @@
   .tog i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--tx2); transition: transform .15s; }
   .tog[aria-checked="true"] { background: var(--acc); border-color: var(--acc); }
   .tog[aria-checked="true"] i { transform: translateX(14px); background: var(--acc-ink); }
+  /* Level meters come from the pedal's USB audio (CoreAudio), not from the MIDI protocol */
+  .usbchip { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--tx2); }
+  .usbchip i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--tx3); }
+  .app.live .usbchip i { background: var(--live); border-color: var(--live); }
+  .dspn { font-size: 11.5px; color: var(--tx3); }
+  .app.dual .dspn { display: none; }
+  .st-dsp { display: none; }
+  .app.dual .st-dsp { display: inline; }
 
   .stage { position: relative; container-type: inline-size; padding: var(--stage-pt) 0 var(--stage-pb); }
   #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -131,9 +140,20 @@
   .node { flex: none; width: var(--tw); min-width: 0; }
   .jack { flex: none; width: var(--jack-w); height: var(--tile-h); position: relative; }
   .plug { position: absolute; left: 50%; top: var(--thru-y); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid var(--cable); background: radial-gradient(circle, #05080b 0 4px, #5b6878 5px 100%); }
-  .jack span { position: absolute; top: calc(var(--thru-y) + 14px); font-size: 10px; line-height: 13px; font-weight: 600; color: var(--tx2); white-space: nowrap; }
-  .jack.in span { left: 0; }
-  .jack.out span { right: 0; }
+  .jack > span { position: absolute; top: calc(var(--thru-y) + 14px); font-size: 10px; line-height: 13px; font-weight: 600; color: var(--tx2); white-space: nowrap; }
+  .jack.in > span { left: 0; }
+  .jack.out > span { right: 0; }
+  .mtr { position: absolute; left: 50%; top: calc(-1 * var(--mtr-up)); height: calc(var(--thru-y) - 15px + var(--mtr-up)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; }
+  .mtr .db { font-size: 9.5px; line-height: 11px; font-weight: 700; color: var(--tx2); font-variant-numeric: tabular-nums; }
+  .mtr .bars { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  .mtr .bars i { position: relative; width: 5px; border-radius: 2px; background: var(--line2); overflow: hidden; }
+  .mtr .bars b { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px; background: var(--live); transform-origin: bottom; }
+  .mtr .lr { font-size: 8.5px; line-height: 9px; font-weight: 700; letter-spacing: 2.5px; margin-right: -2.5px; color: var(--tx2); }
+  .mtr.nousb .bars i { background: transparent; outline: 1px dashed var(--tx3); outline-offset: -1px; }
+  .mtr.nousb .bars b { display: none; }
+  .app.live .mtr .bars b { animation: lvl 1.3s ease-in-out infinite alternate; }
+  .app.live .mtr .bars i + i b { animation-delay: -.5s; }
+  @keyframes lvl { from { transform: scaleY(.7); } to { transform: scaleY(1); } }
 
   .tile { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: var(--tile-h); padding: var(--tp) 8px 0; text-align: left; border: 1px solid var(--line2); border-radius: 9px; color: var(--tx); overflow: hidden;
     background: linear-gradient(180deg, #212c3a, #18212c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 6px 14px rgba(0, 0, 0, .4); }
@@ -201,20 +221,110 @@
 
   /* Bottom: library · inspector · scenes table + routing */
   .bottom { position: relative; display: grid; grid-template-columns: var(--lib-w) minmax(0, 1fr) var(--side-w); min-height: 0; border-top: 1px solid var(--line); }
-  .lib { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 0; background: var(--s1); border-right: 1px solid var(--line); min-height: 0; }
-  .lib-h { display: flex; align-items: baseline; justify-content: space-between; padding: 0 12px; }
-  .lib-h small { color: var(--tx2); font-size: 11px; }
-  .lib input { margin: 0 12px; height: 28px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg); font-size: 12px; }
-  .lib input::placeholder { color: var(--tx3); }
-  .lib-list { overflow: auto; min-height: 0; padding-bottom: 8px; }
-  .bank { padding: 7px 12px 2px; }
-  .lib-list button { display: flex; align-items: center; gap: 9px; width: 100%; height: 25px; padding: 0 12px; border: 0; border-left: 3px solid transparent; background: transparent; text-align: left; font-size: 12.5px; color: var(--tx2); white-space: nowrap; }
-  .lib-list button:hover { background: var(--s2); color: var(--tx); }
-  .lib-list button span { color: var(--tx3); font-size: 11px; font-variant-numeric: tabular-nums; width: 30px; flex: none; }
-  .lib-list button[aria-current="true"] { background: var(--s3); border-left-color: var(--acc); color: var(--tx); font-weight: 700; }
-  .lib-list button:focus-visible { outline-offset: -2px; }
-  .lib-list .dot { display: none; margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
-  .app.unsaved .lib-list [aria-current="true"] .dot { display: block; }
+  /* Library: preset management (two sources, reorder, menus, inline rename, multi-select, backup) */
+  .lib { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 0 0; background: var(--s1); border-right: 1px solid var(--line); min-height: 0; }
+  .lib-h { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+  .ic { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .btn.ico { display: inline-flex; align-items: center; gap: 5px; }
+  [aria-disabled="true"] { cursor: default; }
+  .btn[aria-disabled="true"] { color: var(--tx3); background: transparent; border-color: var(--line); }
+  .btn.dng { background: var(--danger); border-color: var(--danger); color: #230705; }
+  .src { display: grid; grid-template-columns: 1fr 1fr; margin: 0 12px; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+  .src button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--tx2); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .src button + button { border-left: 1px solid var(--line2); }
+  .src button[aria-pressed="true"] { background: var(--tx); color: #0a0e13; font-weight: 700; }
+  .src button:focus-visible { outline-offset: -3px; }
+  .srcnote, .pickbar { margin: 0 12px; padding: 5px 8px 6px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); font-size: 11px; line-height: 14px; color: var(--tx2); }
+  .srcnote { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+  .srcnote b, .pickbar b { color: var(--tx); font-weight: 600; }
+  .srcnote.off { border-style: dashed; }
+  .srcnote .d { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--tx3); }
+  .srcnote.on .d { background: var(--live); border-color: var(--live); }
+  .srcnote .grow { flex: 1; min-width: 0; }
+  .sub { flex-basis: 100%; margin: 0; font-size: 10.5px; line-height: 13px; color: var(--tx2); }
+  .pickbar { display: flex; align-items: center; gap: 8px; border-color: var(--tx2); background: var(--s3); color: var(--tx); }
+  .pickbar > span { flex: 1; min-width: 0; }
+  .pickbar b { font-weight: 700; }
+  .lib-tools { display: flex; gap: 6px; margin: 0 12px; }
+  .lib-tools input { flex: 1; min-width: 0; height: 26px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg); font-size: 12px; }
+  .lib-tools input::placeholder { color: var(--tx3); }
+  .lib-tools .btn { height: 26px; }
+  .lib-tools .btn[aria-pressed="true"] { background: var(--tx); border-color: var(--tx); color: #0a0e13; }
+  .lib-list { flex: 1; overflow: auto; min-height: 0; padding-bottom: 6px; }
+  .lib-list :focus-visible { outline-offset: -2px; }
+  .bank { display: flex; align-items: center; height: 24px; margin-top: 3px; padding: 0 6px 0 5px; }
+  .bk-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 5px; border: 0; border-radius: 5px; background: transparent; text-align: left; font-size: 10.5px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; color: var(--tx2); white-space: nowrap; }
+  .bk-t em { font-style: normal; font-weight: 500; letter-spacing: .2px; text-transform: none; }
+  .bk-t .ic { width: 10px; height: 10px; }
+  .bk-t[aria-expanded="true"] .ic { transform: rotate(90deg); }
+  .bank.grp-h { padding-left: 12px; }
+  .row { position: relative; display: flex; align-items: center; height: 26px; padding-right: 6px; border-left: 3px solid transparent; }
+  .row:hover, .row:focus-within { background: var(--s2); }
+  .row[draggable="true"] { cursor: grab; }
+  .row input[type="checkbox"], .row .nochk { flex: none; width: 14px; height: 14px; margin: 0 0 0 9px; accent-color: var(--tx); }
+  .rb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 4px 0 9px; border: 0; background: transparent; text-align: left; font-size: 12.5px; color: var(--tx2); white-space: nowrap; cursor: inherit; }
+  .row:hover .rb { color: var(--tx); }
+  .sl { flex: none; width: 30px; font-size: 11px; color: var(--tx3); font-variant-numeric: tabular-nums; }
+  .nm2 { overflow: hidden; text-overflow: ellipsis; }
+  .dt { margin-left: auto; font-size: 10.5px; color: var(--tx3); }
+  .row.empty .nm2 { color: var(--tx3); font-style: italic; }
+  .row.cur { background: var(--s3); border-left-color: var(--acc); }
+  .row.cur .rb { color: var(--tx); font-weight: 700; }
+  .row.sel { background: rgba(255, 255, 255, .07); }
+  .row .dot { display: none; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
+  .app.unsaved .row.cur .dot { display: block; }
+  .kebab { flex: none; width: 26px; height: 22px; padding: 0 0 5px; border: 0; border-radius: 5px; background: transparent; color: var(--tx2); font-size: 15px; line-height: 14px; font-weight: 800; letter-spacing: .5px; }
+  .kebab:hover, .kebab[aria-expanded="true"] { background: var(--s3); color: var(--tx); }
+  .row.menu-on { background: var(--s2); box-shadow: inset 0 0 0 1px var(--line2); }
+  /* drag and drop = swap; white, not amber: amber only means "differs from what is saved" */
+  .dropl, .dest { flex: none; padding: 0 5px 0 4px; font-size: 10.5px; font-weight: 700; color: var(--tx); white-space: nowrap; }
+  .dropl { display: none; }
+  .row.dragging .rb { opacity: .45; }
+  .row.drop { background: var(--s3); outline: 2px dashed var(--tx); outline-offset: -2px; }
+  .row.drop .dropl { display: block; }
+  .row.drop .kebab { display: none; }
+  .ghost { position: absolute; left: 104px; top: 17px; z-index: 3; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--tx2); background: var(--s3); box-shadow: 0 8px 18px rgba(0, 0, 0, .6); font-size: 12px; font-weight: 700; color: var(--tx); white-space: nowrap; pointer-events: none; transform: rotate(-2deg); }
+  /* choose a destination: the list itself is the picker */
+  .dest { visibility: hidden; }
+  .row:hover .dest, .row:focus-within .dest, .bank:hover .dest, .bank:focus-within .dest, .from .dest { visibility: visible; }
+  .from .dest { color: var(--tx2); font-weight: 500; }
+  .from .rb, .from .bk-t { color: var(--tx3); }
+  .lib.picking .row:not(.from):hover, .lib.picking .row:not(.from):focus-within, .bank.pk:not(.from):hover, .bank.pk:not(.from):focus-within { background: var(--s3); outline: 2px dashed var(--tx); outline-offset: -2px; }
+  /* inline rename */
+  .row.ren { height: 30px; padding-left: 9px; gap: 5px; background: var(--s3); border-left-color: var(--tx); }
+  .row.ren input { flex: 1; min-width: 0; height: 24px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--tx2); background: var(--bg); font-size: 12.5px; font-weight: 600; }
+  .cnt { flex: none; width: 34px; text-align: right; font-size: 11px; color: var(--tx2); font-variant-numeric: tabular-nums; }
+  .cnt.full { color: var(--tx); font-weight: 700; }
+  .ib { flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line2); border-radius: 5px; background: var(--s2); font-size: 12px; line-height: 1; }
+  .renh { margin: 0; padding: 2px 12px 5px 15px; background: var(--s3); font-size: 10.5px; line-height: 13px; color: var(--tx2); }
+  .selbar { display: grid; gap: 5px; padding: 7px 12px 8px; border-top: 1px solid var(--line2); background: var(--s2); font-size: 12px; }
+  .sb-h, .sb-a { display: flex; align-items: center; gap: 6px; }
+  .libmsg { margin: 0; padding: 5px 12px 6px; border-top: 1px solid var(--line); font-size: 11px; line-height: 14px; color: var(--tx2); }
+  .libmsg:empty { display: none; }
+  /* context menus and the backup popover */
+  .menu { position: fixed; z-index: 20; min-width: 216px; padding: 4px; border-radius: 9px; border: 1px solid var(--line2); background: #1b2430; box-shadow: 0 14px 34px rgba(0, 0, 0, .65); font-size: 12.5px; }
+  .menu[hidden] { display: none; }
+  .menu > button { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; height: 26px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--tx); text-align: left; white-space: nowrap; }
+  .menu > button:hover, .menu > button:focus-visible { background: var(--s3); outline-offset: -2px; }
+  .menu kbd { font: inherit; font-size: 11px; color: var(--tx2); }
+  .menu > button.dng { color: var(--danger); }
+  .menu > button[aria-disabled="true"] { color: var(--tx3); background: transparent; }
+  .menu > button[aria-disabled="true"] kbd { color: var(--tx3); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  .menu .mh { padding: 4px 9px 5px; font-size: 11px; font-weight: 600; color: var(--tx2); white-space: nowrap; }
+  .menu .why { max-width: 250px; margin-top: 4px; padding: 6px 9px 4px; border-top: 1px solid var(--line); font-size: 11px; line-height: 14px; color: var(--tx2); }
+  .bkrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 6px 4px 9px; font-size: 12px; line-height: 15px; white-space: nowrap; }
+  .bkrow small { display: block; font-size: 10.5px; color: var(--tx2); }
+  /* confirmation dialog for destructive operations */
+  dialog { width: min(452px, calc(100vw - 48px)); padding: 18px 20px 16px; border: 1px solid var(--line2); border-radius: 12px; background: var(--s2); color: var(--tx); box-shadow: 0 24px 60px rgba(0, 0, 0, .7); }
+  dialog::backdrop { background: rgba(5, 8, 11, .66); }
+  dialog h2 { font-size: 16px; line-height: 21px; font-weight: 700; }
+  .dl { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 18px; color: var(--tx2); }
+  .dl b { color: var(--tx); font-weight: 600; }
+  .bkbox { display: flex; gap: 10px; margin-top: 12px; padding: 9px 11px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-size: 12px; line-height: 16px; color: var(--tx2); }
+  .bkbox b { display: block; color: var(--tx); font-weight: 600; }
+  .bkbox .ic { width: 18px; height: 18px; margin-top: 1px; color: var(--tx); }
+  .dlg-b { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
   .insp { display: flex; flex-direction: column; justify-content: space-between; gap: var(--insp-gap, 12px); padding: 12px var(--pad); min-width: 0; min-height: 0; overflow: auto; }
   .insp-h { display: flex; align-items: center; gap: 10px; }
@@ -249,6 +359,7 @@
   .pc.chg .pm { color: var(--tx2); }
   .pc select { max-width: 84px; height: 24px; border-radius: 6px; border: 1px solid var(--line2); background: var(--s3); font-size: 11.5px; }
   .inscn { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .app.dual .inscn { grid-template-columns: minmax(0, .8fr) repeat(4, minmax(0, 1fr)); }
   .isc { display: block; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--s1); text-align: left; min-width: 0; font-size: 11.5px; line-height: 15px; color: var(--tx2); }
   .isc b { color: var(--tx); font-weight: 800; margin-right: 5px; }
   .isc span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -260,6 +371,8 @@
 
   .app.dual .side { gap: 8px; padding: 8px; }
   .app.dual .isc { padding-left: 6px; padding-right: 6px; }
+  .app.dual .isc .what { letter-spacing: -.2px; }
+  .app.dual .srcnote.on .sub { display: none; }
   .app.dual .card:first-child .note { display: none; }
   .side { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--s1); border-left: 1px solid var(--line); min-height: 0; overflow: auto; }
   .card { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 9px 10px; }
@@ -296,7 +409,9 @@
     .only-s { display: inline-flex; }
     .hide-s { display: none; }
     .bottom { grid-template-columns: minmax(0, 1fr) var(--side-w); }
-    .lib { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 236px; z-index: 5; box-shadow: 12px 0 30px rgba(0, 0, 0, .6); }
+    .lib { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 300px; z-index: 5; box-shadow: 12px 0 30px rgba(0, 0, 0, .6); }
+    .dspn { display: none; }
+    .st-dsp { display: inline; }
     .app.lib-open .lib { display: flex; }
     .sc[aria-pressed="false"] span { display: none; }
     .rail button { font-size: 9px; }
@@ -320,9 +435,9 @@
   }
   @media (max-height: 820px) {
     :root { --proto-h: 26px; --top-h: 48px; --sc-h: 40px; --st-h: 22px; }
-    .app.serial { --tile-h: 92px; --thru-y: 64px; --delta-h: 32px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 56px; --stage-pt: 10px; --stage-pb: 4px; --insp-gap: 12px; --row-h: 24px; }
+    .app.serial { --mtr-up: 6px; --tile-h: 92px; --thru-y: 64px; --delta-h: 32px; --nlh: 15px; --tp: 9px; --sb: 6px; --kn: 56px; --stage-pt: 10px; --stage-pb: 4px; --insp-gap: 12px; --row-h: 24px; }
     .side .card:last-child .note { display: none; }
-    .app.dual { --tile-h: 78px; --thru-y: 54px; --delta-h: 30px; --nlh: 14px; --tp: 6px; --sb: 4px; --kn: 44px; --kn: 40px; --lane-lab: 16px; --lane-gap: 8px; --mix-h: 108px; --stage-pt: 2px; --stage-pb: 0px; --row-h: 19px; }
+    .app.dual { --mtr-up: 34px; --tile-h: 78px; --thru-y: 54px; --delta-h: 30px; --nlh: 14px; --tp: 6px; --sb: 4px; --kn: 44px; --kn: 40px; --lane-lab: 16px; --lane-gap: 8px; --mix-h: 108px; --stage-pt: 2px; --stage-pb: 0px; --row-h: 19px; }
     .app.dual .insp { gap: 7px; padding-top: 6px; padding-bottom: 6px; }
     .app.dual .side { gap: 6px; padding: 6px; }
     .app.dual .card { padding: 5px 10px; }
@@ -333,7 +448,7 @@
     .app.dual .mix .big { margin: 1px 0 5px; }
     .app.dual .pc { padding: 4px 6px 3px; }
     .app.dual .pv { font-size: 14px; line-height: 16px; }
-    .app.dual .isc { padding: 3px 8px; }
+    .app.dual .isc { padding: 3px 6px; }
     .insp-h h2 { font-size: 18px; line-height: 21px; }
     .flow { padding-top: 4px; padding-bottom: 4px; }
     .legend { margin-top: 2px; padding-top: 4px; }
@@ -341,6 +456,7 @@
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
     #wires .wl { animation: none; }
+    .app.live .mtr .bars b { animation: none; }
   }
 </style>
 </head>
@@ -348,26 +464,33 @@
 <div class="app serial" id="app">
 
   <aside class="proto" aria-label="Estados del prototipo (no forma parte de la app)">
-    <b>Estados del prototipo</b>
+    <b class="hide-s">Prototipo · no es la app</b>
     <span class="pg" role="group" aria-label="Conexión">
       <button type="button" data-act="p-conn" data-v="0" data-fid="pc0">Desconectada</button>
-      <button type="button" data-act="p-conn" data-v="1" data-fid="pc1">Conectada en vivo</button>
+      <button type="button" data-act="p-conn" data-v="1" data-fid="pc1"><span class="hide-s">Conectada en vivo</span><span class="only-s">En vivo</span></button>
     </span>
-    <span class="pg"><button type="button" data-act="p-unsaved" data-fid="pu">Cambios sin guardar</button></span>
-    <span class="pg"><button type="button" data-act="p-edit" data-fid="pe">Escena en edición</button></span>
+    <span class="pg"><button type="button" data-act="p-unsaved" data-fid="pu">Sin guardar</button></span>
+    <span class="pg"><button type="button" data-act="p-edit" data-fid="pe"><span class="hide-s">Escena en edición</span><span class="only-s">En edición</span></button></span>
     <span class="pg" role="group" aria-label="Cadena">
-      <button type="button" data-act="p-dual" data-v="0" data-fid="pd0">Cadena doble OFF (dato real)</button>
-      <button type="button" data-act="p-dual" data-v="1" data-fid="pd1">Ejemplo de cadena doble</button>
+      <button type="button" data-act="p-dual" data-v="0" data-fid="pd0">Serie<span class="hide-s">&nbsp;(dato real)</span></button>
+      <button type="button" data-act="p-dual" data-v="1" data-fid="pd1"><span class="hide-s">Ejemplo de cadena doble</span><span class="only-s">Doble (ejemplo)</span></button>
     </span>
-    <span class="spacer"></span>
-    <span class="hide-s">Esta franja es del artboard, no de la app</span>
+    <span class="pl hide-s" id="pl-lib">Presets:</span>
+    <span class="pg" role="group" aria-label="Gestión de presets">
+      <button type="button" data-act="p-lib" data-v="menu" data-fid="pl-menu">Menú</button>
+      <button type="button" data-act="p-lib" data-v="rename" data-fid="pl-rename">Renombrar</button>
+      <button type="button" data-act="p-lib" data-v="drag" data-fid="pl-drag">Arrastrar</button>
+      <button type="button" data-act="p-lib" data-v="multi" data-fid="pl-multi">Selección</button>
+      <button type="button" data-act="p-lib" data-v="confirm" data-fid="pl-confirm">Confirmación</button>
+      <button type="button" data-act="p-lib" data-v="backup" data-fid="pl-backup">Respaldo</button>
+    </span>
   </aside>
 
   <header class="top">
     <div class="brand"><span><b>GP-200</b>EDITOR</span></div>
-    <span class="slotchip" title="Banco 01, posición A">01-A</span>
+    <span class="slotchip" id="slotchip" title="Slot del preset en la GP-200">01-A</span>
     <div class="ident">
-      <h1>75 Chocolate</h1>
+      <h1 id="pname">75 Chocolate</h1>
       <p>The 1975 · <span class="hide-s">Chocolate · </span>100 BPM</p>
     </div>
     <span class="chip savechip" id="savechip" role="status"><i></i><span></span></span>
@@ -413,6 +536,9 @@
         <span class="modenote" id="modenote"></span>
         <span class="livetag"><i></i>EN VIVO</span>
         <span class="spacer"></span>
+        <span class="usbchip" id="usbchip" role="status"><i></i><span></span></span>
+        <span class="dspn">· Carga de DSP: en la pantalla de la GP-200</span>
+        <span class="sep"></span>
         <label class="swl" id="dual-l">Cadena doble
           <button type="button" class="tog" role="switch" aria-checked="false" aria-labelledby="dual-l" data-act="dual" data-fid="dual" id="dualtog"><i></i></button>
         </label>
@@ -425,19 +551,32 @@
     </section>
 
     <div class="bottom">
-      <aside class="lib" id="lib" aria-label="Biblioteca de presets">
-        <div class="lib-h"><h2 class="cap">Presets</h2><small>12 · The 1975</small></div>
-        <label class="vh" for="q">Buscar preset o canción</label>
-        <input id="q" type="search" placeholder="Buscar preset o canción">
+      <aside class="lib" id="lib" aria-label="Biblioteca y gestión de presets">
+        <div class="lib-h"><h2 class="cap">Presets</h2>
+          <button type="button" class="btn sm ico" id="bkbtn" data-act="menu" data-k="backup" data-fid="bkbtn" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3M8 5v3.2l2 1.3"/></svg>Respaldo</button></div>
+        <div class="src" role="group" aria-label="Dónde están los presets">
+          <button type="button" data-act="src" data-v="gp" data-fid="src-gp" aria-pressed="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><circle cx="5.2" cy="8" r="1.4"/><circle cx="10.8" cy="8" r="1.4"/></svg>En la GP-200</button>
+          <button type="button" data-act="src" data-v="mac" data-fid="src-mac" aria-pressed="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1"/><path d="M1.5 12.5h13"/></svg>En este Mac</button>
+        </div>
+        <div id="srcnote"></div>
+        <div class="lib-tools">
+          <label class="vh" for="q">Buscar preset o slot</label>
+          <input id="q" type="search" placeholder="Buscar preset o slot" autocomplete="off">
+          <button type="button" class="btn sm" id="multibtn" data-act="multi" data-fid="multi" aria-pressed="false">Seleccionar</button>
+        </div>
         <div class="lib-list" id="liblist"></div>
+        <div id="libsel"></div>
+        <p class="libmsg" id="libmsg" role="status"></p>
       </aside>
       <section class="insp" id="insp" aria-label="Bloque seleccionado"></section>
       <aside class="side" id="side" aria-label="Escenas y enrutamiento"></aside>
     </div>
   </main>
 
-  <footer class="status"><span id="st-l"></span><span id="st-r"></span></footer>
+  <footer class="status"><span id="st-l"></span><span><span class="st-dsp">Carga de DSP: en la pantalla de la GP-200 · </span><span id="st-r"></span></span></footer>
 </div>
+<div class="menu" id="menu" hidden></div>
+<dialog id="dlg" aria-labelledby="dlg-t" aria-describedby="dlg-d"></dialog>
 
 <script>
 'use strict';
@@ -493,7 +632,16 @@ const SC = {
 const SCENES = ['BASE', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 /* Example only: the song has no Dual Chain and no FX loop */
 const DUAL = { in: ['PRE', 'WAH', 'DST', 'AMP', 'NR', 'CAB', 'EQ'], a: ['MOD'], b: ['DLY', 'RVB'], out: ['VOL'], blend: 50, align: 0, phaseB: false, panA: -30, panB: 30, loopAfter: 'NR', loopMode: 'serie' };
-const LIB = [['Banco 01 · The 1975', ['75 Chocolate', '75 The Sound', '75 Robbers', '75 Somebody Else']], ['Banco 02 · The 1975', ['75 Sex', '75 Girls', '75 Love It If We', '75 Give Yourself']], ['Banco 03 · The 1975', ['75 Not Living', '75 About You', '75 Im In Love', '75 Settle Down']]];
+/* Library (illustrative positions): the 256 slots of the pedal, 64 banks x A-D, and the presets stored on this Mac */
+const SEED = ['75 Chocolate', '75 The Sound', '75 Robbers', '75 Somebody Else', '75 Sex', '75 Girls', '75 Love It If We', null, '75 Give Yourself', '75 Not Living', '75 About You', '75 Im In Love', '75 Settle Down'];
+let SLOTS = Array.from({ length: 256 }, (_, i) => SEED[i] || null);
+const LOCAL = [
+  { n: '75 Chocolate', k: 'file', d: '28 dic' }, { n: '75 The Sound', k: 'file', d: '28 dic' }, { n: 'Robbers ambient', k: 'file', d: '21 dic' }, { n: 'Sex directo', k: 'file', d: '14 dic' },
+  { n: 'Somebody Else', k: 'ai', d: 'hoy' }, { n: 'Funk limpio', k: 'ai', d: 'ayer' }, { n: 'Girls brillante', k: 'ai', d: 'ayer' }
+];
+/* Library UI state. cur = slot of the preset open in the editor (-1 when its slot was cleared or overwritten) */
+const L = { src: 'gp', cur: 0, name: '75 Chocolate', q: '', multi: false, sel: new Set(), last: null, open: new Set([0, 1, 2, 3]), menu: null, rename: null, pick: null, demoDrag: null, confirm: null, focus: null, msg: '', read: 'hoy 15:42',
+  backups: [{ k: 'Automático', t: 'hoy 15:58', why: 'antes de renombrar 03-B', snap: SLOTS.slice() }, { k: 'Completo', t: 'hoy 15:42', why: '256 presets', snap: SLOTS.slice() }, { k: 'Completo', t: '21 dic, 19:10', why: '256 presets', snap: SLOTS.slice() }] };
 
 const S = { live: false, unsaved: false, editing: false, dual: false, scene: 'BASE', sel: 'DLY', pending: {}, lib: false };
 
@@ -506,6 +654,11 @@ const turn = c => (c.v === 'ON' ? 'se enciende' : 'se apaga');
 const cap1 = t => t[0].toUpperCase() + t.slice(1);
 const def = (id, n) => FX[P.blocks[id].fx].find(d => d.n === n);
 const show = (id, n, v) => { const d = def(id, n); return d && d.t !== 'knob' ? d.opts[v] : num(v); };
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sid = i => String((i >> 2) + 1).padStart(2, '0') + '-' + 'ABCD'[i & 3];
+const bnk = b => 'Banco ' + String(b + 1).padStart(2, '0');
+const now = () => 'hoy ' + new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+const Q = i => '«' + esc(SLOTS[i]) + '»';
 
 /* Effective state of every block for a scene: on, params and the list of changes vs BASE */
 function eff(scene, withPending) {
@@ -553,14 +706,18 @@ function renderChrome() {
   $('#libbtn').setAttribute('aria-expanded', S.lib);
   $('#dualtog').setAttribute('aria-checked', S.dual);
   $('#modechip').textContent = S.dual ? 'Ejemplo de cadena doble' : 'Cadena en serie · 11 bloques';
-  $('#modenote').textContent = S.dual ? 'No es el dato de la canción: 75 Chocolate usa cadena en serie, sin loop.' : '';
+  $('#modenote').innerHTML = S.dual ? 'No es el dato de la canción<span class="hide-s">: 75 Chocolate usa cadena en serie, sin loop</span>.' : '';
   $('#st-l').textContent = S.live ? 'Conectada en vivo: cada cambio se envía al pedal al instante' : 'Sin dispositivo conectado: los cambios quedan en el documento local';
   $('#st-r').textContent = 'Firmware Custom 0.8.4 · ' + (S.dual ? 'cadena doble (ejemplo)' : 'cadena en serie');
+  $('#slotchip').textContent = L.cur < 0 ? 'sin slot' : sid(L.cur);
+  $('#pname').textContent = L.name;
+  $('#usbchip span').innerHTML = S.live ? 'Niveles E/S: audio USB<span class="hide-s"> de la GP-200</span>' : 'Niveles E/S: sin audio USB';
   const pr = (sel, on) => document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', on(b)));
   pr('[data-act="p-conn"]', b => (b.dataset.v === '1') === S.live);
   pr('[data-act="p-dual"]', b => (b.dataset.v === '1') === S.dual);
   pr('[data-act="p-unsaved"]', () => S.unsaved);
   pr('[data-act="p-edit"]', () => S.editing);
+  pr('[data-act="p-lib"]', b => demoOn(b.dataset.v));
 }
 
 /* ---------- Render: scenes bar ---------- */
@@ -602,7 +759,13 @@ function node(id, E) {
     `<span class="slot"><span class="num">${String(i).padStart(2, '0')}</span> ${id}</span><span class="nm">${fx.replace(/-/g, '\u2011')}</span><span class="thru"></span><span class="st"><i class="led"></i>${onTxt(b.on)}</span>${b.chg.length ? `<span class="bdg" aria-hidden="true">${S.scene}</span>` : ''}</button>` +
     `<div class="delta">${readout(id, b)}</div></div>`;
 }
-const jack = (k, t, lvl) => `<div class="jack ${k}${lvl ? ' lvl' : ''}"><i class="plug"></i><span>${t}</span></div>`;
+/* Input/output level (L/R) read from the pedal's USB audio interface; sample values. No DSP meter: the pedal only shows DSP load on its own screen */
+const LVL = { in: [58, 52, '−18 dB'], out: [74, 69, '−12 dB'] };
+function jack(k, t, lvl) {
+  const [l, r, db] = LVL[k], what = `Nivel de ${k === 'in' ? 'entrada' : 'salida'} por audio USB`;
+  return `<div class="jack ${k}${lvl ? ' lvl' : ''}"><div class="mtr${S.live ? '' : ' nousb'}" role="img" aria-label="${what}: ${S.live ? `pico ${db}, canales L y R` : 'sin audio USB'}" title="${what}${S.live ? '' : ': sin audio USB'}">` +
+    `<span class="db">${S.live ? db : '—'}</span><span class="bars"><i><b style="height:${l}%"></b></i><i><b style="height:${r}%"></b></i></span><span class="lr">LR</span></div><i class="plug"></i><span>${t}</span></div>`;
+}
 function renderFlow(E) {
   RO_LINES = Math.max(2, Math.floor((parseFloat(getComputedStyle($('#app')).getPropertyValue('--delta-h')) - 5) / 13));
   let h;
@@ -717,15 +880,224 @@ function renderSide() {
     `<p class="note">Una escena solo enciende o apaga bloques y cambia sus parámetros; no cambia modelos ni el orden. E a H están vacías.</p></section>` +
     `<section class="card"><div class="rr" style="height:auto;margin-bottom:4px"><h3 class="cap" id="rt-l">Enrutamiento${S.dual ? '<span class="hide-s"> · ejemplo</span>' : ''}</h3><span class="spacer"></span><label class="swl" id="rd-l" style="font-weight:500;color:var(--tx2)">Cadena doble<button type="button" class="tog" role="switch" aria-checked="${S.dual}" aria-labelledby="rd-l" data-act="dual" data-fid="dual2"><i></i></button></label></div>${routing}</section>`;
 }
+/* ---------- Preset management: every write to the pedal makes an automatic backup first ---------- */
+function backup(why) { L.backups.unshift({ k: 'Automático', t: now(), why, snap: SLOTS.slice() }); L.backups.length = Math.min(L.backups.length, 4); }
+function lost(i) { if (L.cur === i) { L.cur = -1; S.unsaved = true; } }
+const OPS = {
+  swap(a, b) { backup(`antes de intercambiar ${sid(a)} y ${sid(b)}`); [SLOTS[a], SLOTS[b]] = [SLOTS[b], SLOTS[a]]; L.cur = L.cur === a ? b : L.cur === b ? a : L.cur; return `${sid(a)} y ${sid(b)} intercambiados.`; },
+  move(a, b) { backup(`antes de mover ${sid(a)} a ${sid(b)}`); lost(b); SLOTS[b] = SLOTS[a]; SLOTS[a] = null; if (L.cur === a) L.cur = b; return `«${SLOTS[b]}» movido a ${sid(b)}.`; },
+  dup(a, b) { backup(`antes de duplicar ${sid(a)} en ${sid(b)}`); lost(b); SLOTS[b] = SLOTS[a]; return `«${SLOTS[a]}» duplicado en ${sid(b)}.`; },
+  clear(a) { backup(`antes de vaciar ${sid(a)}`); const n = SLOTS[a]; lost(a); SLOTS[a] = null; return `${sid(a)} vaciado («${n}»).`; },
+  rename(a, n) { backup(`antes de renombrar ${sid(a)}`); SLOTS[a] = n; if (L.cur === a) L.name = n; return `${sid(a)} renombrado: «${n}».`; },
+  bank(a, b, mv) {
+    backup(`antes de ${mv ? 'mover' : 'copiar'} el ${bnk(a)}`);
+    for (let k = 0; k < 4; k++) { const s = a * 4 + k, d = b * 4 + k; lost(d); SLOTS[d] = SLOTS[s]; if (mv) { SLOTS[s] = null; if (L.cur === s) L.cur = d; } }
+    L.open.add(b); return `${bnk(a)} ${mv ? 'movido' : 'copiado'} al ${bnk(b)}.`;
+  },
+  send(items, at) {
+    backup(`antes de enviar a ${sid(at)}`); items.forEach((li, k) => { lost(at + k); SLOTS[at + k] = LOCAL[li].n; });
+    const end = at + items.length - 1; L.open.add(at >> 2).add(end >> 2);
+    return items.length === 1 ? `«${LOCAL[items[0]].n}» enviado a ${sid(at)}.` : `${items.length} presets enviados a ${sid(at)}–${sid(end)}.`;
+  },
+  restore(k) { const b = L.backups[k]; backup('antes de restaurar un respaldo'); SLOTS = b.snap.slice(); if (L.cur >= 0 && !SLOTS[L.cur]) lost(L.cur); return `Respaldo «${b.k} · ${b.t}» restaurado.`; }
+};
+function op(name, ...a) { L.msg = OPS[name](...a) + ' Respaldo automático guardado.'; }
+/* Confirmations: only for operations that can lose a preset */
+const CONF = {
+  move: (a, b) => ({ t: `¿Mover ${Q(a)} de ${sid(a)} a ${sid(b)}?`, li: [SLOTS[b] ? `<b>${sid(b)}</b> contiene ${Q(b)}: se sobrescribirá.` : `<b>${sid(b)}</b> está vacío: no se pierde nada.`, `<b>${sid(a)}</b> quedará vacío.`], ok: SLOTS[b] ? 'Mover y sobrescribir' : 'Mover', run: () => op('move', a, b) }),
+  dup: (a, b) => ({ t: `¿Duplicar ${Q(a)} en ${sid(b)}?`, li: [`<b>${sid(b)}</b> contiene ${Q(b)}: se sobrescribirá.`, `<b>${sid(a)}</b> no cambia.`], ok: 'Duplicar y sobrescribir', run: () => op('dup', a, b) }),
+  clear: a => ({ t: `¿Vaciar el slot ${sid(a)}?`, li: [`${Q(a)} se borrará de la GP-200 y <b>${sid(a)}</b> quedará vacío.`], ok: 'Vaciar slot', run: () => op('clear', a) }),
+  bank: (a, b, mv) => {
+    const hit = [0, 1, 2, 3].map(k => b * 4 + k).filter(i => SLOTS[i]);
+    return { t: `¿${mv ? 'Mover' : 'Copiar'} el ${bnk(a)} al ${bnk(b)}?`, li: [hit.length ? `Se sobrescribirán ${hit.length} presets del <b>${bnk(b)}</b>: ${hit.map(i => `${sid(i)} ${Q(i)}`).join(', ')}.` : `El <b>${bnk(b)}</b> está vacío: no se pierde nada.`, mv ? `El <b>${bnk(a)}</b> quedará vacío.` : `El <b>${bnk(a)}</b> no cambia.`], ok: (mv ? 'Mover' : 'Copiar') + (hit.length ? ' y sobrescribir' : ' banco'), run: () => op('bank', a, b, mv) };
+  },
+  send: (items, at, hit) => ({ t: `¿Enviar ${items.length === 1 ? `«${esc(LOCAL[items[0]].n)}»` : items.length + ' presets'} a ${sid(at)}${items.length > 1 ? '–' + sid(at + items.length - 1) : ''}?`, li: [`Se sobrescribirán ${hit.length === 1 ? '1 preset' : hit.length + ' presets'} de la GP-200: ${hit.map(i => `${sid(i)} ${Q(i)}`).join(', ')}.`, 'Los archivos de este Mac no cambian.'], ok: 'Enviar y sobrescribir', run: () => op('send', items, at) }),
+  restore: k => ({ t: `¿Restaurar el respaldo «${L.backups[k].k} · ${L.backups[k].t}»?`, li: ['Los presets de la GP-200 vuelven a como estaban en ese momento.', 'Lo que haya cambiado después en esos slots se sobrescribe.'], ok: 'Restaurar', run: () => op('restore', k) }),
+  del: li => ({ t: `¿Eliminar «${esc(LOCAL[li].n)}» de este Mac?`, li: [LOCAL[li].k === 'ai' ? 'El borrador de IA se borra de este Mac.' : 'El archivo .prst se borra de este Mac.'], local: true, ok: LOCAL[li].k === 'ai' ? 'Eliminar borrador' : 'Eliminar archivo', run: () => { const [f] = LOCAL.splice(li, 1); L.msg = `«${f.n}» eliminado de este Mac.`; } })
+};
+const PICK = { dup: ['Duplicar', 'Duplicar en', 'Elige el slot de destino.'], move: ['Mover', 'Mover a', 'Elige el slot de destino.'], swap: ['Intercambiar', 'Intercambiar con', 'Elige el slot con el que se intercambia.'] };
+function startSend(items) {
+  const n = items.length;
+  L.pick = { op: 'send', items, n, back: 'mac', verb: 'Enviar a', title: n === 1 ? `Enviar «${esc(LOCAL[items[0]].n)}» a la GP-200` : `Enviar ${n} presets a la GP-200`, hint: n === 1 ? 'Elige el slot de destino.' : `Elige el primer slot: ocupan ${n} slots seguidos.` };
+  L.src = 'gp'; L.multi = false; L.sel.clear();
+}
+function picked(j) {
+  const p = L.pick; L.pick = null;
+  if (p.op === 'swap') op('swap', p.from, j);
+  else if (p.op === 'dup') { if (SLOTS[j]) L.confirm = CONF.dup(p.from, j); else op('dup', p.from, j); }
+  else if (p.op === 'move') L.confirm = CONF.move(p.from, j);
+  else if (p.op === 'send') { const hit = p.items.map((_, k) => j + k).filter(i => SLOTS[i]); if (hit.length) L.confirm = CONF.send(p.items, j, hit); else op('send', p.items, j); }
+  else { const mv = p.op === 'bmove'; if (mv || [0, 1, 2, 3].some(k => SLOTS[j * 4 + k])) L.confirm = CONF.bank(p.from, j, mv); else op('bank', p.from, j, false); }
+}
+function nudge(i, d) { const j = i + d; if (j < 0 || j > 255) return; op('swap', i, j); L.open.add(j >> 2); L.focus = 'row-' + j; }
+function exportSlots(list) {
+  list.forEach(i => LOCAL.unshift({ n: SLOTS[i], k: 'file', d: 'hoy' }));
+  L.msg = (list.length === 1 ? `«${SLOTS[list[0]]}.prst» exportado` : `${list.length} presets exportados como .prst`) + ': en «En este Mac».';
+}
+function commitRename() {
+  const r = L.rename, v = r.val.trim();
+  if (!v) { r.bad = 'Escribe un nombre de 1 a 16 caracteres.'; r.shown = false; return; }
+  L.rename = null;
+  if (r.src === 'gp') { if (v !== SLOTS[r.i]) op('rename', r.i, v); L.focus = 'row-' + r.i; }
+  else { LOCAL[r.i].n = v; L.msg = `Renombrado en este Mac: «${v}».`; L.focus = 'lrow-' + r.i; }
+}
+function menuAct(v) {
+  const m = L.menu, i = m.i; L.menu = null;
+  if (m.kind === 'backup') {
+    if (v === 'all') { L.backups.unshift({ k: 'Completo', t: now(), why: '256 presets', snap: SLOTS.slice() }); L.backups.length = Math.min(L.backups.length, 4); L.read = now(); L.msg = 'Respaldo completo guardado: 256 presets.'; }
+    else L.confirm = CONF.restore(+v);
+  } else if (m.kind === 'slot') {
+    if (v === 'rename') L.rename = { src: 'gp', i, val: SLOTS[i] };
+    else if (PICK[v]) L.pick = { op: v, from: i, n: 1, verb: PICK[v][1], title: `${PICK[v][0]} ${sid(i)} ${Q(i)}`, hint: PICK[v][2] };
+    else if (v === 'up' || v === 'down') nudge(i, v === 'up' ? -1 : 1);
+    else if (v === 'export') exportSlots([i]);
+    else if (v === 'clear') L.confirm = CONF.clear(i);
+    else if (v === 'import') L.msg = 'Aquí se abre el selector de archivos de macOS para elegir un .prst.';
+  } else if (m.kind === 'bank') L.pick = { op: v, bank: true, from: i, verb: v === 'bmove' ? 'Mover al' : 'Copiar al', title: `${v === 'bmove' ? 'Mover' : 'Copiar'} el ${bnk(i)}`, hint: 'Elige el banco de destino (4 presets).' };
+  else if (v === 'rename') L.rename = { src: 'mac', i, val: LOCAL[i].n };
+  else if (v === 'dup') { LOCAL.splice(i + 1, 0, { ...LOCAL[i], n: (LOCAL[i].n.slice(0, 14) + ' 2'), d: 'hoy' }); L.msg = `«${LOCAL[i].n}» duplicado en este Mac.`; }
+  else if (v === 'send') startSend([i]);
+  else if (v === 'delete') L.confirm = CONF.del(i);
+}
+function rowClick(b, e) {
+  const li = b.dataset.li !== undefined, i = +(li ? b.dataset.li : b.dataset.i), has = k => !!(li ? LOCAL[k] : SLOTS[k]);
+  if (L.pick) { if (!li) picked(i); return; }
+  if (!has(i) || !(L.multi || e.shiftKey || e.metaKey)) return;
+  L.multi = true;
+  if (e.shiftKey && L.last !== null) { for (let k = Math.min(L.last, i); k <= Math.max(L.last, i); k++) if (has(k)) L.sel.add(k); }
+  else if (L.sel.has(i)) L.sel.delete(i); else L.sel.add(i);
+  L.last = i;
+}
+/* Prototype switcher: put the library in one management state */
+const demoOn = v => ({ menu: !!L.menu && L.menu.kind === 'slot', rename: !!L.rename, drag: !!L.demoDrag, multi: L.multi, confirm: !!L.confirm, backup: !!L.menu && L.menu.kind === 'backup' }[v]);
+function libDemo(v) {
+  const was = demoOn(v), a = [2, ...SLOTS.keys()].find(i => SLOTS[i] && i !== L.cur), b = [6, ...SLOTS.keys()].find(i => SLOTS[i] && i !== L.cur && i !== a);
+  L.menu = L.rename = L.pick = L.demoDrag = L.confirm = null; L.multi = false; L.sel.clear(); L.q = ''; $('#q').value = '';
+  if (was || a === undefined || b === undefined) return;
+  S.lib = true; L.src = 'gp'; L.open.add(a >> 2).add(b >> 2).add(1); $('#liblist').scrollTop = 0;
+  if (v !== 'multi' && v !== 'backup') S.live = true;
+  if (v === 'menu') L.menu = { kind: 'slot', i: a, fid: 'more-' + a };
+  else if (v === 'rename') L.rename = { src: 'gp', i: a, val: SLOTS[a] };
+  else if (v === 'drag') L.demoDrag = { from: a, over: 5 };
+  else if (v === 'multi') { L.src = 'mac'; L.multi = true; [0, 1, 4].forEach(i => LOCAL[i] && L.sel.add(i)); }
+  else if (v === 'confirm') L.confirm = CONF.move(a, b);
+  else if (v === 'backup') L.menu = { kind: 'backup', i: -1, fid: 'bkbtn' };
+}
+
+/* ---------- Render: library ---------- */
+const CHEV = '<svg class="ic" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2l3 3-3 3"/></svg>';
+const RENH = 'Solo ASCII, máx. 16 · ↵ guarda · Esc cancela';
+const moreBtn = (k, i, fid, lab) => `<button type="button" class="kebab" data-act="menu" data-k="${k}" data-i="${i}" data-fid="${fid}" aria-haspopup="menu" aria-expanded="${!!(L.menu && L.menu.kind === k && L.menu.i === i)}" aria-label="Acciones de ${lab}">⋯</button>`;
+const chk = (i, lab) => `<input type="checkbox" data-chk="${i}" data-fid="chk-${i}" aria-label="Seleccionar ${lab}"${L.sel.has(i) ? ' checked' : ''}>`;
+function renRow(tag, lab) {
+  const r = L.rename;
+  return `<div class="row ren"><span class="sl">${tag}</span><input id="ren" data-fid="ren" type="text" maxlength="16" value="${esc(r.val)}" aria-label="${lab}" aria-describedby="ren-c ren-h" autocomplete="off" spellcheck="false"><span class="cnt${r.val.length === 16 ? ' full' : ''}" id="ren-c">${r.val.length}/16</span>` +
+    `<button type="button" class="ib" data-act="ren-ok" data-fid="ren-ok" aria-label="Guardar el nombre">✓</button><button type="button" class="ib" data-act="ren-no" data-fid="ren-no" aria-label="Cancelar el cambio de nombre">✕</button></div><p class="renh" id="ren-h">${r.bad || RENH}</p>`;
+}
+function slotRow(i) {
+  const n = SLOTS[i], p = L.pick, dd = L.demoDrag, lab = `${sid(i)}, ${n ? esc(n) : 'vacío'}`;
+  if (L.rename && L.rename.src === 'gp' && L.rename.i === i) return renRow(sid(i), `Nuevo nombre del preset ${sid(i)}`);
+  const from = p && p.from === i, dest = !p ? '' : from ? 'origen' : p.n > 1 ? (i + p.n <= 256 ? `→ ${sid(i)} a ${sid(i + p.n - 1)}` : '') : '→ aquí';
+  const cls = 'row' + (n ? '' : ' empty') + (i === L.cur ? ' cur' : '') + (L.sel.has(i) ? ' sel' : '') + (from ? ' from' : '') + (dd && dd.from === i ? ' dragging' : '') + (dd && dd.over === i ? ' drop' : '') + (L.menu && L.menu.kind === 'slot' && L.menu.i === i ? ' menu-on' : '');
+  return `<div class="${cls}" data-i="${i}"${n && S.live && !p && !L.rename && !L.multi ? ' draggable="true"' : ''}>${L.multi ? (n ? chk(i, lab) : '<span class="nochk"></span>') : ''}` +
+    `<button type="button" class="rb" data-act="row" data-i="${i}" data-fid="row-${i}"${i === L.cur ? ' aria-current="true"' : ''}${p ? ` aria-label="${p.verb} ${lab}"${from || !dest ? ' aria-disabled="true"' : ''}` : ''}><span class="sl">${sid(i)}</span><span class="nm2">${n ? esc(n) : 'vacío'}</span>${i === L.cur ? '<i class="dot" title="Cambios sin guardar"></i>' : ''}</button>` +
+    (p ? `<span class="dest" aria-hidden="true">${dest}</span>` : `<span class="dropl" aria-hidden="true">⇄ Intercambiar</span>${moreBtn('slot', i, 'more-' + i, lab)}`) +
+    (dd && dd.over === i ? `<span class="ghost" aria-hidden="true">${sid(dd.from)} ${esc(SLOTS[dd.from])}</span>` : '') + '</div>';
+}
+function localRow(li) {
+  const f = LOCAL[li], tag = f.k === 'ai' ? 'IA' : '.prst', lab = `${esc(f.n)}, ${f.k === 'ai' ? 'borrador de IA' : 'archivo .prst'}`;
+  if (L.rename && L.rename.src === 'mac' && L.rename.i === li) return renRow(tag, `Nuevo nombre de ${esc(f.n)}`);
+  return `<div class="row${L.sel.has(li) ? ' sel' : ''}${L.menu && L.menu.kind === 'local' && L.menu.i === li ? ' menu-on' : ''}" data-li="${li}">${L.multi ? chk(li, lab) : ''}<button type="button" class="rb" data-act="row" data-li="${li}" data-fid="lrow-${li}"><span class="sl">${tag}</span><span class="nm2">${esc(f.n)}</span><span class="dt">${f.d}</span></button>${moreBtn('local', li, 'lmore-' + li, lab)}</div>`;
+}
+function libList() {
+  const p = L.pick, ql = L.q.trim().toLowerCase(), out = [];
+  if (L.src === 'mac') {
+    for (const [k, t] of [['file', 'Archivos .prst'], ['ai', 'Borradores de IA']]) {
+      const rows = LOCAL.map((f, li) => (f.k === k && (!ql || f.n.toLowerCase().includes(ql)) ? localRow(li) : '')).filter(Boolean);
+      if (rows.length) out.push(`<div class="bank grp-h cap">${t} · ${rows.length}</div>`, ...rows);
+    }
+  } else for (let b = 0; b < 64; b++) {
+    const idx = [0, 1, 2, 3].map(k => b * 4 + k), hit = idx.filter(i => !ql || (SLOTS[i] || 'vacío').toLowerCase().includes(ql) || sid(i).toLowerCase().startsWith(ql));
+    if (!hit.length) continue;
+    const u = idx.filter(i => SLOTS[i]).length, use = u ? u + ' de 4' : 'vacío', open = L.open.has(b) || !!ql;
+    if (p && p.bank) out.push(`<div class="bank pk${p.from === b ? ' from' : ''}" data-b="${b}"><button type="button" class="bk-t" data-act="pickbank" data-v="${b}" data-fid="bank-${b}" aria-label="${p.verb} ${bnk(b)}, ${use}"${p.from === b ? ' aria-disabled="true"' : ''}>${bnk(b)} <em>· ${use}</em></button><span class="dest" aria-hidden="true">${p.from === b ? 'origen' : '→ aquí'}</span></div>`);
+    else out.push(`<div class="bank" data-b="${b}"><button type="button" class="bk-t" data-act="bank" data-v="${b}" data-fid="bank-${b}" aria-expanded="${open}">${CHEV}${bnk(b)} <em>· ${use}</em></button>${p ? '' : moreBtn('bank', b, 'bmore-' + b, 'el ' + bnk(b))}</div>`, ...(open ? hit.map(slotRow) : []));
+  }
+  return out.join('') || '<p class="sub" style="padding:8px 12px">Nada coincide con la búsqueda.</p>';
+}
+function renderMenu() {
+  const m = L.menu, el = $('#menu'), off = !S.live;
+  if (!m) { el.hidden = true; el.innerHTML = ''; return; }
+  const it = (v, t, o = {}) => `<button type="button" role="menuitem" data-act="m" data-v="${v}"${o.dis ? ' aria-disabled="true"' : ''}${o.dng ? ' class="dng"' : ''}><span>${t}</span>${o.k ? `<kbd>${o.k}</kbd>` : ''}</button>`;
+  const why = off ? '<p class="why">Sin conexión: conecta la GP-200 para usar las acciones del pedal.</p>' : '';
+  let h, lab;
+  if (m.kind === 'slot') {
+    const i = m.i, n = SLOTS[i]; lab = `Acciones de ${sid(i)}`;
+    h = `<p class="mh">${sid(i)} · ${n ? esc(n) : 'vacío'}</p>` + (n
+      ? it('rename', 'Renombrar', { dis: off }) + it('dup', 'Duplicar en…', { dis: off }) + it('move', 'Mover a…', { dis: off }) + it('swap', 'Intercambiar con…', { dis: off }) + '<hr>' +
+        it('up', 'Subir una posición', { dis: off || i === 0, k: '⌥↑' }) + it('down', 'Bajar una posición', { dis: off || i === 255, k: '⌥↓' }) + '<hr>' + it('export', 'Exportar .prst', { dis: off }) + '<hr>' + it('clear', 'Eliminar (vaciar slot)', { dis: off, dng: true, k: '⌫' })
+      : it('import', 'Importar .prst aquí…', { dis: off })) + why;
+  } else if (m.kind === 'bank') {
+    const none = ![0, 1, 2, 3].some(k => SLOTS[m.i * 4 + k]); lab = `Acciones del ${bnk(m.i)}`;
+    h = `<p class="mh">${bnk(m.i)} · 4 presets</p>` + it('bcopy', 'Copiar banco a…', { dis: off || none }) + it('bmove', 'Mover banco a…', { dis: off || none }) + (why || (none ? '<p class="why">Este banco está vacío: no hay nada que copiar.</p>' : ''));
+  } else if (m.kind === 'local') {
+    const f = LOCAL[m.i]; lab = `Acciones de ${f.n}`;
+    h = `<p class="mh">${esc(f.n)} · ${f.k === 'ai' ? 'borrador de IA' : 'archivo .prst'}</p>` + it('rename', 'Renombrar') + it('dup', 'Duplicar') + it('send', 'Enviar a la GP-200…', { dis: off }) + '<hr>' + it('delete', f.k === 'ai' ? 'Eliminar borrador' : 'Eliminar archivo', { dng: true }) + (off ? '<p class="why">Sin conexión: enviar a la GP-200 no está disponible. Lo demás funciona en este Mac.</p>' : '');
+  } else {
+    lab = 'Respaldo de la GP-200';
+    h = '<p class="mh">Respaldo de la GP-200</p>' + it('all', 'Respaldar los 256 presets ahora', { dis: off }) + '<hr><p class="mh">Restaurar un respaldo</p>' +
+      L.backups.map((b, k) => `<div class="bkrow"><span><b>${b.k}</b> · ${b.t}<small>${b.why}</small></span><button type="button" class="btn sm" data-act="m" data-v="${k}"${off ? ' aria-disabled="true"' : ''} aria-label="Restaurar el respaldo ${b.k} de ${b.t}">Restaurar…</button></div>`).join('') +
+      `<p class="why">${off ? 'Sin conexión: conecta la GP-200 para respaldar o restaurar. Los respaldos siguen guardados en este Mac.' : 'Cada cambio en el pedal guarda antes un respaldo automático, que aparece en esta lista.'}</p>`;
+  }
+  el.setAttribute('role', m.kind === 'backup' ? 'group' : 'menu'); el.setAttribute('aria-label', lab);
+  el.innerHTML = h; el.hidden = false; placeMenu();
+}
+function placeMenu() {
+  const m = L.menu, el = $('#menu');
+  if (!m) return;
+  const t = m.fid ? document.querySelector(`[data-fid="${m.fid}"]`) : null, r = t ? t.getBoundingClientRect() : { left: m.x, top: m.y, bottom: m.y };
+  /* row menus open beside their row so the list stays readable; the backup popover drops below its button; a right click opens at the pointer */
+  const w = el.offsetWidth, h = el.offsetHeight, side = t && m.kind !== 'backup';
+  const x = side ? (r.right + 6 + w > innerWidth - 8 ? r.left - 6 - w : r.right + 6) : r.left, y = side ? r.top - 6 : r.bottom + 4;
+  el.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px'; el.style.top = Math.max(8, Math.min(y, innerHeight - h - 30)) + 'px';
+}
 function renderLib() {
-  $('#liblist').innerHTML = LIB.map(([bank, items], bi) => `<div class="bank cap">${bank}</div>` + items.map((n, i) => `<button type="button"${bi + i === 0 ? ' aria-current="true"' : ''}><span>${String(bi + 1).padStart(2, '0')}-${'ABCD'[i]}</span>${n}<i class="dot" title="Cambios sin guardar"></i></button>`).join('')).join('');
+  if (!S.live) { if (L.pick) { L.src = L.pick.back || L.src; L.pick = null; } if (L.rename && L.rename.src === 'gp') L.rename = null; L.demoDrag = null; }
+  const gp = L.src === 'gp', off = !S.live, p = L.pick, n = L.sel.size;
+  $('#lib').className = 'lib' + (p ? ' picking' : '');
+  document.querySelectorAll('[data-act="src"]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === L.src); b.setAttribute('aria-disabled', !!p); });
+  $('#bkbtn').setAttribute('aria-expanded', !!(L.menu && L.menu.kind === 'backup'));
+  const mb = $('#multibtn'); mb.setAttribute('aria-pressed', L.multi); mb.hidden = !!p;
+  $('#srcnote').innerHTML = p ? `<div class="pickbar" role="status"><span><b>${p.title}</b><br>${p.hint}</span><button type="button" class="btn sm" data-act="pick-no" data-fid="pick-no">Cancelar</button></div>`
+    : !gp ? `<div class="srcnote"><span><b>${LOCAL.length} en este Mac</b>: archivos .prst y borradores de IA. No necesitan conexión.</span></div>`
+    : off ? `<div class="srcnote off"><i class="d"></i><span>Última lectura: <b>${L.read}</b> · <b>sin conexión</b></span><p class="sub">Conecta la GP-200 para reordenar, renombrar, mover o borrar. «En este Mac» sigue disponible.</p></div>`
+    : `<div class="srcnote on"><i class="d"></i><span class="grow">Leído <b>${L.read}</b></span><button type="button" class="btn sm" data-act="readall" data-fid="readall">Leer los 256</button><p class="sub">Arrastra un preset sobre otro slot para intercambiarlos, o usa ⌥↑ y ⌥↓.</p></div>`;
+  $('#liblist').innerHTML = libList();
+  const ab = (act, t, dis) => `<button type="button" class="btn sm" data-act="${act}" data-fid="${act}"${dis ? ' aria-disabled="true"' : ''}>${t}</button>`;
+  $('#libsel').innerHTML = L.multi && !p ? `<div class="selbar" role="group" aria-label="Acciones para la selección"><div class="sb-h"><b>${n} ${n === 1 ? 'seleccionado' : 'seleccionados'}</b><span class="spacer"></span><button type="button" class="btn sm" data-act="multi" data-fid="multi-x">Listo</button></div>` +
+    `<div class="sb-a">${gp ? ab('sel-export', 'Exportar .prst', !n || off) : ab('sel-send', 'Enviar a slots consecutivos…', !n || off) + ab('sel-export', 'Exportar…', !n)}</div>` +
+    `<p class="sub">${!n ? 'Marca los presets; también con ⇧ clic o ⌘ clic.' : off ? `Sin conexión: ${gp ? 'exportar desde la GP-200' : 'enviar a la GP-200'} no está disponible.` : gp ? 'Se guardan como archivos .prst en este Mac.' : 'Ocupan slots seguidos desde el que elijas.'}</p></div>` : '';
+  $('#libmsg').textContent = L.multi || p || !L.msg ? '' : '✓ ' + L.msg;
+  renderMenu();
+}
+function dialogHtml() {
+  const c = L.confirm;
+  return `<h2 id="dlg-t">${c.t}</h2><ul class="dl" id="dlg-d">${c.li.map(x => `<li>${x}</li>`).join('')}</ul>` +
+    (c.local ? '<div class="bkbox"><div><b>Solo afecta a este Mac.</b>La GP-200 no cambia, así que no se hace respaldo del pedal.</div></div>'
+      : `<div class="bkbox"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3M8 5v3.2l2 1.3"/></svg><div><b>Antes de escribir en la GP-200 se guarda un respaldo automático.</b>Para deshacerlo: Presets › Respaldo › Restaurar un respaldo. Aparecerá como «Automático · ${now()}».</div></div>`) +
+    `<div class="dlg-b"><button type="button" class="btn" data-act="dlg-no" data-fid="dlg-no">Cancelar</button><button type="button" class="btn dng" data-act="dlg-yes" data-fid="dlg-yes">${c.ok}</button></div>`;
 }
 
 function render() {
   const fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fid : null;
-  const E = eff(S.scene, true);
-  renderChrome(); renderScenes(E); renderFlow(E); renderInspector(E); renderSide();
-  if (fid) { const el = document.querySelector(`[data-fid="${fid}"]`); if (el) el.focus(); }
+  const E = eff(S.scene, true), dlg = $('#dlg');
+  renderChrome(); renderScenes(E); renderFlow(E); renderInspector(E); renderSide(); renderLib();
+  if (L.confirm) { if (!dlg.open) { dlg.innerHTML = dialogHtml(); dlg.showModal(); } return; }
+  if (dlg.open) dlg.close();
+  const want = L.focus || fid; L.focus = null;
+  if (want) { const el = document.querySelector(`[data-fid="${want}"]`); if (el) el.focus(); }
+  if (L.rename && !L.rename.shown) { const r = $('#ren'); if (r) { r.focus(); r.select(); L.rename.shown = true; } }
+  if (L.menu && L.menu.fresh) { L.menu.fresh = false; const f = $('#menu button'); if (f) f.focus(); }
 }
 
 /* ---------- Interaction ---------- */
@@ -747,13 +1119,82 @@ const ACT = {
   'power': () => edit(S.sel, 'on', !eff(S.scene, true)[S.sel].on),
   'psw': b => edit(S.sel, b.dataset.p, eff(S.scene, true)[S.sel].params[b.dataset.p] ? 0 : 1),
   'loop': b => { DUAL.loopMode = b.dataset.v; },
-  'phase': () => { DUAL.phaseB = !DUAL.phaseB; }
+  'phase': () => { DUAL.phaseB = !DUAL.phaseB; },
+  /* library */
+  'src': b => { if (L.src !== b.dataset.v) { L.src = b.dataset.v; L.sel.clear(); L.last = null; L.rename = null; L.q = ''; $('#q').value = ''; $('#liblist').scrollTop = 0; } },
+  'multi': () => { L.multi = !L.multi; L.sel.clear(); L.last = null; L.rename = null; },
+  'bank': b => { const v = +b.dataset.v; if (L.open.has(v)) L.open.delete(v); else L.open.add(v); },
+  'menu': b => { const k = b.dataset.k, i = b.dataset.i === undefined ? -1 : +b.dataset.i; L.menu = L.menu && L.menu.kind === k && L.menu.i === i ? null : { kind: k, i, fid: b.dataset.fid, fresh: true }; },
+  'm': b => menuAct(b.dataset.v),
+  'row': rowClick,
+  'pickbank': b => picked(+b.dataset.v),
+  'pick-no': () => { L.src = L.pick.back || L.src; L.pick = null; },
+  'ren-ok': commitRename,
+  'ren-no': () => { L.focus = (L.rename.src === 'gp' ? 'row-' : 'lrow-') + L.rename.i; L.rename = null; },
+  'readall': () => { L.read = now(); L.msg = 'Leídos los 256 presets de la GP-200.'; },
+  'sel-send': () => startSend([...L.sel].sort((a, b) => a - b)),
+  'sel-export': () => { const n = L.sel.size; if (L.src === 'gp') exportSlots([...L.sel].sort((a, b) => b - a)); else L.msg = `${n} ${n === 1 ? 'preset exportado' : 'presets exportados'} como .prst.`; L.multi = false; L.sel.clear(); },
+  'dlg-no': () => { L.confirm = null; },
+  'dlg-yes': () => { const c = L.confirm; L.confirm = null; c.run(); },
+  'p-lib': b => libDemo(b.dataset.v)
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
-  if (!b || !ACT[b.dataset.act]) return;
-  ACT[b.dataset.act](b); render();
+  let dirty = false;
+  if (L.menu && !e.target.closest('#menu, [data-act="menu"], [data-act="p-lib"]')) { L.menu = null; dirty = true; }
+  if (b && ACT[b.dataset.act] && b.getAttribute('aria-disabled') !== 'true') { ACT[b.dataset.act](b, e); dirty = true; }
+  if (dirty) render();
 });
+document.addEventListener('change', e => {
+  const c = e.target.dataset ? e.target.dataset.chk : undefined;
+  if (c === undefined) return;
+  if (e.target.checked) L.sel.add(+c); else L.sel.delete(+c);
+  L.last = +c; render();
+});
+document.addEventListener('contextmenu', e => {
+  const row = e.target.closest('.row[data-i], .row[data-li], .bank[data-b]');
+  if (!row || L.pick || L.rename) return;
+  e.preventDefault();
+  const d = row.dataset, kind = d.b !== undefined ? 'bank' : d.li !== undefined ? 'local' : 'slot';
+  L.menu = { kind, i: +(kind === 'bank' ? d.b : kind === 'local' ? d.li : d.i), x: e.clientX, y: e.clientY, fresh: true }; render();
+});
+/* Keyboard: rename field, menus, and the alternative to drag and drop (Option + arrows swaps with the neighbour slot) */
+document.addEventListener('keydown', e => {
+  const t = e.target, K = e.key;
+  if (!t.closest) return;
+  if (t.id === 'ren') {
+    if (K === 'Enter') { commitRename(); render(); } else if (K === 'Escape') { ACT['ren-no'](); render(); }
+    return;
+  }
+  if (K === 'Escape' && (L.menu || L.pick)) { if (L.menu) { L.focus = L.menu.fid || null; L.menu = null; } else ACT['pick-no'](); render(); return; }
+  const menu = t.closest('#menu');
+  if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(K)) {
+    const bs = [...menu.querySelectorAll('button')], k = bs.indexOf(t);
+    e.preventDefault(); bs[K === 'Home' ? 0 : K === 'End' ? bs.length - 1 : (k + (K === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); return;
+  }
+  const row = t.closest('.row[data-i]'), i = row ? +row.dataset.i : -1;
+  if (!row || !S.live || L.pick || L.multi || !SLOTS[i]) return;
+  if (e.altKey && (K === 'ArrowUp' || K === 'ArrowDown')) { e.preventDefault(); nudge(i, K === 'ArrowUp' ? -1 : 1); render(); }
+  else if ((K === 'Delete' || K === 'Backspace') && t.classList.contains('rb')) { e.preventDefault(); L.confirm = CONF.clear(i); render(); }
+});
+/* Drag a preset onto another slot = swap. Classes are toggled on the live nodes: re-rendering would cancel the drag */
+let dragFrom = null;
+const dropRow = e => { const r = dragFrom === null ? null : e.target.closest('.row[data-i]'); return r && +r.dataset.i !== dragFrom ? r : null; };
+document.addEventListener('dragstart', e => {
+  const r = e.target.closest ? e.target.closest('.row[draggable="true"]') : null;
+  if (!r) return;
+  dragFrom = +r.dataset.i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', sid(dragFrom)); r.classList.add('dragging');
+});
+document.addEventListener('dragover', e => {
+  const r = dropRow(e);
+  document.querySelectorAll('.row.drop').forEach(x => { if (x !== r) x.classList.remove('drop'); });
+  if (r) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; r.classList.add('drop'); }
+});
+document.addEventListener('drop', e => { const r = dropRow(e); if (r) { e.preventDefault(); op('swap', dragFrom, +r.dataset.i); } });
+document.addEventListener('dragend', () => { dragFrom = null; L.menu = null; render(); });
+/* Esc closes the native dialog: same as Cancelar */
+$('#dlg').addEventListener('close', () => { L.confirm = null; render(); });
+$('#liblist').addEventListener('scroll', placeMenu);
 function setKnob(name, v) {
   const d = def(S.sel, name), dec = d.step < 1 ? 10 : 1;
   v = Math.min(d.max, Math.max(d.min, Math.round(v / d.step) * d.step)); v = Math.round(v * dec) / dec;
@@ -779,25 +1220,36 @@ window.addEventListener('pointermove', e => { if (drag) setKnob(drag.n, drag.v +
 window.addEventListener('pointerup', () => { drag = null; });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'q') { L.q = t.value; $('#liblist').innerHTML = libList(); return; }
+  if (t.id === 'ren') {
+    const clean = t.value.replace(/[^\x20-\x7E]/g, '').slice(0, 16), r = L.rename;
+    r.bad = clean !== t.value ? 'Solo ASCII: sin tildes, ñ ni emojis.' : '';
+    if (clean !== t.value) t.value = clean;
+    r.val = clean; $('#ren-c').textContent = clean.length + '/16'; $('#ren-c').classList.toggle('full', clean.length === 16); $('#ren-h').textContent = r.bad || RENH;
+    return;
+  }
   if (t.dataset.rng) {
     DUAL[t.dataset.rng] = Number(t.value);
     t.nextElementSibling.textContent = t.dataset.rng === 'blend' ? t.value : signed(Number(t.value));
     renderFlow(eff(S.scene, true));
   } else if (t.dataset.sel) { edit(S.sel, t.dataset.sel, Number(t.value)); render(); }
 });
-window.addEventListener('resize', () => renderFlow(eff(S.scene, true)));
+window.addEventListener('resize', () => { renderFlow(eff(S.scene, true)); placeMenu(); });
 window.addEventListener('load', drawWires);
 
-/* Deep link used for checks: #dual,live,unsaved,edit,par,lib,scene=A,sel=AMP */
+/* Deep link used for checks: #dual,live,unsaved,edit,par,lib,scene=A,sel=AMP,src=mac,demo=menu|rename|drag|multi|confirm|backup */
+let demo = null;
 for (const tok of decodeURIComponent(location.hash.slice(1)).split(',').filter(Boolean)) {
   const [k, v] = tok.split('=');
   if (k === 'scene' && SCENES.includes(v)) S.scene = v;
   else if (k === 'sel' && ORDER.includes(v)) S.sel = v;
+  else if (k === 'src' && v === 'mac') L.src = 'mac';
+  else if (k === 'demo') demo = v;
   else if (k === 'par') DUAL.loopMode = 'paralelo';
   else if (k === 'edit') { if (S.scene === 'BASE') S.scene = 'A'; seedPending(); S.unsaved = true; }
   else if (k in S && typeof S[k] === 'boolean') S[k] = true;
 }
-renderLib();
+if (demo) libDemo(demo);
 render();
 </script>
 </body>
