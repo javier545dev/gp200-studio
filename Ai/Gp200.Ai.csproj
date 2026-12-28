@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- C# port of the gp-200-presets AI song generator (tools/*.mjs). Must satisfy ../fixtures/ai (contract). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Gp200.Ai</RootNamespace>
+    <AssemblyName>Gp200.Ai</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Same catalog and template the JS tools use, so both produce byte-identical presets. -->
+    <EmbeddedResource Include="../../tools/data/effects.json" LogicalName="effects.json" />
+    <EmbeddedResource Include="../../tools/data/template.prst" LogicalName="template.prst" />
+  </ItemGroup>
+</Project>
