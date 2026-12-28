@@ -1,4 +1,4 @@
-// Ported from Editor/Source/UI/EqGraph.cs @ aac84f9
+// Ported from Editor/Source/UI/EqGraph.cs @ b7c6615
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;

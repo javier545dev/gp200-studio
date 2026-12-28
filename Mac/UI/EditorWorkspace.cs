@@ -1,24 +1,133 @@
-// Ported from Editor/Source/UI/EditorWorkspace.cs @ aac84f9
+// Ported from Editor/Source/UI/EditorWorkspace.cs @ b7c6615
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Media;
 
 namespace Gp200.Replica;
 
+/// <summary>The document-facing portion of the Avalonia shell. It deliberately owns no MIDI state;
+/// EditorWindow supplies a local document while the Core live-edit seam remains disconnected.</summary>
 internal sealed class EditorWorkspace : Grid
 {
-    internal EditorWorkspace()
-    {
-        RowDefinitions = new RowDefinitions("Auto,*");
-        var chain = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 20, 0, 14) };
-        foreach (var label in new[] { "INPUT", "FX", "AMP", "EQ", "IR", "OUTPUT" })
-            chain.Children.Add(new ChainBlock(label));
-        Children.Add(chain);
+    readonly StackPanel chain = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    readonly ContentControl inspector = new();
+    readonly TextBlock selection = new() { Foreground = Brush.Parse("#91A1B4"), TextWrapping = TextWrapping.Wrap };
+    readonly PresetDocument document;
+    readonly Catalog catalog;
+    readonly Action<byte> select;
+    readonly Action<byte, int, float> setParameter;
+    readonly Action<byte, int> resetParameter;
 
-        var tabs = new TabControl();
-        tabs.Items.Add(new TabItem { Header = "Bloque", Content = new ModernWorkspace() });
-        tabs.Items.Add(new TabItem { Header = "General", Content = new TextBlock { Text = "Edita una copia local. Exporta el resultado a un archivo nuevo cuando quieras conservarlo.", Margin = new Thickness(16) } });
-        Grid.SetRow(tabs, 1);
-        Children.Add(tabs);
+    internal EditorWorkspace(
+        PresetDocument document,
+        Catalog catalog,
+        byte selectedModule,
+        Action<byte> select,
+        Action<byte, int, float> setParameter,
+        Action<byte, int> resetParameter)
+    {
+        this.document = document;
+        this.catalog = catalog;
+        this.select = select;
+        this.setParameter = setParameter;
+        this.resetParameter = resetParameter;
+
+        RowDefinitions = new RowDefinitions("Auto,*");
+        var chainScroll = new ScrollViewer
+        {
+            Content = chain,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        Children.Add(chainScroll);
+        Grid.SetRow(inspector, 1);
+        Children.Add(inspector);
+        Refresh(selectedModule);
+    }
+
+    internal int ChainBlockCount => chain.Children.OfType<ChainBlock>().Count();
+    internal RotaryKnob? FirstKnob { get; private set; }
+
+    internal void Refresh(byte selectedModule)
+    {
+        chain.Children.Clear();
+        foreach (var module in document.Chain)
+        {
+            var effect = document.GetEffect(module);
+            var algorithm = catalog.Find(module, effect.Code);
+            var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule);
+            block.Click += (_, _) => select(module);
+            chain.Children.Add(block);
+        }
+
+        var effectForInspector = document.GetEffect(selectedModule);
+        var selectedAlgorithm = catalog.Find(selectedModule, effectForInspector.Code);
+        selection.Text = $"{PresetDocument.Modules[selectedModule]} · {selectedAlgorithm?.Name ?? UiText.T("Algoritmo desconocido")}";
+        var content = new StackPanel { Spacing = 12, Margin = new Thickness(16) };
+        content.Children.Add(new TextBlock { Text = selection.Text, FontSize = 22, FontWeight = FontWeight.SemiBold });
+        content.Children.Add(new TextBlock
+        {
+            Text = UiText.T("Arrastra verticalmente un control o usa la rueda. Doble clic restaura el valor predeterminado."),
+            Foreground = Brush.Parse("#91A1B4"),
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var parameters = new WrapPanel { ItemWidth = 104, ItemHeight = 142, HorizontalAlignment = HorizontalAlignment.Left };
+        FirstKnob = null;
+        foreach (var parameter in selectedAlgorithm?.Parameters ?? [])
+        {
+            var slot = parameter.Slot;
+            var (minimum, maximum) = parameter.Bounds(effectForInspector);
+            if (!float.IsFinite(effectForInspector.Parameters[slot]) || maximum <= minimum)
+                continue;
+            var value = effectForInspector.Parameters[slot];
+            var knob = new RotaryKnob
+            {
+                Tag = $"knob-{selectedModule}-{slot}",
+                Minimum = minimum,
+                Maximum = maximum,
+                Value = value,
+                TickFrequency = Math.Max(parameter.Number("step", 1), .0001f),
+                PeqWord = parameter.IsPeq ? slot : null,
+                Width = 76,
+                Height = 76,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            var valueText = new TextBlock
+            {
+                Text = parameter.EditText(value),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = Brush.Parse("#EAF0F7")
+            };
+            knob.ValueChanged += (_, change) =>
+            {
+                valueText.Text = parameter.EditText((float)change.NewValue);
+                setParameter(selectedModule, slot, (float)change.NewValue);
+            };
+            knob.DoubleTapped += (_, _) => resetParameter(selectedModule, slot);
+            FirstKnob ??= knob;
+            parameters.Children.Add(new Border
+            {
+                Padding = new Thickness(6),
+                Margin = new Thickness(3),
+                Background = Brush.Parse("#19212C"),
+                CornerRadius = new CornerRadius(6),
+                Child = new StackPanel
+                {
+                    Spacing = 4,
+                    Children =
+                    {
+                        new TextBlock { Text = parameter.Name, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap },
+                        knob,
+                        valueText
+                    }
+                }
+            });
+        }
+        content.Children.Add(parameters);
+        inspector.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 }

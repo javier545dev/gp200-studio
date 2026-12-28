@@ -1,4 +1,4 @@
-// Ported from Editor/Source/UI/RotaryKnob.cs @ aac84f9
+// Ported from Editor/Source/UI/RotaryKnob.cs @ b7c6615
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -9,6 +9,8 @@ namespace Gp200.Replica;
 
 internal sealed class RotaryKnob : Slider
 {
+    internal int? PeqWord { get; init; }
+
     public RotaryKnob()
     {
         Orientation = Avalonia.Layout.Orientation.Vertical;

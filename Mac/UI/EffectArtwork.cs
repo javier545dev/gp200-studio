@@ -1,4 +1,4 @@
-// Ported from Editor/Source/UI/EffectArtwork.cs @ aac84f9
+// Ported from Editor/Source/UI/EffectArtwork.cs @ b7c6615
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;

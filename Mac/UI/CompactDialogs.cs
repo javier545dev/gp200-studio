@@ -1,4 +1,4 @@
-// Ported from Editor/Source/Services/CompactDialogs.cs @ aac84f9
+// Ported from Editor/Source/Services/CompactDialogs.cs @ b7c6615
 using Avalonia.Controls;
 
 namespace Gp200.Replica;

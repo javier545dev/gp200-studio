@@ -1,4 +1,4 @@
-// Ported from Editor/Source/Infrastructure/Program.cs @ aac84f9
+// Ported from Editor/Source/Infrastructure/Program.cs @ b7c6615
 using Avalonia;
 
 namespace Gp200.Replica;
@@ -6,7 +6,27 @@ namespace Gp200.Replica;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        try
+        {
+            var unknown = args.FirstOrDefault(argument => argument.StartsWith("--", StringComparison.Ordinal) && argument is not ("--english" or "--spanish"));
+            if (unknown is not null)
+            {
+                Console.Error.WriteLine("Unsupported command-line option.");
+                return 2;
+            }
+            UiText.Language = args.Contains("--spanish") ? "es" : args.Contains("--english") ? "en" : AppPreferences.Load().Language;
+            App.LaunchPaths = args.Where(path => path.EndsWith(".prst", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".gpscene", StringComparison.OrdinalIgnoreCase)).ToArray();
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 1;
+        }
+    }
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()

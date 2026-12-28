@@ -1,4 +1,4 @@
-// Ported from Editor/Source/Services/ParallelChainRibbon.cs @ aac84f9
+// Ported from Editor/Source/Services/ParallelChainRibbon.cs @ b7c6615
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
