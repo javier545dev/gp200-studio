@@ -104,69 +104,156 @@ public sealed class EqViewTests
         }
     }
 
+    static void Press(Control control, Key key, KeyModifiers modifiers = KeyModifiers.None) =>
+        control.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
+
     [AvaloniaFact]
-    public void A_graphic_eq_has_one_fader_per_band_with_frequency_and_value_and_the_rest_as_compact_controls()
+    public void A_graphic_eq_has_no_band_faders_and_every_point_shows_its_label_and_value()
     {
         var algorithm = Graphic("Guitar EQ 1");
-        var host = Host.Show(algorithm, Defaults(algorithm));
-        Assert.Equal(["125Hz", "400Hz", "800Hz", "1.6kHz", "4kHz"], host.View.Faders.Select(f => f.Label));
+        var effect = Defaults(algorithm);
+        effect.Parameters[0] = 3;
+        var host = Host.Show(algorithm, effect);
+        var descendants = host.View.GetVisualDescendants().ToList();
+        Assert.DoesNotContain(descendants, c => c.GetType().Name == "EqFader");
+        Assert.DoesNotContain(host.View.LevelFaders, f => f.Slot <= 4);
+        Assert.Equal(["125Hz · +3", "400Hz · 0", "800Hz · 0", "1.6kHz · 0", "4kHz · 0"], host.View.Points.Select(p => p.Text));
         Assert.Equal([125, 400, 800, 1600, 4000], host.View.Bands.Select(b => b.Hz));
-        var texts = host.View.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("125Hz", texts);
-        Assert.Contains("0", texts);
-        // Volume stays a knob next to the graph.
-        var volume = Assert.IsType<RotaryKnob>(host.View.Controls[5]);
-        Assert.Equal("parameter-5", volume.Tag);
-        Assert.All(host.View.Faders, f => Assert.True(f.Bounds.Height > 40, $"{f.Bounds}"));
-        Assert.True(host.View.Graph.Bounds.Width > 200);
+        var labels = host.View.Points.Select(p => p.LabelBlock).ToList();
+        Assert.All(labels, l => Assert.Contains(l, descendants));
+        Assert.Equal("125Hz · +3", labels[0].Text);
+        // Each point is the control of its band, focusable in left-to-right Tab order.
+        for (int i = 0; i < 5; i++) Assert.Same(host.View.Points[i], host.View.Controls[i]);
+        Assert.All(host.View.Points, p => Assert.True(p.Focusable));
+        Assert.Equal(host.View.Points.Select(p => p.TabIndex).Order(), host.View.Points.Select(p => p.TabIndex));
+        Assert.Equal(host.View.Points.Select(p => p.Bounds.X).Order(), host.View.Points.Select(p => p.Bounds.X));
+        Assert.False(host.View.Graph.Focusable);
+        // The graph takes the height the faders had.
+        Assert.True(host.View.Graph.Bounds.Height > 250, $"{host.View.Graph.Bounds}");
         host.Window.Close();
     }
 
     [AvaloniaFact]
-    public void A_focused_fader_moves_with_the_arrows_shift_moves_more_and_home_resets()
+    public void Point_labels_never_overlap_their_neighbours()
+    {
+        var algorithm = Graphic("Hyper EQ");
+        var effect = Defaults(algorithm);
+        for (int i = 0; i < 10; i++) effect.Parameters[i] = i % 2 == 0 ? 12 : -12;
+        var host = Host.Show(algorithm, effect);
+        Assert.Equal(10, host.View.Points.Count);
+        var boxes = host.View.Points.Select(p => p.LabelBlock.Bounds).ToList();
+        Assert.All(boxes, b => Assert.True(b.Width > 0 && b.Height > 0, $"{b}"));
+        for (int i = 0; i < boxes.Count; i++)
+            for (int j = i + 1; j < boxes.Count; j++)
+                Assert.False(boxes[i].Intersects(boxes[j]), $"{i} {boxes[i]} / {j} {boxes[j]}");
+        host.Window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Tab_walks_the_points_left_to_right_and_left_right_arrows_move_between_them()
+    {
+        var algorithm = Graphic("Guitar EQ 1");
+        var host = Host.Show(algorithm, Defaults(algorithm));
+        var points = host.View.Points;
+        Assert.All(points, p => Assert.Null(p.FocusAdorner)); // the amber ring is the point's own
+        for (int i = 0; i + 1 < points.Count; i++)
+            Assert.Same(points[i + 1], KeyboardNavigationHandler.GetNext(points[i], NavigationDirection.Next));
+        points[1].Focus(NavigationMethod.Tab);
+        Assert.True(points[1].IsFocused);
+        Assert.Equal(1, host.View.Graph.Selected);
+        Press(points[1], Key.Right);
+        Assert.True(points[2].IsFocused);
+        Press(points[2], Key.Left);
+        Assert.True(points[1].IsFocused);
+        Assert.Empty(host.Sets);
+        host.Window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_focused_point_moves_with_the_arrows_shift_moves_more_and_home_or_double_click_resets()
     {
         var algorithm = Graphic("Guitar EQ 1");
         var effect = Defaults(algorithm);
         effect.Parameters[2] = 48;
         var host = Host.Show(algorithm, effect);
-        var fader = host.View.Faders[0];
+        var point = host.View.Points[0];
+        point.Focus();
+        Assert.True(point.IsFocused);
 
-        Assert.True(fader.KeyStep(Key.Up, KeyModifiers.None));
-        Assert.True(fader.KeyStep(Key.Up, KeyModifiers.Shift));
-        Assert.True(fader.KeyStep(Key.Down, KeyModifiers.None));
+        Press(point, Key.Up);
+        Press(point, Key.Up, KeyModifiers.Shift);
+        Press(point, Key.Down);
         Assert.Equal([(0, 1f), (0, 6f), (0, 5f)], host.Sets);
-        Assert.Equal("+5", fader.ValueText);
+        Assert.Equal("+5", point.ValueText);
+        Assert.Equal("125Hz · +5", point.LabelBlock.Text);
 
         // Clamped at the top of the range: 48 + 5 stays at 50.
         host.Sets.Clear();
-        Assert.True(host.View.Faders[2].KeyStep(Key.Up, KeyModifiers.Shift));
+        Assert.True(host.View.Points[2].KeyStep(Key.Up, KeyModifiers.Shift));
         Assert.Equal([(2, 50f)], host.Sets);
         host.Sets.Clear();
-        host.View.Faders[2].KeyStep(Key.Up, KeyModifiers.None);
+        host.View.Points[2].KeyStep(Key.Up, KeyModifiers.None);
         Assert.Empty(host.Sets);
 
-        Assert.True(fader.KeyStep(Key.Home, KeyModifiers.None));
+        Press(point, Key.Home);
         Assert.Equal([0], host.Resets);
         Assert.Equal(0, host.View.Bands[0].Gain);
+        Assert.Equal("125Hz · 0", point.Text);
+
+        host.View.Points[3].RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+        Assert.Equal([0, 3], host.Resets);
         host.Window.Close();
     }
 
     [AvaloniaFact]
-    public void Dragging_a_fader_sets_the_stepped_value_with_a_centre_detent_and_double_click_resets()
+    public void A_band_the_scene_changes_is_amber_on_its_point_and_label()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var algorithm = Graphic("Guitar EQ 1");
+        var view = new EqView(algorithm, Defaults(algorithm), UiTheme.Category[EqModule], (_, _) => { }, _ => { }, new HashSet<string> { "400Hz", "Volume" });
+        var window = new Window { Content = view, Width = 900, Height = 320 };
+        window.Show();
+        window.UpdateLayout();
+        Assert.Equal(UiTheme.Accent, view.Points[1].Brush);
+        Assert.Equal(UiTheme.Accent, view.Points[1].LabelBlock.Foreground);
+        Assert.NotEqual(UiTheme.Accent, view.Points[0].Brush);
+        Assert.NotEqual(UiTheme.Accent, view.Points[0].LabelBlock.Foreground);
+        Assert.Equal(UiTheme.Accent, view.LevelFaders.Single().Brush);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_volume_is_a_vertical_fader_as_tall_as_the_plot_beside_the_graph()
     {
         var algorithm = Graphic("Guitar EQ 1");
-        var host = Host.Show(algorithm, Defaults(algorithm));
-        var fader = host.View.Faders[3];
-        var (top, bottom) = fader.Track;
+        var volumeParameter = algorithm.Parameters.Single(p => p.Slot == 5);
+        var effect = Defaults(algorithm);
+        float initial = effect.Parameters[5];
+        var host = Host.Show(algorithm, effect);
+        var volume = Assert.IsType<EqLevelFader>(host.View.Controls[5]);
+        Assert.Same(volume, host.View.LevelFaders.Single());
+        Assert.Equal("parameter-5", volume.Tag);
+        var graph = host.View.Graph;
+        Assert.Equal(graph.Plot.Height, volume.Bounds.Height, 1.0);
+        var plotTop = graph.TranslatePoint(new Point(0, graph.Plot.Y), host.View)!.Value.Y;
+        Assert.Equal(plotTop, volume.TranslatePoint(new Point(0, 0), host.View)!.Value.Y, 1.0);
+        Assert.True(volume.TranslatePoint(new Point(0, 0), host.View)!.Value.X > graph.Bounds.Right);
+        var texts = host.View.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains(volumeParameter.Name, texts);
+        Assert.Contains(initial.ToString("R", System.Globalization.CultureInfo.InvariantCulture), texts);
 
-        fader.DragTo(top);
-        fader.DragTo(bottom + 30);
-        fader.DragTo(top + (bottom - top) * .25 + .1);
-        fader.DragTo((top + bottom) / 2 + (bottom - top) * .005);
-        Assert.Equal([(3, 50f), (3, -50f), (3, 25f), (3, 0f)], host.Sets);
-
-        fader.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
-        Assert.Equal([3], host.Resets);
+        volume.Focus();
+        Press(volume, Key.Up);
+        Assert.Equal([(5, initial + 1)], host.Sets);
+        Assert.Contains((initial + 1).ToString("R", System.Globalization.CultureInfo.InvariantCulture), host.View.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Press(volume, Key.Down, KeyModifiers.Shift);
+        Assert.Equal((5, initial - 4), host.Sets[^1]);
+        var (top, bottom) = volume.Track;
+        volume.DragTo(top);
+        Assert.Equal((5, volumeParameter.Bounds(effect).Maximum), host.Sets[^1]);
+        volume.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+        Press(volume, Key.Home);
+        Assert.Equal([5, 5], host.Resets);
         host.Window.Close();
     }
 
@@ -207,7 +294,8 @@ public sealed class EqViewTests
         var view = host.View;
         Assert.Equal(4, view.Bands.Count);
         Assert.Equal([100, 500, 1000, 5000], view.Bands.Select(b => b.Hz));
-        Assert.Empty(view.Faders);
+        Assert.Empty(view.Points);
+        Assert.Equal([0, 13, 14], view.LevelFaders.Select(f => f.Slot));
         var graph = view.Graph;
         var plot = graph.Plot;
 
@@ -280,7 +368,8 @@ public sealed class EqViewTests
         var view = workspace.GetVisualDescendants().OfType<EqView>().Single();
         Assert.Equal(UiTheme.Category[EqModule], view.Graph.CurveBrush);
         Assert.DoesNotContain(workspace.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("param-card"));
-        Assert.IsType<EqFader>(workspace.ParameterControlForTest(0));
+        Assert.IsType<EqBandPoint>(workspace.ParameterControlForTest(0));
+        Assert.IsType<EqLevelFader>(workspace.ParameterControlForTest(5));
         Assert.Contains("Bandas: arrastra el punto o el fader · flechas, ⇧ para más · doble clic o Inicio: valor inicial",
             workspace.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
 
@@ -294,7 +383,7 @@ public sealed class EqViewTests
     }
 
     [AvaloniaFact]
-    public void A_fader_edit_goes_through_the_parameter_path_with_undo_and_the_unsaved_chip()
+    public void A_point_edit_goes_through_the_parameter_path_with_undo_and_the_unsaved_chip()
     {
         var window = Open();
         window.SelectModuleForTest(EqModule);
@@ -302,13 +391,13 @@ public sealed class EqViewTests
         window.UpdateLayout();
         float before = window.CurrentDocument!.GetEffect(EqModule).Parameters[1];
 
-        var fader = Assert.IsType<EqFader>(Workspace(window).ParameterControlForTest(1));
-        fader.KeyStep(Key.Up, KeyModifiers.None);
+        var point = Assert.IsType<EqBandPoint>(Workspace(window).ParameterControlForTest(1));
+        point.KeyStep(Key.Up, KeyModifiers.None);
         window.UpdateLayout();
 
         Assert.Equal(before + 1, window.CurrentDocument!.GetEffect(EqModule).Parameters[1]);
         Assert.Equal("Sin guardar", window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SaveChip").Text);
-        Assert.Equal(EqCurve.Signed(before + 1), Assert.IsType<EqFader>(Workspace(window).ParameterControlForTest(1)).ValueText);
+        Assert.Equal(EqCurve.Signed(before + 1), Assert.IsType<EqBandPoint>(Workspace(window).ParameterControlForTest(1)).ValueText);
         Assert.True(window.UndoLastChange());
         Assert.Equal(before, window.CurrentDocument!.GetEffect(EqModule).Parameters[1]);
         window.Close();
