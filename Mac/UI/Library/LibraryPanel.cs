@@ -195,6 +195,14 @@ internal sealed class LibraryPanel : DockPanel
         return null;
     }
 
+    /// <summary>Moving, copying or swapping a slot or bank onto itself could clear it on the pedal: refused before any write.</summary>
+    bool Same(int source, int destination)
+    {
+        if (source != destination) return false;
+        host.Announce(MacText.T("Elige una posición distinta de la de origen."));
+        return true;
+    }
+
     static string Backup(string what) => $"{what}\n\n" + MacText.T("Antes de escribir se hace un respaldo automático del pedal; puedes restaurarlo desde «Respaldo».");
     string Name(int slot) => PedalSlots.FirstOrDefault(s => s.Slot == slot) is { Empty: false } s ? $"{s.Position} «{s.Name}»" : BankService.Position(slot);
 
@@ -236,7 +244,7 @@ internal sealed class LibraryPanel : DockPanel
 
     internal async Task DuplicatePedalAsync(int slot)
     {
-        if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Duplicar en…")) is not int destination) return;
+        if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Duplicar en…")) is not int destination || Same(slot, destination)) return;
         if (PedalSlots.FirstOrDefault(s => s.Slot == destination) is { Empty: false } &&
             !await host.ConfirmAsync(Backup($"{MacText.T("Se reemplazará")} {Name(destination)} {MacText.T("con una copia de")} {Name(slot)}.")))
             return;
@@ -245,7 +253,7 @@ internal sealed class LibraryPanel : DockPanel
 
     internal async Task MovePedalAsync(int slot)
     {
-        if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Mover a…")) is not int destination) return;
+        if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Mover a…")) is not int destination || Same(slot, destination)) return;
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se moverá")} {Name(slot)} {MacText.T("a")} {BankService.Position(destination)} {MacText.T("y su posición quedará vacía.")}"))) return;
         await Run(p => p.CopyAsync(slot, destination, true), $"{Name(slot)} → {BankService.Position(destination)}");
     }
@@ -258,7 +266,7 @@ internal sealed class LibraryPanel : DockPanel
 
     internal async Task SwapPedalAsync(int first, int second)
     {
-        if (RequirePedal() is null) return;
+        if (RequirePedal() is null || Same(first, second)) return;
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se intercambiarán")} {Name(first)} {MacText.T("y")} {Name(second)}."))) return;
         await Run(p => p.SwapAsync(first, second), $"{BankService.Position(first)} ⇄ {BankService.Position(second)}");
     }
@@ -277,6 +285,7 @@ internal sealed class LibraryPanel : DockPanel
     {
         if (RequirePedal() is null || await host.AskSlotAsync(MacText.T(move ? "Mover banco a…" : "Copiar banco a…")) is not int target) return;
         int source = bank * 4, destination = target / 4 * 4;
+        if (Same(source, destination)) return;
         string what = $"{MacText.T(move ? "Se moverá el banco" : "Se copiará el banco")} {source / 4 + 1:00} {MacText.T("sobre el banco")} {destination / 4 + 1:00}.";
         if (!await host.ConfirmAsync(Backup(what))) return;
         await Run(p => p.CopyBankAsync(source, destination, move), what);

@@ -78,11 +78,20 @@ internal sealed class SceneSet
         string stem = Path.GetFileNameWithoutExtension(path);
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         var candidates = new List<string>();
+        // Listing can fail on folders macOS protects (TCC) or without permission: such folders are skipped, never fatal.
+        var options = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true, MaxRecursionDepth = 2 };
         for (int level = 0; dir is not null && level < 4; level++, dir = Path.GetDirectoryName(dir))
         {
-            candidates.AddRange(Directory.EnumerateFiles(dir, "*.json"));
-            var songs = Path.Combine(dir, "songs");
-            if (Directory.Exists(songs)) candidates.AddRange(Directory.EnumerateFiles(songs, "*.json", SearchOption.AllDirectories));
+            try
+            {
+                candidates.AddRange(Directory.EnumerateFiles(dir, "*.json", new EnumerationOptions { IgnoreInaccessible = true }));
+                var songs = Path.Combine(dir, "songs");
+                if (Directory.Exists(songs)) candidates.AddRange(Directory.EnumerateFiles(songs, "*.json", options));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Unreadable folder: keep looking higher up.
+            }
         }
         foreach (var file in candidates.Distinct())
         {

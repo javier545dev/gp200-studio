@@ -50,6 +50,8 @@ internal static class MacText
         ["paralelo"] = "parallel",
         ["Rama A vacía"] = "Lane A empty",
         ["Bloque"] = "Block",
+        ["Elige una posición distinta de la de origen."] = "Choose a position different from the source.",
+        ["Elige una posición"] = "Choose a position",
         ["Audio USB: sin señal"] = "USB audio: no signal",
         ["Audio USB: midiendo"] = "USB audio: measuring",
         ["Nivel L/R del audio USB de la GP-200. Lo que lleva cada canal depende de «USB Rec Mode» en los ajustes del pedal."] = "L/R level of the GP-200 USB audio. What each channel carries depends on \"USB Rec Mode\" in the pedal settings.",

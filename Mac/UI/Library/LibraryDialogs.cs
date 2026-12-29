@@ -38,14 +38,14 @@ internal static class LibraryDialogs
     {
         int? result = null;
         var positions = Enumerable.Range(0, 256).Select(BankService.Position).ToList();
-        var combo = new ComboBox { ItemsSource = positions, SelectedIndex = 0, MinWidth = 140 };
+        var combo = new ComboBox { ItemsSource = positions, SelectedIndex = -1, PlaceholderText = MacText.T("Elige una posición"), MinWidth = 140 };
         Avalonia.Automation.AutomationProperties.SetName(combo, MacText.T("Posición en la GP-200"));
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(new TextBlock { Text = MacText.T("Posición en la GP-200"), Foreground = UiTheme.Text2 });
         content.Children.Add(combo);
         var dialog = Dialog(title, content, out var buttons);
         buttons.Children.Add(Choice(MacText.T("Cancelar"), false, () => dialog.Close()));
-        buttons.Children.Add(Choice(MacText.T("Aceptar"), true, () => { result = combo.SelectedIndex; dialog.Close(); }));
+        buttons.Children.Add(Choice(MacText.T("Aceptar"), true, () => { result = combo.SelectedIndex >= 0 ? combo.SelectedIndex : null; dialog.Close(); }));
         await dialog.ShowDialog(owner);
         return result;
     }

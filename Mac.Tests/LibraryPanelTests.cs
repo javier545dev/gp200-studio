@@ -117,4 +117,38 @@ public sealed class LibraryPanelTests
         await panel.SendToPedalAsync([bytes, bytes, bytes]);
         Assert.Contains("replace 10 x3", pedal.Calls);
     }
+
+    [AvaloniaFact]
+    public async Task Moving_or_copying_onto_the_same_slot_or_bank_is_refused_before_writing()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var host = new Host(pedal) { SlotAnswer = 0 };
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+        await panel.MovePedalAsync(0);
+        await panel.DuplicatePedalAsync(0);
+        await panel.SwapPedalAsync(0, 0);
+        host.SlotAnswer = 2; // same bank as slot 0
+        await panel.MoveBankAsync(0);
+        await panel.CopyBankAsync(0);
+        Assert.Empty(pedal.Calls);
+        Assert.Empty(host.Confirmations);
+        Assert.Equal("Elige una posición distinta de la de origen.", host.Announced);
+    }
+
+    [AvaloniaFact]
+    public void Looking_up_scenes_never_fails_on_an_unreadable_folder()
+    {
+        var root = Directory.CreateTempSubdirectory("gp200-scenes-").FullName;
+        var locked = Directory.CreateDirectory(Path.Combine(root, "songs", "locked")).FullName;
+        var preset = Path.Combine(root, "x.prst");
+        File.WriteAllBytes(preset, Bytes());
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            Assert.Null(SceneSet.ForPresetFile(preset));
+        }
+        finally { File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+    }
 }
