@@ -16,7 +16,7 @@ public sealed partial class EditorWindow
         host.Owner = window;
         window.Closed += (_, _) => footswitchArea = null;
         footswitchArea = window;
-        window.Show(this);
+        _ = window.ShowDialog(this); // modal like upstream's device panels
     }
 
     /// <summary>Production host: upstream DeviceSettings, SceneFootswitchProtocol and SceneMailbox over the live session.</summary>

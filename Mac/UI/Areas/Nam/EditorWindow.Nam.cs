@@ -7,7 +7,8 @@ public sealed partial class EditorWindow
 {
     partial void OpenNamArea(ref bool opened)
     {
-        new NamWindow(new NamHost(this)).Show(this);
+        // Modal like upstream's device panels: one window, and no live edits from the editor while it writes.
+        _ = new NamWindow(new NamHost(this)).ShowDialog(this);
         opened = true;
     }
 

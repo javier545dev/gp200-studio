@@ -5,6 +5,7 @@ internal static partial class MacText
     // NAM area (Mac/UI/Areas/Nam): Spanish -> English, wording from upstream Mx42NamWindow.
     static readonly Dictionary<string, string> CatalogNam = new()
     {
+        ["Este firmware no tiene el cargador NAM con protección de recuperación: no se escribió nada."] = "This firmware has no NAM loader with the recovery guard: nothing was written.",
         ["Cargar NAM"] = "Load NAM",
         ["Cargar NAM · 32 posiciones"] = "Load NAM · 32 slots",
         ["A2 Lite nativo · 48 kHz. Conserva Input/Output y el motor de audio original. Sin conversión CLO."] =

@@ -190,6 +190,19 @@ internal sealed class NamWindow : Window
         if (host.LiveEditing) throw new InvalidOperationException(MacText.T("Espera a que termine la edición en vivo: no se escribió nada."));
     }
 
+    /// <summary>
+    /// The confirmation dialog can stay open a long time: everything that allowed the write (no live edit, loader with
+    /// recovery guard, a destination nobody uses) is checked again right before writing, with a fresh slot read.
+    /// </summary>
+    async Task RecheckAsync(int index)
+    {
+        CheckCanWrite();
+        if (!host.HasLoader || !host.HasRecovery)
+            throw new InvalidOperationException(MacText.T("Este firmware no tiene el cargador NAM con protección de recuperación: no se escribió nada."));
+        var fresh = (await host.ReadSlotsAsync()).FirstOrDefault(s => s.Index == index);
+        if (fresh is not { CanLoad: true }) throw new InvalidOperationException(MacText.T("El destino está en uso u ocupado."));
+    }
+
     async Task LoadAsync()
     {
         CheckCanWrite();
@@ -206,6 +219,7 @@ internal sealed class NamWindow : Window
         string message = MacText.T("¿Sustituir") + $" NAM {slot.Index + 1:00} · {slot.Name}? " +
             MacText.T("Los presets que usen esta posición global usarán el nuevo modelo. Se conservará una copia de recuperación del registro anterior. No se seleccionará ni guardará ningún preset.");
         if (!await host.ConfirmAsync(this, message)) return;
+        await RecheckAsync(slot.Index);
         await host.UploadAsync(file.Text!, slot.Index, newName, new Progress<string>(x => status.Text = x));
         await ReadAsync();
         await host.AfterWriteAsync();
@@ -223,6 +237,7 @@ internal sealed class NamWindow : Window
         string message = MacText.T("¿Renombrar") + $" NAM {slot.Index + 1:00} " + MacText.T("de") + $" '{slot.Name}' " + MacText.T("a") + $" '{newName}'? " +
             MacText.T("El editor respaldará y reescribirá el modelo completo y después lo verificará byte a byte.");
         if (!await host.ConfirmAsync(this, message)) return;
+        await RecheckAsync(slot.Index);
         await host.RenameAsync(slot.Index, newName, new Progress<string>(x => status.Text = x));
         await ReadAsync();
         await host.AfterWriteAsync();

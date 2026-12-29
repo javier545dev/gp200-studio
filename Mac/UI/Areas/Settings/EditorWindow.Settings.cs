@@ -16,7 +16,7 @@ public sealed partial class EditorWindow
         host.Owner = window;
         window.Closed += (_, _) => settingsArea = null;
         settingsArea = window;
-        window.Show(this);
+        _ = window.ShowDialog(this); // modal like upstream's device panels
     }
 
     /// <summary>Production host: the upstream settings service over the session this window holds.</summary>

@@ -59,7 +59,8 @@ public sealed class NamAreaTests : IDisposable
         }
 
         public Task AfterWriteAsync() { AfterWrites++; return Task.CompletedTask; }
-        public Task<bool> ConfirmAsync(Window owner, string message) { Confirms.Add(message); return Task.FromResult(ConfirmAnswer); }
+        public Action? DuringConfirm { get; set; }
+        public Task<bool> ConfirmAsync(Window owner, string message) { Confirms.Add(message); DuringConfirm?.Invoke(); return Task.FromResult(ConfirmAnswer); }
         public Task<string?> PickFileAsync(Window owner) => Task.FromResult(PickResult);
     }
 
@@ -176,7 +177,7 @@ public sealed class NamAreaTests : IDisposable
             "¿Sustituir NAM 02 · ? Los presets que usen esta posición global usarán el nuevo modelo. Se conservará una copia de recuperación del registro anterior. No se seleccionará ni guardará ningún preset.",
             Assert.Single(host.Confirms));
         Assert.Equal([$"upload {path} 1 Clean Amp_"], host.Calls);
-        Assert.Equal(2, host.Reads);
+        Assert.Equal(3, host.Reads); // open, recheck before writing, reread after
         Assert.Equal(1, host.AfterWrites);
         Assert.Equal(1, Named<ComboBox>(window, "NamDestination").SelectedIndex);
         Assert.Equal("NAM cargado y lectura física íntegra verificada. No se seleccionó ni guardó ningún preset.", Status(window));
@@ -193,7 +194,7 @@ public sealed class NamAreaTests : IDisposable
             "¿Renombrar NAM 01 de 'Clean' a 'Crunch'? El editor respaldará y reescribirá el modelo completo y después lo verificará byte a byte.",
             Assert.Single(host.Confirms));
         Assert.Equal(["rename 0 Crunch"], host.Calls);
-        Assert.Equal(2, host.Reads);
+        Assert.Equal(3, host.Reads); // open, recheck before writing, reread after
         Assert.Equal(1, host.AfterWrites);
         Assert.Equal("NAM renombrado y lectura física íntegra verificada.", Status(window));
     }
@@ -272,5 +273,33 @@ public sealed class NamAreaTests : IDisposable
         Assert.Equal("Load", Named<Button>(window, "NamLoad").Content);
         Assert.Equal("Rename installed NAM", Named<Button>(window, "NamRename").Content);
         Assert.Equal("Destination available. Choose a NAM file and name to load.", Status(window));
+    }
+
+    [AvaloniaFact]
+    public async Task What_changes_while_the_confirmation_is_open_is_checked_again_before_writing()
+    {
+        // A live edit starts while the dialog is open.
+        var (window, host) = await Open();
+        await Choose(window, host, NamFile(), 1);
+        host.DuringConfirm = () => host.LiveEditing = true;
+        await Click(window, "NamLoad");
+        Assert.Equal("Espera a que termine la edición en vivo: no se escribió nada.", Status(window));
+        Assert.Empty(host.Calls);
+
+        // The pedal reconnects with a firmware without the recovery guard.
+        (window, host) = await Open();
+        await Choose(window, host, NamFile(), 1);
+        host.DuringConfirm = () => host.HasRecovery = false;
+        await Click(window, "NamLoad");
+        Assert.Equal("Este firmware no tiene el cargador NAM con protección de recuperación: no se escribió nada.", Status(window));
+        Assert.Empty(host.Calls);
+
+        // A preset starts using the destination meanwhile.
+        (window, host) = await Open();
+        await Choose(window, host, NamFile(), 1);
+        host.DuringConfirm = () => host.Slots[1] = new NamSlotInfo(1, "", 1);
+        await Click(window, "NamLoad");
+        Assert.Equal("El destino está en uso u ocupado.", Status(window));
+        Assert.Empty(host.Calls);
     }
 }

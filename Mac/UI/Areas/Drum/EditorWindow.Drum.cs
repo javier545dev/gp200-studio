@@ -8,7 +8,8 @@ public sealed partial class EditorWindow
 {
     partial void OpenDrumArea(ref bool opened)
     {
-        new DrumAreaWindow(new DrumHost(this)).Show(this);
+        // Modal: a second drum window with an older bank copy could overwrite newer patterns when saving.
+        _ = new DrumAreaWindow(new DrumHost(this)).ShowDialog(this);
         opened = true;
     }
 
