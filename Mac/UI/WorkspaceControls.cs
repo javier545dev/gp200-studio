@@ -146,6 +146,8 @@ internal sealed class ChainBlock : Button
 
     /// <summary>"NN CAT" over the model name, as in the artboard.</summary>
     internal string Caption { get; }
+    /// <summary>What the small caption over the name shows now ("01 PRE", or "PRE" when the zoom drops the number).</summary>
+    internal string SlotText => string.Concat(slot.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
 
     /// <summary>"ON" or "OFF" next to the LED.</summary>
     internal string StateText => state.Text ?? "";
