@@ -5,12 +5,8 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    partial void OpenNamArea(ref bool opened)
-    {
-        // Modal like upstream's device panels: one window, and no live edits from the editor while it writes.
-        _ = new NamWindow(new NamHost(this)).ShowDialog(this);
-        opened = true;
-    }
+    // No live edits from the editor while it writes: the view's busy state holds them (AreaView.IsBusy).
+    partial void CreateNamArea(ref AreaView? view) => view = new NamWindow(new NamHost(this));
 
     /// <summary>
     /// Production NAM host: upstream <c>Mx42NamService</c> on the live session. Every device call runs inside the

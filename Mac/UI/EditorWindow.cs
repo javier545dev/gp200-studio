@@ -270,9 +270,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             if (window == FirmwareArea) button.Click += (_, _) => OpenFirmware();
             else if (window is not null) button.Click += async (_, _) =>
             {
-                bool opened = false;
-                OpenArea(window, ref opened);
-                if (!opened) await ShowUnavailableWindowAsync(window);
+                if (CreateArea(window) is { } view) _ = ShowAreaWindowAsync(view);
+                else await ShowUnavailableWindowAsync(window);
             };
             // R2: the selected item is marked by a 3 px amber bar on the rail's very left edge, 8 px inset.
             var bar = new Border
@@ -748,11 +747,13 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     UpdateNotice? notice;
     UpdateChecker Updates => updates ??= new UpdateChecker();
 
-    void OpenFirmware()
+    void OpenFirmware() => _ = ShowAreaWindowAsync(CreateArea(FirmwareArea)!);
+
+    FirmwareWindow CreateFirmwareArea()
     {
-        var window = new FirmwareWindow(new FirmwareHost(this));
-        window.AutoCheckChanged += ApplyAutoCheck;
-        window.Show(this);
+        var view = new FirmwareWindow(new FirmwareHost(this));
+        view.AutoCheckChanged += ApplyAutoCheck;
+        return view;
     }
 
     /// <summary>Off hides the update button; on checks again right away.</summary>
@@ -1803,32 +1804,59 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     /// <summary>
-    /// Each rail area is implemented in its own file (Mac/UI/Areas/<Area>/...) as the matching partial method, which sets
-    /// <paramref name="opened"/>; an area without one still shows the "not available" dialog.
+    /// Each rail area is implemented in its own file (Mac/UI/Areas/<Area>/...) as the matching partial method, which
+    /// creates a fresh view; an area without one returns null and still shows the "not available" dialog.
     /// </summary>
-    void OpenArea(string window, ref bool opened)
+    AreaView? CreateArea(string window)
     {
+        AreaView? view = null;
         switch (window)
         {
-            case "Mx42NamWindow": OpenNamArea(ref opened); break;
-            case "IrWindow": OpenIrArea(ref opened); break;
-            case "SnapToneImportWindow": OpenSnapToneArea(ref opened); break;
-            case "FxLabWindow": OpenFxLabArea(ref opened); break;
-            case "SceneFootswitchSettings": OpenFootswitchArea(ref opened); break;
-            case "DrumGridWindow": OpenDrumArea(ref opened); break;
-            case "SettingsWindow": OpenSettingsArea(ref opened); break;
-            case "DeviceProfilePanel": OpenProfileArea(ref opened); break;
+            case "Mx42NamWindow": CreateNamArea(ref view); break;
+            case "IrWindow": CreateIrArea(ref view); break;
+            case "SnapToneImportWindow": CreateSnapToneArea(ref view); break;
+            case "FxLabWindow": CreateFxLabArea(ref view); break;
+            case "SceneFootswitchSettings": CreateFootswitchArea(ref view); break;
+            case "DrumGridWindow": CreateDrumArea(ref view); break;
+            case "SettingsWindow": CreateSettingsArea(ref view); break;
+            case "DeviceProfilePanel": CreateProfileArea(ref view); break;
+            case FirmwareArea: view = CreateFirmwareArea(); break;
         }
+        return view;
     }
 
-    partial void OpenNamArea(ref bool opened);
-    partial void OpenIrArea(ref bool opened);
-    partial void OpenSnapToneArea(ref bool opened);
-    partial void OpenFxLabArea(ref bool opened);
-    partial void OpenFootswitchArea(ref bool opened);
-    partial void OpenDrumArea(ref bool opened);
-    partial void OpenSettingsArea(ref bool opened);
-    partial void OpenProfileArea(ref bool opened);
+    partial void CreateNamArea(ref AreaView? view);
+    partial void CreateIrArea(ref AreaView? view);
+    partial void CreateSnapToneArea(ref AreaView? view);
+    partial void CreateFxLabArea(ref AreaView? view);
+    partial void CreateFootswitchArea(ref AreaView? view);
+    partial void CreateDrumArea(ref AreaView? view);
+    partial void CreateSettingsArea(ref AreaView? view);
+    partial void CreateProfileArea(ref AreaView? view);
+
+    /// <summary>Shows an area view in a modal window over the editor, with its busy and unsaved-changes guards.</summary>
+    Task ShowAreaWindowAsync(AreaView view)
+    {
+        var window = new Window { Title = view.Title, Width = view.DesignWidth, Height = view.DesignHeight, Background = UiTheme.Bg, Content = view };
+        bool leaving = false;
+        view.BackRequested = window.Close;
+        window.Closing += (_, e) =>
+        {
+            if (leaving) return;
+            e.Cancel = true;
+            if (view.IsBusy) { view.SetStatus(view.BusyMessage); return; }
+            _ = Leave();
+        };
+        window.Closed += (_, _) => view.NotifyLeft();
+        return window.ShowDialog(this);
+
+        async Task Leave()
+        {
+            if (!await view.CanLeaveAsync()) return;
+            leaving = true;
+            window.Close();
+        }
+    }
 
     internal Task ShowUnavailableWindowAsync(string windowName) => MacUnavailableDialog.ShowAsync(this, windowName);
 

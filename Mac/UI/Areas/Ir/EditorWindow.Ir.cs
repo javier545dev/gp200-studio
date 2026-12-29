@@ -5,23 +5,11 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    Task irArea = Task.CompletedTask;
-
-    partial void OpenIrArea(ref bool opened)
+    partial void CreateIrArea(ref AreaView? view)
     {
-        if (!irArea.IsCompleted) { opened = true; return; }
-        irArea = ShowIrAreaAsync(new IrAreaWindow(new IrAreaHost(this)));
-        opened = true;
-    }
-
-    async Task ShowIrAreaAsync(IrAreaWindow window)
-    {
-        try
-        {
-            await window.ShowDialog(this);
-            RenderDocument();
-        }
-        catch (Exception error) { ReportError(error, MacText.T("GP-200 · Banco User IR")); }
+        var area = new IrAreaWindow(new IrAreaHost(this));
+        area.Left += RenderDocument; // the slot names it changed show in the editor
+        view = area;
     }
 
     /// <summary>Production IR host: Goaltoday's DeviceMidi IR transport, sharing the app's MIDI gate.</summary>

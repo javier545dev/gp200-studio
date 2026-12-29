@@ -49,8 +49,10 @@ internal interface INamHost
 /// Loads or renames one of the 32 native A2 Lite NAM positions (port of Goaltoday's <c>Mx42NamWindow</c>). The device
 /// work is upstream <c>Mx42NamService</c>: it keeps a recovery copy of the previous record and verifies byte for byte.
 /// </summary>
-internal sealed class NamWindow : AreaWindow
+internal sealed class NamWindow : AreaView
 {
+    internal override bool IsBusy => busy;
+
     readonly INamHost host;
     readonly TextBox file = new() { Name = "NamFile", IsReadOnly = true };
     readonly TextBox name = new() { Name = "NamName", MaxLength = 16 };
@@ -107,7 +109,6 @@ internal sealed class NamWindow : AreaWindow
         destination.SelectionChanged += (_, _) => { UpdateLoad(); ShowAvailability(); };
         file.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) UpdateLoad(); };
         name.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) UpdateLoad(); };
-        Closing += (_, e) => { if (busy) e.Cancel = true; };
 
         UpdateLoad();
         if (!host.Connected)
@@ -148,7 +149,7 @@ internal sealed class NamWindow : AreaWindow
 
     async Task BrowseAsync()
     {
-        if (await host.PickFileAsync(this) is not { } path) return;
+        if (await host.PickFileAsync(OwnerWindow) is not { } path) return;
         if (!string.Equals(Path.GetExtension(path), ".nam", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(MacText.T("Elige un archivo .nam."));
         file.Text = path;
@@ -199,7 +200,7 @@ internal sealed class NamWindow : AreaWindow
         CheckName(newName);
         string message = MacText.T("¿Sustituir") + $" NAM {slot.Index + 1:00} · {slot.Name}? " +
             MacText.T("Los presets que usen esta posición global usarán el nuevo modelo. Se conservará una copia de recuperación del registro anterior. No se seleccionará ni guardará ningún preset.");
-        if (!await host.ConfirmAsync(this, message)) return;
+        if (!await host.ConfirmAsync(OwnerWindow, message)) return;
         await RecheckAsync(slot.Index);
         await host.UploadAsync(file.Text!, slot.Index, newName, new Progress<string>(x => status.Text = x));
         await ReadAsync();
@@ -217,7 +218,7 @@ internal sealed class NamWindow : AreaWindow
         if (slot.Name == newName) return;
         string message = MacText.T("¿Renombrar") + $" NAM {slot.Index + 1:00} " + MacText.T("de") + $" '{slot.Name}' " + MacText.T("a") + $" '{newName}'? " +
             MacText.T("El editor respaldará y reescribirá el modelo completo y después lo verificará byte a byte.");
-        if (!await host.ConfirmAsync(this, message)) return;
+        if (!await host.ConfirmAsync(OwnerWindow, message)) return;
         await RecheckAsync(slot.Index);
         await host.RenameAsync(slot.Index, newName, new Progress<string>(x => status.Text = x));
         await ReadAsync();

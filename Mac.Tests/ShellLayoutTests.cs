@@ -270,7 +270,7 @@ public sealed class ShellLayoutTests
         // An unimplemented partial method is removed by the compiler, so a missing area would leave no method here.
         string[] areas = ["Nam", "Ir", "SnapTone", "FxLab", "Footswitch", "Drum", "Settings", "Profile"];
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        Assert.All(areas, area => Assert.NotNull(typeof(EditorWindow).GetMethod($"Open{area}Area", flags)));
+        Assert.All(areas, area => Assert.NotNull(typeof(EditorWindow).GetMethod($"Create{area}Area", flags)));
     }
 
     [AvaloniaFact]

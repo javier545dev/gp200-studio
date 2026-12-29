@@ -15,10 +15,11 @@ using Avalonia.Styling;
 namespace Gp200.Replica;
 
 /// <summary>
-/// Base window for every rail area: header under the macOS traffic lights (no grey title bar), body on the app
-/// background, an optional footer action bar and a status bar at the bottom, like the main editor window.
+/// Base view for every rail area, shown in the main window's content area (odd/tasks/area-navigation.md): a top bar
+/// (icon, title, subtitle, chip, header buttons), the body on the app background, an optional footer action bar and a
+/// status bar at the bottom. The main window keeps its own header and status bar above and below it.
 /// </summary>
-internal class AreaWindow : Window
+internal class AreaView : UserControl
 {
     internal const double HeaderHeight = UiTheme.HeaderHeight;
     internal const double FooterHeight = 50;
@@ -39,30 +40,71 @@ internal class AreaWindow : Window
     readonly Border footerLeft = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel footerRight = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
     static readonly IBrush LiveBorder = new SolidColorBrush(Color.Parse("#804ADE80"));
+    bool opened;
+
+    /// <summary>Long name of the area (the former window title); the top bar shows the short title.</summary>
+    internal string Title { get; set; }
+
+    /// <summary>Size the area was designed for (its former window size); a standalone host window uses it.</summary>
+    internal double DesignWidth { get; }
+    internal double DesignHeight { get; }
+
+    /// <summary>Raised once, the first time the view is shown (attached to a window).</summary>
+    internal event EventHandler? Opened;
+
+    /// <summary>Raised when the main window leaves this view for another one.</summary>
+    internal event Action? Left;
+
+    /// <summary>Set by the main window: goes back to the editor (subject to the busy and unsaved-changes guards).</summary>
+    internal Action? BackRequested { get; set; }
+
+    /// <summary>True while the view reads or writes the pedal: navigation and the editor's live edits wait.</summary>
+    internal virtual bool IsBusy => false;
+
+    /// <summary>Status text shown when leaving is refused because the view is busy.</summary>
+    internal virtual string BusyMessage => MacText.T("Espera a que termine la operación en curso con la GP-200.");
+
+    /// <summary>Asked before leaving a view that is not busy; a view with unsaved changes asks the user here.</summary>
+    internal virtual Task<bool> CanLeaveAsync() => Task.FromResult(true);
+
+    /// <summary>Window the view is shown in (owner of its dialogs and file pickers).</summary>
+    internal Window OwnerWindow => (TopLevel.GetTopLevel(this) as Window)!;
+
+    /// <summary>Goes back to the editor, or closes the window when the view is hosted on its own.</summary>
+    internal void Close()
+    {
+        if (BackRequested is { } back) back();
+        else (TopLevel.GetTopLevel(this) as Window)?.Close();
+    }
+
+    internal void NotifyLeft() => Left?.Invoke();
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (opened) return;
+        opened = true;
+        Opened?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <param name="iconData">Rail icon of the area (24 box path data, see <see cref="Icons"/>), shown 20×20 left of the title.</param>
-    internal AreaWindow(string title, string subtitle, double width, double height, string? iconData = null)
+    internal AreaView(string title, string subtitle, double width, double height, string? iconData = null)
     {
         Title = title;
-        Width = width;
-        Height = height;
-        MinWidth = Math.Min(width, 420);
-        MinHeight = Math.Min(height, 300);
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        DesignWidth = width;
+        DesignHeight = height;
         Background = UiTheme.Bg;
         Foreground = UiTheme.Text;
         FontSize = 13;
-        ExtendClientAreaToDecorationsHint = true;
-        ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
-        ExtendClientAreaTitleBarHeightHint = HeaderHeight;
         Styles.Add(AreaKit.CreateStyles());
 
         heading.Text = title;
         subheading.Text = subtitle;
         subheading.IsVisible = subtitle.Length > 0;
 
-        // Header (.top): traffic lights | area icon | title + subtitle | connection chip, then header buttons.
-        var header = new Grid { Name = "AreaHeader", ColumnDefinitions = new ColumnDefinitions($"{UiTheme.TrafficLightsWidth},Auto,*,Auto"), Height = HeaderHeight, Background = UiTheme.Surface1 };
+        // Top bar: area icon | title + subtitle | connection chip, then header buttons (no traffic-light column: the
+        // main window header sits above the view).
+        var header = new Grid { Name = "AreaHeader", ColumnDefinitions = new ColumnDefinitions("12,Auto,*,Auto"), Height = HeaderHeight, Background = UiTheme.Surface1 };
         if (iconData is not null)
         {
             var icon = Icons.Make(iconData, 20, 24, 1.6, UiTheme.Text2);
@@ -118,9 +160,7 @@ internal class AreaWindow : Window
         Content = root;
     }
 
-    // Title (the macOS window list name) can be changed after construction; the header keeps the short title.
-
-    /// <summary>The window's own content, placed under the header with the standard 16 px padding.</summary>
+    /// <summary>The view's own content, placed under the header with the standard 16 px padding.</summary>
     internal Control? Body
     {
         get => body.Child as Control;
@@ -144,7 +184,7 @@ internal class AreaWindow : Window
         return scroll;
     }
 
-    /// <summary>Moves the window's status text into the status bar (one line, tx2, polite live region).</summary>
+    /// <summary>Moves the view's status text into the status bar (one line, tx2, polite live region).</summary>
     internal void UseStatus(TextBlock status)
     {
         (status.Parent as Panel)?.Children.Remove(status);

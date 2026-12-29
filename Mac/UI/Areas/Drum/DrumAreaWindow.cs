@@ -35,8 +35,14 @@ internal interface IDrumHost
     void RequireLengthSupport(bool changed);
 }
 
-internal sealed class DrumAreaWindow : AreaWindow
+internal sealed class DrumAreaWindow : AreaView
 {
+    internal override bool IsBusy => busy;
+
+    /// <summary>Leaving with an edited bank asks first, with the text the drum window used when closing.</summary>
+    internal override async Task<bool> CanLeaveAsync() =>
+        !busy && (edited.Count == 0 || await host.ConfirmAsync(OwnerWindow, MacText.T("¿Cerrar sin guardar el banco en la GP-200? El patrón activo seguirá en RAM hasta cambiar de ritmo.")));
+
     internal static readonly string FactoryPath = Path.Combine(AppContext.BaseDirectory, "Data", "factory.gpdrums");
     static readonly Lazy<DrumPattern[]> Factory = new(() => DrumBank.Load(FactoryPath));
     const int Step = 30; // One sixteenth at 120 ticks per quarter.
@@ -77,7 +83,7 @@ internal sealed class DrumAreaWindow : AreaWindow
     readonly HashSet<int> edited = [];
     DrumLiveState? active;
     int currentBpm, selected = -1;
-    bool busy, pending, initialized, syncing, liveConsent, closeConfirmed;
+    bool busy, pending, initialized, syncing, liveConsent;
 
     DrumPattern Pattern => bank[patterns.SelectedIndex];
 
@@ -208,18 +214,6 @@ internal sealed class DrumAreaWindow : AreaWindow
                 Spawn(() => Run(() => LoadPattern(target)));
             }
         };
-        Closing += (_, e) =>
-        {
-            if (busy) { e.Cancel = true; return; }
-            if (edited.Count == 0 || closeConfirmed) return;
-            e.Cancel = true;
-            Spawn(async () =>
-            {
-                if (!await host.ConfirmAsync(this, MacText.T("¿Cerrar sin guardar el banco en la GP-200? El patrón activo seguirá en RAM hasta cambiar de ritmo."))) return;
-                closeConfirmed = true;
-                Close();
-            });
-        };
         UpdateTitle();
         Refresh();
         if (Refusal(writing: false) is { } why)
@@ -266,7 +260,7 @@ internal sealed class DrumAreaWindow : AreaWindow
         if (Refusal(writing: true) is { } why) { Info(why); return false; }
         if (!liveConsent)
         {
-            liveConsent = await host.ConfirmAsync(this, MacText.T("Las ediciones del editor de ritmos se envían al momento a la GP-200 (patrón activo, tempo, reproducción y RAM del patrón). Son temporales: solo «Guardar banco» las graba de forma permanente. ¿Continuar?"));
+            liveConsent = await host.ConfirmAsync(OwnerWindow, MacText.T("Las ediciones del editor de ritmos se envían al momento a la GP-200 (patrón activo, tempo, reproducción y RAM del patrón). Son temporales: solo «Guardar banco» las graba de forma permanente. ¿Continuar?"));
             if (!liveConsent) { Info(MacText.T("Cancelado: no se envió nada a la GP-200.")); return false; }
             if (Refusal(writing: true) is { } after) { Info(after); return false; }
         }
@@ -316,7 +310,7 @@ internal sealed class DrumAreaWindow : AreaWindow
         int removed = Pattern.Hits.Count - next.Hits.Count;
         Spawn(async () =>
         {
-            if (removed > 0 && !await host.ConfirmAsync(this, string.Format(MacText.T("Al acortar el patrón se eliminarán {0} golpes fuera del nuevo final. ¿Continuar?"), removed)))
+            if (removed > 0 && !await host.ConfirmAsync(OwnerWindow, string.Format(MacText.T("Al acortar el patrón se eliminarán {0} golpes fuera del nuevo final. ¿Continuar?"), removed)))
             { ShowLength(); return; }
             if (!await MayWrite()) { ShowLength(); return; }
             bank[slot] = next;
@@ -498,7 +492,7 @@ internal sealed class DrumAreaWindow : AreaWindow
     async Task WriteBank()
     {
         if (Refusal(writing: true) is { } why) { Info(why); return; }
-        Task<bool> Confirm(int changed) => host.ConfirmAsync(this, string.Format(
+        Task<bool> Confirm(int changed) => host.ConfirmAsync(OwnerWindow, string.Format(
             MacText.T("¿Guardar el banco de forma permanente en la GP-200? Patrones modificados: {0}. No apagues la GP-200."), changed));
         if (!await host.WriteBankAsync([.. bank.Select(DrumBank.EncodePattern)], lengths, Confirm, Info)) { ShowState(); return; }
         edited.Clear();

@@ -30,10 +30,10 @@ public sealed class AreaKitTests
     static T Named<T>(Control root, string name) where T : Control =>
         root.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
-    static AreaWindow Open(Control? body = null, string? icon = null)
+    static AreaView Open(Control? body = null, string? icon = null)
     {
         MacText.SetLanguage("es", persist: false);
-        var window = icon is null ? new AreaWindow("T", "Sub", 600, 400) : new AreaWindow("T", "Sub", 600, 400, icon);
+        var window = icon is null ? new AreaView("T", "Sub", 600, 400) : new AreaView("T", "Sub", 600, 400, icon);
         if (body is not null) window.Body = body;
         window.Show();
         Dispatcher.UIThread.RunJobs();
@@ -49,9 +49,11 @@ public sealed class AreaKitTests
         MacText.SetLanguage("es", persist: false);
         var window = new ProfileAreaWindow(new ProfileHost());
         window.Show();
-        Assert.IsAssignableFrom<AreaWindow>(window);
-        Assert.True(window.ExtendClientAreaToDecorationsHint);
-        Assert.Equal(AreaWindow.HeaderHeight, window.ExtendClientAreaTitleBarHeightHint);
+        Assert.IsAssignableFrom<AreaView>(window);
+        // A view in the main window's content area: its top bar keeps no traffic-light column (S4).
+        var top = Named<Grid>(window, "AreaHeader");
+        Assert.Equal(AreaView.HeaderHeight, top.Height);
+        Assert.Equal(12, top.ColumnDefinitions[0].Width.Value);
         Assert.Equal("Perfil", Named<TextBlock>(window, "AreaTitle").Text);
         // The window's status text lives in the status bar at the bottom.
         var bar = Named<Grid>(window, "AreaStatusBar");
@@ -65,7 +67,7 @@ public sealed class AreaKitTests
     [AvaloniaFact]
     public void Area_buttons_use_the_prototype_measures()
     {
-        var window = new AreaWindow("T", "", 400, 300) { Body = new Button { Name = "B", Content = "x" } };
+        var window = new AreaView("T", "", 400, 300) { Body = new Button { Name = "B", Content = "x" } };
         window.Show();
         var button = Named<Button>(window, "B");
         Assert.Equal(30, button.MinHeight);
@@ -75,15 +77,15 @@ public sealed class AreaKitTests
         window.Close();
     }
 
-    // K1.1, K1.4-K1.6: header 56 high; columns lights, icon, names, right cluster; title 19/22/700/.1; subtitle tx2.
+    // K1.1, K1.4-K1.6: header 56 high; columns 12 px inset (no traffic lights: the view sits under the main header), icon, names, right cluster; title 19/22/700/.1; subtitle tx2.
     [AvaloniaFact]
     public void The_header_is_56_high_with_the_area_icon_a_19px_title_and_a_tx2_subtitle()
     {
         var window = Open(icon: Icons.Profile);
-        Assert.Equal(UiTheme.HeaderHeight, AreaWindow.HeaderHeight);
+        Assert.Equal(UiTheme.HeaderHeight, AreaView.HeaderHeight);
         var header = Named<Grid>(window, "AreaHeader");
         Assert.Equal(56, header.Bounds.Height);
-        Assert.Equal($"{UiTheme.TrafficLightsWidth},Auto,1*,Auto", string.Join(",", header.ColumnDefinitions.Select(c => c.Width.ToString())));
+        Assert.Equal("12,Auto,1*,Auto", string.Join(",", header.ColumnDefinitions.Select(c => c.Width.ToString())));
         var icon = Named<Viewbox>(window, "AreaIcon");
         Assert.Equal(1, Grid.GetColumn(icon));
         Assert.Equal(20, icon.Width);
@@ -160,7 +162,7 @@ public sealed class AreaKitTests
         window.Close();
 
         MacText.SetLanguage("en", persist: false);
-        window = new AreaWindow("T", "", 400, 300);
+        window = new AreaView("T", "", 400, 300);
         window.SetConnection(true);
         Assert.Equal("GP-200 connected", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
         window.SetConnection(false);

@@ -73,7 +73,7 @@ public sealed class IrAreaTests : IDisposable
         public void CatalogRead(IReadOnlyList<IrSlot> catalog) => Published.Add(catalog);
     }
 
-    static T Named<T>(Window window, string name) where T : Control =>
+    static T Named<T>(Control window, string name) where T : Control =>
         window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
     static async Task Click(IrAreaWindow window, string button)
@@ -82,7 +82,7 @@ public sealed class IrAreaTests : IDisposable
         await window.Idle();
     }
 
-    static string Status(Window window) => Named<TextBlock>(window, "IrStatus").Text ?? "";
+    static string Status(Control window) => Named<TextBlock>(window, "IrStatus").Text ?? "";
 
     static IrAreaWindow Open(Host host, string language = "es")
     {
@@ -309,7 +309,7 @@ public sealed class IrAreaTests : IDisposable
     public void The_window_uses_the_area_kit_header_status_bar_and_action_roles()
     {
         var window = Open(new Host());
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "IrStatus");
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "IrRead");
         Assert.Contains("primary", Named<Button>(window, "IrImport").Classes);

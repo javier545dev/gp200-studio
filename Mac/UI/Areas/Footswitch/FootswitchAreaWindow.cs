@@ -35,8 +35,11 @@ internal interface IFootswitchHost
     Task<SceneTable> SetSceneAsync(int slot, int action);
 }
 
-internal sealed class FootswitchAreaWindow : AreaWindow
+internal sealed class FootswitchAreaWindow : AreaView
 {
+    internal override bool IsBusy => busy;
+    internal override string BusyMessage => MacText.T("Espera a que termine la lectura o verificación en curso.");
+
     static readonly string[] SceneActions = [.. DeviceSettings.Actions, "Scene A", "Scene B", "Scene C", "Scene D", "Capture"];
     static readonly string[] Combinations = ["FS1 + FS5", "FS5 + FS6", "FS6 + FS7", "FS7 + FS8"];
 
@@ -77,12 +80,6 @@ internal sealed class FootswitchAreaWindow : AreaWindow
         read.Click += (_, _) => ReadNow();
         readEmpty.Click += (_, _) => ReadNow();
         Opened += (_, _) => { if (host.Connected) ReadNow(); };
-        Closing += (_, e) =>
-        {
-            if (!busy) return;
-            e.Cancel = true;
-            Say(MacText.T("Espera a que termine la lectura o verificación en curso."));
-        };
     }
 
     void ReadNow() => pending = Work(async () => { await ReadAll(); Render(); return MacText.T("Asignaciones leídas de GP-200."); });

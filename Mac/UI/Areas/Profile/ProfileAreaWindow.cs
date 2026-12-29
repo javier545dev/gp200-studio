@@ -16,7 +16,7 @@ internal interface IProfileHost
     string? Warning { get; }
 }
 
-internal sealed class ProfileAreaWindow : AreaWindow
+internal sealed class ProfileAreaWindow : AreaView
 {
     readonly IProfileHost host;
     readonly ListBox mode;
@@ -29,7 +29,6 @@ internal sealed class ProfileAreaWindow : AreaWindow
     {
         this.host = host;
         Title = MacText.T("GP-200 · Perfil del dispositivo"); // window list name; the header shows the short title
-        CanResize = false;
         savedIndex = host.Load().DeviceProfile == "MX42" ? 1 : 0;
         mode = AreaKit.Tabs("ProfileMode", ["Stock", "Custom (MX42)"], savedIndex);
         save = AreaKit.Primary(new Button { Name = "SaveProfile", Content = MacText.T("Guardar perfil") });

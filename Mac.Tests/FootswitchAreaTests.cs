@@ -74,7 +74,7 @@ public sealed class FootswitchAreaTests : IDisposable
         return (window, host);
     }
 
-    static string Status(Window window) => Named<TextBlock>(window, "FootswitchStatus").Text ?? "";
+    static string Status(Control window) => Named<TextBlock>(window, "FootswitchStatus").Text ?? "";
 
     [AvaloniaFact]
     public async Task Opens_a_stock_template_with_its_assignments()
@@ -312,7 +312,7 @@ public sealed class FootswitchAreaTests : IDisposable
     public async Task Footswitch_uses_the_area_window_chrome()
     {
         var (window, _) = await Open();
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FootswitchStatus");
         // W2: the header Read is plain with a 14 px icon.
         var read = Named<Button>(window, "ReadFootswitch");

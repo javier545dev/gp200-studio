@@ -71,7 +71,7 @@ public sealed class DrumAreaTests
 
     static string? Label(Button button) => button.Content as string ?? (button.Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
 
-    static IEnumerable<string?> StatusTexts(Window window) =>
+    static IEnumerable<string?> StatusTexts(Control window) =>
         window.GetLogicalDescendants().OfType<Grid>().Single(g => g.Name == "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text);
 
     static string Status(DrumAreaWindow window) => Find<TextBlock>(window, "DrumStatus").Text ?? "";
@@ -249,7 +249,7 @@ public sealed class DrumAreaTests
     {
         MacText.SetLanguage("es", persist: false);
         var (window, _) = await Open();
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         var bar = window.GetLogicalDescendants().OfType<Grid>().Single(g => g.Name == "AreaStatusBar");
         Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "DrumStatus");
         // Save bank is plain until there are unsaved edits (then amber); Delete hit is plain small editing (D8).
@@ -279,7 +279,7 @@ public sealed class DrumAreaTests
             Assert.Contains(header.GetLogicalDescendants().OfType<Button>(), b => b.Name == name);
         foreach (var name in new[] { "DrumPlay", "DrumStop" })
             Assert.Equal(14, Assert.Single(Find<Button>(window, name).GetLogicalDescendants().OfType<Viewbox>()).Width);
-        Assert.Equal((1000, 680), (window.Width, window.Height));
+        Assert.Equal((1000, 680), (window.DesignWidth, window.DesignHeight));
         // D2: tool strip (46, padding 16,0, bottom line) with caps, selects, separators, small Set length and stepper.
         var tools = Find<Border>(window, "DrumToolStrip");
         Assert.Equal((46.0, new Thickness(16, 0), new Thickness(0, 0, 0, 1)), (tools.Height, tools.Padding, tools.BorderThickness));

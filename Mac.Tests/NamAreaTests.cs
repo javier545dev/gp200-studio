@@ -64,7 +64,7 @@ public sealed class NamAreaTests : IDisposable
         public Task<string?> PickFileAsync(Window owner) => Task.FromResult(PickResult);
     }
 
-    static T Named<T>(Window window, string name) where T : Control =>
+    static T Named<T>(Control window, string name) where T : Control =>
         window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
     static async Task Click(NamWindow window, string button)
@@ -73,7 +73,7 @@ public sealed class NamAreaTests : IDisposable
         await window.Idle();
     }
 
-    static string Status(Window window) => Named<TextBlock>(window, "NamStatus").Text ?? "";
+    static string Status(Control window) => Named<TextBlock>(window, "NamStatus").Text ?? "";
 
     async Task<(NamWindow Window, Host Host)> Open(Host? host = null, string language = "es")
     {
@@ -311,7 +311,7 @@ public sealed class NamAreaTests : IDisposable
     public async Task Uses_the_area_window_look_with_the_status_in_the_status_bar()
     {
         var (window, _) = await Open();
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         Assert.Equal("Cargar NAM", window.Title);
         var bar = Named<Grid>(window, "AreaStatusBar");
         Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "NamStatus");
@@ -333,8 +333,8 @@ public sealed class NamAreaTests : IDisposable
         var icon = Named<Viewbox>(window, "AreaIcon");
         Assert.Equal(20, icon.Width);
         Assert.Empty(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>());
-        Assert.Equal(580, window.Width);
-        Assert.Equal(500, window.Height);
+        Assert.Equal(580, window.DesignWidth);
+        Assert.Equal(500, window.DesignHeight);
         Assert.Equal(500, window.MinHeight);
 
         var footer = Named<Border>(window, "AreaFooter");

@@ -61,7 +61,7 @@ public sealed class SettingsAreaTests : IDisposable
         public void SetLanguage(string language) { Languages.Add(language); MacText.SetLanguage(language, persist: false); }
     }
 
-    internal static IEnumerable<Control> Controls(Window window)
+    internal static IEnumerable<Control> Controls(Control window)
     {
         var seen = new HashSet<Control>();
         var queue = new Queue<Control>([window]);
@@ -75,8 +75,8 @@ public sealed class SettingsAreaTests : IDisposable
         return seen;
     }
 
-    internal static T Named<T>(Window window, string name) where T : Control => Controls(window).OfType<T>().Single(c => c.Name == name);
-    internal static void Click(Window window, string name) => Named<Button>(window, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    internal static T Named<T>(Control window, string name) where T : Control => Controls(window).OfType<T>().Single(c => c.Name == name);
+    internal static void Click(Control window, string name) => Named<Button>(window, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     internal static void Commit(TextBox box, string text)
     {
         box.Text = text;
@@ -93,7 +93,7 @@ public sealed class SettingsAreaTests : IDisposable
         return (window, host);
     }
 
-    static string Status(Window window) => Named<TextBlock>(window, "SettingsStatus").Text ?? "";
+    static string Status(Control window) => Named<TextBlock>(window, "SettingsStatus").Text ?? "";
 
     [AvaloniaFact]
     public async Task Opens_reading_the_pedal_with_the_expected_controls()
@@ -228,7 +228,7 @@ public sealed class SettingsAreaTests : IDisposable
     public async Task Settings_use_the_area_window_chrome()
     {
         var (window, _) = await Open();
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "SettingsStatus");
         // The header read button is plain (fable-review-areas.md G3); nothing in Settings is destructive.
         Assert.DoesNotContain("primary", Named<Button>(window, "ReadSettings").Classes);
@@ -237,7 +237,7 @@ public sealed class SettingsAreaTests : IDisposable
         window.Close();
     }
 
-    static string[] NavLabels(Window window) =>
+    static string[] NavLabels(Control window) =>
         Named<ListBox>(window, "SettingsNav").Items.OfType<ListBoxItem>().Select(i => i.Content as string ?? "").ToArray();
 
     // odd/tasks/fable-review-areas.md 2.9 (G1-G5, G8): header, navigation pane with every group, empty state.
@@ -249,8 +249,8 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Equal("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica.", Named<TextBlock>(window, "AreaSubtitle").Text);
         Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
         Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
-        Assert.Equal(900, window.Width);
-        Assert.Equal(640, window.Height);
+        Assert.Equal(900, window.DesignWidth);
+        Assert.Equal(640, window.DesignHeight);
 
         // G3: header read button is plain with the 14 px read icon.
         var read = Named<Button>(window, "ReadSettings");

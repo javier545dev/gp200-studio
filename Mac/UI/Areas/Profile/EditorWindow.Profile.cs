@@ -3,17 +3,7 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    ProfileAreaWindow? profileArea;
-
-    partial void OpenProfileArea(ref bool opened)
-    {
-        opened = true;
-        if (profileArea is { } open) { open.Activate(); return; }
-        var window = new ProfileAreaWindow(new ProfileAreaHost(this));
-        window.Closed += (_, _) => profileArea = null;
-        profileArea = window;
-        window.Show(this);
-    }
+    partial void CreateProfileArea(ref AreaView? view) => view = new ProfileAreaWindow(new ProfileAreaHost(this));
 
     /// <summary>Production host: the upstream preferences file (atomic save) and the live session state.</summary>
     sealed class ProfileAreaHost(EditorWindow editor) : IProfileHost
