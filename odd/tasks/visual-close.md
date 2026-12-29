@@ -47,3 +47,12 @@ and finish the small visual items left by the redesign, then a final visual pass
   time (missing DropAtGroupEnd), so the Alt-arrow assertion itself was not seen failing. Mac.Tests 89/89, 0 warnings.
   The workers run as background Pi processes (`subagent_run` cannot target the editor repo from this session:
   "Foreign repository launch requires an interactive parent session").
+- **L4** (T1-T5 merged: fxlab f873290, nam 0ce7496, ir 4c85a04, drum b9679b1, settings 1951006): every worker
+  stayed inside its surfaces and reported RED first. Decision (parent): upstream closes the live session before device
+  panels (`OpenDevicePanel`), but in the Mac port the Custom capabilities live in `editor.live.Session`, so the areas
+  keep the session, open modally, refuse writes during a live edit and rely on `DeviceMidi.OperationGate`; to confirm on
+  hardware. Left out by workers: MIDI ports panel, Windows release notes, EXP preset setting, draggable EQ graph (numeric
+  fields), IR Preview. Drum asks once before the first temporary RAM write (upstream writes each click without asking).
+  Messages from Core services stay in English as upstream. Worktrees needed a `.worktrees/tools` symlink
+  (Ai.csproj reads ../../tools). Tests: Mac 176/176 (incl. every-area check), Ai 61/61, Core 12/12, 0 warnings.
+  Slice note: area commits are 680-1580 lines each, above the ~400 guide; each is one area and reviewable alone.

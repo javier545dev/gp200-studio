@@ -152,4 +152,13 @@ public sealed class ShellLayoutTests
         Assert.Same(UiTheme.AccentBg, presenter.Background);
         window.Close();
     }
+
+    [Fact]
+    public void Every_rail_area_has_its_window()
+    {
+        // An unimplemented partial method is removed by the compiler, so a missing area would leave no method here.
+        string[] areas = ["Nam", "Ir", "SnapTone", "FxLab", "Footswitch", "Drum", "Settings", "Profile"];
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        Assert.All(areas, area => Assert.NotNull(typeof(EditorWindow).GetMethod($"Open{area}Area", flags)));
+    }
 }
