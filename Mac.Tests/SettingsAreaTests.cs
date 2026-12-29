@@ -221,4 +221,17 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Empty(host.Applied);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task Settings_use_the_area_window_chrome()
+    {
+        var (window, _) = await Open();
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "SettingsStatus");
+        // Reading is the main action (header, amber); nothing in Settings is destructive.
+        Assert.Contains("primary", Named<Button>(window, "ReadSettings").Classes);
+        Assert.DoesNotContain(Controls(window).OfType<Button>(), b => b.Classes.Contains("danger"));
+        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        window.Close();
+    }
 }

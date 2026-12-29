@@ -4,6 +4,8 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
+using Avalonia.Styling;
 
 namespace Gp200.Replica;
 
@@ -21,10 +23,10 @@ internal interface ISettingsHost
     void SetLanguage(string language);
 }
 
-internal sealed class SettingsAreaWindow : Window
+internal sealed class SettingsAreaWindow : AreaWindow
 {
     readonly ISettingsHost host;
-    readonly TabControl tabs = new() { Name = "SettingsTabs", TabStripPlacement = Dock.Left, Background = UiTheme.Surface1 };
+    readonly TabControl tabs = NavigationTabs();
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
     readonly Button read = AreaControls.Action("ReadSettings", "", primary: true);
     DeviceSettings? state;
@@ -35,18 +37,12 @@ internal sealed class SettingsAreaWindow : Window
     internal Task Idle() => pending;
 
     internal SettingsAreaWindow(ISettingsHost host)
+        : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200; cada cambio se confirma y se verifica."), 900, 640)
     {
         this.host = host;
-        AreaControls.Style(this, 900, 640);
-        read.Margin = new Thickness(14, 12, 14, 4);
-        var layout = new DockPanel();
-        DockPanel.SetDock(read, Dock.Top);
-        layout.Children.Add(read);
-        var footer = new Border { Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = status };
-        DockPanel.SetDock(footer, Dock.Bottom);
-        layout.Children.Add(footer);
-        layout.Children.Add(tabs);
-        Content = layout;
+        AddHeaderAction(read);
+        Body = tabs;
+        UseStatus(status);
         Localize();
         status.Text = MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.");
         read.Click += (_, _) => pending = Work(async () => { state = await host.ReadAsync(); Render(); return MacText.T("Estado leído; cada cambio pide confirmación antes de enviarse."); });
@@ -61,9 +57,56 @@ internal sealed class SettingsAreaWindow : Window
 
     void Localize()
     {
-        Title = MacText.T("GP-200 · Ajustes");
+        Title = MacText.T("GP-200 · Ajustes"); // window list name; the header shows the short title
+        if (this.GetLogicalDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "AreaTitle") is { } heading) heading.Text = MacText.T("Ajustes");
+        SetSubtitle(MacText.T("Ajustes globales de la GP-200; cada cambio se confirma y se verifica."));
         read.Content = MacText.T("Leer GP-200");
+        ShowConnection();
         Render();
+    }
+
+    void ShowConnection() => SetChip(host.Connected ? MacText.T("Conectada") : MacText.T("No conectada"), host.Connected);
+
+    /// <summary>Left navigation with the prototype's tab look: s3 when selected with a 2 px bar in tx, line2 frame.</summary>
+    static TabControl NavigationTabs()
+    {
+        var tabs = new TabControl { Name = "SettingsTabs", TabStripPlacement = Dock.Left, Padding = new Thickness(0) };
+        var r = tabs.Resources;
+        r["TabItemHeaderBackgroundUnselected"] = Avalonia.Media.Brushes.Transparent;
+        r["TabItemHeaderBackgroundUnselectedPointerOver"] = UiTheme.Surface2;
+        r["TabItemHeaderBackgroundUnselectedPressed"] = UiTheme.Surface2;
+        r["TabItemHeaderBackgroundSelected"] = UiTheme.Surface3;
+        r["TabItemHeaderBackgroundSelectedPointerOver"] = UiTheme.Surface3;
+        r["TabItemHeaderBackgroundSelectedPressed"] = UiTheme.Surface3;
+        r["TabItemHeaderBackgroundDisabled"] = Avalonia.Media.Brushes.Transparent;
+        r["TabItemHeaderForegroundUnselected"] = UiTheme.Text2;
+        r["TabItemHeaderForegroundUnselectedPointerOver"] = UiTheme.Text;
+        r["TabItemHeaderForegroundUnselectedPressed"] = UiTheme.Text;
+        r["TabItemHeaderForegroundSelected"] = UiTheme.Text;
+        r["TabItemHeaderForegroundSelectedPointerOver"] = UiTheme.Text;
+        r["TabItemHeaderForegroundSelectedPressed"] = UiTheme.Text;
+        r["TabItemHeaderForegroundDisabled"] = UiTheme.Text3;
+        r["TabItemHeaderSelectedPipeFill"] = UiTheme.Text;
+        r["TabItemHeaderFontSize"] = 12.5;
+        r["TabItemHeaderThemeFontWeight"] = Avalonia.Media.FontWeight.SemiBold;
+        r["TabItemHeaderMargin"] = new Thickness(12, 0);
+        tabs.Styles.Add(new Style(x => x.OfType<TabItem>())
+        {
+            Setters =
+            {
+                new Setter(Layoutable.MinHeightProperty, 32.0),
+                new Setter(Layoutable.MinWidthProperty, 190.0),
+                new Setter(Avalonia.Controls.Primitives.TemplatedControl.PaddingProperty, new Thickness(12, 0)),
+                new Setter(Avalonia.Controls.Primitives.TemplatedControl.BorderBrushProperty, UiTheme.Line2),
+                new Setter(Avalonia.Controls.Primitives.TemplatedControl.BorderThicknessProperty, new Thickness(0, 0, 0, 1)),
+                new Setter(Layoutable.MarginProperty, new Thickness(0)),
+            },
+        });
+        tabs.Styles.Add(new Style(x => x.OfType<TabItem>().Template().OfType<Border>().Name("PART_SelectedPipe"))
+        {
+            Setters = { new Setter(Layoutable.WidthProperty, 2.0) },
+        });
+        return tabs;
     }
 
     async Task Work(Func<Task<string>> action)
@@ -85,6 +128,7 @@ internal sealed class SettingsAreaWindow : Window
         {
             busy = false;
             read.IsEnabled = tabs.IsEnabled = true;
+            ShowConnection();
         }
     }
 
@@ -106,13 +150,21 @@ internal sealed class SettingsAreaWindow : Window
 
     StackPanel Tab(string title)
     {
-        var panel = new StackPanel { Margin = new Thickness(16, 6, 16, 16) };
+        var panel = new StackPanel { Spacing = 14, Margin = new Thickness(16, 0, 4, 4) };
         tabs.Items.Add(new TabItem
         {
-            Header = new TextBlock { Text = title, FontSize = 13 },
+            Header = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis },
             Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto },
         });
         return panel;
+    }
+
+    /// <summary>A capital-titled card in <paramref name="tab"/>; returns the card's row stack.</summary>
+    static StackPanel Group(StackPanel tab, string title)
+    {
+        var rows = new StackPanel { Spacing = 2 };
+        tab.Children.Add(AreaKit.Section(title, rows));
+        return rows;
     }
 
     void Render()
@@ -122,56 +174,55 @@ internal sealed class SettingsAreaWindow : Window
         if (state is { } s)
         {
             var general = Tab("General");
-            general.Children.Add(AreaControls.Heading(MacText.T("Entrada / salida")));
-            Globals(general, s, [2, 1, 3, 4]);
-            general.Children.Add(AreaControls.Heading(MacText.T("Audio USB")));
-            Globals(general, s, [5, 6, 7, 8, 9]);
-            general.Children.Add(AreaControls.Heading("Auto Cab Match"));
-            Globals(general, s, [36]);
-            general.Children.Add(AreaControls.Heading(MacText.T("Pantalla del equipo")));
-            Globals(general, s, [40]);
+            Globals(Group(general, MacText.T("Entrada / salida")), s, [2, 1, 3, 4]);
+            Globals(Group(general, MacText.T("Audio USB")), s, [5, 6, 7, 8, 9]);
+            Globals(Group(general, "Auto Cab Match"), s, [36]);
+            Globals(Group(general, MacText.T("Pantalla del equipo")), s, [40]);
 
-            var external = Tab(MacText.T("EXP / Footswitch externo"));
+            string externalTitle = MacText.T("EXP / Footswitch externo");
+            var externalTab = Tab(externalTitle);
+            var external = Group(externalTab, externalTitle);
             Globals(external, s, [12]);
             if (s.Global(12) > 0)
             {
                 Globals(external, s, [31]);
                 if (s.Global(12) > 1) Globals(external, s, [33]);
             }
-            external.Children.Add(AreaControls.Note(MacText.T("Las asignaciones de los footswitch del equipo están en el área Footswitch.")));
+            externalTab.Children.Add(AreaKit.Hint(MacText.T("Las asignaciones de los footswitch del equipo están en el área Footswitch.")));
 
-            var eq = Tab(MacText.T("EQ global"));
+            string eqTitle = MacText.T("EQ global");
+            var eq = Group(Tab(eqTitle), eqTitle);
             Globals(eq, s, [30]);
             foreach (var item in DeviceSettings.Equalizer)
                 eq.Children.Add(AreaControls.Number($"Eq{item.Selector}", UiText.T(item.Name), s.Eq(item.Selector), item.Minimum, item.Maximum, false,
                     v => Request(() => DeviceSettings.SetEq(item.Selector, v)), Reject));
 
             var midi = Tab("MIDI");
-            midi.Children.Add(AreaControls.Heading(MacText.T("Entrada MIDI")));
-            Globals(midi, s, [14, 15, 16]);
-            midi.Children.Add(AreaControls.Heading(MacText.T("Salida MIDI")));
-            Globals(midi, s, [17, 18]);
-            midi.Children.Add(AreaControls.Heading(MacText.T("Reloj MIDI")));
-            Globals(midi, s, [19, 20, 21]);
-            midi.Children.Add(AreaControls.Note(MacText.T("Omni recibe en todos los canales. DIN Only, USB Only y External usan reloj externo; en esos modos TAP Tempo no controla el tempo. Clock Out habilita la salida de reloj del equipo.")));
+            Globals(Group(midi, MacText.T("Entrada MIDI")), s, [14, 15, 16]);
+            Globals(Group(midi, MacText.T("Salida MIDI")), s, [17, 18]);
+            Globals(Group(midi, MacText.T("Reloj MIDI")), s, [19, 20, 21]);
+            midi.Children.Add(AreaKit.Hint(MacText.T("Omni recibe en todos los canales. DIN Only, USB Only y External usan reloj externo; en esos modos TAP Tempo no controla el tempo. Clock Out habilita la salida de reloj del equipo.")));
 
-            var drum = Tab(MacText.T("Ritmos"));
+            string drumTitle = MacText.T("Ritmos");
+            var drumTab = Tab(drumTitle);
+            var drum = Group(drumTab, drumTitle);
             drum.Children.Add(AreaControls.Choice("DrumPattern", MacText.T("Patrón"), DeviceSettings.DrumPatterns, s.Drum(0), 0, v => Request(() => DeviceSettings.SetDrum(0, v))));
             drum.Children.Add(AreaControls.Number("DrumVolume", MacText.T("Volumen"), s.Drum(1), 0, 100, true, v => Request(() => DeviceSettings.SetDrum(1, (int)v)), Reject));
             drum.Children.Add(AreaControls.Number("DrumTempo", MacText.T("Tempo en BPM"), s.Drum(2), 40, 250, true, v => Request(() => DeviceSettings.SetDrum(2, (int)v)), Reject));
             var play = AreaControls.Action("DrumPlay", s.DrumPlaying ? MacText.T("Parar ritmo") : MacText.T("Reproducir ritmo"));
-            play.Margin = new Thickness(0, 10, 0, 0);
             bool playing = s.DrumPlaying;
             play.Click += (_, _) => Request(() => DeviceSettings.SetDrumPlaying(!playing));
-            drum.Children.Add(play);
-            drum.Children.Add(AreaControls.Note(MacText.T("El editor de patrones está en el área Batería.")));
+            var playRow = AreaKit.Actions(right: true, play);
+            playRow.Margin = new Thickness(0, 10, 0, 0);
+            drum.Children.Add(playRow);
+            drumTab.Children.Add(AreaKit.Hint(MacText.T("El editor de patrones está en el área Batería.")));
 
             MidiReference(Tab(MacText.T("Lista MIDI")));
         }
         else
         {
-            var empty = Tab(MacText.T("Ajustes"));
-            empty.Children.Add(AreaControls.Note(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.")));
+            var empty = Group(Tab(MacText.T("Ajustes")), MacText.T("Ajustes"));
+            empty.Children.Add(AreaKit.Hint(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.")));
         }
         LanguageTab(Tab(MacText.T("Idioma")));
         tabs.SelectedIndex = Math.Clamp(selected, 0, tabs.Items.Count - 1);
@@ -201,8 +252,11 @@ internal sealed class SettingsAreaWindow : Window
             if (language.SelectedIndex < 0 || chosen == UiText.Language) return;
             pending = SwitchLanguage(chosen);
         };
-        panel.Children.Add(AreaControls.Row(MacText.T("Idioma del editor"), language));
-        panel.Children.Add(AreaControls.Note(MacText.T("Es el mismo cambio que el botón ES/EN de la ventana principal: se guarda y se aplica al momento.")));
+        var card = Group(panel, MacText.T("Idioma"));
+        card.Children.Add(AreaControls.Row(MacText.T("Idioma del editor"), language));
+        var hint = AreaKit.Hint(MacText.T("Es el mismo cambio que el botón ES/EN de la ventana principal: se guarda y se aplica al momento."));
+        hint.Margin = new Thickness(0, 8, 0, 0);
+        card.Children.Add(hint);
     }
 
     async Task SwitchLanguage(string language)
@@ -225,7 +279,7 @@ internal sealed class SettingsAreaWindow : Window
 
     static void MidiReference(StackPanel panel)
     {
-        panel.Children.Add(AreaControls.Note(MacText.T("Referencia del manual suministrado, páginas PDF 76–78. Consulta; no envía mensajes MIDI.")));
+        panel.Children.Add(AreaKit.Hint(MacText.T("Referencia del manual suministrado, páginas PDF 76–78. Consulta; no envía mensajes MIDI.")));
         List<MidiControl> rows;
         try
         {
@@ -233,7 +287,7 @@ internal sealed class SettingsAreaWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            panel.Children.Add(AreaControls.Note(MacText.T("No se pudo leer la lista MIDI: ") + ex.Message));
+            panel.Children.Add(AreaKit.Hint(MacText.T("No se pudo leer la lista MIDI: ") + ex.Message));
             return;
         }
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("56,72,*") };
@@ -241,8 +295,9 @@ internal sealed class SettingsAreaWindow : Window
         {
             var block = new TextBlock
             {
-                Text = text, FontSize = 12, Margin = new Thickness(0, 2, 8, 2), TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Foreground = header ? UiTheme.Accent : UiTheme.Text, VerticalAlignment = VerticalAlignment.Top,
+                Text = header ? text.ToUpper(System.Globalization.CultureInfo.CurrentCulture) : text, FontSize = header ? 11 : 12.5,
+                FontWeight = header ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal, Margin = new Thickness(0, 3, 8, 3),
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = header ? UiTheme.Text3 : UiTheme.Text, VerticalAlignment = VerticalAlignment.Top,
             };
             Grid.SetRow(block, row);
             Grid.SetColumn(block, column);
@@ -259,6 +314,6 @@ internal sealed class SettingsAreaWindow : Window
             Cell(rows[i].Range, i + 1, 1);
             Cell(UiText.T(rows[i].Meaning), i + 1, 2);
         }
-        panel.Children.Add(grid);
+        panel.Children.Add(AreaKit.Section(MacText.T("Lista MIDI"), grid));
     }
 }

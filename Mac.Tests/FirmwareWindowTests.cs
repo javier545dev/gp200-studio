@@ -137,4 +137,18 @@ public sealed class FirmwareWindowTests : IDisposable
         Assert.True(reported);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task The_assistant_uses_the_area_window_chrome()
+    {
+        var (window, _) = await Open(folder);
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.Equal("Instalar firmware Custom", window.Title);
+        Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FirmwareStatus");
+        // Installing with Valeton's software is the main action; the assistant has no destructive action.
+        Assert.Contains("primary", Named<Button>(window, "OpenValeton").Classes);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
+        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        window.Close();
+    }
 }

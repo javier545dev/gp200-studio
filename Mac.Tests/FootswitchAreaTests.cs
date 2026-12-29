@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using Xunit;
 using static Gp200.Replica.SettingsAreaTests;
 
@@ -217,6 +218,19 @@ public sealed class FootswitchAreaTests : IDisposable
         var (window, _) = await Open(language: "en");
         Assert.Equal("GP-200 · Footswitch assignments", window.Title);
         Assert.Equal("Patch Mode", Named<ComboBox>(window, "FootswitchTemplate").SelectedItem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Footswitch_uses_the_area_window_chrome()
+    {
+        var (window, _) = await Open();
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FootswitchStatus");
+        Assert.Contains("primary", Named<Button>(window, "ReadFootswitch").Classes);
+        // Resetting a template replaces its assignments: destructive.
+        Assert.Contains("danger", Named<Button>(window, "ResetTemplate").Classes);
+        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
         window.Close();
     }
 }

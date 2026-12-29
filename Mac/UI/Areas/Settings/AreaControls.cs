@@ -11,44 +11,25 @@ namespace Gp200.Replica;
 
 internal static class AreaControls
 {
-    internal static void Style(Window window, double width, double height)
-    {
-        window.Width = width;
-        window.Height = height;
-        window.MinWidth = Math.Min(width, 520);
-        window.MinHeight = Math.Min(height, 360);
-        window.Background = UiTheme.Surface1;
-        window.Foreground = UiTheme.Text;
-        window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-    }
+    // Sizes, colours and radii of buttons, text boxes and combo boxes come from the AreaKit styles of the window.
 
-    internal static TextBlock Heading(string text) => new()
-    {
-        Text = text, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Accent, Margin = new Thickness(0, 12, 0, 6),
-    };
-
-    internal static TextBlock Note(string text) => new()
-    {
-        Text = text, FontSize = 12, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6), MaxWidth = 720,
-        HorizontalAlignment = HorizontalAlignment.Left,
-    };
+    internal static TextBlock Note(string text) => AreaKit.Hint(text);
 
     internal static TextBlock Status(string name) => new()
     {
         Name = name, FontSize = 12, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 8),
     };
 
-    internal static Button Action(string name, string text, bool primary = false) => new()
+    internal static Button Action(string name, string text, bool primary = false)
     {
-        Name = name, Content = text, FontSize = 12, Padding = new Thickness(12, 5), HorizontalAlignment = HorizontalAlignment.Left,
-        Background = primary ? UiTheme.Accent : UiTheme.Surface3, Foreground = primary ? UiTheme.AccentInk : UiTheme.Text,
-        BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = UiTheme.RadiusSmall,
-    };
+        var button = new Button { Name = name, Content = text, HorizontalAlignment = HorizontalAlignment.Left };
+        return primary ? AreaKit.Primary(button) : button;
+    }
 
     internal static DockPanel Row(string title, Control control, double labelWidth = 180)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 3) };
-        var label = new TextBlock { Text = title, Width = labelWidth, FontSize = 12, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
+        var row = new DockPanel { Margin = new Thickness(0, 2) };
+        var label = new TextBlock { Text = title, Width = labelWidth, FontSize = 12.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         DockPanel.SetDock(label, Dock.Left);
         row.Children.Add(label);
         row.Children.Add(control);
@@ -57,8 +38,7 @@ internal static class AreaControls
 
     internal static ComboBox Combo(string name, IEnumerable<string> options, int index, double width = 220) => new()
     {
-        Name = name, ItemsSource = options.ToArray(), SelectedIndex = index, Width = width, FontSize = 12,
-        HorizontalAlignment = HorizontalAlignment.Left, Background = UiTheme.Surface2, BorderBrush = UiTheme.Line2,
+        Name = name, ItemsSource = options.ToArray(), SelectedIndex = index, Width = width, HorizontalAlignment = HorizontalAlignment.Left,
     };
 
     /// <summary>
@@ -94,8 +74,7 @@ internal static class AreaControls
     {
         var box = new TextBox
         {
-            Name = name, Text = current.ToString("G9", CultureInfo.CurrentCulture), Width = 110, FontSize = 12,
-            HorizontalAlignment = HorizontalAlignment.Left, Background = UiTheme.Surface2, BorderBrush = UiTheme.Line2,
+            Name = name, Text = current.ToString("G9", CultureInfo.CurrentCulture), Width = 110, HorizontalAlignment = HorizontalAlignment.Left,
         };
         string shown = box.Text;
         void Commit()
@@ -122,7 +101,7 @@ internal static class AreaControls
         host.Children.Add(box);
         host.Children.Add(new TextBlock
         {
-            Text = string.Create(CultureInfo.CurrentCulture, $"{min} … {max}"), FontSize = 11, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center,
+            Text = string.Create(CultureInfo.CurrentCulture, $"{min} … {max}"), FontSize = 11.5, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center,
         });
         Avalonia.Automation.AutomationProperties.SetName(box, title);
         return Row(title, host);
