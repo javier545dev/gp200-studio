@@ -254,4 +254,163 @@ public sealed class LibraryPanelTests : IDisposable
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<TextBox>(), t => t.Name == "RenameBox");
         window.Close();
     }
+
+    // ---------- main-fidelity T3 (odd/tasks/main-fidelity.md S5): the artboard's library look ----------
+
+    static (LibraryPanel Panel, Window Window) Shown(Host host)
+    {
+        var panel = new LibraryPanel(host);
+        var window = new Window { Width = 288, Height = 900, Content = panel };
+        window.Show();
+        return (panel, window);
+    }
+
+    static T Named<T>(Window window, string name) where T : Control =>
+        window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
+
+    static List<string> Texts(Control control) =>
+        control.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+
+    static List<int> Rows(Window window) =>
+        window.GetLogicalDescendants().OfType<Border>().Where(b => b.Name?.StartsWith("Slot", StringComparison.Ordinal) == true).Select(b => (int)b.Tag!).ToList();
+
+    [AvaloniaFact]
+    public async Task The_header_has_backup_and_collapse_and_the_sources_are_a_segmented_pair()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(new FakePedal()));
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        Assert.Contains("PRESETS", Texts(panel));
+        Assert.Contains("Respaldo", Texts(Named<Button>(window, "LibraryBackup")));
+        bool collapsed = false;
+        panel.CollapseRequested += () => collapsed = true;
+        Named<Button>(window, "LibraryCollapse").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.True(collapsed);
+        var pedalTab = Named<Avalonia.Controls.Primitives.ToggleButton>(window, "SourcePedal");
+        var macTab = Named<Avalonia.Controls.Primitives.ToggleButton>(window, "SourceMac");
+        Assert.Contains("En la GP-200", Texts(pedalTab));
+        Assert.Contains("En este Mac", Texts(macTab));
+        Assert.Single(pedalTab.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+        Assert.Single(macTab.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Pedal_presets_are_grouped_by_bank_with_codes_empty_slots_and_the_current_row()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(new FakePedal()));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        panel.CurrentSlot = 2;
+        window.UpdateLayout();
+
+        var bank1 = Named<Control>(window, "Bank01");
+        Assert.Contains("BANCO 01", Texts(bank1));
+        Assert.Contains(" · 4 de 4", Texts(bank1));
+        Assert.Contains(" · 2 de 4", Texts(Named<Control>(window, "Bank02")));
+        Assert.Contains(" · vacío", Texts(Named<Control>(window, "Bank03")));
+        Assert.Equal(64, window.GetLogicalDescendants().OfType<Control>().Count(c => c.Name is { } n && n.StartsWith("Bank", StringComparison.Ordinal) && !n.EndsWith("Toggle", StringComparison.Ordinal)));
+        // Banks with presets open; empty banks start closed.
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], Rows(window));
+
+        var current = Named<Border>(window, "Slot2");
+        Assert.Contains("cur", current.Classes);
+        Assert.DoesNotContain("cur", Named<Border>(window, "Slot1").Classes);
+        Assert.Contains("01-C", Texts(current));
+        var empty = Named<Border>(window, "Slot7").GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "vacío");
+        Assert.Equal(Avalonia.Media.FontStyle.Italic, empty.FontStyle);
+        Assert.NotNull(Named<Border>(window, "Slot0").GetLogicalDescendants().OfType<Button>().SingleOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Acciones de 01-A"));
+
+        // A bank header collapses and reopens its rows.
+        Named<Button>(window, "Bank01Toggle").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+        Assert.Equal([4, 5, 6, 7], Rows(window));
+        Named<Button>(window, "Bank03Toggle").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+        Assert.Equal([4, 5, 6, 7, 8, 9, 10, 11], Rows(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Search_filters_the_rows_by_name_or_code()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(new FakePedal()));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        var search = Named<TextBox>(window, "LibrarySearch");
+        Assert.Equal("Buscar preset o slot", search.Watermark);
+
+        search.Text = "preset 5";
+        window.UpdateLayout();
+        Assert.Equal([5], Rows(window));
+        search.Text = "01-c";
+        window.UpdateLayout();
+        Assert.Equal([2], Rows(window));
+        search.Text = "";
+        window.UpdateLayout();
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], Rows(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_notice_card_tells_the_last_read_and_the_connection()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(null));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        var offline = string.Concat(Texts(Named<Control>(window, "LibraryNotice")));
+        Assert.Contains("Última lectura:", offline);
+        Assert.Contains("sin conexión", offline);
+        window.Close();
+
+        (panel, window) = Shown(new Host(new FakePedal()));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        var online = string.Concat(Texts(Named<Control>(window, "LibraryNotice")));
+        Assert.Contains("Última lectura:", online);
+        Assert.Contains("hoy " + DateTime.Now.ToString("HH:mm"), online);
+        Assert.Contains("256 presets", online);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Select_mode_checks_rows_and_exports_them_without_writing_to_the_pedal()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var host = new Host(pedal);
+        var (panel, window) = Shown(host);
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        Assert.Empty(window.GetLogicalDescendants().OfType<CheckBox>());
+
+        var select = Named<Avalonia.Controls.Primitives.ToggleButton>(window, "LibrarySelect");
+        Assert.Contains("Seleccionar", Texts(select));
+        select.IsChecked = true;
+        window.UpdateLayout();
+        Assert.Equal(8, window.GetLogicalDescendants().OfType<CheckBox>().Count());
+        Named<Border>(window, "Slot1").GetLogicalDescendants().OfType<CheckBox>().Single().IsChecked = true;
+        Named<Border>(window, "Slot3").GetLogicalDescendants().OfType<CheckBox>().Single().IsChecked = true;
+        window.UpdateLayout();
+        Assert.Contains("2 seleccionados", string.Concat(Texts(Named<Control>(window, "LibraryPickBar"))));
+
+        var files = await panel.ExportSelectedAsync();
+        foreach (var file in files) Track(Path.GetDirectoryName(file)!);
+        Assert.Equal(2, files.Count);
+        Assert.All(files, f => Assert.True(File.Exists(f)));
+        Assert.Empty(pedal.Calls);
+
+        select.IsChecked = false;
+        window.UpdateLayout();
+        Assert.Empty(window.GetLogicalDescendants().OfType<CheckBox>());
+        window.Close();
+    }
 }
