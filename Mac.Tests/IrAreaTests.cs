@@ -302,4 +302,17 @@ public sealed class IrAreaTests : IDisposable
         Assert.Equal("Clear slot contents…", Named<Button>(window, "IrDelete").Content);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void The_window_uses_the_area_kit_header_status_bar_and_action_roles()
+    {
+        var window = Open(new Host());
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "IrStatus");
+        Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "IrRead");
+        Assert.Contains("primary", Named<Button>(window, "IrImport").Classes);
+        Assert.Contains("danger", Named<Button>(window, "IrDelete").Classes);
+        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        window.Close();
+    }
 }

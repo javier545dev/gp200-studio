@@ -5,6 +5,16 @@ internal static partial class MacText
     // SnapTone loader window (Mac/UI/Areas/SnapTone); English follows Goaltoday's SnapToneImportWindow.
     static readonly Dictionary<string, string> CatalogSnapTone = new()
     {
+        // Area kit layout (header, sections, empty states).
+        ["Convierte un NAM a CLO y cárgalo en un slot SnapTone."] = "Convert a NAM to CLO and load it into a SnapTone slot.",
+        ["Conectada"] = "Connected",
+        ["Sin conexión"] = "Offline",
+        ["Archivo"] = "File",
+        ["Conversión NAM"] = "NAM conversion",
+        ["Biblioteca"] = "Library",
+        ["Destino"] = "Destination",
+        ["Slot de destino"] = "Target slot",
+        ["Pulsa «Leer slots» para ver los destinos."] = "Press “Read slots” to see the targets.",
         ["Abrir biblioteca"] = "Open library",
         ["Cancela la conversión antes de cerrar."] = "Cancel conversion before closing.",
         ["Cancelar conversión"] = "Cancel conversion",

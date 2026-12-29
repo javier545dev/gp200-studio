@@ -33,15 +33,14 @@ internal interface ISnapToneHost
 /// Port of Goaltoday's <c>SnapToneImportWindow</c>: archive a NAM or CLO in the SnapTone library, convert NAM to CLO with the
 /// native worker (Tone Match always on, optional corrective IR and reference WAV) and optionally upload it to a slot.
 /// </summary>
-internal sealed class SnapToneAreaWindow : Window
+internal sealed class SnapToneAreaWindow : AreaWindow
 {
     readonly ISnapToneHost host;
-    readonly StackPanel panel = new() { Spacing = 6, Margin = new Thickness(18) };
     readonly TextBox source = Field("SnapToneSource"), ir = Field("SnapToneIr"), reference = Field("SnapToneReference"), library = Field("SnapToneLibrary");
     readonly TextBox name = new() { Name = "SnapToneName", MaxLength = 16 };
     readonly CheckBox useIr = new() { Name = "SnapToneUseIr" }, useReference = new() { Name = "SnapToneUseReference" };
-    readonly ComboBox target = new() { Name = "SnapToneTarget", MinWidth = 280, HorizontalAlignment = HorizontalAlignment.Stretch };
-    readonly TextBlock status = new() { Name = "SnapToneStatus", TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Text2, Margin = new Thickness(0, 8, 0, 0) };
+    readonly ComboBox target = new() { Name = "SnapToneTarget", HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly TextBlock status = new() { Name = "SnapToneStatus" };
     readonly TextBlock converterNote = new() { Name = "SnapToneConverterNote", TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Danger, FontSize = 12 };
     readonly ProgressBar bar = new() { Height = 4, IsVisible = false, Foreground = UiTheme.Accent };
     readonly Button cancel = new() { Name = "SnapToneCancel", IsEnabled = false };
@@ -55,42 +54,49 @@ internal sealed class SnapToneAreaWindow : Window
     internal Task Idle() => pending;
 
     internal SnapToneAreaWindow(ISnapToneHost host)
+        : base(MacText.T("Cargar SnapTone"), MacText.T("Convierte un NAM a CLO y cárgalo en un slot SnapTone."), 700, 780)
     {
         this.host = host;
-        Title = MacText.T("Cargar SnapTone");
-        Width = 660;
-        SizeToContent = SizeToContent.Height;
+        Title = MacText.T("Cargar SnapTone"); // window list name
         MaxHeight = 900;
-        Background = UiTheme.Surface1;
-        Foreground = UiTheme.Text;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Content = new ScrollViewer { Content = panel };
 
         useIr.Content = MacText.T("IR correctivo (opcional)");
         useReference.Content = MacText.T("WAV de referencia para Tone Match (opcional)");
         cancel.Content = MacText.T("Cancelar conversión");
-        Style(cancel, primary: false);
+        source.Watermark = MacText.T("Elige un archivo NAM o CLO.");
+        target.PlaceholderText = MacText.T("Pulsa «Leer slots» para ver los destinos.");
 
-        panel.Children.Add(new TextBlock { Text = MacText.T("Cargar SnapTone"), FontSize = 17, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        AddHeaderAction(Action("SnapToneRead", MacText.T("Leer slots"), Refresh));
+        SetChip(host.Connected ? MacText.T("Conectada") : MacText.T("Sin conexión"), host.Connected);
+
+        // 1. What you load: the NAM or CLO file.
+        var file = new StackPanel { Spacing = 10 };
         converterNote.Text = MacText.T("Falta el conversor NAM nativo (GP200ConversionWorker): solo se pueden cargar archivos CLO.");
         converterNote.IsVisible = !host.ConverterAvailable;
-        panel.Children.Add(converterNote);
-        Row("NAM / CLO", source, "SnapToneBrowseSource", MacText.T("Examinar…"), ChooseSource);
-        panel.Children.Add(Note(MacText.T("Tone Match siempre está activado en la conversión NAM.")));
-        panel.Children.Add(useIr);
-        Row("WAV", ir, "SnapToneBrowseIr", MacText.T("Examinar…"), async () =>
+        file.Children.Add(converterNote);
+        file.Children.Add(AreaKit.Field("NAM / CLO", Row(source, "SnapToneBrowseSource", MacText.T("Examinar…"), ChooseSource)));
+        file.Children.Add(AreaKit.Hint(MacText.T("Tone Match siempre está activado en la conversión NAM.")));
+
+        // 2. How a NAM is converted (optional WAVs).
+        var conversion = new StackPanel { Spacing = 8 };
+        conversion.Children.Add(useIr);
+        conversion.Children.Add(Row(ir, "SnapToneBrowseIr", MacText.T("Examinar…"), async () =>
         {
             if (await host.PickFileAsync(this, MacText.T("IR correctivo (opcional)"), "WAV", ["*.wav"]) is { } path) { ir.Text = path; useIr.IsChecked = true; job = null; }
-        });
-        panel.Children.Add(useReference);
-        Row("WAV", reference, "SnapToneBrowseReference", MacText.T("Examinar…"), async () =>
+        }));
+        useReference.Margin = new Thickness(0, 6, 0, 0);
+        conversion.Children.Add(useReference);
+        conversion.Children.Add(Row(reference, "SnapToneBrowseReference", MacText.T("Examinar…"), async () =>
         {
             if (await host.PickFileAsync(this, MacText.T("WAV de referencia para Tone Match (opcional)"), "WAV", ["*.wav"]) is { } path) { reference.Text = path; useReference.IsChecked = true; job = null; }
-        });
+        }));
         useIr.IsCheckedChanged += (_, _) => job = null;
         useReference.IsCheckedChanged += (_, _) => job = null;
+
+        // 3. Where the files are archived.
         library.Text = host.LibraryRoot;
-        Row(MacText.T("Carpeta de la biblioteca"), library, "SnapToneChooseLibrary", MacText.T("Elegir…"), async () =>
+        var archive = new StackPanel { Spacing = 10 };
+        archive.Children.Add(AreaKit.Field(MacText.T("Carpeta de la biblioteca"), Row(library, "SnapToneChooseLibrary", MacText.T("Elegir…"), async () =>
         {
             if (await host.PickFolderAsync(this, Directory.Exists(library.Text) ? library.Text : null) is { } folder)
             {
@@ -98,33 +104,33 @@ internal sealed class SnapToneAreaWindow : Window
                 host.SaveLibraryRoot(folder);
                 job = null;
             }
-        });
-        panel.Children.Add(Note(MacText.T("El NAM original, el CLO generado, las opciones WAV y los registros se guardan en la biblioteca.")));
-
-        var slots = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var read = Action("SnapToneRead", MacText.T("Leer slots"), Refresh);
-        read.Margin = new Thickness(8, 0, 0, 0);
-        DockPanel.SetDock(read, Dock.Right);
-        slots.Children.Add(read);
-        slots.Children.Add(target);
-        panel.Children.Add(slots);
-        panel.Children.Add(Note(MacText.T("Nombre (1–16 caracteres ASCII)")));
-        panel.Children.Add(name);
-
-        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        buttons.Children.Add(Action("SnapToneConvert", MacText.T("Solo convertir"), () => Run(false)));
-        buttons.Children.Add(Action("SnapToneLoad", MacText.T("Cargar"), () => Run(true), primary: true));
-        buttons.Children.Add(Action("SnapToneOpenLibrary", MacText.T("Abrir biblioteca"), () =>
+        })));
+        archive.Children.Add(AreaKit.Hint(MacText.T("El NAM original, el CLO generado, las opciones WAV y los registros se guardan en la biblioteca.")));
+        archive.Children.Add(AreaKit.Actions(right: true, Action("SnapToneOpenLibrary", MacText.T("Abrir biblioteca"), () =>
         {
             Directory.CreateDirectory(library.Text!);
             host.OpenFolder(library.Text!);
             return Task.CompletedTask;
-        }));
+        })));
+
+        // 4. Where it goes on the pedal, and the actions.
+        var destination = new StackPanel { Spacing = 10 };
+        destination.Children.Add(AreaKit.Field(MacText.T("Slot de destino"), target));
+        destination.Children.Add(AreaKit.Field(MacText.T("Nombre (1–16 caracteres ASCII)"), name));
+        destination.Children.Add(bar);
         cancel.Click += (_, _) => cancellation?.Cancel();
-        buttons.Children.Add(cancel);
-        panel.Children.Add(buttons);
-        panel.Children.Add(bar);
-        panel.Children.Add(status);
+        destination.Children.Add(AreaKit.Actions(right: true,
+            cancel,
+            Action("SnapToneConvert", MacText.T("Solo convertir"), () => Run(false)),
+            AreaKit.Primary(Action("SnapToneLoad", MacText.T("Cargar"), () => Run(true)))));
+
+        var page = new StackPanel { Spacing = 14 };
+        page.Children.Add(AreaKit.Section(MacText.T("Archivo"), file));
+        page.Children.Add(AreaKit.Section(MacText.T("Conversión NAM"), conversion));
+        page.Children.Add(AreaKit.Section(MacText.T("Biblioteca"), archive));
+        page.Children.Add(AreaKit.Section(MacText.T("Destino"), destination));
+        Body = new ScrollViewer { Content = page };
+        UseStatus(status);
 
         if (host.Connected) pending = Guarded(Refresh);
         else status.Text = MacText.T("Sin conexión: solo está disponible «Solo convertir».");
@@ -137,23 +143,10 @@ internal sealed class SnapToneAreaWindow : Window
     }
 
     static TextBox Field(string id) => new() { Name = id, IsReadOnly = true };
-    static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = UiTheme.Text3 };
 
-    static void Style(Button button, bool primary)
-    {
-        button.Padding = new Thickness(12, 6);
-        button.Margin = new Thickness(0, 4, 8, 4);
-        button.Background = primary ? UiTheme.Accent : UiTheme.Surface3;
-        button.Foreground = primary ? UiTheme.AccentInk : UiTheme.Text;
-        button.BorderBrush = UiTheme.Line2;
-        button.BorderThickness = new Thickness(1);
-        button.CornerRadius = UiTheme.RadiusSmall;
-    }
-
-    Button Action(string id, string label, Func<Task> action, bool primary = false)
+    Button Action(string id, string label, Func<Task> action)
     {
         var button = new Button { Name = id, Content = label };
-        Style(button, primary);
         actions.Add(button);
         button.Click += (_, _) => { if (!busy) pending = Guarded(action); };
         return button;
@@ -165,16 +158,16 @@ internal sealed class SnapToneAreaWindow : Window
         catch (Exception error) { status.Text = error.Message + (job is null ? "" : "\n" + job.Directory); }
     }
 
-    void Row(string label, TextBox box, string id, string action, Func<Task> choose)
+    /// <summary>A path box with its browse button on the right.</summary>
+    DockPanel Row(TextBox box, string id, string action, Func<Task> choose)
     {
-        panel.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = UiTheme.Text3, Margin = new Thickness(0, 4, 0, 0) });
         var row = new DockPanel();
         var button = Action(id, action, choose);
         button.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(button, Dock.Right);
         row.Children.Add(button);
         row.Children.Add(box);
-        panel.Children.Add(row);
+        return row;
     }
 
     static bool IsNam(string? path) => Path.GetExtension(path ?? "").Equals(".nam", StringComparison.OrdinalIgnoreCase);
