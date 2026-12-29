@@ -57,13 +57,13 @@ public sealed class LanguageTests : IDisposable
         var window = new EditorWindow([], autoConnect: false);
         window.Show();
         Assert.Contains(Buttons(window), b => b == "Preset con IA");
-        Assert.Equal("EN", window.LanguageButton.Content);
+        Assert.Equal("EN", SceneBarTests.TextOf(window.LanguageButton));
 
         window.SwitchLanguageForTest();
 
         Assert.Equal("en", UiText.Language);
         Assert.Contains(Buttons(window), b => b == "AI preset");
-        Assert.Equal("ES", window.LanguageButton.Content);
+        Assert.Equal("ES", SceneBarTests.TextOf(window.LanguageButton));
         var panel = new AiDraftWindow();
         Assert.Equal("Generate", panel.GenerateButton.Content);
         Assert.Equal("Copy prompt", panel.PromptButton.Content);
@@ -71,5 +71,5 @@ public sealed class LanguageTests : IDisposable
     }
 
     static List<string> Buttons(Window window) =>
-        window.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).OfType<string>().ToList();
+        window.GetVisualDescendants().OfType<Button>().Select(SceneBarTests.TextOf).OfType<string>().ToList();
 }

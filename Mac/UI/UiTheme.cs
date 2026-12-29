@@ -28,13 +28,18 @@ internal static class UiTheme
     // Sizes (--rail-w, --top-h, --sc-h, --st-h, --lib-w)
     internal const double RailWidth = 72;
     /// <summary>Space kept at the left of the header for the macOS close/minimize/zoom buttons.</summary>
-    internal const double TrafficLightsWidth = 80;
+    /// <summary>Same width as the rail (Fable review H1: the traffic lights take the artboard's 72 px brand block).</summary>
+    internal const double TrafficLightsWidth = 72;
     internal const double HeaderHeight = 56;
     internal const double SceneBarHeight = 46;
     internal const double StatusHeight = 24;
     internal const double LibraryWidth = 288;
     /// <summary>Below this window width the library starts hidden (artboard: popover under 1240 px).</summary>
     internal const double LibraryAutoHideWidth = 1240;
+    /// <summary>Below this content width (window minus rail and docked library) the artboard uses its compact size set (G1).</summary>
+    internal const double CompactWidth = 1168;
+    /// <summary>Main padding --pad (scene bar, inspector): 16 roomy, 12 compact.</summary>
+    internal static double Pad(bool compact) => compact ? 12 : 16;
 
     internal static readonly CornerRadius Radius = new(8);
     internal static readonly CornerRadius RadiusSmall = new(6);

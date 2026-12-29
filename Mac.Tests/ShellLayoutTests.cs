@@ -76,7 +76,7 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Firmware", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Ajustes", "Perfil", "Firmware"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -89,8 +89,12 @@ public sealed class ShellLayoutTests
         Assert.True(window.ExtendClientAreaToDecorationsHint);
         Assert.Equal(UiTheme.HeaderHeight, window.ExtendClientAreaTitleBarHeightHint);
         var header = (Grid)Named<Control>(window, "HeaderBar");
-        Assert.True(header.ColumnDefinitions[0].ActualWidth >= 76, $"left space {header.ColumnDefinitions[0].ActualWidth}");
-        Assert.DoesNotContain(header.Children, c => Grid.GetColumn(c) == 0);
+        // Fable review H1: the traffic lights take the brand block's place: 72 px, right border 1 px line (the rail's edge).
+        Assert.Equal(72, header.ColumnDefinitions[0].ActualWidth, 1);
+        var edge = Assert.IsType<Border>(Assert.Single(header.Children, c => Grid.GetColumn(c) == 0));
+        Assert.Equal(new Thickness(0, 0, 1, 0), edge.BorderThickness);
+        Assert.Same(UiTheme.Line, edge.BorderBrush);
+        Assert.False(edge.IsHitTestVisible);
         window.Close();
     }
 
@@ -109,8 +113,10 @@ public sealed class ShellLayoutTests
     {
         var window = Open(1440, 900);
         Assert.Matches(@"^\d\d-[A-D]$", Named<TextBlock>(window, "SlotChip").Text);
+        Assert.Contains(Named<TextBlock>(window, "SlotChip").FontFeatures!, f => f.Tag == "tnum"); // Fable review H3
         var title = Named<TextBlock>(window, "PresetTitle");
-        Assert.Equal(18, title.FontSize);
+        Assert.Equal(19, title.FontSize); // Fable review H4
+        Assert.Equal(0.1, title.LetterSpacing, 3);
         Assert.Equal(Avalonia.Media.FontWeight.Bold, title.FontWeight);
         Assert.Equal(window.CurrentDocument!.Name, title.Text);
         Assert.Contains("BPM", Named<TextBlock>(window, "PresetSubtitle").Text);
@@ -129,8 +135,12 @@ public sealed class ShellLayoutTests
     {
         var window = Open(1440, 900);
         var header = Named<Control>(window, "HeaderBar");
-        var buttons = header.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible).Select(b => b.Content as string).OfType<string>().ToList();
-        Assert.Equal(["Conectar", "Preset con IA", "Guardar", "EN", "⋯"], buttons);
+        var visible = header.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible && b is not ToggleButton).ToList();
+        var buttons = visible.Select(SceneBarTests.TextOf).OfType<string>().ToList();
+        Assert.Equal(["Conectar", "Preset con IA", "Guardar", "EN"], buttons);
+        // Fable review H10: "More" is an icon button placed before the language switch, which stays last.
+        Assert.Equal("MoreMenu", visible[^2].Name);
+        Assert.Same(window.LanguageButton, visible[^1]);
         Assert.DoesNotContain("Archivo", buttons);
         Assert.Contains(header.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "ES");
         Assert.Single(header.GetVisualDescendants().OfType<Control>(), c => c.Name == "HeaderSeparator");
@@ -232,17 +242,158 @@ public sealed class ShellLayoutTests
         }
     }
 
+    static Button Area(Control rail, string name) =>
+        rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+
+    // Fable review R3, R5, R6, R7: one top-aligned stack, 6 px top padding, 50 px full-width items, three 36 px rules.
     [AvaloniaFact]
-    public void Profile_and_settings_sit_at_the_bottom_of_the_rail_below_the_editing_areas()
+    public void The_rail_stacks_every_area_from_the_top_with_three_separators()
     {
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
-        Button Area(string name) => rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
-        double Top(string name) => Area(name).TranslatePoint(new Point(0, 0), rail)!.Value.Y;
-        double Bottom(string name) => Top(name) + Area(name).Bounds.Height;
-        Assert.True(Bottom("Ajustes") > rail.Bounds.Height - 24, "Ajustes is not at the bottom");
-        Assert.True(Top("Ajustes") > Top("Perfil"));
-        Assert.True(Top("Perfil") - Bottom("Firmware") > 100, "the editing areas are not separated from profile and settings");
+        double Top(Control c) => c.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
+        Assert.Equal(6, Top(Area(rail, "Editor")), 1);
+        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Ajustes", "Perfil", "Firmware"];
+        for (int i = 1; i < order.Length; i++) Assert.True(Top(Area(rail, order[i])) > Top(Area(rail, order[i - 1])), order[i]);
+        foreach (var name in order)
+        {
+            var button = Area(rail, name);
+            Assert.Equal(50, button.Bounds.Height, 1);
+            Assert.True(button.Bounds.Width >= UiTheme.RailWidth - 1, $"{name} is {button.Bounds.Width} wide");
+            Assert.Equal(50, button.MinHeight);
+            Assert.Equal(new Thickness(2, 7), button.Padding);
+        }
+        var rules = rail.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("rail-rule")).ToList();
+        Assert.Equal(3, rules.Count);
+        Assert.All(rules, r => { Assert.Equal(36, r.Bounds.Width, 1); Assert.Equal(1, r.Bounds.Height, 1); Assert.Same(UiTheme.Line, r.Background); });
+        double Bottom(string name) => Top(Area(rail, name)) + 50;
+        Assert.InRange(Top(rules[0]), Bottom("Editor"), Top(Area(rail, "NAM")));
+        Assert.InRange(Top(rules[1]), Bottom("FX Lab"), Top(Area(rail, "Footswitch")));
+        Assert.InRange(Top(rules[2]), Bottom("Batería"), Top(Area(rail, "Ajustes")));
+        window.Close();
+    }
+
+    // Fable review R1, R4: vector line icons 20x20 (stroke 1.6, viewBox 24), SemiBold 10 px labels, no text glyphs.
+    [AvaloniaFact]
+    public void Rail_items_draw_a_20_px_vector_icon_over_a_semibold_label()
+    {
+        var window = Open(1440, 900);
+        var rail = Named<Control>(window, "AreaRail");
+        foreach (var button in rail.GetVisualDescendants().OfType<Button>())
+        {
+            var viewbox = Assert.Single(button.GetVisualDescendants().OfType<Viewbox>());
+            Assert.Equal(20, viewbox.Bounds.Width, 1);
+            Assert.Equal(20, viewbox.Bounds.Height, 1);
+            var path = Assert.Single(button.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+            Assert.Equal(1.6, path.StrokeThickness, 3);
+            Assert.Equal(Avalonia.Media.PenLineCap.Round, path.StrokeLineCap);
+            Assert.Null(path.Fill);
+            var label = Assert.Single(button.GetVisualDescendants().OfType<TextBlock>());
+            Assert.Equal(Avalonia.Automation.AutomationProperties.GetName(button), label.Text);
+            Assert.Equal(10, label.FontSize);
+            Assert.Equal(Avalonia.Media.FontWeight.SemiBold, label.FontWeight);
+        }
+        window.Close();
+    }
+
+    // Fable review R2: the selected area has no box; a 3 px amber bar sits on the rail's left edge, 8 px inset.
+    [AvaloniaFact]
+    public void The_selected_rail_item_is_marked_by_an_edge_bar_without_a_background()
+    {
+        var window = Open(1440, 900);
+        var rail = Named<Control>(window, "AreaRail");
+        var editor = Area(rail, "Editor");
+        Assert.Same(Avalonia.Media.Brushes.Transparent, editor.Background);
+        Assert.Equal(new Thickness(0), editor.BorderThickness);
+        var bars = rail.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("rail-bar") && b.IsVisible).ToList();
+        var bar = Assert.Single(bars);
+        Assert.Equal(3, bar.Bounds.Width, 1);
+        Assert.Equal(new CornerRadius(0, 3, 3, 0), bar.CornerRadius);
+        Assert.Same(UiTheme.Accent, bar.Background);
+        var at = bar.TranslatePoint(new Point(0, 0), rail)!.Value;
+        Assert.Equal(0, at.X, 1);
+        double editorTop = editor.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
+        Assert.Equal(editorTop + 8, at.Y, 1);
+        Assert.Equal(50 - 16, bar.Bounds.Height, 1);
+        Assert.Same(UiTheme.Text, editor.Foreground);
+        Assert.Same(UiTheme.Text2, Area(rail, "NAM").Foreground);
+        window.Close();
+    }
+
+    // Fable review H2: the Presets toggle draws its 16 px vector icon (stroke 1.5); the left pane fills while the library shows.
+    [AvaloniaFact]
+    public void The_presets_toggle_has_a_vector_icon_whose_left_pane_fills_while_the_library_shows()
+    {
+        var window = Open(1440, 900);
+        var toggle = Named<ToggleButton>(window, "LibraryToggle");
+        var icon = Named<Control>(window, "LibraryIcon");
+        Assert.Equal(16, icon.Bounds.Width, 1);
+        Assert.Equal(16, icon.Bounds.Height, 1);
+        var paths = icon.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().ToList();
+        Assert.Equal(2, paths.Count);
+        Assert.Equal(1.5, paths[0].StrokeThickness, 3);
+        var pane = icon.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "LibraryPane");
+        Assert.True(pane.IsVisible);
+        toggle.IsChecked = false;
+        window.UpdateLayout();
+        Assert.False(pane.IsVisible);
+        Assert.Equal(30, toggle.Height);
+        Assert.Equal(30, toggle.MinHeight);
+        Assert.Equal(new Thickness(8, 0, 10, 0), toggle.Padding);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, toggle.HorizontalContentAlignment);
+        window.Close();
+    }
+
+    // Fable review H7 / section 10: header buttons are 30 high (Height = MinHeight), padding 0 12, centred on both axes.
+    [AvaloniaFact]
+    public void Header_buttons_follow_the_button_rules()
+    {
+        var window = Open(1440, 900);
+        var header = Named<Control>(window, "HeaderBar");
+        foreach (var label in new[] { "Conectar", "Preset con IA", "Guardar" })
+        {
+            var button = header.GetVisualDescendants().OfType<Button>().Single(b => SceneBarTests.TextOf(b) == label);
+            Assert.Equal(30, button.Bounds.Height, 1);
+            Assert.Equal(30, button.MinHeight);
+            Assert.Equal(new Thickness(12, 0), button.Padding);
+            Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, button.HorizontalContentAlignment);
+            Assert.Equal(Avalonia.Layout.VerticalAlignment.Center, button.VerticalContentAlignment);
+        }
+        Assert.Contains("primary", Named<Button>(window, "ConnectButton").Classes);
+        window.Close();
+    }
+
+    // Fable review H10: the More menu is a 30x30 icon button with a 16 px three-dot vector, no text glyph.
+    [AvaloniaFact]
+    public void The_more_menu_is_an_icon_button()
+    {
+        var window = Open(1440, 900);
+        var more = Named<Button>(window, "MoreMenu");
+        Assert.Equal(30, more.Bounds.Width, 1);
+        Assert.Equal(30, more.Bounds.Height, 1);
+        Assert.Equal(new Thickness(0), more.Padding);
+        Assert.Equal(new CornerRadius(8), more.CornerRadius);
+        Assert.Empty(more.GetVisualDescendants().OfType<TextBlock>());
+        var viewbox = Assert.Single(more.GetVisualDescendants().OfType<Viewbox>());
+        Assert.Equal(16, viewbox.Bounds.Width, 1);
+        Assert.NotNull(Assert.Single(more.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()).Fill);
+        window.Close();
+    }
+
+    // Fable review H9: the language segment has a 1 px line2 border, radius 7, clipped; each half is 22 high.
+    [AvaloniaFact]
+    public void The_language_switch_is_a_bordered_segment_of_22_px_halves()
+    {
+        var window = Open(1440, 900);
+        var segment = (Border)window.LanguageButton.Parent!.Parent!;
+        Assert.Equal(new Thickness(1), segment.BorderThickness);
+        Assert.Same(UiTheme.Line2, segment.BorderBrush);
+        Assert.Equal(new CornerRadius(7), segment.CornerRadius);
+        Assert.True(segment.ClipToBounds);
+        Assert.Equal(24, segment.Bounds.Height, 1);
+        foreach (var half in ((Panel)segment.Child!).Children)
+            Assert.Equal(22, half.Bounds.Height, 1);
+        Assert.Equal(22, window.LanguageButton.MinHeight);
         window.Close();
     }
 }
