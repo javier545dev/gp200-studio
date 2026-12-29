@@ -6,7 +6,7 @@ internal static partial class MacText
     static readonly Dictionary<string, string> CatalogFlow = new()
     {
         ["Niveles E/S: sin audio USB"] = "I/O levels: no USB audio",
-        ["Niveles E/S: audio USB"] = "I/O levels: USB audio",
+        ["Niveles E/S: audio USB de la GP-200"] = "I/O levels: GP-200 USB audio",
         ["Los niveles llegan por el audio USB de la GP-200, no por MIDI."] = "Levels come from the GP-200's USB audio, not from MIDI.",
         ["Cadena doble: divide la señal en las ramas A y B y las mezcla"] = "Dual chain: splits the signal into branches A and B and mixes them",
         ["De izquierda a derecha: el orden en que suena"] = "Left to right: the order it plays in",
@@ -20,5 +20,19 @@ internal static partial class MacText
         ["Encender o apagar el bloque"] = "Turn the block on or off",
         ["Cadena doble"] = "Dual chain",
         ["Cadena en serie"] = "Serial chain",
+        ["Rama vacía"] = "Empty branch",
+        ["Pedales externos"] = "External pedals",
+        ["loop de efectos"] = "effects loop",
+        ["en serie"] = "in series",
+        ["en paralelo"] = "in parallel",
+        ["EN VIVO"] = "LIVE",
+        ["La GP-200 envía un solo par estéreo por USB: se mide en Salida."] = "The GP-200 sends a single stereo pair over USB: it is metered at Output.",
+        ["Común"] = "Common",
+        ["antes de dividir"] = "before the split",
+        ["salida"] = "output",
+        ["muestras"] = "samples",
+        ["Zoom de la ruta"] = "Route zoom",
+        [", ajustada al ancho"] = ", fitted to the width",
+        [", bloques simplificados"] = ", simplified blocks",
     };
 }

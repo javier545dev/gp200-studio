@@ -40,8 +40,14 @@ public sealed class SignalFlowTests
         {
             bool on = doc.GetEffect(flow.Tiles[i].Module).Enabled;
             Assert.Equal(on, flow.Tiles[i].BypassChecked);
-            // Cable i enters tile i; it is dashed when that block is bypassed.
-            Assert.Equal(!on, flow.Cables[i].Dashed);
+            // The run alternates gap cable, through-line of tile i: the through-line is dashed when that block is bypassed,
+            // and it spans the whole tile; the gap cables stay solid (artboard #wires .w and .tile.off .thru).
+            var through = flow.CableRuns[0][2 * i + 1];
+            Assert.True(through.Through);
+            Assert.Equal(!on, through.Dashed);
+            Assert.Equal(flow.Tiles[i].Width, through.To.X - through.From.X, 3);
+            Assert.False(flow.CableRuns[0][2 * i].Dashed);
+            Assert.Equal(!on, flow.Tiles[i].ThruMark.IsVisible);
         }
         window.Close();
     }
@@ -62,7 +68,8 @@ public sealed class SignalFlowTests
     public void Zoom_steps_between_60_and_150_percent_and_fit_puts_the_whole_chain_in_view()
     {
         var (window, flow) = Open();
-        int start = flow.ZoomPercent; // fitted on open when the chain is wider than the view
+        int start = flow.ZoomPercent;
+        Assert.Equal(100, start); // 100 % is "the chain fits the width": nothing to fit on open
         flow.ZoomIn();
         Assert.Equal(Math.Min(start + 10, 150), flow.ZoomPercent);
         for (int i = 0; i < 20; i++) flow.ZoomIn();
@@ -72,8 +79,8 @@ public sealed class SignalFlowTests
 
         flow.ZoomToFit();
         window.UpdateLayout();
-        Assert.InRange(flow.ZoomPercent, 60, 150);
-        Assert.True(flow.ContentWidth * flow.ZoomPercent / 100 <= flow.ViewportWidth + 1, $"{flow.ContentWidth} x {flow.ZoomPercent}% vs {flow.ViewportWidth}");
+        Assert.Equal(100, flow.ZoomPercent);
+        Assert.True(flow.ContentWidth <= flow.ViewportWidth + 1, $"{flow.ContentWidth} vs {flow.ViewportWidth}");
         window.Close();
     }
 
@@ -89,10 +96,11 @@ public sealed class SignalFlowTests
     }
 
     [AvaloniaFact]
-    public void A_chain_wider_than_the_view_is_fitted_on_open_and_cables_are_straight()
+    public void The_chain_fits_the_view_at_100_percent_and_cables_are_straight()
     {
         var (window, flow) = Open();
-        Assert.True(flow.ContentWidth * flow.ZoomPercent / 100 <= flow.ViewportWidth + 1, $"{flow.ContentWidth} x {flow.ZoomPercent}% vs {flow.ViewportWidth}");
+        Assert.Equal(100, flow.ZoomPercent);
+        Assert.True(flow.ContentWidth <= flow.ViewportWidth + 1, $"{flow.ContentWidth} vs {flow.ViewportWidth}");
         Assert.All(flow.Cables, c => Assert.Equal(c.From.Y, c.To.Y, 1));
         window.Close();
     }
@@ -155,12 +163,12 @@ public sealed class SignalFlowTests
         Assert.Contains("Cadena en serie · 11 bloques", texts);
         Assert.Contains("Niveles E/S: sin audio USB", texts);
         Assert.Contains($"{flow.ZoomPercent} %", texts);
-        Assert.Contains("Ajustar", flow.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string));
+        Assert.Contains("Ajustar", flow.GetVisualDescendants().OfType<Button>().SelectMany(b => b.GetVisualDescendants().OfType<TextBlock>()).Select(t => t.Text));
         Assert.Contains("Cadena doble", texts);
         Assert.Single(flow.GetVisualDescendants().OfType<Control>(), c => c.Name == "DualSwitch");
         Assert.False(flow.DualSwitchOn);
         flow.SetUsbAudio(true);
-        Assert.Contains("Niveles E/S: audio USB", Texts(flow));
+        Assert.Contains("Niveles E/S: audio USB de la GP-200", Texts(flow));
         window.Close();
     }
 
@@ -169,7 +177,7 @@ public sealed class SignalFlowTests
     {
         var (window, flow) = Open();
         foreach (var tile in flow.Tiles)
-            Assert.Equal(ChainBlock.ThruY, flow.LeftPort(tile.Module).Y - flow.TileTop(tile.Module), 1);
+            Assert.Equal(tile.ThruLine, flow.LeftPort(tile.Module).Y - flow.TileTop(tile.Module), 0.5);
         var texts = Texts(flow);
         Assert.Contains("LR", texts);
         Assert.Contains("—", texts);
@@ -186,5 +194,190 @@ public sealed class SignalFlowTests
         Assert.All(flow.LegendItems, item => Assert.Contains(item, Texts(flow)));
         window.Close();
     }
-}
 
+    // ---------- artboard 04 measures (odd/tasks/fable-review-main.md section 5) ----------
+
+    static void AssertMeets(Avalonia.Point a, Avalonia.Point b, string what)
+    {
+        Assert.True(Math.Abs(a.X - b.X) <= 0.5 && Math.Abs(a.Y - b.Y) <= 0.5, $"{what}: {a} does not meet {b}");
+    }
+
+    /// <summary>Every run is one unbroken line; tiles, port stubs, bypass lines and jacks sit exactly on it.</summary>
+    internal static void AssertRunsAreContinuous(SignalFlowView flow, string what)
+    {
+        foreach (var run in flow.CableRuns)
+            for (int i = 1; i < run.Count; i++)
+                AssertMeets(run[i - 1].To, run[i].From, $"{what}, segment {i}");
+        foreach (var tile in flow.Tiles)
+        {
+            // A test routing can leave blocks out of every group: those are not drawn.
+            if (!flow.CableRuns.SelectMany(r => r).Any(c => c.Through && c.From == flow.LeftPortOrDefault(tile.Module))) continue;
+            var left = flow.StagePoint(tile, new Avalonia.Point(0, tile.ThruLine));
+            var right = flow.StagePoint(tile, new Avalonia.Point(tile.Bounds.Width, tile.ThruLine));
+            AssertMeets(left, flow.LeftPort(tile.Module), $"{what}, left edge of {tile.Caption}");
+            AssertMeets(right, flow.RightPort(tile.Module), $"{what}, right edge of {tile.Caption}");
+            Assert.Contains(flow.CableRuns.SelectMany(r => r), c => !c.Through && Math.Abs(c.To.X - left.X) <= 0.5 && Math.Abs(c.To.Y - left.Y) <= 0.5);
+            Assert.Contains(flow.CableRuns.SelectMany(r => r), c => !c.Through && Math.Abs(c.From.X - right.X) <= 0.5 && Math.Abs(c.From.Y - right.Y) <= 0.5);
+            // Port stubs: 5 x 8, flush with the edges, centred on the cable.
+            var stubs = tile.PortStubs;
+            Assert.Equal(tile.BypassChecked, stubs[0].IsVisible);
+            Assert.Equal(tile.BypassChecked, stubs[1].IsVisible);
+            if (tile.BypassChecked)
+            {
+                AssertMeets(flow.StagePoint(stubs[0], new Avalonia.Point(0, stubs[0].Bounds.Height / 2)), left, $"{what}, left port of {tile.Caption}");
+                AssertMeets(flow.StagePoint(stubs[1], new Avalonia.Point(stubs[1].Bounds.Width, stubs[1].Bounds.Height / 2)), right, $"{what}, right port of {tile.Caption}");
+                Assert.Equal(new Avalonia.Size(5, 8), stubs[0].Bounds.Size);
+            }
+            else
+            {
+                // The bypass line runs from edge to edge of the tile, on the cable.
+                AssertMeets(flow.StagePoint(tile.ThruMark, tile.ThruMark.StartPoint), left, $"{what}, bypass line start of {tile.Caption}");
+                AssertMeets(flow.StagePoint(tile.ThruMark, tile.ThruMark.EndPoint), right, $"{what}, bypass line end of {tile.Caption}");
+            }
+        }
+        // The first cable leaves the input plug and the last one enters the output plug, on their centre line.
+        var plugIn = flow.JackPlug(output: false);
+        var plugOut = flow.JackPlug(output: true);
+        AssertMeets(flow.CableRuns[0][0].From, new Avalonia.Point(plugIn.Right, plugIn.Center.Y), $"{what}, input plug");
+        AssertMeets(flow.CableRuns[^1][^1].To, new Avalonia.Point(plugOut.Left, plugOut.Center.Y), $"{what}, output plug");
+    }
+
+    [AvaloniaFact]
+    public void Serial_cable_segments_meet_end_to_start_and_sit_on_the_ports_at_every_zoom()
+    {
+        var (window, flow) = Open();
+        for (int i = 0; i < 20; i++) flow.ZoomOut();
+        for (int zoom = 60; zoom <= 150; zoom += 10)
+        {
+            Assert.Equal(zoom, flow.ZoomPercent);
+            window.UpdateLayout();
+            // jack -> (gap, tile) x 11 -> gap -> jack: 23 segments in one run.
+            Assert.Single(flow.CableRuns);
+            Assert.Equal(2 * flow.Tiles.Count + 1, flow.CableRuns[0].Count);
+            AssertRunsAreContinuous(flow, $"serial {zoom} %");
+            flow.ZoomIn();
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Zoom_recomputes_the_measures_instead_of_scaling_the_stage()
+    {
+        var (window, flow) = Open();
+        Assert.Empty(flow.GetVisualDescendants().OfType<LayoutTransformControl>());
+        Assert.All(flow.GetVisualDescendants(), v => Assert.False(v.RenderTransform is Avalonia.Media.ScaleTransform));
+        // 100 %: tiles are as wide as the stage allows, up to 112, and 128 tall with the port line at 87.
+        var m = flow.Metrics;
+        Assert.InRange(m.TileWidth, 60, 112);
+        Assert.Equal(128, m.TileHeight);
+        Assert.Equal(87, m.Thru);
+        Assert.All(flow.Tiles, t => Assert.Equal(new Avalonia.Size(m.TileWidth, 128), t.Bounds.Size));
+        double fit = m.TileWidth;
+        Assert.True(flow.ContentWidth > flow.ViewportWidth - (flow.Tiles.Count + 1) - 1 || fit == 112, "the chain uses the width");
+
+        for (int i = 0; i < 5; i++) flow.ZoomIn(); // 150 %
+        window.UpdateLayout();
+        Assert.InRange(flow.Metrics.TileWidth, Math.Floor(fit * 1.5) - 1, Math.Ceiling((fit + 1) * 1.5));
+        Assert.Equal(160, flow.Metrics.TileHeight);          // 128 x (1 + .5 x .5)
+        Assert.Equal(109, flow.Metrics.Thru);                // round(160 x 87 / 128)
+        Assert.True(flow.ContentWidth > flow.ViewportWidth);  // above 100 % the stage scrolls sideways
+
+        for (int i = 0; i < 9; i++) flow.ZoomOut(); // 60 %
+        window.UpdateLayout();
+        Assert.Equal(Math.Max(60, Math.Floor(fit * 0.6)), flow.Metrics.TileWidth);
+        Assert.Equal(87, flow.Metrics.TileHeight);           // round(128 x (1 - .4 x .8))
+        Assert.Equal(0, flow.Metrics.SummaryHeight);         // under 80 %: no summary
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Compact_uses_the_small_size_set()
+    {
+        var (window, flow) = Open();
+        flow.Compact = false;
+        Assert.Equal((10d, 40d, 15d, 8d), (flow.Metrics.Gap, flow.Metrics.JackWidth, flow.Metrics.Tile.NameSize, flow.Metrics.Tile.SidePad));
+        flow.Compact = true;
+        Assert.Equal((8d, 32d, 13d, 6d), (flow.Metrics.Gap, flow.Metrics.JackWidth, flow.Metrics.Tile.NameSize, flow.Metrics.Tile.SidePad));
+        window.UpdateLayout();
+        AssertRunsAreContinuous(flow, "serial compact");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Both_jacks_carry_a_meter_centred_on_the_plug_and_their_labels_hug_the_outer_edges()
+    {
+        var (window, flow) = Open();
+        var meters = flow.GetVisualDescendants().OfType<LevelMeter>().ToList();
+        Assert.Equal(2, meters.Count);
+        foreach (bool output in new[] { false, true })
+        {
+            var plug = flow.JackPlug(output);
+            var meter = output ? flow.Meter : flow.InputMeter;
+            Assert.Equal(new Avalonia.Size(20, 20), plug.Size);
+            Assert.Equal(plug.Center.X, flow.StagePoint(meter, new Avalonia.Point(meter.Bounds.Width / 2, 0)).X, 0.5);
+            Assert.Equal(48, meter.Bounds.Height, 0.5); // 72 - reading 11 - "L R" 9 - two gaps of 2
+        }
+        Assert.Equal(2, Texts(flow).Count(t => t == "LR"));
+        Assert.Equal(2, Texts(flow).Count(t => t == "—"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_selected_tile_has_a_ring_and_a_scene_change_shows_the_scene_in_a_badge()
+    {
+        var (window, flow) = Open();
+        var selected = Assert.Single(flow.Tiles, t => t.Selected);
+        Assert.All(flow.Tiles, t => Assert.Equal(t.Selected, t.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "TileRing").IsVisible));
+        var ring = selected.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "TileRing");
+        Assert.Equal(new Avalonia.Size(selected.Bounds.Width + 4, selected.Bounds.Height + 4), ring.Bounds.Size);
+
+        flow.MarkSceneChanges(new HashSet<byte> { 8 }, "A");
+        Assert.Equal("A", flow.Tiles.Single(t => t.Module == 8).BadgeText);
+        Assert.Equal("", flow.Tiles.Single(t => t.Module == 3).BadgeText);
+        flow.MarkSceneChanges(new HashSet<byte>());
+        Assert.All(flow.Tiles, t => Assert.Equal("", t.BadgeText));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Zoom_buttons_are_drawn_fit_is_pressed_at_100_and_the_legend_row_reports_the_zoom()
+    {
+        var (window, flow) = Open();
+        Assert.DoesNotContain("+", Texts(flow));
+        Assert.DoesNotContain("−", Texts(flow));
+        Assert.True(flow.FitPressed);
+        flow.ZoomOut();
+        Assert.False(flow.FitPressed);
+        Assert.Equal("Zoom de la ruta: 90 %.", flow.Message);
+        flow.ZoomOut();
+        flow.ZoomOut();
+        Assert.Equal("Zoom de la ruta: 70 %, bloques simplificados.", flow.Message);
+        flow.ZoomToFit();
+        Assert.Equal("Zoom de la ruta: 100 %, ajustada al ancho.", flow.Message);
+        Assert.True(flow.FitPressed);
+        window.Close();
+    }
+    [AvaloniaFact]
+    public void The_live_tag_shows_while_connected_and_the_cables_carry_the_live_dots()
+    {
+        var (window, flow) = Open();
+        var tag = flow.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "LiveTag");
+        Assert.False(tag.IsVisible);
+        Assert.False(flow.LiveDots);
+        Assert.Contains("EN VIVO", tag.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        flow.SetLive(true);
+        Assert.True(tag.IsVisible);
+        Assert.True(flow.LiveDots);
+        flow.SetLive(false);
+        Assert.False(tag.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_input_meter_says_why_it_stays_empty()
+    {
+        var (window, flow) = Open();
+        Assert.Equal("La GP-200 envía un solo par estéreo por USB: se mide en Salida.", ToolTip.GetTip(flow.InputMeter) as string);
+        window.Close();
+    }
+}
