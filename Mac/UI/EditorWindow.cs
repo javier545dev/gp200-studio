@@ -12,10 +12,10 @@ namespace Gp200.Replica;
 /// <summary>macOS composition root for the shared Core document and device services.</summary>
 public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 {
-    static readonly IBrush BackgroundBrush = Brush.Parse("#10151C");
-    static readonly IBrush PanelBrush = Brush.Parse("#19212C");
-    static readonly IBrush TextBrush = Brush.Parse("#EAF0F7");
-    static readonly IBrush Muted = Brush.Parse("#91A1B4");
+    static readonly IBrush BackgroundBrush = UiTheme.Bg;
+    static readonly IBrush PanelBrush = UiTheme.Surface2;
+    static readonly IBrush TextBrush = UiTheme.Text;
+    static readonly IBrush Muted = UiTheme.Text2; // G0: only artboard tokens
     readonly List<LibraryEntry> entries = [];
     readonly ListBox library = new();
     readonly TextBlock status = CreateStatus();

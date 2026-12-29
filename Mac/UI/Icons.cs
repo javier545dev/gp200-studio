@@ -1,0 +1,77 @@
+// Line icons of the approved artboard (design/editor-signal-flow/04-signal-flow-pro.html), path data from the
+// author's review (REVIEW.md section 12). Each icon is one Path on a viewBox-sized Canvas inside a Viewbox.
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Shapes;
+using Avalonia.Data;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace Gp200.Replica;
+
+internal static class Icons
+{
+    // Rail, viewBox 24, rendered 20, stroke 1.6
+    internal const string Editor = "M2 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M18 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M11 7.5h2a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-2a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 11 7.5zM6 12h3.5M14.5 12H18";
+    internal const string Nam = "M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM7.5 13l2-4 2.5 7 2-9 2.5 6";
+    internal const string Ir = "M3 18h18M6 18V5M10 18v-8M14 18v-5M18 18v-2";
+    internal const string SnapTone = "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 4v2M12 18v2M4 12h2M18 12h2";
+    internal const string FxLab = "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9";
+    internal const string Footswitch = "M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zM8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0";
+    internal const string Drums = "M4 8a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8";
+    internal const string Settings = "M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
+    internal const string Profile = "M5 7h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM7 11h4M7 14h2M14.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0";
+    internal const string Firmware = "M12 15V4M7.5 8.5L12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3";
+
+    // Header and library, viewBox 16 (presets toggle 16 px; library/buttons 14 px; stroke 1.5)
+    internal const string PresetsToggle = "M3.5 2.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6 2.5v11";
+    internal const string PresetsPane = "M3.5 2.5H6v11H3.5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z";
+    internal const string Backup = "M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3M8 5v3.2l2 1.3";
+    internal const string HideLibrary = "M8 4L4 8l4 4M12.5 4l-4 4 4 4";
+    internal const string Pedal = "M3.5 3.5h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM3.8 8a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0M9.4 8a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0";
+    internal const string Laptop = "M4 3.5h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM1.5 12.5h13";
+    internal const string More = "M2.5 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M6.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M10.9 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0";
+
+    // Other
+    internal const string SelectChevron = "M1 1l4 4 4-4";         // viewBox 10x6
+    internal const string BankChevron = "M6 4l4 4-4 4";          // viewBox 16, rendered 10
+    internal const string ZoomMinus = "M9 14h10";                 // viewBox 28
+    internal const string ZoomPlus = "M9 14h10M14 9v10";          // viewBox 28
+
+    /// <summary>
+    /// A line icon: <paramref name="data"/> drawn in a <paramref name="viewBox"/> square, rendered at
+    /// <paramref name="size"/>. The stroke follows the hosting control's foreground unless <paramref name="brush"/>
+    /// is given; <paramref name="filled"/> fills instead of stroking (dots, panes).
+    /// </summary>
+    internal static Control Make(string data, double size, double viewBox = 16, double stroke = 1.5, IBrush? brush = null, bool filled = false, double? viewHeight = null, double? height = null)
+    {
+        var path = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse(data),
+            StrokeThickness = filled ? 0 : stroke,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round,
+        };
+        if (brush is not null)
+        {
+            if (filled) path.Fill = brush; else path.Stroke = brush;
+        }
+        else
+        {
+            // Follow the button/presenter foreground so hover, disabled and primary states recolour the icon.
+            var binding = new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor) { AncestorType = typeof(ContentPresenter) }, FallbackValue = UiTheme.Text2 };
+            path.Bind(filled ? Shape.FillProperty : Shape.StrokeProperty, binding);
+        }
+        var canvas = new Canvas { Width = viewBox, Height = viewHeight ?? viewBox, Children = { path } };
+        return new Viewbox
+        {
+            Width = size, Height = height ?? size, Stretch = Stretch.Uniform, Child = canvas,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+    }
+
+    /// <summary>Rail icon: viewBox 24, 20 px, stroke 1.6.</summary>
+    internal static Control Rail(string data) => Make(data, 20, 24, 1.6);
+}
