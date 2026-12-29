@@ -28,7 +28,7 @@ and finish the small visual items left by the redesign, then a final visual pass
 - T4 S1-S4 IR and SnapTone areas (`IrWindow`, `SnapToneImportWindow`). Route: worker, worktree `.worktrees/ir`.
 - T5 S1-S4 Settings, Profile and Footswitch areas (`SettingsWindow`, `DeviceProfilePanel`,
   `SceneFootswitchSettings`). Route: worker, worktree `.worktrees/settings`.
-- T6 S5 redesign leftovers. Route: inline (parent).
+- T6 S5 redesign leftovers. Route: inline (parent). Commits 56015a1, 72e0371.
 - T7 Merge the worker branches, full test run, review. Route: inline.
 - T8 S6 visual pass and hardware test. Route: inline with the user.
 
@@ -39,3 +39,11 @@ and finish the small visual items left by the redesign, then a final visual pass
   dispatches each rail area to a partial method `Open<Area>Area(ref bool opened)` that each area implements in its
   own file under `Mac/UI/Areas/<Area>/` (`partial class EditorWindow`), so parallel workers never edit shared files.
   Firmware BIN verification / post-update check were proposed but not confirmed by the user: out of scope here.
+- **L3** (T6 56015a1, 72e0371): inline pedal rename (double-click or menu; Enter renames, Escape/leaving cancels;
+  `ILibraryHost.AskNameAsync` removed), amber `ListBoxItem` selection app-wide, status line as a polite live region,
+  Dual Chain Alt+Left/Right crossing groups (start -> A, lanes -> end; back: end -> A, lanes -> start) with
+  announcements, drop zones after the last block of every group, scene JSON lookup on a background task with redraw.
+  RED observed for inline rename, live region and amber selection; the Alt-arrow and group-end tests failed at compile
+  time (missing DropAtGroupEnd), so the Alt-arrow assertion itself was not seen failing. Mac.Tests 89/89, 0 warnings.
+  The workers run as background Pi processes (`subagent_run` cannot target the editor repo from this session:
+  "Foreign repository launch requires an interactive parent session").
