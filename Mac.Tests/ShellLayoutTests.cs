@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
+using Avalonia.LogicalTree;
 using Xunit;
 
 namespace Gp200.Replica;
@@ -75,7 +76,7 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Ajustes", "Perfil"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Ajustes", "Perfil", "Firmware"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -99,6 +100,22 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var pill = Named<TextBlock>(window, "ConnectionPill");
         Assert.Equal("GP-200 desconectada", pill.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_new_firmware_or_editor_release_shows_a_status_bar_button()
+    {
+        var window = Open(1440, 900);
+        Assert.False(window.UpdateBanner.IsVisible);
+        window.ShowUpdateNotice(new UpdateNotice(null, new EditorRelease(new Version(0, 9, 0), "0.9.0", "https://example.invalid"), false, false));
+        Assert.True(window.UpdateBanner.IsVisible);
+        Assert.Equal("Nueva versión del editor de Goaltoday: 0.9.0", window.UpdateBanner.Content);
+        window.ShowUpdateNotice(new UpdateNotice(UpdateFeed.FirmwareFrom("GP200_Custom_0.9.0.html"), null, false, false));
+        Assert.Equal("Nuevo firmware disponible: Custom 0.9.0", window.UpdateBanner.Content);
+        window.ShowUpdateNotice(new UpdateNotice(null, null, false, false));
+        Assert.False(window.UpdateBanner.IsVisible);
+        Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Firmware");
         window.Close();
     }
 }

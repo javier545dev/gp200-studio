@@ -76,6 +76,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
         HookLanguageButton();
         HookUsbMeter();
+        HookUpdateBanner();
+        if (autoConnect) Opened += (_, _) => _ = CheckForUpdatesAsync();
         connectionPill.Text = MacText.T("GP-200 desconectada");
         connectionDot.Fill = UiTheme.Text3;
         // Cmd +/−/0 zoom the signal flow from anywhere in the window.
@@ -189,7 +191,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         body.Children.Add(main);
         root.Children.Add(body);
 
-        var statusBar = new Grid { Name = "StatusBar", ColumnDefinitions = new ColumnDefinitions("*,Auto"), Background = UiTheme.Surface1 };
+        var statusBar = new Grid { Name = "StatusBar", ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Background = UiTheme.Surface1 };
+        (UpdateBanner.Parent as Panel)?.Children.Remove(UpdateBanner); // reused across shell rebuilds
+        Grid.SetColumn(UpdateBanner, 1);
+        statusBar.Children.Add(UpdateBanner);
         status.Margin = new Thickness(16, 0);
         status.VerticalAlignment = VerticalAlignment.Center;
         status.FontSize = 12;
@@ -197,7 +202,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         status.TextTrimming = TextTrimming.CharacterEllipsis;
         statusBar.Children.Add(status);
         var dsp = new TextBlock { Text = MacText.T("Carga de DSP: en la pantalla de la GP-200"), Foreground = UiTheme.Text3, FontSize = 12, Margin = new Thickness(16, 0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(dsp, 1);
+        Grid.SetColumn(dsp, 2);
         statusBar.Children.Add(dsp);
         var statusBorder = new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = statusBar };
         Grid.SetRow(statusBorder, 2);
@@ -231,8 +236,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     [
         ("Editor", "◎", null), ("NAM", "∿", "Mx42NamWindow"), ("IR", "▥", "IrWindow"), ("SnapTone", "◉", "SnapToneImportWindow"),
         ("FX Lab", "⚗", "FxLabWindow"), ("Footswitch", "⊙", "SceneFootswitchSettings"), ("Batería", "◍", "DrumGridWindow"),
-        ("Ajustes", "⚙", "SettingsWindow"), ("Perfil", "▣", "DeviceProfilePanel"),
+        ("Ajustes", "⚙", "SettingsWindow"), ("Perfil", "▣", "DeviceProfilePanel"), ("Firmware", "⇪", FirmwareArea),
     ];
+    const string FirmwareArea = "FirmwareWindow";
 
     Control BuildRail()
     {
@@ -252,7 +258,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             };
             Avalonia.Automation.AutomationProperties.SetName(button, label);
             ToolTip.SetTip(button, shown);
-            if (window is not null) button.Click += async (_, _) => await ShowUnavailableWindowAsync(window);
+            if (window == FirmwareArea) button.Click += (_, _) => OpenFirmware();
+            else if (window is not null) button.Click += async (_, _) => await ShowUnavailableWindowAsync(window);
             rail.Children.Add(button);
         }
         return new Border { Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail };
@@ -437,6 +444,96 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         }
         meteredFlow?.SetUsbAudio(false);
         if (libraryPanel is not null) _ = libraryPanel.RefreshPedalSafeAsync();
+    }
+
+    // ---------- Firmware and update notices ----------
+    internal readonly Button UpdateBanner = new()
+    {
+        Name = "UpdateBanner", IsVisible = false, FontSize = 12, Padding = new Thickness(10, 2), Margin = new Thickness(8, 0),
+        VerticalAlignment = VerticalAlignment.Center, Background = UiTheme.AccentBg, Foreground = UiTheme.Accent,
+    };
+    UpdateChecker? updates;
+    UpdateNotice? notice;
+    UpdateChecker Updates => updates ??= new UpdateChecker();
+
+    void OpenFirmware() => new FirmwareWindow(new FirmwareHost(this)).Show(this);
+
+    /// <summary>Checks Goaltoday's firmware and editor releases at launch (at most once a day), off the UI thread.</summary>
+    async Task CheckForUpdatesAsync()
+    {
+        var found = await Task.Run(() => Updates.CheckAsync(force: false));
+        if (found is not null) ShowUpdateNotice(found);
+    }
+
+    internal void ShowUpdateNotice(UpdateNotice found)
+    {
+        notice = found;
+        string? text = found.Firmware is { } firmware ? $"{MacText.T("Nuevo firmware disponible:")} {firmware.Label}"
+            : found.Editor is { } editor ? $"{MacText.T("Nueva versión del editor de Goaltoday:")} {editor.Tag}" : null;
+        UpdateBanner.Content = text;
+        UpdateBanner.IsVisible = text is not null;
+        if (found.NotifyFirmware && found.Firmware is not null) Notify($"{MacText.T("Nuevo firmware disponible:")} {found.Firmware.Label}");
+        if (found.NotifyEditor && found.Editor is not null) Notify($"{MacText.T("Nueva versión del editor de Goaltoday:")} {found.Editor.Tag}");
+    }
+
+    void HookUpdateBanner() => UpdateBanner.Click += (_, _) =>
+    {
+        if (notice?.Firmware is not null) OpenFirmware();
+        else if (notice?.Editor is { } editor) Launch(editor.Url);
+    };
+
+    /// <summary>macOS notification; the text travels as an argument, never inside the script.</summary>
+    static void Notify(string text)
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        try
+        {
+            var info = new System.Diagnostics.ProcessStartInfo("osascript") { UseShellExecute = false };
+            foreach (var a in new[] { "-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"GP-200\"", "-e", "end run", text }) info.ArgumentList.Add(a);
+            System.Diagnostics.Process.Start(info)?.Dispose();
+        }
+        catch (System.ComponentModel.Win32Exception) { /* no notification */ }
+    }
+
+    static void Launch(string target, string? application = null)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo("open") { UseShellExecute = false };
+        if (application is not null) { info.ArgumentList.Add("-a"); info.ArgumentList.Add(application); }
+        info.ArgumentList.Add(target);
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(info)!;
+            process.WaitForExit(5000);
+            // Chrome missing: fall back to the default browser.
+            if (application is not null && process.ExitCode != 0) Launch(target);
+        }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    /// <summary>Valeton's official GP-200 software in /Applications or ~/Applications, if installed.</summary>
+    static string? FindValetonApp()
+    {
+        string[] roots = ["/Applications", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications")];
+        return roots.Where(Directory.Exists)
+            .SelectMany(r => Directory.EnumerateDirectories(r, "*.app", new EnumerationOptions { IgnoreInaccessible = true }))
+            .FirstOrDefault(app =>
+            {
+                string name = Path.GetFileNameWithoutExtension(app).Replace(" ", "", StringComparison.Ordinal);
+                return (name.Contains("GP-200", StringComparison.OrdinalIgnoreCase) || name.Contains("GP200", StringComparison.OrdinalIgnoreCase) || name.Contains("Valeton", StringComparison.OrdinalIgnoreCase))
+                    && !name.Contains("Replica", StringComparison.OrdinalIgnoreCase) && !name.Contains("Mac", StringComparison.Ordinal);
+            });
+    }
+
+    sealed class FirmwareHost(EditorWindow window) : IFirmwareHost
+    {
+        public UpdateChecker Updates => window.Updates;
+        public string PedalState => window.live is null ? MacText.T("No conectada")
+            : CatalogRuntime.Current.IsMx42 ? MacText.T("Conectada · responde el firmware Custom") : MacText.T("Conectada · firmware de fábrica o perfil estándar");
+        public string DownloadRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Firmware");
+        public string? ValetonApp { get; } = FindValetonApp();
+        public Task<string> GetAsync(Uri uri, CancellationToken token) => UpdateFeed.GetAsync(uri, token);
+        public async Task<string?> BackupAllAsync() => window.libraryPanel is { } panel ? await panel.BackupAsync() : null;
+        public void Launch(string target, string? application = null) => EditorWindow.Launch(target, application);
     }
 
     // ---------- ILibraryHost ----------

@@ -126,8 +126,14 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
 
     internal string? LastError { get; private set; }
 
-    internal FirmwareRelease InstalledFirmware =>
-        UpdateFeed.FirmwareFrom(Load().InstalledFirmware ?? "") ?? UpdateFeed.FirmwareFrom(AppVersion.TargetFirmwareFile)!;
+    /// <summary>The version the user marked as installed, or null when never marked.</summary>
+    internal FirmwareRelease? MarkedFirmware => UpdateFeed.FirmwareFrom(Load().InstalledFirmware ?? "");
+
+    /// <summary>Baseline for notices: the marked version, else the firmware this port targets.</summary>
+    internal FirmwareRelease InstalledFirmware => MarkedFirmware ?? UpdateFeed.FirmwareFrom(AppVersion.TargetFirmwareFile)!;
+
+    /// <summary>Newest patcher seen by the last successful check (newer or not).</summary>
+    internal FirmwareRelease? LatestFirmware { get; private set; }
 
     internal void MarkInstalled(FirmwareRelease release) => Save(Load() with { InstalledFirmware = release.FileName });
 
@@ -150,6 +156,7 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
             return null;
         }
         LastError = null;
+        LatestFirmware = firmware;
         var newFirmware = firmware is not null && firmware > InstalledFirmware ? firmware : null;
         var newEditor = editor is not null && editor.Version > AppVersion.UpstreamEditor ? editor : null;
         var notice = new UpdateNotice(newFirmware, newEditor,
