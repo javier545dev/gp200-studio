@@ -76,7 +76,7 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Firmware", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -296,7 +296,7 @@ public sealed class ShellLayoutTests
         var rail = Named<Control>(window, "AreaRail");
         double Top(Control c) => c.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
         Assert.Equal(6, Top(Area(rail, "Editor")), 1);
-        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Firmware", "Perfil", "Ajustes"];
+        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"];
         for (int i = 1; i < order.Length; i++) Assert.True(Top(Area(rail, order[i])) > Top(Area(rail, order[i - 1])), order[i]);
         foreach (var name in order)
         {
@@ -312,7 +312,7 @@ public sealed class ShellLayoutTests
         double Bottom(string name) => Top(Area(rail, name)) + 50;
         Assert.InRange(Top(rules[0]), Bottom("Editor"), Top(Area(rail, "NAM")));
         Assert.InRange(Top(rules[1]), Bottom("FX Lab"), Top(Area(rail, "Footswitch")));
-        Assert.InRange(Top(rules[2]), Bottom("Batería"), Top(Area(rail, "Firmware")));
+        Assert.InRange(Top(rules[2]), Bottom("Batería"), Top(Area(rail, "Efectos")));
         // User (L7 of visual-close, again 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         Assert.Equal(rail.Bounds.Height - 6, Top(Area(rail, "Ajustes")) + 50, 1);
         Assert.Equal(Top(Area(rail, "Ajustes")) - 2, Top(Area(rail, "Perfil")) + 50, 1);

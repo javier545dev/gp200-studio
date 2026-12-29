@@ -191,7 +191,7 @@ public sealed class AreaNavigationTests
     {
         var shell = new Shell();
         var window = shell.Window;
-        string[] order = ["Mx42NamWindow", "IrWindow", "SnapToneImportWindow", "FxLabWindow", "SceneFootswitchSettings", "DrumGridWindow", "FirmwareWindow", "DeviceProfilePanel"];
+        string[] order = ["Mx42NamWindow", "IrWindow", "SnapToneImportWindow", "FxLabWindow", "SceneFootswitchSettings", "DrumGridWindow", "EffectsWindow", "FirmwareWindow"];
         for (int i = 0; i < order.Length; i++)
         {
             Press(window, Key.D2 + i, KeyModifiers.Meta);

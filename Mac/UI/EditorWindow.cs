@@ -282,12 +282,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     // Fable review R6: the artboard's order, all stacked from the top; a rule follows Editor, FX Lab and Batería.
-    // Firmware is not in the artboard: it closes the last group.
+    // Firmware is not in the artboard: it closes the last group, right under "Efectos" (odd/tasks/effects-area.md S1).
     static readonly (string Label, string Icon, string? Window)[] Areas =
     [
         ("Editor", Icons.Editor, null), ("NAM", Icons.Nam, "Mx42NamWindow"), ("IR", Icons.Ir, "IrWindow"), ("SnapTone", Icons.SnapTone, "SnapToneImportWindow"),
         ("FX Lab", Icons.FxLab, "FxLabWindow"), ("Footswitch", Icons.Footswitch, "SceneFootswitchSettings"), ("Batería", Icons.Drums, "DrumGridWindow"),
-        ("Firmware", Icons.Firmware, FirmwareArea),
+        ("Efectos", Icons.Effects, EffectsAreaWindow.WindowKey), ("Firmware", Icons.Firmware, FirmwareArea),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, "SettingsWindow"),
     ];
@@ -1171,7 +1171,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 (module, target) => Guard(() => MoveBlock(module, target)),
                 this,
                 ScenesFor(current),
-                (module, algorithm) => Guard(() => Edit(document => document.SetAlgorithm(module, algorithm))));
+                SetModel);
             workspace.Firmware = Firmware;
             workspace.FlowCreated += AttachFlow;
             // The chain was rebuilt: show the scene the bar has selected again, or go back to BASE for another preset.
@@ -1192,6 +1192,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     void SelectModule(byte module) { selectedModule = module; RenderDocument(); }
+
+    /// <summary>The model change path of the effect picker and the "Efectos" area: one undoable (or live) edit.</summary>
+    void SetModel(byte module, AlgorithmInfo algorithm) => Guard(() => Edit(document => document.SetAlgorithm(module, algorithm)));
 
     void SetParameter(byte module, int slot, float value)
     {
@@ -1914,6 +1917,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case "DrumGridWindow": CreateDrumArea(ref view); break;
             case "SettingsWindow": CreateSettingsArea(ref view); break;
             case "DeviceProfilePanel": CreateProfileArea(ref view); break;
+            case EffectsAreaWindow.WindowKey: CreateEffectsArea(ref view); break;
             case FirmwareArea: view = CreateFirmwareArea(); break;
         }
         return view;
@@ -1927,6 +1931,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     partial void CreateDrumArea(ref AreaView? view);
     partial void CreateSettingsArea(ref AreaView? view);
     partial void CreateProfileArea(ref AreaView? view);
+    partial void CreateEffectsArea(ref AreaView? view);
 
     // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
     AreaView? activeArea;
