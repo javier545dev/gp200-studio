@@ -10,6 +10,8 @@ namespace Gp200.Replica;
 internal sealed class RotaryKnob : Slider
 {
     internal int? PeqWord { get; init; }
+    /// <summary>Colour of the value arc: the block's category colour, amber when a scene changes the value.</summary>
+    internal IBrush ArcBrush { get; set; } = Accent;
     Point origin;
     double initial;
     bool dragging;
@@ -130,23 +132,33 @@ internal sealed class RotaryKnob : Slider
     public override void Render(DrawingContext context)
     {
         base.Render(context);
+        // Artboard 04 .knob (60x60 viewBox): track arc r 23 from 135° to 405°, value arc in the category colour, cap r 15, pointer r 6-13.
         // Render works in local coordinates: Bounds.Center is in the parent's space and shifts the drawing.
         var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
-        var radius = Math.Max(4, Math.Min(Bounds.Width, Bounds.Height) * .34);
+        var scale = Math.Max(.2, Math.Min(Bounds.Width, Bounds.Height) / 60);
         context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
-        for (var index = 0; index <= 10; index++)
-        {
-            var angle = (135 + index * 27) * Math.PI / 180;
-            context.DrawLine(new Pen(Ring, 1.4), At(radius + 8, angle), At(radius + 12, angle));
-        }
-        context.DrawEllipse(Brush.Parse("#060A0F"), null, new Point(center.X, center.Y + 3), radius + 4, radius + 4);
-        context.DrawEllipse(Brush.Parse("#1E2731"), new Pen(Ring, 1), center, radius, radius);
         var fraction = Maximum > Minimum ? Math.Clamp((Value - Minimum) / (Maximum - Minimum), 0, 1) : 0;
-        var angleAtValue = (135 + fraction * 270) * Math.PI / 180;
-        context.DrawLine(new Pen(IsEnabled ? Accent : Ring, 3), At(radius * .43, angleAtValue), At(radius * .79, angleAtValue));
+        var angleAtValue = 135 + fraction * 270;
+        context.DrawGeometry(null, new Pen(UiTheme.Line2, 5 * scale, lineCap: PenLineCap.Round), Arc(23 * scale, 135, 405));
+        if (angleAtValue > 135.5)
+            context.DrawGeometry(null, new Pen(IsEnabled ? ArcBrush : Ring, 5 * scale, lineCap: PenLineCap.Round), Arc(23 * scale, 135, angleAtValue));
+        context.DrawEllipse(UiTheme.Surface3, new Pen(UiTheme.Line2, 1), center, 15 * scale, 15 * scale);
+        context.DrawLine(new Pen(UiTheme.Text, 2.5 * scale, lineCap: PenLineCap.Round), At(6 * scale, angleAtValue), At(13 * scale, angleAtValue));
         if (IsKeyboardFocusWithin)
-            context.DrawEllipse(null, new Pen(Accent, 1), center, radius + 16, radius + 16);
+            context.DrawEllipse(null, new Pen(UiTheme.Text2, 1), center, 29.5 * scale, 29.5 * scale);
 
-        Point At(double distance, double angle) => new(center.X + Math.Cos(angle) * distance, center.Y + Math.Sin(angle) * distance);
+        Point At(double distance, double degrees) =>
+            new(center.X + Math.Cos(degrees * Math.PI / 180) * distance, center.Y + Math.Sin(degrees * Math.PI / 180) * distance);
+        Geometry Arc(double radius, double from, double to)
+        {
+            var geometry = new StreamGeometry();
+            using (var path = geometry.Open())
+            {
+                path.BeginFigure(At(radius, from), false);
+                path.ArcTo(At(radius, to), new Size(radius, radius), 0, to - from > 180, SweepDirection.Clockwise);
+                path.EndFigure(false);
+            }
+            return geometry;
+        }
     }
 }
