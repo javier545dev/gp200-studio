@@ -44,5 +44,16 @@ internal static partial class MacText
         ["¿Guardar el banco de forma permanente en la GP-200? Patrones modificados: {0}. No apagues la GP-200."] =
             "Save the bank permanently on the GP-200? Changed patterns: {0}. Keep the GP-200 on.",
         ["GP-200 · Banco guardado y verificado"] = "GP-200 · Bank saved and verified",
+        // Area window layout (odd/tasks/area-polish.md T4)
+        ["Edita los 100 ritmos de la batería; «Guardar banco» los graba en la pedalera."] =
+            "Edit the 100 drum rhythms; \"Save bank\" stores them on the pedal.",
+        ["Ritmo"] = "Rhythm",
+        ["Duración y tempo"] = "Length and tempo",
+        ["Golpe seleccionado"] = "Selected hit",
+        ["Rejilla"] = "Grid",
+        ["Conectada"] = "Connected",
+        ["No conectada"] = "Not connected",
+        ["Sin ritmo cargado. Conecta la GP-200 desde la ventana principal y elige un ritmo arriba."] =
+            "No rhythm loaded. Connect the GP-200 from the main window and choose a rhythm above.",
     };
 }
