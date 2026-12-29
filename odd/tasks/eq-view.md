@@ -26,3 +26,4 @@ Branch `feat/macos-port`.
 - **L1** (user, 2026-12-29): "para el modulo de EQ podemos implementar un diseño mas acorde al EQ"
 - **L2** (user, 2026-12-29): "los controles estan de mas pudiendo usar las mismas ondas". Decision: remove the band faders; the curve points carry the value labels, focus (Tab), keyboard (arrows, Shift, Home) and double-click reset; the scene-changed band is amber; the graph takes the freed height.
 - **L3** (user, 2026-12-29): "el controlador de volumen ocupa la altura del EQ grafico". Decision: the non-band parameters (Volume/level) of an EQ become vertical faders as tall as the graph, beside it on the right, instead of small knob cards.
+- **L4** (fa8f47d, merged): faders removed; band labels and values on the curve points ("125Hz · 0"), Volume as a vertical fader as tall as the plot. Checked on screen.

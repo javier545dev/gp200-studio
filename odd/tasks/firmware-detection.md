@@ -44,3 +44,4 @@ Branch `feat/macos-port`. Evidence: `odd/tasks/firmware-detection-investigation.
   to save unsaved local documents first, disconnect the live session before relaunching; NotDetected never writes
   Stock: it only turns Custom features off for the session; only a valid HELLO may switch the stored profile to MX42,
   and a manual Stock/Custom override is never rewritten.
+- **L4** (fix 343f755, merged): restart only when idle with confirmation, unsaved prompt and live session released first; NotDetected never writes the stored profile; only a valid HELLO switches Automático to MX42. Mac 424/424, Ai 61/61, Core 12/12, 0 warnings. Perfil view checked on screen (Automático / Stock / Custom, card "Detectado": "Sin detectar · conecta la GP-200"). Open: hardware checks D.5 of the investigation.
