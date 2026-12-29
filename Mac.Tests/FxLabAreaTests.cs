@@ -1,6 +1,10 @@
 using System.Buffers.Binary;
 using System.Text;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -108,8 +112,8 @@ public sealed class FxLabAreaTests : IDisposable
         Assert.Equal("Cargar FX Lab", window.Title);
         Assert.Equal(1, host.Reads);
         foreach (var name in new[] { "FxLabBrowse", "FxLabRefresh", "FxLabInstall" }) Named<Button>(window, name);
-        Assert.Equal("Solo disponibles", Named<CheckBox>(window, "FxLabAvailableOnly").Content);
-        Assert.True(Named<CheckBox>(window, "FxLabAvailableOnly").IsChecked);
+        Assert.Equal("Solo disponibles", Named<ToggleButton>(window, "FxLabAvailableOnly").Content);
+        Assert.True(Named<ToggleButton>(window, "FxLabAvailableOnly").IsChecked);
         Named<TextBox>(window, "FxLabFilter");
         Assert.Equal("Elige un archivo .fxlab", Named<TextBlock>(window, "FxLabFile").Text);
         Assert.Equal("El preset activo reserva sus efectos también en bypass.", Status(window));
@@ -117,7 +121,7 @@ public sealed class FxLabAreaTests : IDisposable
         Assert.Equal("3 / 4", Named<TextBlock>(window, "FxLabCount").Text);
         Assert.False(Named<Button>(window, "FxLabInstall").IsEnabled);
 
-        Named<CheckBox>(window, "FxLabAvailableOnly").IsChecked = false;
+        Named<ToggleButton>(window, "FxLabAvailableOnly").IsChecked = false;
         Click(window, "FxLabRefresh");
         await window.Idle();
         Assert.Equal("4 / 4", Named<TextBlock>(window, "FxLabCount").Text);
@@ -252,14 +256,14 @@ public sealed class FxLabAreaTests : IDisposable
     public async Task Text_switches_between_spanish_and_english()
     {
         var (spanish, _) = await Open();
-        Assert.Equal("Instalar efecto", Named<Button>(spanish, "FxLabInstall").Content);
-        Assert.Equal("Actualizar", Named<Button>(spanish, "FxLabRefresh").Content);
+        Assert.Equal("Instalar", Named<Button>(spanish, "FxLabInstall").Content);
+        Assert.Equal("Actualizar", AutomationProperties.GetName(Named<Button>(spanish, "FxLabRefresh")));
 
         var (english, _) = await Open(language: "en");
         Assert.Equal("Load FX Lab", english.Title);
-        Assert.Equal("Install effect", Named<Button>(english, "FxLabInstall").Content);
-        Assert.Equal("Refresh", Named<Button>(english, "FxLabRefresh").Content);
-        Assert.Equal("Available only", Named<CheckBox>(english, "FxLabAvailableOnly").Content);
+        Assert.Equal("Install", Named<Button>(english, "FxLabInstall").Content);
+        Assert.Equal("Refresh", AutomationProperties.GetName(Named<Button>(english, "FxLabRefresh")));
+        Assert.Equal("Available only", Named<ToggleButton>(english, "FxLabAvailableOnly").Content);
         Assert.Equal("The active preset reserves its effects even in bypass.", Status(english));
     }
 
@@ -276,11 +280,80 @@ public sealed class FxLabAreaTests : IDisposable
         // Refresh lives in the header, next to the connection chip.
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "FxLabRefresh");
         Assert.True(Named<Border>(window, "AreaChip").IsVisible);
-        Assert.False(Named<TextBlock>(window, "FxLabEmpty").IsVisible);
+        Assert.False(Named<Border>(window, "FxLabEmpty").IsVisible);
 
+        // Fable F9: the kit's empty state with the FX Lab icon and a Refresh action, disabled while offline (K6.5).
         var (offline, _) = await Open(new Host { Connected = false });
-        var empty = Named<TextBlock>(offline, "FxLabEmpty");
+        var empty = Named<Border>(offline, "FxLabEmpty");
         Assert.True(empty.IsVisible);
-        Assert.Equal("Conecta la GP-200 y pulsa Actualizar para leer los destinos FX Lab.", empty.Text);
+        var texts = empty.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Ningún destino leído", texts);
+        Assert.Contains("Conecta la GP-200 y actualiza.", texts);
+        Assert.Single(empty.GetLogicalDescendants().OfType<Viewbox>(), v => v.Width == 20);
+        var action = Assert.Single(empty.GetLogicalDescendants().OfType<Button>());
+        Assert.Equal("Actualizar", AutomationProperties.GetName(action));
+        Assert.Contains("primary", action.Classes);
+        Assert.False(action.IsEnabled);
+    }
+
+    // Fable 2.4 F1-F8, F10: header, package card, notice, toggle on the label row, the table is the card with its
+    // header inside, Install in the footer with the progress bar, tx2 status, row colours, 780×640.
+    [AvaloniaFact]
+    public async Task Follows_the_review_composition_with_the_table_as_the_card_and_install_in_the_footer()
+    {
+        var (window, _) = await Open();
+        Assert.Equal("FX Lab", Named<TextBlock>(window, "AreaTitle").Text);
+        Assert.Equal("Instala un paquete .fxlab en un destino de la pedalera", Named<TextBlock>(window, "AreaSubtitle").Text);
+        Assert.Equal(20, Named<Viewbox>(window, "AreaIcon").Width);
+        Assert.Equal(780, window.Width);
+        Assert.Equal(640, window.Height);
+
+        var refresh = Named<Button>(window, "FxLabRefresh");
+        Assert.DoesNotContain("primary", refresh.Classes);
+        Assert.Equal(14, Assert.Single(refresh.GetLogicalDescendants().OfType<Viewbox>()).Width);
+
+        var footer = Named<Border>(window, "AreaFooter");
+        Assert.True(footer.IsVisible);
+        Assert.Contains(footer.GetLogicalDescendants().OfType<Button>(), b => b.Name == "FxLabInstall");
+        Assert.Contains(footer.GetLogicalDescendants().OfType<ProgressBar>(), b => b.Name == "FxLabProgress");
+
+        var file = Named<TextBlock>(window, "FxLabFile");
+        Assert.Equal(12.5, file.FontSize);
+        Assert.Equal(FontWeight.SemiBold, file.FontWeight);
+        Assert.Same(UiTheme.Text, file.Foreground);
+        var details = Named<TextBlock>(window, "FxLabDetails");
+        Assert.Equal(11.5, details.FontSize);
+        Assert.Same(UiTheme.Text2, details.Foreground);
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Instala solo paquetes de fuentes de confianza.");
+
+        var toggle = Named<ToggleButton>(window, "FxLabAvailableOnly");
+        Assert.Contains("toggle", toggle.Classes);
+
+        // The list is itself the card: one frame (s1, radius 10, no padding) holding the header row and the rows.
+        var list = Named<ListBox>(window, "FxLabList");
+        Assert.Empty(list.Styles);
+        var frames = list.GetLogicalAncestors().OfType<Border>().Where(b => b.BorderThickness != default && b.CornerRadius != default).ToList();
+        var table = Assert.Single(frames);
+        Assert.Equal(new Thickness(0), table.Padding);
+        Assert.Same(UiTheme.Surface1, table.Background);
+        Assert.Equal(new CornerRadius(10), table.CornerRadius);
+        var headers = table.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Destino", headers);
+        Assert.Contains("Estado", headers);
+
+        // Status column: Live for free, tx2 for occupied (replace), tx3 for unavailable; no row opacity.
+        toggle.IsChecked = false;
+        TextBlock State(string label) => list.Items.OfType<ListBoxItem>().Single(i => ((FxLabSlot)i.Tag!).Label.StartsWith(label, StringComparison.Ordinal))
+            .GetLogicalDescendants().OfType<TextBlock>().Last();
+        Assert.Same(UiTheme.Live, State("005").Foreground);
+        Assert.Same(UiTheme.Text2, State("006").Foreground);
+        Assert.Same(UiTheme.Text3, State("007").Foreground);
+        Assert.All(list.Items.OfType<ListBoxItem>(), i => Assert.Equal(1, i.Opacity));
+        Assert.True(Named<TextBlock>(window, "FxLabCount").Parent is Border { IsVisible: true });
+
+        // Offline is not an error: tx2 status, and the count chip stays hidden until destinations are read.
+        var (offline, _) = await Open(new Host { Connected = false });
+        Assert.Same(UiTheme.Text2, Named<TextBlock>(offline, "FxLabStatus").Foreground);
+        Assert.True(Named<TextBlock>(offline, "FxLabCount").Parent is Border { IsVisible: false });
     }
 }

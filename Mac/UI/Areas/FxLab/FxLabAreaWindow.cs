@@ -1,9 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 
 namespace Gp200.Replica;
@@ -15,26 +14,27 @@ namespace Gp200.Replica;
 internal sealed class FxLabAreaWindow : AreaWindow
 {
     readonly IFxLabHost host;
-    readonly ListBox list = new() { Name = "FxLabList" };
+    readonly ListBox list = new() { Name = "FxLabList", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0) };
     readonly TextBox filter = new() { Name = "FxLabFilter" };
-    readonly CheckBox compatible = new() { Name = "FxLabAvailableOnly", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock file = new() { Name = "FxLabFile", FontSize = 14, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    readonly TextBlock details = new() { Name = "FxLabDetails", FontSize = 12, Margin = new Thickness(0, 3, 0, 0), Foreground = UiTheme.Text3 };
-    readonly TextBlock status = new() { Name = "FxLabStatus", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    readonly ToggleButton compatible = AreaKit.Toggle(MacText.T("Solo disponibles"));
+    readonly TextBlock file = new() { Name = "FxLabFile", FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock details = new() { Name = "FxLabDetails", FontSize = 11.5, Margin = new Thickness(0, 3, 0, 0), Foreground = UiTheme.Text2, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock status = new() { Name = "FxLabStatus" };
     readonly TextBlock count = new() { Name = "FxLabCount", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Foreground = UiTheme.Text2 };
-    readonly TextBlock empty = new()
-    {
-        Name = "FxLabEmpty", FontSize = 12.5, Foreground = UiTheme.Text3, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), IsHitTestVisible = false,
-    };
-    readonly ProgressBar progress = new() { Name = "FxLabProgress", Margin = new Thickness(0, 0, 0, 10), IsVisible = false, Minimum = 0 };
+    readonly Border countChip;
+    readonly Border empty = new() { Name = "FxLabEmpty", Padding = new Thickness(24) };
+    readonly Button emptyRefresh = AreaKit.Primary(AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Actualizar"), "FxLabEmptyRefresh"));
+    readonly ProgressBar progress = new() { Name = "FxLabProgress", IsVisible = false, Minimum = 0 };
     readonly Button browse = new() { Name = "FxLabBrowse" };
-    readonly Button refresh = new() { Name = "FxLabRefresh" };
+    readonly Button refresh = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Actualizar"), "FxLabRefresh");
     readonly Button load = AreaKit.Primary(new Button { Name = "FxLabInstall" });
     IReadOnlyList<FxLabSlot> targets = [];
     FxLabPackage? package;
     bool busy;
     Task pending = Task.CompletedTask;
+
+    /// <summary>Column widths shared by the table header and every row.</summary>
+    const string Columns = "1.35*,*,94,102";
 
     static string NotConnected => MacText.T("Conecta la GP-200 para usar FX Lab.");
     static string LiveBusy => MacText.T("Espera a que termine la edición en vivo.");
@@ -43,27 +43,23 @@ internal sealed class FxLabAreaWindow : AreaWindow
     internal Task Idle() => pending;
 
     internal FxLabAreaWindow(IFxLabHost host, bool readOnOpen = true)
-        : base("FX Lab", MacText.T("Instala un paquete .fxlab en uno de los destinos FX Lab de la pedalera."), 780, 646)
+        : base("FX Lab", MacText.T("Instala un paquete .fxlab en un destino de la pedalera"), 780, 640, Icons.FxLab)
     {
         this.host = host;
         Title = MacText.T("Cargar FX Lab"); // window list name; the header shows the short title
         MinWidth = 660; MinHeight = 520;
 
-        refresh.Content = MacText.T("Actualizar");
         browse.Content = MacText.T("Examinar…");
-        load.Content = MacText.T("Instalar efecto");
-        compatible.Content = MacText.T("Solo disponibles");
+        load.Content = MacText.T("Instalar");
+        compatible.Name = "FxLabAvailableOnly";
+        compatible.IsChecked = true;
+        compatible.VerticalAlignment = VerticalAlignment.Center;
         filter.Watermark = MacText.T("Buscar");
-        // Selected destination in amber, like the rest of the editor.
-        list.Styles.Add(new Style(x => x.OfType<ListBoxItem>().Class(":selected").Template().OfType<ContentPresenter>())
-        {
-            Setters = { new Setter(ContentPresenter.BackgroundProperty, UiTheme.AccentBg) },
-        });
         AddHeaderAction(refresh);
 
-        // What you install: the package card.
+        // PACKAGE: file name and details on the left, Browse on the right.
         file.Text = MacText.T("Elige un archivo .fxlab");
-        details.Text = MacText.T("Instala solo paquetes de fuentes de confianza.");
+        details.IsVisible = false;
         var packageRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var labels = new StackPanel { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         labels.Children.Add(file);
@@ -72,46 +68,42 @@ internal sealed class FxLabAreaWindow : AreaWindow
         browse.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(browse, 1);
         packageRow.Children.Add(browse);
+        var notice = AreaKit.Notice(MacText.T("Instala solo paquetes de fuentes de confianza."), onBackground: true);
+        notice.Margin = new Thickness(0, 16, 0, 0);
 
-        // Where it goes: search, filter, column titles and the destinations.
-        var tools = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 0, 0, 12) };
-        tools.Children.Add(filter);
-        compatible.Margin = new Thickness(14, 0, 12, 0);
+        // DESTINATIONS: the label row with the filter switch and the count, the search, then the table (the table is the card).
+        var labelRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 16, 0, 6) };
+        var destinationsLabel = AreaKit.SectionLabel(MacText.T("Destinos"));
+        destinationsLabel.VerticalAlignment = VerticalAlignment.Center;
+        labelRow.Children.Add(destinationsLabel);
         Grid.SetColumn(compatible, 1);
-        tools.Children.Add(compatible);
-        var countChip = AreaKit.ChipBorder(count);
+        labelRow.Children.Add(compatible);
+        countChip = AreaKit.ChipBorder(count);
+        countChip.Margin = new Thickness(10, 0, 0, 0);
+        countChip.IsVisible = false;
         Grid.SetColumn(countChip, 2);
-        tools.Children.Add(countChip);
-        var header = Row(MacText.T("Destino"), MacText.T("Instalado"), MacText.T("Capacidad"), MacText.T("Estado"), UiTheme.Text3, header: true);
-        header.Margin = new Thickness(15, 0, 26, 6); // list border 1 + padding 4 + item padding 10
-        var listArea = new Grid();
-        listArea.Children.Add(list);
-        listArea.Children.Add(empty);
-        var targetsCard = new DockPanel();
-        DockPanel.SetDock(tools, Dock.Top);
+        labelRow.Children.Add(countChip);
+        filter.Margin = new Thickness(0, 0, 0, 10);
+
+        var rows = new Grid();
+        rows.Children.Add(list);
+        rows.Children.Add(empty);
+        var tableContent = new DockPanel();
+        var header = AreaKit.TableHeader(Columns, MacText.T("Destino"), MacText.T("Instalado"), MacText.T("Capacidad"), MacText.T("Estado"));
         DockPanel.SetDock(header, Dock.Top);
-        targetsCard.Children.Add(tools);
-        targetsCard.Children.Add(header);
-        targetsCard.Children.Add(listArea);
+        tableContent.Children.Add(header);
+        tableContent.Children.Add(rows);
+        var table = AreaKit.TablePanel(tableContent);
 
-        // The action, right-aligned at the end of the destinations card.
-        var footer = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        footer.Children.Add(progress);
-        footer.Children.Add(AreaKit.Actions(right: true, load));
-        DockPanel.SetDock(footer, Dock.Bottom);
-        targetsCard.Children.Insert(0, footer);
-
-        var page = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*") };
+        var page = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,*") };
         void Place(Control child, int row) { Grid.SetRow(child, row); page.Children.Add(child); }
-        Place(AreaKit.SectionLabel(MacText.T("Paquete")), 0);
-        var packagePanel = AreaKit.Panel(packageRow);
-        packagePanel.Margin = new Thickness(0, 8, 0, 16);
-        Place(packagePanel, 1);
-        Place(AreaKit.SectionLabel(MacText.T("Destinos")), 2);
-        var targetsPanel = AreaKit.Panel(targetsCard);
-        targetsPanel.Margin = new Thickness(0, 8, 0, 0);
-        Place(targetsPanel, 3);
+        Place(AreaKit.Section(MacText.T("Paquete"), packageRow), 0);
+        Place(notice, 1);
+        Place(labelRow, 2);
+        Place(filter, 3);
+        Place(table, 4);
         Body = page;
+        SetFooter(progress, load);
         UseStatus(status);
         ShowConnection();
 
@@ -120,6 +112,7 @@ internal sealed class FxLabAreaWindow : AreaWindow
         compatible.IsCheckedChanged += (_, _) => Fill();
         list.SelectionChanged += (_, _) => Enable();
         refresh.Click += (_, _) => pending = RefreshAsync();
+        emptyRefresh.Click += (_, _) => pending = RefreshAsync();
         browse.Click += (_, _) => pending = ChooseAsync();
         load.Click += (_, _) => pending = InstallAsync();
         // Upstream: the window cannot close while it reads or writes the pedal.
@@ -130,37 +123,33 @@ internal sealed class FxLabAreaWindow : AreaWindow
         if (readOnOpen) pending = RefreshAsync();
     }
 
-    static Grid Row(string destination, string installed, string capacity, string state, IBrush color, bool header = false)
+    /// <summary>One destination row: same columns as the table header; the state colour tells free, occupied or unavailable.</summary>
+    static Grid Row(string destination, string installed, string capacity, string state, IBrush stateColor, bool available)
     {
-        var grid = new Grid();
-        foreach (var width in new[] { new GridLength(1.35, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(94), new GridLength(102) })
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns) };
         foreach (string value in new[] { destination, installed, capacity, state })
         {
             int index = grid.Children.Count;
             var text = new TextBlock
             {
-                Text = value, FontSize = header ? 11 : 12, Margin = new Thickness(0, 2, 6, 2), TextTrimming = TextTrimming.CharacterEllipsis,
-                FontWeight = header ? FontWeight.SemiBold : FontWeight.Normal, Foreground = UiTheme.Text,
+                Text = value, FontSize = 12, Margin = new Thickness(0, 0, 6, 0), TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = !available ? UiTheme.Text3 : index == 2 ? UiTheme.Text2 : index == 3 ? stateColor : UiTheme.Text,
             };
             ToolTip.SetTip(text, value);
-            if (header || index == 2) text.Foreground = UiTheme.Text3;
-            else if (index == 3) text.Foreground = color;
             Grid.SetColumn(text, index);
             grid.Children.Add(text);
         }
         return grid;
     }
 
-    void Message(string text, bool error = false)
-    {
-        status.Foreground = error ? UiTheme.Danger : UiTheme.Accent;
-        status.Text = text;
-    }
+    /// <summary>Status bar text: tx2, danger only for a real error (being offline or busy is not one).</summary>
+    void Message(string text, bool error = false) => SetStatus(text, error);
 
     void Enable()
     {
         browse.IsEnabled = refresh.IsEnabled = filter.IsEnabled = list.IsEnabled = compatible.IsEnabled = !busy;
+        emptyRefresh.IsEnabled = !busy && host.Connected;
         load.IsEnabled = !busy && package is not null && list.SelectedItem is ListBoxItem { IsEnabled: true, Tag: FxLabSlot };
     }
 
@@ -179,22 +168,23 @@ internal sealed class FxLabAreaWindow : AreaWindow
                 !fits ? MacText.T("Sin espacio") : t.CurrentId is not null ? MacText.T("Reemplazar") : MacText.T("Disponible");
             list.Items.Add(new ListBoxItem
             {
-                Tag = t, IsEnabled = available, Opacity = available ? 1 : 0.68,
+                Tag = t, IsEnabled = available,
                 Content = Row(t.Label, t.CurrentName ?? (t.Disabled ? "—" : "Stock"), $"{t.Capacity:N0} B", state,
-                    available && t.CurrentId is null ? UiTheme.Live : UiTheme.Accent),
+                    t.CurrentId is null ? UiTheme.Live : UiTheme.Text2, available),
             });
         }
         count.Text = $"{list.Items.Count} / {targets.Count}";
+        countChip.IsVisible = targets.Count > 0;
         empty.IsVisible = list.Items.Count == 0;
-        empty.Text = targets.Count > 0 ? MacText.T("Ningún destino coincide con la búsqueda. Borra el texto o desmarca Solo disponibles.")
-            : busy ? MacText.T("Leyendo la pedalera…")
-            : host.Connected ? MacText.T("Pulsa Actualizar para leer los destinos FX Lab.")
-            : MacText.T("Conecta la GP-200 y pulsa Actualizar para leer los destinos FX Lab.");
+        empty.Child = targets.Count > 0
+            ? AreaKit.Empty(Icons.FxLab, MacText.T("Ningún destino coincide"), MacText.T("Borra la búsqueda o desactiva Solo disponibles."))
+            : busy ? AreaKit.Empty(Icons.FxLab, MacText.T("Leyendo la pedalera…"), MacText.T("Los destinos FX Lab aparecen al terminar."))
+            : AreaKit.Empty(Icons.FxLab, MacText.T("Ningún destino leído"),
+                host.Connected ? MacText.T("Pulsa Actualizar para leer los destinos FX Lab.") : MacText.T("Conecta la GP-200 y actualiza."), emptyRefresh);
         Enable();
     }
 
-    void ShowConnection() =>
-        SetChip(host.Connected ? MacText.T("GP-200 conectada") : MacText.T("GP-200 desconectada"), host.Connected);
+    void ShowConnection() => SetConnection(host.Connected);
 
     async Task ChooseAsync()
     {
@@ -210,6 +200,7 @@ internal sealed class FxLabAreaWindow : AreaWindow
             file.Text = $"{package.Name}   ·   {package.FileName}";
             ToolTip.SetTip(file, package.FileName);
             details.Text = $"{MacText.T("Capacidad necesaria")}   {package.Stored:N0} B";
+            details.IsVisible = true;
             Message(targets.Count == 0 ? MacText.T("Actualiza para leer la pedalera.") :
                 MacText.T("Elige un destino. El cambio afecta a todos los presets."));
         }
@@ -218,6 +209,7 @@ internal sealed class FxLabAreaWindow : AreaWindow
             file.Text = Path.GetFileName(path);
             ToolTip.SetTip(file, null);
             details.Text = "";
+            details.IsVisible = false;
             Message(error.Message, true);
         }
         Fill();
@@ -230,7 +222,7 @@ internal sealed class FxLabAreaWindow : AreaWindow
         {
             targets = [];
             Fill();
-            Message((success is null ? "" : success + " ") + NotConnected, true);
+            Message((success is null ? "" : success + " ") + NotConnected);
             return;
         }
         busy = true;
@@ -253,8 +245,8 @@ internal sealed class FxLabAreaWindow : AreaWindow
     /// <summary>Refuses (with the reason shown) when the pedal is gone or a live edit is being sent.</summary>
     bool Refused()
     {
-        if (!host.Connected) Message(NotConnected, true);
-        else if (host.Busy) Message(LiveBusy, true);
+        if (!host.Connected) Message(NotConnected);
+        else if (host.Busy) Message(LiveBusy);
         else return false;
         return true;
     }

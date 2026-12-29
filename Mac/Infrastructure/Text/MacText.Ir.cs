@@ -5,7 +5,6 @@ internal static partial class MacText
     // User IR bank window (Mac/UI/Areas/Ir).
     static readonly Dictionary<string, string> CatalogIr = new()
     {
-        ["20 slots User IR · 1024 muestras"] = "20 User IR slots · 1024 samples",
         ["Catálogo IR incompleto: no se habilita la selección de slots ausentes."] = "Incomplete IR catalog: missing slots cannot be selected.",
         ["Conecta la GP-200 para usar el banco IR."] = "Connect the GP-200 to use the IR bank.",
         ["El catálogo no confirma que el slot IR esté vacío."] = "The catalog does not confirm that the IR slot is empty.",
@@ -20,24 +19,29 @@ internal static partial class MacText
         ["Importar «{0}» en USER IR {1}?\nSe conservarán {2} muestras y se descartarán {3}.\n{4}Se sobrescribirá el contenido del slot."] = "Import “{0}” to USER IR {1}?\n{2} samples will be kept and {3} discarded.\n{4}The slot contents will be overwritten.",
         ["Impulso WAV"] = "WAV impulse",
         ["Lee el banco y selecciona un slot IR."] = "Read the bank and select an IR slot.",
-        ["Leer banco IR"] = "Read IR bank",
-        ["Nombre (ASCII, máximo 16)"] = "Name (ASCII, up to 16)",
         ["Nombre de 1 a 16 caracteres ASCII imprimibles."] = "Name of 1 to 16 printable ASCII characters.",
         ["Nombre verificado mediante lectura del banco IR."] = "Name verified by reading the IR bank.",
         ["Recibidos {0}/20 slots. Estado leído del dispositivo."] = "Received {0}/20 slots. State read from the device.",
-        ["Renombrar slot"] = "Rename slot",
         ["Se usará el canal izquierdo.\n"] = "The left channel will be used.\n",
         ["Slot IR vacío confirmado mediante lectura del catálogo."] = "Empty IR slot confirmed by reading the catalog.",
         ["WAV mono o estéreo · PCM16/24/32 o float32. En estéreo se usa el canal izquierdo. Remuestreo a 44100 Hz y recorte a 1024 muestras. Las operaciones escriben el banco IR del equipo."] = "Mono or stereo WAV · PCM16/24/32 or float32. Stereo uses the left channel. Resampled to 44100 Hz and cut to 1024 samples. These operations write the unit's IR bank.",
         ["¿Renombrar USER IR {0} a «{1}»?"] = "Rename USER IR {0} to “{1}”?",
         // Area kit layout (header, sections, empty state).
-        ["Banco User IR"] = "User IR bank",
         ["Conectada"] = "Connected",
         ["Sin conexión"] = "Offline",
         ["Slots IR"] = "IR slots",
-        ["Slot seleccionado"] = "Selected slot",
         ["Importar WAV"] = "Import WAV",
-        ["Pulsa «Leer banco IR» para ver los 20 slots del equipo."] = "Press “Read IR bank” to see the unit's 20 slots.",
         ["Cada escritura se verifica leyendo el banco."] = "Every write is verified by reading the bank back.",
+        // Layout of odd/tasks/fable-review-areas.md 2.2.
+        ["20 slots de usuario · 1024 muestras"] = "20 user slots · 1024 samples",
+        ["Leer banco"] = "Read bank",
+        ["Renombrar"] = "Rename",
+        ["Importar WAV…"] = "Import WAV…",
+        ["Nombre"] = "Name",
+        ["1–16 caracteres: letras, números, espacios, _ o -"] = "1–16 characters: letters, numbers, spaces, _ or -",
+        ["Banco no leído"] = "Bank not read",
+        ["Lee el banco para ver los 20 slots."] = "Read the bank to see the 20 slots.",
+        ["Selecciona un slot."] = "Select a slot.",
+        ["{0} de 20"] = "{0} of 20",
     };
 }

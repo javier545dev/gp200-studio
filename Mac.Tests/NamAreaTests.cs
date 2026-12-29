@@ -122,7 +122,11 @@ public sealed class NamAreaTests : IDisposable
         var (window, host) = await Open(new Host { Connected = false });
         Assert.Equal(0, host.Reads);
         Assert.Equal("Conecta la GP-200 para leer y cargar modelos NAM.", Status(window));
-        Assert.Equal(32, Named<ComboBox>(window, "NamDestination").ItemCount);
+        // Fable N2: slots that were not read are never listed; the select is disabled and says why.
+        var destination = Named<ComboBox>(window, "NamDestination");
+        Assert.Equal(0, destination.ItemCount);
+        Assert.False(destination.IsEnabled);
+        Assert.Equal("Conecta la GP-200 para leer las 32 posiciones", destination.PlaceholderText);
         Assert.False(Named<Button>(window, "NamLoad").IsEnabled);
     }
 
@@ -316,5 +320,53 @@ public sealed class NamAreaTests : IDisposable
         Assert.True(Named<Border>(window, "AreaChip").IsVisible);
         // No destructive action in this window: loading is the main action, guarded by its own confirmation.
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
+    }
+
+    // Fable 2.1 N1, N3-N7: short title and subtitle, NAM icon, no header button, scroll body, captions with the rule
+    // as a note, one-line hints, Rename and Load in the footer (amber last), 580×500, tx2 status.
+    [AvaloniaFact]
+    public async Task Follows_the_review_composition_with_the_actions_in_the_footer()
+    {
+        var (window, _) = await Open(new Host { Connected = false });
+        Assert.Equal("NAM", Named<TextBlock>(window, "AreaTitle").Text);
+        Assert.Equal("32 posiciones de modelo en la pedalera", Named<TextBlock>(window, "AreaSubtitle").Text);
+        var icon = Named<Viewbox>(window, "AreaIcon");
+        Assert.Equal(20, icon.Width);
+        Assert.Empty(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>());
+        Assert.Equal(580, window.Width);
+        Assert.Equal(500, window.Height);
+        Assert.Equal(500, window.MinHeight);
+
+        var footer = Named<Border>(window, "AreaFooter");
+        Assert.True(footer.IsVisible);
+        var buttons = footer.GetLogicalDescendants().OfType<Button>().ToList();
+        Assert.Equal(["NamRename", "NamLoad"], buttons.Select(b => b.Name));
+        Assert.Contains("primary", buttons[1].Classes);
+        Assert.DoesNotContain("primary", buttons[0].Classes);
+        var scroll = Named<ScrollViewer>(window, "AreaScroll");
+        Assert.DoesNotContain(scroll.GetLogicalDescendants().OfType<Button>(), b => b.Name is "NamRename" or "NamLoad");
+
+        var texts = scroll.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Posición", texts);
+        Assert.Contains("Nombre", texts);
+        Assert.Contains("1–16 caracteres: letras, números, espacios, _ o -", texts);
+        Assert.Contains("A2 Lite nativo · 48 kHz · sin conversión CLO.", texts);
+        Assert.Contains("Un bloque NAM por preset. No se puede reemplazar un modelo en uso.", texts);
+        Assert.DoesNotContain(texts, t => t?.StartsWith("Nombre ·", StringComparison.Ordinal) == true);
+        Assert.Same(UiTheme.Text2, Named<TextBlock>(window, "NamStatus").Foreground);
+    }
+
+    [AvaloniaFact]
+    public async Task The_new_texts_follow_the_english_language()
+    {
+        var (window, _) = await Open(new Host { Connected = false }, "en");
+        Assert.Equal("32 model slots on the pedal", Named<TextBlock>(window, "AreaSubtitle").Text);
+        Assert.Equal("Connect the GP-200 to read the 32 slots", Named<ComboBox>(window, "NamDestination").PlaceholderText);
+        var texts = Named<ScrollViewer>(window, "AreaScroll").GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Slot", texts);
+        Assert.Contains("Name", texts);
+        Assert.Contains("1–16 characters: letters, numbers, spaces, _ or -", texts);
+        Assert.Contains("Native A2 Lite · 48 kHz · no CLO conversion.", texts);
+        Assert.Contains("One NAM block per preset. A model in use cannot be replaced.", texts);
     }
 }

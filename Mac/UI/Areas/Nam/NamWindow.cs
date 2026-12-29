@@ -67,11 +67,11 @@ internal sealed class NamWindow : AreaWindow
     internal Task Idle() => pending;
 
     internal NamWindow(INamHost host)
-        : base(MacText.T("Cargar NAM · 32 posiciones"), MacText.T("Carga o renombra uno de los 32 modelos NAM guardados en la pedalera."), 580, 600)
+        : base("NAM", MacText.T("32 posiciones de modelo en la pedalera"), 580, 500, Icons.Nam)
     {
         this.host = host;
         Title = MacText.T("Cargar NAM"); // window list name; the header shows the short title
-        MinHeight = 520;
+        MinHeight = 500;
 
         browse.Content = MacText.T("Examinar…");
         load.Content = MacText.T("Cargar");
@@ -80,7 +80,9 @@ internal sealed class NamWindow : AreaWindow
         load.Click += (_, _) => pending = RunBusy(LoadAsync);
         rename.Click += (_, _) => pending = RunBusy(RenameAsync);
         file.Watermark = MacText.T("Ningún archivo elegido. Pulsa Examinar… para elegir un .nam.");
-        destination.PlaceholderText = MacText.T("Sin posiciones leídas. Conecta la GP-200.");
+        // Fable N2: slots that were not read are never listed; until then the select is disabled and says why.
+        destination.PlaceholderText = host.Connected ? MacText.T("Leyendo las 32 posiciones…") : MacText.T("Conecta la GP-200 para leer las 32 posiciones");
+        destination.IsEnabled = false;
 
         // What you choose: the model file.
         var fileRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
@@ -89,24 +91,19 @@ internal sealed class NamWindow : AreaWindow
         fileRow.Children.Add(browse);
         var model = new StackPanel { Spacing = 10 };
         model.Children.Add(AreaKit.Field(MacText.T("Archivo"), fileRow));
-        model.Children.Add(AreaKit.Hint(MacText.T("A2 Lite nativo · 48 kHz. Conserva Input/Output y el motor de audio original. Sin conversión CLO.")));
+        model.Children.Add(AreaKit.Hint(MacText.T("A2 Lite nativo · 48 kHz · sin conversión CLO.")));
 
-        // Where it goes and under which name, then the actions.
+        // Where it goes and under which name; the actions live in the footer.
         var target = new StackPanel { Spacing = 12 };
-        target.Children.Add(AreaKit.Field(MacText.T("Posición NAM destino"), destination));
-        target.Children.Add(AreaKit.Field(MacText.T("Nombre · 1–16 letras, números, espacios, _ o -"), name));
-        target.Children.Add(AreaKit.Hint(MacText.T("Máximo un bloque NAM seleccionado por preset, también apagado. Puedes elegir entre 32 modelos almacenados. No se puede reemplazar el modelo seleccionado.")));
-        target.Children.Add(AreaKit.Actions(right: true, rename, load));
+        target.Children.Add(AreaKit.Field(MacText.T("Posición"), destination));
+        target.Children.Add(AreaKit.Field(MacText.T("Nombre"), name, MacText.T("1–16 caracteres: letras, números, espacios, _ o -")));
+        target.Children.Add(AreaKit.Hint(MacText.T("Un bloque NAM por preset. No se puede reemplazar un modelo en uso.")));
 
-        var page = new StackPanel { Spacing = 16 };
-        page.Children.Add(AreaKit.Section(MacText.T("Modelo"), model));
-        page.Children.Add(AreaKit.Section(MacText.T("Destino"), target));
-        Body = new ScrollViewer { Content = page };
+        ScrollBody(AreaKit.Stack(AreaKit.Section(MacText.T("Modelo"), model), AreaKit.Section(MacText.T("Destino"), target)));
+        SetFooter(rename, load);
         UseStatus(status);
-        SetChip(host.Connected ? MacText.T("GP-200 conectada") : MacText.T("GP-200 desconectada"), host.Connected);
+        SetConnection(host.Connected);
 
-        destination.ItemsSource = Unread();
-        destination.SelectedIndex = 0;
         destination.SelectionChanged += (_, _) => { UpdateLoad(); ShowAvailability(); };
         file.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) UpdateLoad(); };
         name.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) UpdateLoad(); };
@@ -258,7 +255,8 @@ internal sealed class NamWindow : AreaWindow
         {
             busy = false;
             browse.IsEnabled = true;
-            file.IsEnabled = name.IsEnabled = destination.IsEnabled = true;
+            file.IsEnabled = name.IsEnabled = true;
+            destination.IsEnabled = destination.ItemCount > 0;
             UpdateLoad();
         }
     }
