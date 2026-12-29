@@ -44,3 +44,12 @@ not part of the app.
 
 - **L1** (user, 2026-12-28): "no veo la barra superior como la creamos todo esta raro y no esta coherente con el
   dise;o propuesto por fable"
+- **L2** (T1 44b04bb, T2 fef20bc, T3 9cfc5a7, T4 7a28a3e; merged up to a5b2ddd; T5 256d758): the four region workers
+  stayed in their surfaces and added structural tests seen failing first. Parent wiring: IFlowActions.SetDual in
+  EditorWindow (upstream ChainControls behaviour, native loop mode remembered per preset), library CollapseRequested
+  -> LibraryToggle, CurrentSlot/Unsaved marks, BASE scene head column widened (it showed "BASI"). RED tests for the
+  three. Screenshots of the running app against `.worktrees/ref-04-s.png`: header, scene bar, flow, legend, library,
+  inspector cards, scene chips and status bar now follow the artboard; Dual chain checked live (branches, mix box,
+  "Unsaved" chip). Still different: rail icons are text glyphs (artboard uses drawn icons), a long tile name such as
+  "Guitar EQ 1" wraps at fit zoom, the drop target lacks the dashed "SOLTAR" outline, scene chips in the inspector do
+  not move the scene bar (hook suggested by T1). Tests: Mac 216/216, Ai 61/61, Core 12/12, 0 warnings.
