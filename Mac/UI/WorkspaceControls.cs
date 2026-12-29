@@ -75,7 +75,9 @@ internal sealed class ChainBlock : Button
         strip = new Border { Height = 3, VerticalAlignment = VerticalAlignment.Top, Background = category, CornerRadius = new CornerRadius(8, 8, 0, 0) };
         body.Children.Add(strip);
         slot = new TextBlock { LetterSpacing = 0.6, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap };
-        name = new TextBlock { Text = label.Replace('-', '\u2011'), FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
+        // One line at every zoom (main-fidelity L8): a long model name ends in an ellipsis, the tile's tooltip has it whole.
+        name = new TextBlock { Text = label.Replace('-', '\u2011'), FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.NoWrap, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis };
+        ToolTip.SetTip(this, label);
         head = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         head.Children.Add(slot);
         head.Children.Add(name);
@@ -151,6 +153,9 @@ internal sealed class ChainBlock : Button
     /// <summary>What the small caption over the name shows now ("01 PRE", or "PRE" when the zoom drops the number).</summary>
     internal string SlotText => string.Concat(slot.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
 
+    /// <summary>The model name under the caption.</summary>
+    internal TextBlock NameBlock => name;
+
     /// <summary>"ON" or "OFF" next to the LED.</summary>
     internal string StateText => state.Text ?? "";
 
@@ -176,7 +181,7 @@ internal sealed class ChainBlock : Button
         slot.FontSize = 9.5 * m.Type;
         slot.LineHeight = m.Low ? 11 : 12 * m.Type;
         slot.Inlines!.Clear();
-        if (m.Number && !m.Low) slot.Inlines.Add(new Avalonia.Controls.Documents.Run($"{Module + 1:00} ") { FontWeight = FontWeight.Medium });
+        if (m.Number) slot.Inlines.Add(new Avalonia.Controls.Documents.Run($"{Module + 1:00} ") { FontWeight = FontWeight.Medium });
         slot.Inlines.Add(new Avalonia.Controls.Documents.Run(PresetDocument.Modules[Module]) { FontWeight = FontWeight.Bold });
         name.FontSize = m.NameSize;
         name.LineHeight = m.NameLine;

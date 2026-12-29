@@ -286,7 +286,8 @@ public sealed class SignalFlowTests
         window.UpdateLayout();
         Assert.Equal(Math.Max(60, Math.Floor(fit * 0.6)), flow.Metrics.TileWidth);
         Assert.Equal(87, flow.Metrics.TileHeight);           // round(128 x (1 - .4 x .8))
-        Assert.Equal(0, flow.Metrics.SummaryHeight);         // under 80 %: no summary
+        Assert.True(flow.Metrics.SummaryHeight >= 5 + 3 * flow.Metrics.SummaryLine); // the summary stays at every zoom (main-fidelity L8)
+        Assert.Equal(9, flow.Metrics.SummaryFont);          // max(9, 10.5 x .6)
         window.Close();
     }
 

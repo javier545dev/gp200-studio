@@ -20,7 +20,7 @@ internal static partial class MacText
         ["Encender o apagar el bloque"] = "Turn the block on or off",
         ["Cadena doble"] = "Dual chain",
         ["Cadena en serie"] = "Serial chain",
-        ["Rama vacía"] = "Empty branch",
+        ["Rama vacía · arrastra un bloque aquí"] = "Empty branch · drag a block here",
         ["Pedales externos"] = "External pedals",
         ["loop de efectos"] = "effects loop",
         ["en serie"] = "in series",

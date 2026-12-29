@@ -79,8 +79,13 @@ internal sealed record FlowMetrics(
 {
     internal const int LowZoom = 80;
     internal const double LaneLabel = 18, LaneGap = 12, StagePad = 4, Plug = 20;
-    /// <summary>Under 80 % the blocks are simplified: no summary, no position number.</summary>
+    /// <summary>Under 80 % the blocks are tighter (smaller paddings and names); numbers, summaries and the mix caption stay (main-fidelity L8).</summary>
     internal bool Low => Zoom < LowZoom;
+    /// <summary>The value lines under a tile: they follow the zoom below 100 %, never under 9 px.</summary>
+    internal double SummaryFont => SummaryFontFor(Compact, Zoom, Type);
+    internal double SummaryLine => SummaryLineFor(Compact, Zoom, Type);
+    static double SummaryFontFor(bool compact, int zoom, double type) => Math.Max(9, (compact ? 10 : 10.5) * (zoom < 100 ? zoom / 100.0 : type));
+    static double SummaryLineFor(bool compact, int zoom, double type) => Math.Round(13 * SummaryFontFor(compact, zoom, type) / (compact ? 10 : 10.5));
     internal double LaneHeight => LaneLabel + TileHeight + SummaryHeight + LaneBottom;
 
     /// <param name="tile100">Width of a tile at 100 % (the chain fits the stage); the zoom scales it.</param>
@@ -96,8 +101,8 @@ internal sealed record FlowMetrics(
         double nameSize = dual ? (compact ? 11 : 13) : compact ? (shortWindow ? 12 : 13) : 15, nameLine = dual ? 16 : 18;
         double tileHeight = Math.Max(70, Math.Round(baseTile * zh));
         double thru = Math.Round(tileHeight * baseThru / baseTile);
-        // A summary is up to three lines of round(13 * type) under a 5 px pad (TileColumn): never less, or zooms under 100 % cut it.
-        double summary = low ? 0 : Math.Max(5 + 3 * Math.Round(13 * type), Math.Round(baseSummary * (z > 1 ? 1 + (z - 1) * 1.2 : zh)));
+        // A summary is up to three lines under a 5 px pad (TileColumn): never less, or zooms under 100 % cut it.
+        double summary = Math.Max(5 + 3 * SummaryLineFor(compact, zoom, type), Math.Round(baseSummary * (z > 1 ? 1 + (z - 1) * 1.2 : zh)));
         double width = Math.Floor(Math.Max(z < 1 ? 60 : 0, z * tile100));
         double mix = compact ? 96 : 122;
         var tile = new TileMetrics(
@@ -109,7 +114,7 @@ internal sealed record FlowMetrics(
             dual, compact, zoom, width, tileHeight, thru, summary,
             Math.Round(Math.Max(6, gap * z)), 2 * Math.Round(Math.Max(jack, jack * z) / 2),
             Math.Round(Math.Max(14, (compact ? (dual ? 20 : 24) : 36) * z)), Math.Round(Math.Max(12, (compact ? (dual ? 16 : 18) : 30) * z)),
-            Math.Round(Math.Max(low ? 64 : mix, mix * z)), low ? 72 : 124, compact ? (dual ? 3 : 4) : 8,
+            Math.Round(Math.Max(low ? 92 : mix, mix * z)), low ? 80 : 124, compact ? (dual ? 3 : 4) : 8,
             compact ? (dual ? 32 : 34) : 40, compact ? (dual ? 44 : 46) : 54,
             dual ? 6 : 24, low ? 6 : dual ? 2 : 10, low ? 0 : 4, dual ? 40 : 0, type, tile);
     }
@@ -478,6 +483,8 @@ internal sealed class SignalFlowView : Grid
     internal double ContentWidth => plan.Width;
     internal double ViewportWidth => viewport.Bounds.Width;
     internal string SummaryFor(byte module) => summaryText.GetValueOrDefault(module) ?? "";
+    /// <summary>The value lines under a tile.</summary>
+    internal TextBlock SummaryBlockFor(byte module) => summaries[module];
     internal double TileTop(byte module) => Box(module).Y;
     internal Point LeftPort(byte module) => new(Box(module).X, Box(module).Y + Metrics.Thru);
     internal Point RightPort(byte module) => new(Box(module).Right, Box(module).Y + Metrics.Thru);
@@ -644,6 +651,9 @@ internal sealed class SignalFlowView : Grid
             var edge = new Point(p.LaneA.Right, laneEnd.Y);
             if (laneEnd.X < edge.X) lane.Add(new FlowCable(laneEnd, edge, false));
             lane.Add(new FlowCable(edge, group == 1 ? p.MixA : p.MixB, false));
+            // An empty lane passes the signal dry: its whole branch is dashed, up to the edges of the empty box.
+            if (p.Rows[group] is [{ Kind: ItemKind.Placeholder }])
+                for (int i = 0; i < lane.Count; i++) lane[i] = lane[i] with { Dashed = true };
         }
         var last = new List<FlowCable>();
         p.Runs.Add(last);
@@ -723,14 +733,14 @@ internal sealed class SignalFlowView : Grid
         if (stageWidth > 0)
         {
             // Everything that is not a tile, measured on a plan at 100 % with tiles of no width.
-            var bare = BuildPlan(FlowMetrics.For(dual, compact, shortWindow, 100, 0));
+            var bare = BuildPlan(FitMixCaption(FlowMetrics.For(dual, compact, shortWindow, 100, 0)));
             int tiles(int g) => bare.Rows[g].Count(i => i.Kind is ItemKind.Tile or ItemKind.Placeholder);
             int cols = Math.Max(1, tiles(0) + Math.Max(tiles(1), tiles(2)) + tiles(3));
             tile100 = Math.Clamp(Math.Floor((stageWidth + 2 * FlowMetrics.StagePad - bare.Width) / cols), 40, cap);
             // Lanes of different length: the longer lane in tiles is not always the wider one without them.
-            while (tile100 > 40 && BuildPlan(FlowMetrics.For(dual, compact, shortWindow, 100, tile100)).Width > stageWidth + 2 * FlowMetrics.StagePad) tile100--;
+            while (tile100 > 40 && BuildPlan(FitMixCaption(FlowMetrics.For(dual, compact, shortWindow, 100, tile100))).Width > stageWidth + 2 * FlowMetrics.StagePad) tile100--;
         }
-        return FlowMetrics.For(dual, compact, shortWindow, ZoomPercent, tile100);
+        return FitMixCaption(FlowMetrics.For(dual, compact, shortWindow, ZoomPercent, tile100));
     }
 
     /// <summary>Recomputes the measures and puts every control on its box. Called on zoom, on a new stage width and on a change of size set.</summary>
@@ -783,11 +793,11 @@ internal sealed class SignalFlowView : Grid
     {
         byModule[module].Apply(m.Tile);
         var summary = summaries[module];
-        summary.IsVisible = m.SummaryHeight > 0;
+        summary.IsVisible = true;
         summary.Width = m.TileWidth;
         summary.Height = m.SummaryHeight;
-        summary.FontSize = (m.Compact ? 10 : 10.5) * m.Type;
-        summary.LineHeight = Math.Round(13 * m.Type);
+        summary.FontSize = m.SummaryFont;
+        summary.LineHeight = m.SummaryLine;
         return columns[module];
     }
 
@@ -841,15 +851,27 @@ internal sealed class SignalFlowView : Grid
         stage.Children.Add(label);
     }
 
-    /// <summary>An empty lane (artboard .ph): a dashed box as big as a tile that the signal crosses on a dashed line; a block can be dropped on it.</summary>
+    /// <summary>
+    /// An empty lane (artboard .ph): a dashed box at least as tall as a tile, with "Rama vacía · arrastra un bloque aquí" wrapped inside it.
+    /// The branch cable stops at its left and right edges (nothing is drawn inside); it grows into the summary room when the text needs it.
+    /// </summary>
     Control Placeholder(int group, FlowMetrics m)
     {
-        var zone = new Canvas { Name = "EmptyLane", Width = m.TileWidth, Height = m.TileHeight, Background = Brushes.Transparent };
-        zone.Children.Add(new Avalonia.Controls.Shapes.Rectangle { Width = m.TileWidth, Height = m.TileHeight, RadiusX = 9, RadiusY = 9, Stroke = UiTheme.Line2, StrokeThickness = 1, StrokeDashArray = [3, 2] });
-        zone.Children.Add(new Avalonia.Controls.Shapes.Line { StartPoint = new Point(0, m.Thru), EndPoint = new Point(m.TileWidth, m.Thru), Stroke = UiTheme.Text3, StrokeThickness = 2, StrokeDashArray = [1.5, 1.5] });
-        var text = new TextBlock { Text = MacText.T("Rama vacía"), Width = m.TileWidth, FontSize = 10, LineHeight = 13, Foreground = UiTheme.Text2, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.NoWrap };
-        Canvas.SetTop(text, m.Thru - 22);
+        const double Pad = 5;
+        var text = new TextBlock
+        {
+            Text = MacText.T("Rama vacía · arrastra un bloque aquí"), Width = Math.Max(1, m.TileWidth - 2 * Pad), FontSize = m.Compact ? 9.5 : 10, LineHeight = m.Compact ? 12 : 13,
+            Foreground = UiTheme.Text2, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+        };
+        text.Measure(new Size(text.Width, double.PositiveInfinity));
+        double height = Math.Min(m.TileHeight + m.SummaryHeight, Math.Max(m.TileHeight, Math.Ceiling(text.DesiredSize.Height) + 2 * Pad));
+        text.MaxHeight = height - 2 * Pad;
+        var zone = new Canvas { Name = "EmptyLane", Width = m.TileWidth, Height = height, Background = Brushes.Transparent };
+        zone.Children.Add(new Avalonia.Controls.Shapes.Rectangle { Width = m.TileWidth, Height = height, RadiusX = 9, RadiusY = 9, Stroke = UiTheme.Line2, StrokeThickness = 1, StrokeDashArray = [3, 2] });
+        Canvas.SetLeft(text, Pad);
+        Canvas.SetTop(text, Math.Max(Pad, Math.Round((height - text.DesiredSize.Height) / 2)));
         zone.Children.Add(text);
+        ToolTip.SetTip(zone, text.Text);
         DragDrop.SetAllowDrop(zone, true);
         zone.AddHandler(DragDrop.DragOverEvent, (_, e) => { e.DragEffects = DragDropEffects.Move; e.Handled = true; });
         zone.AddHandler(DragDrop.DropEvent, (_, e) => { if (DropOnEmptyLane(group, e.DataTransfer.TryGetText())) e.Handled = true; });
@@ -1046,6 +1068,26 @@ internal sealed class SignalFlowView : Grid
 
     static string Signed(int value) => value > 0 ? $"+{value}" : value < 0 ? $"−{-value}" : "0";
 
+    /// <summary>Padding 8 8 0 22 (19 / 4 at the sides in compact, 6 4 0 17 simplified); the lines never wrap or clip (white-space: nowrap).</summary>
+    static (double Left, double Right) MixPads(FlowMetrics m) => (m.Low ? 17 : m.Compact ? 19 : 22, m.Low || m.Compact ? 4 : 8);
+
+    /// <summary>"MEZCLA A/B": kept at every zoom (main-fidelity L8), tighter in the simplified and compact boxes.</summary>
+    static TextBlock MixCaption(FlowMetrics m) => new()
+    {
+        Text = MacText.T("MEZCLA A/B"), FontSize = m.Low || m.Compact ? 9.5 : 10.5, LineHeight = 13, FontWeight = FontWeight.Bold, LetterSpacing = m.Low || m.Compact ? 0.4 : 0.9,
+        Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Left,
+    };
+
+    /// <summary>The simplified and compact mix boxes are never narrower than their caption and paddings; the roomy one keeps the artboard's 122.</summary>
+    static FlowMetrics FitMixCaption(FlowMetrics m)
+    {
+        if (!m.Dual || !(m.Low || m.Compact)) return m;
+        var caption = MixCaption(m);
+        caption.Measure(Size.Infinity);
+        var (left, right) = MixPads(m);
+        return m with { MixWidth = Math.Max(m.MixWidth, Math.Ceiling(caption.DesiredSize.Width) + left + right + 2) };
+    }
+
     /// <summary>The mix box (.mix): where lanes A and B meet. BLEND with its bar, ALIGN and the phase of B; "A" and "B" mark the two ports.</summary>
     Control MixControl(FlowMetrics m)
     {
@@ -1055,15 +1097,15 @@ internal sealed class SignalFlowView : Grid
         mixText = $"{MacText.T("MEZCLA A/B")} BLEND {blend} ALIGN {routing.Align} {phase}";
         TextBlock Line(string text) => new() { Text = text, FontSize = 10.5, LineHeight = 13, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap };
         var lines = new StackPanel();
-        if (!low) lines.Children.Add(new TextBlock { Text = MacText.T("MEZCLA A/B"), FontSize = 10.5, LineHeight = 13, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap });
+        lines.Children.Add(MixCaption(m));
         var big = new StackPanel { Orientation = low ? Orientation.Vertical : Orientation.Horizontal, Margin = low ? new Thickness(0, 0, 0, 5) : new Thickness(0, 3, 0, 6) };
         big.Children.Add(new TextBlock { Text = "BLEND", FontSize = low ? 10 : 12, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, low ? 0 : 1.5) });
         big.Children.Add(new TextBlock { Text = blend, FontSize = low ? 15 : 16, FontWeight = FontWeight.ExtraBold, Foreground = UiTheme.Text, Margin = new Thickness(low ? 0 : 3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Bottom });
         lines.Children.Add(big);
         var bar = new Grid { Height = 4, Margin = new Thickness(0, 0, 0, 3), ClipToBounds = false };
         bar.Children.Add(new Border { Background = UiTheme.Line2, CornerRadius = new CornerRadius(2) });
-        // Padding 8 8 0 22 (19 / 4 at the sides in compact, 6 4 0 17 simplified); the lines never wrap or clip (white-space: nowrap).
-        double padLeft = low ? 17 : m.Compact ? 19 : 22, padRight = low || m.Compact ? 4 : 8, inner = m.MixWidth - 2 - padLeft - padRight;
+        var (padLeft, padRight) = MixPads(m);
+        double inner = m.MixWidth - 2 - padLeft - padRight;
         bar.Width = inner;
         bar.HorizontalAlignment = HorizontalAlignment.Left;
         bar.Children.Add(new Border { Width = 4, Height = 10, CornerRadius = new CornerRadius(2), Background = UiTheme.Text, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(Math.Round(inner * Math.Clamp(routing.Blend, 0, 100) / 100) - 2, -3, 0, -3) });

@@ -71,7 +71,7 @@ public sealed class DualChainFlowTests
         Assert.Equal(flow.RightPort(6), lane[0].From);
         Assert.Contains(lane, c => c.Through && c.Dashed);
         Assert.Equal(flow.MixPorts.B, lane[^1].To);
-        Assert.Contains("Rama vacía", host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Assert.Contains("Rama vacía · arrastra un bloque aquí", host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         SignalFlowTests.AssertRunsAreContinuous(flow, "dual with an empty lane");
         host.Close();
     }
