@@ -287,8 +287,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     [
         ("Editor", Icons.Editor, null), ("NAM", Icons.Nam, "Mx42NamWindow"), ("IR", Icons.Ir, "IrWindow"), ("SnapTone", Icons.SnapTone, "SnapToneImportWindow"),
         ("FX Lab", Icons.FxLab, "FxLabWindow"), ("Footswitch", Icons.Footswitch, "SceneFootswitchSettings"), ("Batería", Icons.Drums, "DrumGridWindow"),
-        ("Ajustes", Icons.Settings, "SettingsWindow"), ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Firmware", Icons.Firmware, FirmwareArea),
+        ("Firmware", Icons.Firmware, FirmwareArea),
+        // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
+        ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, "SettingsWindow"),
     ];
+    static readonly HashSet<string> BottomAreas = ["Perfil", "Ajustes"];
     static readonly HashSet<string> RuleAfter = ["Editor", "FX Lab", "Batería"];
     const string FirmwareArea = "FirmwareWindow";
 
@@ -296,6 +299,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         // Fable review section 1: .rail is one column, padding 6 0, gap 2, nothing docked at the bottom.
         var rail = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Top };
+        var bottom = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Bottom };
         railEntries.Clear();
         foreach (var (label, icon, window) in Areas)
         {
@@ -310,7 +314,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             };
             bar.Classes.Add("rail-bar");
             railEntries.Add((window, button, bar));
-            rail.Children.Add(new Grid { Children = { button, bar } });
+            (BottomAreas.Contains(label) ? bottom : rail).Children.Add(new Grid { Children = { button, bar } });
             if (RuleAfter.Contains(label))
             {
                 // R5: hr, 36 x 1 px line, centred, margin 4 auto.
@@ -319,7 +323,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 rail.Children.Add(rule);
             }
         }
-        return new Border { Name = "AreaRail", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail, ClipToBounds = true };
+        var column = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        column.Children.Add(rail);
+        Grid.SetRow(bottom, 1);
+        column.Children.Add(bottom);
+        return new Border { Name = "AreaRail", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = column, ClipToBounds = true };
     }
 
     /// <summary>
