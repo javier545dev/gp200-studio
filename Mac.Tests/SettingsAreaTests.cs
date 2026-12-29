@@ -2,8 +2,10 @@ using System.Buffers.Binary;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace Gp200.Replica;
@@ -217,7 +219,7 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Equal(["en"], host.Languages);
         Assert.Equal("en", UiText.Language);
         Assert.Equal("GP-200 · Settings", window.Title);
-        Assert.Equal("Read GP-200", Named<Button>(window, "ReadSettings").Content);
+        Assert.Contains(Named<Button>(window, "ReadSettings").GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Read GP-200");
         Assert.Empty(host.Applied);
         window.Close();
     }
@@ -228,10 +230,101 @@ public sealed class SettingsAreaTests : IDisposable
         var (window, _) = await Open();
         Assert.IsAssignableFrom<AreaWindow>(window);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "SettingsStatus");
-        // Reading is the main action (header, amber); nothing in Settings is destructive.
-        Assert.Contains("primary", Named<Button>(window, "ReadSettings").Classes);
+        // The header read button is plain (fable-review-areas.md G3); nothing in Settings is destructive.
+        Assert.DoesNotContain("primary", Named<Button>(window, "ReadSettings").Classes);
         Assert.DoesNotContain(Controls(window).OfType<Button>(), b => b.Classes.Contains("danger"));
         Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        window.Close();
+    }
+
+    static string[] NavLabels(Window window) =>
+        Named<ListBox>(window, "SettingsNav").Items.OfType<ListBoxItem>().Select(i => i.Content as string ?? "").ToArray();
+
+    // odd/tasks/fable-review-areas.md 2.9 (G1-G5, G8): header, navigation pane with every group, empty state.
+    [AvaloniaFact]
+    public async Task Settings_is_a_navigation_pane_with_every_group_and_an_empty_state_until_read()
+    {
+        var (window, host) = await Open(new Host { Connected = false });
+        Assert.Equal("Ajustes", Named<TextBlock>(window, "AreaTitle").Text);
+        Assert.Equal("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica.", Named<TextBlock>(window, "AreaSubtitle").Text);
+        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
+        Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        Assert.Equal(900, window.Width);
+        Assert.Equal(640, window.Height);
+
+        // G3: header read button is plain with the 14 px read icon.
+        var read = Named<Button>(window, "ReadSettings");
+        Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b == read);
+        Assert.Equal(14, read.GetLogicalDescendants().OfType<Viewbox>().Single().Width);
+
+        // G1, G5: every group listed, then a rule, then Language last; no placeholder "Ajustes" tab.
+        var labels = NavLabels(window);
+        Assert.Equal(["General", "EXP / Footswitch externo", "EQ global", "MIDI", "Ritmos", "Lista MIDI", "", "Idioma"], labels);
+        var nav = Named<ListBox>(window, "SettingsNav");
+        var rule = nav.Items.OfType<ListBoxItem>().ElementAt(6);
+        Assert.False(rule.IsEnabled);
+        Assert.Equal(new Avalonia.Thickness(12, 6), ((Border)rule.Content!).Margin);
+        var pane = Named<Border>(window, "SettingsNavPane");
+        Assert.Equal(UiTheme.Surface1, pane.Background);
+        Assert.Equal(new Avalonia.Thickness(0, 0, 1, 0), pane.BorderThickness);
+        Assert.Equal(new Avalonia.Thickness(0, 8), pane.Padding);
+        Assert.Equal(200, pane.Bounds.Width, 0.5);
+        var item = nav.Items.OfType<ListBoxItem>().First();
+        Assert.Equal(30, item.Bounds.Height);
+        Assert.Equal(12.5, item.FontSize);
+        Assert.Equal(Avalonia.Media.FontWeight.SemiBold, item.FontWeight);
+
+        // G4: empty state centred in the detail, with the amber read action (disabled while offline, K6.5).
+        Assert.Equal(0, nav.SelectedIndex);
+        var empty = Named<StackPanel>(window, "SettingsEmpty");
+        Assert.True(empty.IsEffectivelyVisible);
+        Assert.Contains(empty.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Ajustes no leídos");
+        var action = Named<Button>(window, "ReadSettingsEmpty");
+        Assert.Contains("primary", action.Classes);
+        Assert.False(action.IsEnabled);
+        Assert.Single(Controls(window).OfType<Button>(), b => b.Classes.Contains("primary"));
+
+        // Language never needs the pedal.
+        nav.SelectedIndex = 7;
+        Assert.False(empty.IsEffectivelyVisible);
+        Assert.True(Named<ComboBox>(window, "SettingsLanguage").IsEffectivelyVisible);
+        Assert.Equal(180, Named<ComboBox>(window, "SettingsLanguage").Width);
+        window.Close();
+
+        (window, _) = await Open(new Host { Connected = true, State = Settings() });
+        Assert.DoesNotContain(Controls(window), c => c.Name == "SettingsEmpty" && c.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    // G6, G7: rows 32 high with 1 px separators, label left, control right-aligned (select 200, number 88 with its range on the left).
+    [AvaloniaFact]
+    public async Task Setting_rows_put_the_control_on_the_right()
+    {
+        var (window, _) = await Open();
+        window.UpdateLayout();
+        var combo = Named<ComboBox>(window, "Global2");
+        Assert.Equal(200, combo.Width);
+        var row = combo.FindAncestorOfType<DockPanel>()!;
+        Assert.Equal(32, row.Bounds.Height, 0.5);
+        Assert.Equal(row.Bounds.Width, combo.TranslatePoint(new Avalonia.Point(combo.Bounds.Width, 0), row)!.Value.X, 0.5);
+        var label = row.Children.OfType<TextBlock>().First();
+        Assert.Equal(12.5, label.FontSize);
+        Assert.Equal(UiTheme.Text2, label.Foreground);
+        var rows = (StackPanel)row.Parent!;
+        Assert.Contains(rows.Children.OfType<Border>(), b => b.Height == 1 && b.Background == UiTheme.Line);
+
+        Named<ListBox>(window, "SettingsNav").SelectedIndex = 4;
+        var tempo = Named<TextBox>(window, "DrumTempo");
+        Assert.Equal(88, tempo.Width);
+        var host = (StackPanel)tempo.Parent!;
+        var range = (TextBlock)host.Children[0];
+        Assert.Equal(11, range.FontSize);
+        Assert.Equal(UiTheme.Text3, range.Foreground);
+        Assert.Equal(1, host.Children.IndexOf(tempo));
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Right, host.HorizontalAlignment);
+
+        // G7: no action button is pinned to the left.
+        Assert.NotEqual(Avalonia.Layout.HorizontalAlignment.Left, AreaControls.Action("X", "x").HorizontalAlignment);
         window.Close();
     }
 }
