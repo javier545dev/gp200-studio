@@ -68,3 +68,11 @@ and finish the small visual items left by the redesign, then a final visual pass
   review-8885cca2bb71ae34 (worktree .worktrees/t6) is stuck: it was started with the reliability lens, whose reviewer
   is pinned to the unsupported openai-codex/gpt-5.6-sol; unblocking needs the user (change that profile or abandon).
   Tests: Mac 177/177, Ai 61/61, Core 12/12, 0 warnings.
+- **L6** (T8 visual pass + fix c160320): launched the real app (OmniWM needed the window floated and placed) and clicked
+  every rail area with real mouse events: all 9 open their window (NAM, IR, SnapTone, FX Lab, Footswitch, Drums,
+  Settings, Profile, Firmware) and explain the offline state. Fixed what the shots showed: Fluent's blue accent
+  (check boxes, tab indicator) now amber app-wide through SystemAccentColor resources; IR said nothing until a click
+  when offline. RED for both. Seen: Firmware showed "Latest: not available" because GitHub's unauthenticated limit
+  (60/h) was used up by these checks (403, resets in ~16 min); the reason shows in the window's status line.
+  Tests Mac 178/178, Ai 61/61, Core 12/12, 0 warnings. Pending: hardware test (S6, needs the GP-200) and the stuck
+  T6 review (needs the user).
