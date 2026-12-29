@@ -1,6 +1,7 @@
 // Ported from Editor/Source/UI/EditorWindow.cs @ b7c6615
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -132,94 +133,219 @@ public sealed partial class EditorWindow : Window
             TryLoad(path);
     }
 
+    // Redesign shell (odd/tasks/ui-redesign.md T1): header over the full width; icon rail | library | main; status bar.
+    internal readonly ToggleButton LibraryToggle = new() { Name = "LibraryToggle", IsChecked = true };
+    Border? libraryColumn;
+    ContentControl? workspaceHost;
+    Grid? body;
+    bool libraryHooked;
+
     Control BuildModernShell()
     {
-        var root = new Grid { Margin = new Thickness(16), RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        Background = UiTheme.Bg;
+        var root = new Grid { RowDefinitions = new RowDefinitions($"{UiTheme.HeaderHeight},*,{UiTheme.StatusHeight}") };
         root.Children.Add(BuildHeader());
 
-        // Upstream ModernWorkspace.cs:51: 4* | 12 px | 1.3* (the "*" was lost in the first translation).
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("4*,12,1.3*") };
+        body = new Grid { ColumnDefinitions = new ColumnDefinitions($"{UiTheme.RailWidth},{UiTheme.LibraryWidth},*") };
         Grid.SetRow(body, 1);
-        var left = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
-        var workspaceHost = new ContentControl { Tag = "workspace-host" };
-        left.Children.Add(workspaceHost);
-        var chainNote = new TextBlock
-        {
-            Text = MacText.T("Cadena de señal · 11 bloques. Selecciona un bloque para editar sus parámetros."),
-            Foreground = Muted,
-            Margin = new Thickness(8, 8, 8, 0)
-        };
-        Grid.SetRow(chainNote, 1);
-        left.Children.Add(chainNote);
-        body.Children.Add(left);
-        var sidebar = BuildLibrarySidebar();
-        Grid.SetColumn(sidebar, 2);
-        body.Children.Add(sidebar);
+        body.Children.Add(BuildRail());
+        libraryColumn = (Border)BuildLibrarySidebar();
+        Grid.SetColumn(libraryColumn, 1);
+        body.Children.Add(libraryColumn);
+
+        var main = new Grid { Name = "MainArea", RowDefinitions = new RowDefinitions($"{UiTheme.SceneBarHeight},*") };
+        main.Children.Add(BuildSceneBar());
+        workspaceHost = new ContentControl { Tag = "workspace-host", Margin = new Thickness(16, 10, 16, 8) };
+        Grid.SetRow(workspaceHost, 1);
+        main.Children.Add(workspaceHost);
+        Grid.SetColumn(main, 2);
+        body.Children.Add(main);
         root.Children.Add(body);
 
-        status.Margin = new Thickness(4, 10, 4, 0);
-        Grid.SetRow(status, 2);
-        root.Children.Add(status);
+        var statusBar = new Grid { Name = "StatusBar", ColumnDefinitions = new ColumnDefinitions("*,Auto"), Background = UiTheme.Surface1 };
+        status.Margin = new Thickness(16, 0);
+        status.VerticalAlignment = VerticalAlignment.Center;
+        status.FontSize = 12;
+        status.TextWrapping = TextWrapping.NoWrap;
+        status.TextTrimming = TextTrimming.CharacterEllipsis;
+        statusBar.Children.Add(status);
+        var dsp = new TextBlock { Text = MacText.T("Carga de DSP: en la pantalla de la GP-200"), Foreground = UiTheme.Text3, FontSize = 12, Margin = new Thickness(16, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(dsp, 1);
+        statusBar.Children.Add(dsp);
+        var statusBorder = new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = statusBar };
+        Grid.SetRow(statusBorder, 2);
+        root.Children.Add(statusBorder);
+
+        HookLibraryToggle();
+        ApplyLibraryVisibility();
         return root;
+    }
+
+    void HookLibraryToggle()
+    {
+        if (libraryHooked) return;
+        libraryHooked = true;
+        LibraryToggle.Content = MacText.T("Presets");
+        // The real window size is only known once it opens (an object initializer sets Width after the constructor).
+        Opened += (_, _) => LibraryToggle.IsChecked = (double.IsNaN(Width) ? ClientSize.Width : Width) >= UiTheme.LibraryAutoHideWidth;
+        Avalonia.Automation.AutomationProperties.SetName(LibraryToggle, MacText.T("Mostrar u ocultar la lista de presets"));
+        LibraryToggle.IsCheckedChanged += (_, _) => ApplyLibraryVisibility();
+    }
+
+    void ApplyLibraryVisibility()
+    {
+        if (body is null || libraryColumn is null) return;
+        bool open = LibraryToggle.IsChecked == true;
+        libraryColumn.IsVisible = open;
+        body.ColumnDefinitions[1].Width = open ? new GridLength(UiTheme.LibraryWidth) : new GridLength(0);
+    }
+
+    static readonly (string Label, string Glyph, string? Window)[] Areas =
+    [
+        ("Editor", "◎", null), ("NAM", "∿", "Mx42NamWindow"), ("IR", "▥", "IrWindow"), ("SnapTone", "◉", "SnapToneImportWindow"),
+        ("FX Lab", "⚗", "FxLabWindow"), ("Footswitch", "⊙", "SceneFootswitchSettings"), ("Batería", "◍", "DrumGridWindow"),
+        ("Ajustes", "⚙", "SettingsWindow"), ("Perfil", "▣", "DeviceProfilePanel"),
+    ];
+
+    Control BuildRail()
+    {
+        var rail = new StackPanel { Name = "AreaRail", Spacing = 2, Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var (label, glyph, window) in Areas)
+        {
+            string shown = MacText.T(label);
+            var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+            content.Children.Add(new TextBlock { Text = glyph, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center });
+            content.Children.Add(new TextBlock { Text = shown, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center });
+            var button = new Button
+            {
+                Content = content, Width = UiTheme.RailWidth - 8, Height = 52, HorizontalAlignment = HorizontalAlignment.Center,
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+                Background = window is null ? UiTheme.Surface3 : Brushes.Transparent, Foreground = window is null ? UiTheme.Text : UiTheme.Text2,
+                BorderThickness = new Thickness(window is null ? 3 : 0, 0, 0, 0), BorderBrush = UiTheme.Accent, CornerRadius = UiTheme.RadiusSmall,
+            };
+            Avalonia.Automation.AutomationProperties.SetName(button, label);
+            ToolTip.SetTip(button, shown);
+            if (window is not null) button.Click += async (_, _) => await ShowUnavailableWindowAsync(window);
+            rail.Children.Add(button);
+        }
+        return new Border { Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail };
     }
 
     Control BuildHeader()
     {
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-        var brand = new StackPanel { Spacing = 2 };
-        brand.Children.Add(title);
-        brand.Children.Add(subtitle);
+        var header = new Grid { Name = "HeaderBar", ColumnDefinitions = new ColumnDefinitions($"{UiTheme.RailWidth},Auto,*,Auto"), Background = UiTheme.Surface1 };
+        var brand = new TextBlock { Text = "GP-200\nEDITOR", FontSize = 11, FontWeight = FontWeight.Bold, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = UiTheme.Text };
         header.Children.Add(brand);
-        sceneToolbar.HorizontalAlignment = HorizontalAlignment.Center;
-        sceneToolbar.Execute = ExecuteToolbarSceneAsync;
-        sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
-        Grid.SetColumn(sceneToolbar, 1);
-        header.Children.Add(sceneToolbar);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(ActionButton(MacText.T("Importar"), () => _ = GuardAsync(ImportAsync, MacText.T("Importar"))));
+        var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        LibraryToggle.Padding = new Thickness(12, 6);
+        LibraryToggle.Background = UiTheme.Surface2;
+        LibraryToggle.Foreground = UiTheme.Text;
+        LibraryToggle.BorderBrush = UiTheme.Line2;
+        LibraryToggle.BorderThickness = new Thickness(1);
+        (LibraryToggle.Parent as Panel)?.Children.Remove(LibraryToggle); // reused across shell rebuilds
+        preset.Children.Add(LibraryToggle);
+        var names = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        title.FontSize = 18;
+        title.TextWrapping = TextWrapping.NoWrap;
+        subtitle.FontSize = 11;
+        subtitle.Foreground = UiTheme.Text2;
+        subtitle.TextWrapping = TextWrapping.NoWrap;
+        names.Children.Add(title);
+        names.Children.Add(subtitle);
+        preset.Children.Add(names);
+        Grid.SetColumn(preset, 1);
+        header.Children.Add(preset);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var file = ActionButton(MacText.T("Archivo"), () => { });
+        file.Flyout = new MenuFlyout
+        {
+            Items =
+            {
+                Menu(MacText.T("Importar"), () => _ = GuardAsync(ImportAsync, MacText.T("Importar"))),
+                Menu(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))),
+                Menu(MacText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))),
+            },
+        };
+        var undo = ActionButton("↶", () => UndoLastChange());
+        Avalonia.Automation.AutomationProperties.SetName(undo, UiText.T("Deshacer"));
+        ToolTip.SetTip(undo, UiText.T("Deshacer"));
+        var redo = ActionButton("↷", () => RedoLastChange());
+        Avalonia.Automation.AutomationProperties.SetName(redo, UiText.T("Rehacer"));
+        ToolTip.SetTip(redo, UiText.T("Rehacer"));
+        var connect = ActionButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")));
+        connect.Background = UiTheme.Accent;
+        connect.Foreground = UiTheme.AccentInk;
+        connect.FontWeight = FontWeight.SemiBold;
+        actions.Children.Add(file);
+        actions.Children.Add(undo);
+        actions.Children.Add(redo);
+        actions.Children.Add(connect);
+        actions.Children.Add(ActionButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }).Show(this)));
         actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
-        actions.Children.Add(ActionButton(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))));
-        actions.Children.Add(ActionButton(MacText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))));
         LanguageButton.Content = UiText.Language == "en" ? "ES" : "EN";
         ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
         (LanguageButton.Parent as Panel)?.Children.Remove(LanguageButton); // reused across shell rebuilds
         actions.Children.Add(LanguageButton);
-        actions.Children.Add(ActionButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }).Show(this)));
-        actions.Children.Add(ActionButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200"))));
-        actions.Children.Add(ActionButton(UiText.T("Deshacer"), () => UndoLastChange()));
-        actions.Children.Add(ActionButton(UiText.T("Rehacer"), () => RedoLastChange()));
-        Grid.SetColumn(actions, 2);
+        Grid.SetColumn(actions, 3);
         header.Children.Add(actions);
-        return new Border { Padding = new Thickness(14), Background = PanelBrush, CornerRadius = new CornerRadius(9), Child = header, Margin = new Thickness(0, 0, 0, 12) };
+        return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
+    }
+
+    static MenuItem Menu(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    Control BuildSceneBar()
+    {
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0) };
+        bar.Children.Add(new TextBlock { Text = MacText.T("ESCENAS"), Foreground = UiTheme.Text3, FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        (sceneToolbar.Parent as Panel)?.Children.Remove(sceneToolbar); // reused across shell rebuilds
+        sceneToolbar.HorizontalAlignment = HorizontalAlignment.Left;
+        sceneToolbar.Execute = ExecuteToolbarSceneAsync;
+        sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
+        bar.Children.Add(sceneToolbar);
+        bar.Children.Add(new TextBlock { Text = MacText.T("BASE es el preset guardado. Elige una escena y verás qué cambia."), Foreground = UiTheme.Text2, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
     }
 
     Control BuildLibrarySidebar()
     {
-        var panel = new DockPanel { Background = PanelBrush, LastChildFill = true };
-        var top = new StackPanel { Margin = new Thickness(12), Spacing = 7 };
-        top.Children.Add(new TextBlock { Text = MacText.T("PRESETS"), FontSize = 15, FontWeight = FontWeight.SemiBold });
-        top.Children.Add(new TextBlock { Text = MacText.T("Biblioteca local"), Foreground = Muted, FontSize = 11 });
+        var panel = new DockPanel { LastChildFill = true };
+        var top = new StackPanel { Margin = new Thickness(14, 12, 14, 6), Spacing = 4 };
+        top.Children.Add(new TextBlock { Text = MacText.T("PRESETS"), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text3 });
+        top.Children.Add(new TextBlock { Text = MacText.T("Biblioteca local"), Foreground = UiTheme.Text2, FontSize = 12 });
         DockPanel.SetDock(top, Dock.Top);
         panel.Children.Add(top);
-        library.Margin = new Thickness(8);
-        library.Background = PanelBrush;
-        library.Foreground = TextBrush;
-        library.SelectionChanged += (_, _) =>
+        (library.Parent as Panel)?.Children.Remove(library); // reused across shell rebuilds
+        library.Margin = new Thickness(6, 0, 6, 8);
+        library.Background = Brushes.Transparent;
+        library.Foreground = UiTheme.Text;
+        if (!librarySelectionHooked)
         {
-            if (!rendering && library.SelectedItem is LibraryEntry entry && entry != current)
+            librarySelectionHooked = true;
+            library.SelectionChanged += (_, _) =>
             {
-                current = entry;
-                RenderDocument();
-            }
-        };
+                if (!rendering && library.SelectedItem is LibraryEntry entry && entry != current)
+                {
+                    current = entry;
+                    RenderDocument();
+                }
+            };
+        }
         panel.Children.Add(library);
-        return new Border { Background = PanelBrush, CornerRadius = new CornerRadius(9), Child = panel };
+        return new Border { Name = "LibraryColumn", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = panel };
     }
+
+    bool librarySelectionHooked;
 
     Button ActionButton(string label, Action action)
     {
-        var button = new Button { Content = label, Background = Brush.Parse("#263442"), Foreground = TextBrush, Padding = new Thickness(11, 8), BorderBrush = Brush.Parse("#3A4858") };
+        var button = new Button { Content = label, Background = UiTheme.Surface2, Foreground = UiTheme.Text, Padding = new Thickness(12, 7), BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = UiTheme.Radius };
         button.Click += (_, _) => Guard(action);
         return button;
     }
@@ -323,9 +449,7 @@ public sealed partial class EditorWindow : Window
                 (module, slot) => Guard(() => ResetParameter(module, slot)),
                 (module, enabled) => Guard(() => SetBypass(module, enabled)),
                 (module, target) => Guard(() => MoveBlock(module, target)));
-            var body = (Grid)root.Children[1];
-            var left = (Grid)body.Children[0];
-            ((ContentControl)left.Children[0]).Content = workspace;
+            if (workspaceHost is not null) workspaceHost.Content = workspace;
         }
         finally
         {

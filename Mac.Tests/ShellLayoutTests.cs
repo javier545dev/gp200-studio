@@ -1,0 +1,83 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Controls.Primitives;
+using Avalonia.VisualTree;
+using Xunit;
+
+namespace Gp200.Replica;
+
+/// <summary>Redesign T1 (odd/tasks/ui-redesign.md S8, S9): shell measured at real window sizes.</summary>
+[Collection("UiLanguage")]
+public sealed class ShellLayoutTests
+{
+    static EditorWindow Open(double width, double height)
+    {
+        MacText.SetLanguage("es", persist: false);
+        var window = new EditorWindow([], autoConnect: false) { Width = width, Height = height };
+        window.Show();
+        window.UpdateLayout();
+        return window;
+    }
+
+    static T Named<T>(Window window, string name) where T : Control =>
+        window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+
+    [AvaloniaFact]
+    public void The_library_spans_the_full_height_between_header_and_status_bar()
+    {
+        var window = Open(1440, 900);
+        var library = Named<Control>(window, "LibraryColumn");
+        var header = Named<Control>(window, "HeaderBar");
+        var statusBar = Named<Control>(window, "StatusBar");
+        var top = library.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+        var bottom = top + library.Bounds.Height;
+        var headerBottom = header.TranslatePoint(new Point(0, header.Bounds.Height), window)!.Value.Y;
+        var statusTop = statusBar.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+        Assert.True(Math.Abs(top - headerBottom) <= 2, $"library top {top}, header bottom {headerBottom}");
+        Assert.True(Math.Abs(bottom - statusTop) <= 2, $"library bottom {bottom}, status top {statusTop}");
+        Assert.True(library.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_presets_button_hides_and_shows_the_library_and_the_workspace_takes_the_space()
+    {
+        var window = Open(1440, 900);
+        var toggle = Named<ToggleButton>(window, "LibraryToggle");
+        var main = Named<Control>(window, "MainArea");
+        double before = main.Bounds.Width;
+        Assert.True(toggle.IsChecked);
+
+        toggle.IsChecked = false;
+        window.UpdateLayout();
+        Assert.False(Named<Control>(window, "LibraryColumn").IsVisible);
+        Assert.True(main.Bounds.Width > before + 200, $"main {before} -> {main.Bounds.Width}");
+
+        toggle.IsChecked = true;
+        window.UpdateLayout();
+        Assert.True(Named<Control>(window, "LibraryColumn").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_narrow_window_starts_with_the_library_hidden()
+    {
+        var window = Open(1080, 760);
+        Assert.False(Named<ToggleButton>(window, "LibraryToggle").IsChecked);
+        Assert.False(Named<Control>(window, "LibraryColumn").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_rail_reaches_every_area_and_the_status_bar_explains_the_dsp_load()
+    {
+        var window = Open(1440, 900);
+        var rail = Named<Control>(window, "AreaRail");
+        var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Ajustes", "Perfil"], labels);
+        var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
+        window.Close();
+    }
+}
