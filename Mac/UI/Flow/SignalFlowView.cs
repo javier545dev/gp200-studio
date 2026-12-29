@@ -61,28 +61,38 @@ internal interface IFlowActions
     /// <summary>FX loop: place SEND or RETURN at gap <paramref name="position"/> of a group.</summary>
     void MoveEndpoint(bool send, int group, int position);
     void Announce(string message);
+    /// <summary>The "Cadena doble" switch: turn Dual Chain routing on or off. The editor implements it; the default does nothing.</summary>
+    void SetDual(bool on) { }
 }
 
 internal sealed class SignalFlowView : Grid
 {
     const int MinZoom = 60, MaxZoom = 150, ZoomStep = 10;
-    const double Gap = 14, Step = ChainBlock.TileWidth + Gap, JackWidth = 46, JackSize = 26, ForkSpace = 34, MixWidth = 118, Pad = 12;
+    // Artboard 04 measures (--gap, --jack-w, --split, --mix-w), at 100 % zoom.
+    const double Gap = 10, Step = ChainBlock.TileWidth + Gap, JackWidth = 40, JackSize = 20, ForkSpace = 36, MixWidth = 122, Pad = 8, StageTop = 24, LaneLabel = 20;
     /// <summary>Summaries are hidden below this zoom so a whole chain fits.</summary>
     internal const int SummaryZoom = 70;
-    const double RowHeight = ChainBlock.TileHeight + 62;
+    const double SummaryHeight = 48, RowHeight = ChainBlock.TileHeight + SummaryHeight;
 
     readonly Canvas stage = new();
     readonly CableLayer cables;
     readonly Grid content = new();
     readonly LayoutTransformControl zoomHost = new();
     readonly ScrollViewer viewport = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    readonly TextBlock zoomLabel = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 44, TextAlignment = TextAlignment.Center, Foreground = UiTheme.Text };
+    readonly TextBlock zoomLabel = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center, FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text };
     readonly Dictionary<byte, TextBlock> summaries = [];
+    readonly Dictionary<byte, string> summaryText = [];
+    readonly List<string> jackLabels = [];
+    readonly List<string> legend = [];
+    readonly Border dualSwitch = new() { Name = "DualSwitch" };
+    double midY, laneA, laneB;
     readonly Dictionary<byte, ChainBlock> byModule = [];
     readonly List<Control> jacks = [];
     readonly Dictionary<string, Control> badges = [];
     readonly FlowRouting routing;
-    readonly TextBlock usbText = new() { FontSize = 12, Foreground = UiTheme.Text3 };
+    readonly TextBlock usbText = new() { FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
+    readonly Border usbDot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1.5), VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock meterDb = new() { Text = "—", FontSize = 9.5, LineHeight = 11, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Center };
     internal LevelMeter Meter { get; } = new();
     Border? mix;
     bool fittedOnce;
@@ -93,7 +103,7 @@ internal sealed class SignalFlowView : Grid
     {
         this.routing = routing;
         this.actions = actions;
-        RowDefinitions = new RowDefinitions("Auto,*");
+        RowDefinitions = new RowDefinitions("Auto,*,Auto");
         cables = new CableLayer(this);
         int count = 0;
         foreach (var (tile, summary) in blocks)
@@ -103,28 +113,13 @@ internal sealed class SignalFlowView : Grid
             var current = tile;
             tile.DropHandler = text => DropOn(current, text);
             tile.KeyDown += (_, e) => { if (HandleKey(current, e.Key, e.KeyModifiers)) e.Handled = true; };
-            summaries[tile.Module] = new TextBlock { Text = summary, FontSize = 11, Foreground = UiTheme.Text3, TextWrapping = TextWrapping.Wrap, MaxWidth = ChainBlock.TileWidth, LineHeight = 15 };
+            summaryText[tile.Module] = summary;
+            summaries[tile.Module] = SummaryBlock(summary);
             count++;
         }
         RoutingText = (routing.Dual ? MacText.T("Cadena doble") : MacText.T("Cadena en serie")) + $" · {count} " + MacText.T("bloques");
 
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 4) };
-        var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        heading.Children.Add(new TextBlock { Text = MacText.T("RUTA DE LA SEÑAL"), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text3 });
-        heading.Children.Add(new TextBlock { Text = RoutingText, FontSize = 12, Foreground = UiTheme.Text2 });
-        if (routing.Loop is { } loop)
-            heading.Children.Add(new TextBlock { Text = LoopText, FontSize = 12, Foreground = UiTheme.Accent });
-        heading.Children.Add(usbText);
-        bar.Children.Add(heading);
-        var zoom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        zoom.Children.Add(ZoomButton("−", MacText.T("Alejar"), ZoomOut));
-        zoom.Children.Add(zoomLabel);
-        zoom.Children.Add(ZoomButton("+", MacText.T("Acercar"), ZoomIn));
-        zoom.Children.Add(ZoomButton(MacText.T("Ajustar"), MacText.T("Ajustar la cadena al ancho"), ZoomToFit));
-        Grid.SetColumn(zoom, 2);
-        bar.Children.Add(zoom);
-        Children.Add(bar);
-
+        Children.Add(Header());
         Layout();
         content.Children.Add(cables);
         content.Children.Add(stage);
@@ -132,7 +127,11 @@ internal sealed class SignalFlowView : Grid
         viewport.Content = zoomHost;
         Grid.SetRow(viewport, 1);
         Children.Add(viewport);
+        var footer = Legend();
+        Grid.SetRow(footer, 2);
+        Children.Add(footer);
         SetUsbAudio(false);
+        Meter.Updated += () => meterDb.Text = !Meter.HasSignal ? "—" : Meter.PeakDb <= UsbAudioMeter.FloorDb ? "−∞ dB" : $"{Meter.PeakDb:0} dB".Replace('-', '−');
         SetZoom(100);
         LayoutUpdated += (_, _) => cables.InvalidateVisual();
         viewport.SizeChanged += (_, e) =>
@@ -144,17 +143,173 @@ internal sealed class SignalFlowView : Grid
     }
 
     /// <summary>Shows whether the GP-200 USB audio is being measured.</summary>
-    internal void SetUsbAudio(bool present) => usbText.Text = MacText.T(present ? "Audio USB: midiendo" : "Sin audio USB");
+    internal void SetUsbAudio(bool present)
+    {
+        usbText.Text = MacText.T(present ? "Niveles E/S: audio USB" : "Niveles E/S: sin audio USB");
+        usbDot.Background = present ? UiTheme.Live : Brushes.Transparent;
+        usbDot.BorderBrush = present ? UiTheme.Live : UiTheme.Text3;
+        if (!present) meterDb.Text = "—";
+    }
+
+    /// <summary>The "Cadena doble" switch shows the current routing; flipping it asks the editor to change it.</summary>
+    internal bool DualSwitchOn => routing.Dual;
+    internal void ToggleDual() => actions?.SetDual(!routing.Dual);
+    internal IReadOnlyList<string> LegendItems => legend;
+
+    // ---------- header and legend (artboard .flow-h and .flow-f) ----------
+
+    Control Header()
+    {
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto,Auto,Auto"), Height = 32, Margin = new Thickness(4, 0, 4, 0) };
+        var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        heading.Children.Add(new TextBlock { Text = MacText.T("RUTA DE LA SEÑAL"), FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center });
+        var mode = new TextBlock { Text = RoutingText, FontSize = 11.5, Foreground = routing.Dual ? UiTheme.Accent : UiTheme.Text2, FontWeight = routing.Dual ? FontWeight.Bold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
+        heading.Children.Add(routing.Dual
+            ? new Border { Child = mode, Padding = new Thickness(8, 2), CornerRadius = new CornerRadius(5), BorderBrush = UiTheme.Accent, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }
+            : mode);
+        if (routing.Loop is not null)
+            heading.Children.Add(new TextBlock { Text = LoopText, FontSize = 11.5, Foreground = UiTheme.Accent, VerticalAlignment = VerticalAlignment.Center });
+        bar.Children.Add(heading);
+
+        var usb = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        usb.Children.Add(usbDot);
+        usb.Children.Add(usbText);
+        ToolTip.SetTip(usb, MacText.T("Los niveles llegan por el audio USB de la GP-200, no por MIDI."));
+        Grid.SetColumn(usb, 2);
+        bar.Children.Add(usb);
+        bar.Children.Add(Separator(3));
+
+        var zoom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        zoom.Children.Add(ZoomButton("−", MacText.T("Alejar"), ZoomOut));
+        zoom.Children.Add(zoomLabel);
+        zoom.Children.Add(ZoomButton("+", MacText.T("Acercar"), ZoomIn));
+        zoom.Children.Add(ZoomButton(MacText.T("Ajustar"), MacText.T("Ajustar la cadena al ancho"), ZoomToFit));
+        Grid.SetColumn(zoom, 4);
+        bar.Children.Add(zoom);
+        bar.Children.Add(Separator(5));
+
+        var dual = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        dual.Children.Add(new TextBlock { Text = MacText.T("Cadena doble"), FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center });
+        dual.Children.Add(BuildDualSwitch());
+        Grid.SetColumn(dual, 6);
+        bar.Children.Add(dual);
+        return bar;
+    }
+
+    static Border Separator(int column)
+    {
+        var line = new Border { Width = 1, Height = 18, Background = UiTheme.Line, Margin = new Thickness(10, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(line, column);
+        return line;
+    }
+
+    /// <summary>The artboard's 34 x 20 switch (.tog); amber with the knob on the right when on.</summary>
+    Border BuildDualSwitch()
+    {
+        bool on = routing.Dual;
+        var knob = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = on ? UiTheme.AccentInk : UiTheme.Text2, HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2) };
+        dualSwitch.Width = 34;
+        dualSwitch.Height = 20;
+        dualSwitch.CornerRadius = new CornerRadius(10);
+        dualSwitch.BorderThickness = new Thickness(1);
+        dualSwitch.BorderBrush = on ? UiTheme.Accent : UiTheme.Line2;
+        dualSwitch.Background = on ? UiTheme.Accent : UiTheme.Surface3;
+        dualSwitch.Child = knob;
+        dualSwitch.Focusable = true;
+        dualSwitch.Cursor = new Cursor(StandardCursorType.Hand);
+        dualSwitch.VerticalAlignment = VerticalAlignment.Center;
+        Avalonia.Automation.AutomationProperties.SetName(dualSwitch, MacText.T("Cadena doble"));
+        ToolTip.SetTip(dualSwitch, MacText.T("Cadena doble: divide la señal en las ramas A y B y las mezcla"));
+        dualSwitch.PointerPressed += (_, args) =>
+        {
+            if (!args.GetCurrentPoint(dualSwitch).Properties.IsLeftButtonPressed) return;
+            ToggleDual();
+            args.Handled = true;
+        };
+        dualSwitch.KeyDown += (_, args) =>
+        {
+            if (args is not { Key: Key.Space or Key.Enter }) return;
+            ToggleDual();
+            args.Handled = true;
+        };
+        return dualSwitch;
+    }
+
+    Control Legend()
+    {
+        legend.Add(MacText.T("De izquierda a derecha: el orden en que suena"));
+        legend.Add(MacText.T("Punteado: apagado, la señal pasa igual"));
+        legend.Add(MacText.T("Ámbar: lo cambia la escena (antes→ahora)"));
+        if (routing.Dual) legend.Add(MacText.T("Las ramas suenan a la vez; BLEND las mezcla"));
+        legend.Add(routing.Dual ? MacText.T("Arrastra para reordenar") : MacText.T("Arrastra para reordenar · con teclado, ⌥ y flechas"));
+        var items = new WrapPanel { Orientation = Orientation.Horizontal };
+        for (int i = 0; i < legend.Count; i++)
+        {
+            Control icon = i switch
+            {
+                0 => FlowArrow(),
+                1 => new Avalonia.Controls.Shapes.Rectangle { Width = 16, Height = 11, RadiusX = 3, RadiusY = 3, Stroke = UiTheme.Text3, StrokeThickness = 1, StrokeDashArray = [2, 2] },
+                2 => new Border { Width = 13, Height = 13, CornerRadius = new CornerRadius(7), Background = UiTheme.Accent },
+                3 when routing.Dual => new Border { BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 0), Child = new TextBlock { Text = "A B", FontSize = 9.5, FontWeight = FontWeight.ExtraBold, Foreground = UiTheme.Text } },
+                _ => Grip(),
+            };
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 14, 3) };
+            item.Children.Add(icon);
+            item.Children.Add(new TextBlock { Text = legend[i], FontSize = 11.5, LineHeight = 16, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center });
+            items.Children.Add(item);
+        }
+        return new Border { Child = items, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(4, 4, 4, 0), Padding = new Thickness(0, 5, 0, 0), MinHeight = 22 };
+    }
+
+    static Control FlowArrow()
+    {
+        var arrow = new Canvas { Width = 20, Height = 10 };
+        arrow.Children.Add(new Avalonia.Controls.Shapes.Line { StartPoint = new Point(0, 5), EndPoint = new Point(15, 5), Stroke = UiTheme.Cable, StrokeThickness = 2 });
+        arrow.Children.Add(new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M 14 1 L 20 5 L 14 9 Z"), Fill = UiTheme.Cable });
+        return arrow;
+    }
+
+    static Control Grip()
+    {
+        var grip = new Canvas { Width = 8, Height = 12 };
+        for (int row = 0; row < 3; row++)
+            for (int col = 0; col < 2; col++)
+            {
+                var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 2.2, Height = 2.2, Fill = UiTheme.Text2 };
+                Canvas.SetLeft(dot, col * 4 + 0.9);
+                Canvas.SetTop(dot, row * 4 + 0.9);
+                grip.Children.Add(dot);
+            }
+        return grip;
+    }
+
+    /// <summary>"Name value" lines under a tile: the name dim, the value bright (artboard .delta).</summary>
+    static TextBlock SummaryBlock(string summary)
+    {
+        var block = new TextBlock { FontSize = 10.5, LineHeight = 13, Foreground = UiTheme.Text3, Width = ChainBlock.TileWidth, Height = SummaryHeight, Padding = new Thickness(0, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, ClipToBounds = true };
+        var lines = summary.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0) block.Inlines!.Add(new Avalonia.Controls.Documents.LineBreak());
+            int cut = lines[i].LastIndexOf(' ');
+            if (cut <= 0) { block.Inlines!.Add(new Avalonia.Controls.Documents.Run(lines[i])); continue; }
+            block.Inlines!.Add(new Avalonia.Controls.Documents.Run(lines[i][..(cut + 1)]));
+            block.Inlines.Add(new Avalonia.Controls.Documents.Run(lines[i][(cut + 1)..]) { Foreground = UiTheme.Text2, FontWeight = FontWeight.SemiBold });
+        }
+        return block;
+    }
+
 
     internal List<ChainBlock> Tiles { get; } = [];
     internal string RoutingText { get; }
     internal string MixText => mix is null ? "" : string.Join(" ", ((StackPanel)mix.Child!).Children.OfType<TextBlock>().Select(t => t.Text));
     internal string LoopText => routing.Loop is { } loop ? MacText.T("Loop de efectos") + " · " + MacText.T(loop.Parallel ? "paralelo" : "serie") : "";
-    internal IReadOnlyList<string> JackLabels => jacks.Select(j => ((TextBlock)((StackPanel)j).Children[1]).Text ?? "").ToList();
+    internal IReadOnlyList<string> JackLabels => jackLabels;
     internal int ZoomPercent { get; private set; }
     internal double ContentWidth => stage.Width;
     internal double ViewportWidth => viewport.Bounds.Width;
-    internal string SummaryFor(byte module) => summaries.GetValueOrDefault(module)?.Text ?? "";
+    internal string SummaryFor(byte module) => summaryText.GetValueOrDefault(module) ?? "";
     internal double TileTop(byte module) => Canvas.GetTop((Control)byModule[module].Parent!);
     internal Point LeftPort(byte module) => Port(byModule[module], left: true);
     internal Point RightPort(byte module) => Port(byModule[module], left: false);
@@ -162,21 +317,28 @@ internal sealed class SignalFlowView : Grid
     internal Point? LoopBadge(string label) => badges.TryGetValue(label, out var badge) ? Centre(badge) : null;
     internal void KeepZoom() => fittedOnce = true;
 
-    Point Port(Control c, bool left) => c.TranslatePoint(new Point(left ? 0 : c.Bounds.Width, ChainBlock.TileHeight / 2), stage) ?? default;
+    // Every element meets its cables on the port line (artboard --thru-y), not at mid height.
+    Point Port(Control c, bool left) => c.TranslatePoint(new Point(left ? 0 : c.Bounds.Width, ChainBlock.ThruY), stage) ?? default;
     Point Centre(Control c) => c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), stage) ?? default;
 
     /// <summary>Places jacks, tiles (with summaries), the mix box and loop badges on the stage.</summary>
     void Layout()
     {
-        double midY = routing.Dual ? RowHeight * 0.55 : 0, laneA = 0, laneB = RowHeight * 1.1;
+        // Dual Chain: lane A on top and lane B below, each in its lane box with a label; the common row between them.
+        laneA = StageTop + (routing.Dual ? LaneLabel : 0);
+        laneB = laneA + RowHeight + LaneLabel + 12;
+        midY = routing.Dual ? (laneA + laneB) / 2 : StageTop;
         double x = Pad;
-        jacks.Add(PlaceJack(MacText.T("Entrada"), x, midY));
+        jacks.Add(PlaceJack(MacText.T("Entrada"), x, midY, output: false));
         x += JackWidth + Gap;
         x = PlaceRow(routing.In, x, midY);
         if (routing.Dual)
         {
             PlaceGroupEnd(0, x, midY);
             double laneX = x + ForkSpace;
+            int laneCount = Math.Max(Math.Max(routing.A.Length, routing.B.Length), 1);
+            PlaceLaneBox(MacText.T("Rama A"), laneX, laneA, laneCount);
+            PlaceLaneBox(MacText.T("Rama B"), laneX, laneB, laneCount);
             double endA = routing.A.Length == 0 ? PlaceEmptyLane(1, laneX, laneA) : PlaceRow(routing.A, laneX, laneA);
             double endB = routing.B.Length == 0 ? PlaceEmptyLane(2, laneX, laneB) : PlaceRow(routing.B, laneX, laneB);
             PlaceGroupEnd(1, endA, laneA);
@@ -187,13 +349,10 @@ internal sealed class SignalFlowView : Grid
             x = PlaceRow(routing.Out, x, midY);
             PlaceGroupEnd(3, x, midY);
         }
-        jacks.Add(PlaceJack(MacText.T("Salida"), x, midY));
-        Canvas.SetLeft(Meter, x + JackWidth / 2 - Meter.Width / 2);
-        Canvas.SetTop(Meter, midY + ChainBlock.TileHeight / 2 - JackSize / 2 - Meter.Height - 6);
-        stage.Children.Add(Meter);
+        jacks.Add(PlaceJack(MacText.T("Salida"), x, midY, output: true));
         x += JackWidth + Pad;
         stage.Width = x;
-        stage.Height = (routing.Dual ? laneB : midY) + RowHeight;
+        stage.Height = (routing.Dual ? laneB : midY) + RowHeight + 10;
         if (routing.Loop is { } loop)
         {
             PlaceBadge("SEND", loop.SendGroup, loop.SendPos, -13);
@@ -201,12 +360,25 @@ internal sealed class SignalFlowView : Grid
         }
     }
 
+    /// <summary>The artboard's lane box (.lane): faint fill, dashed outline, "Rama A/B" label above the tiles.</summary>
+    void PlaceLaneBox(string label, double x, double y, int count)
+    {
+        const double inset = 8;
+        double width = count * Step - Gap + 2 * inset, height = LaneLabel + RowHeight;
+        var box = new Grid { Width = width, Height = height, IsHitTestVisible = false };
+        box.Children.Add(new Avalonia.Controls.Shapes.Rectangle { RadiusX = 10, RadiusY = 10, Fill = new SolidColorBrush(Color.FromArgb(0x08, 0xFF, 0xFF, 0xFF)), Stroke = UiTheme.Line2, StrokeThickness = 1, StrokeDashArray = [3, 3] });
+        box.Children.Add(new TextBlock { Text = label, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.6, Foreground = UiTheme.Text2, Margin = new Thickness(inset, 4, inset, 0), VerticalAlignment = VerticalAlignment.Top });
+        Canvas.SetLeft(box, x - inset);
+        Canvas.SetTop(box, y - LaneLabel);
+        stage.Children.Insert(0, box);
+    }
+
     double PlaceRow(byte[] modules, double x, double y)
     {
         foreach (var module in modules)
         {
             if (!byModule.TryGetValue(module, out var tile)) continue;
-            var column = new StackPanel { Spacing = 6 };
+            var column = new StackPanel();
             column.Children.Add(tile);
             column.Children.Add(summaries[module]);
             Canvas.SetLeft(column, x);
@@ -371,12 +543,38 @@ internal sealed class SignalFlowView : Grid
         stage.Children.Add(zone);
     }
 
-    Control PlaceJack(string label, double x, double y)
+    /// <summary>A jack (.jack): the plug on the port line, its name under it; SALIDA carries the L/R meter above the plug.</summary>
+    Control PlaceJack(string label, double x, double y, bool output)
     {
-        var jack = new StackPanel { Spacing = 4, Width = JackWidth };
-        // The socket is centred on the tiles' port line so the first and last cables are straight.
-        jack.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = JackSize, Height = JackSize, Stroke = UiTheme.Line2, StrokeThickness = 2, Fill = UiTheme.Bg, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, ChainBlock.TileHeight / 2 - JackSize / 2, 0, 0) });
-        jack.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Center });
+        jackLabels.Add(label);
+        var jack = new Canvas { Width = JackWidth, Height = ChainBlock.TileHeight };
+        var plug = new Border
+        {
+            Width = JackSize, Height = JackSize, CornerRadius = new CornerRadius(JackSize / 2), BorderBrush = UiTheme.Cable, BorderThickness = new Thickness(2),
+            Background = new RadialGradientBrush { GradientStops = { new GradientStop(Color.Parse("#05080B"), 0), new GradientStop(Color.Parse("#05080B"), 0.4), new GradientStop(Color.Parse("#5B6878"), 0.5), new GradientStop(Color.Parse("#5B6878"), 1) } },
+        };
+        Canvas.SetLeft(plug, JackWidth / 2 - JackSize / 2);
+        Canvas.SetTop(plug, ChainBlock.ThruY - JackSize / 2);
+        jack.Children.Add(plug);
+        var name = new TextBlock { Text = label, FontSize = 10, LineHeight = 13, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text2 };
+        name.Measure(Size.Infinity);
+        Canvas.SetLeft(name, output ? JackWidth - name.DesiredSize.Width : 0);
+        Canvas.SetTop(name, ChainBlock.ThruY + 14);
+        jack.Children.Add(name);
+        if (output)
+        {
+            // The GP-200 gives one stereo pair over USB (its USB Rec Mode decides dry or wet): one L/R meter, at SALIDA.
+            var meter = new StackPanel { Spacing = 2, Height = ChainBlock.ThruY - 15 };
+            Meter.Height = ChainBlock.ThruY - 15 - 11 - 9 - 4;
+            Meter.HorizontalAlignment = HorizontalAlignment.Center;
+            meter.Children.Add(meterDb);
+            meter.Children.Add(Meter);
+            meter.Children.Add(new TextBlock { Text = "LR", FontSize = 8.5, LineHeight = 9, FontWeight = FontWeight.Bold, LetterSpacing = 2.5, Margin = new Thickness(2.5, 0, 0, 0), Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Center });
+            meter.Width = JackWidth;
+            Canvas.SetLeft(meter, 0);
+            Canvas.SetTop(meter, 0);
+            jack.Children.Add(meter);
+        }
         Canvas.SetLeft(jack, x);
         Canvas.SetTop(jack, y);
         stage.Children.Add(jack);
@@ -386,11 +584,11 @@ internal sealed class SignalFlowView : Grid
     Border PlaceMix(double x, double y)
     {
         var lines = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        lines.Children.Add(new TextBlock { Text = MacText.T("MEZCLA A/B"), FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text3 });
-        lines.Children.Add(new TextBlock { Text = $"BLEND {routing.Blend:0}", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text });
+        lines.Children.Add(new TextBlock { Text = MacText.T("MEZCLA A/B"), FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, Foreground = UiTheme.Text2 });
+        lines.Children.Add(new TextBlock { Text = $"BLEND {routing.Blend:0}", FontSize = 15, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text });
         lines.Children.Add(new TextBlock { Text = $"ALIGN {routing.Align}", FontSize = 11, Foreground = UiTheme.Text2 });
         lines.Children.Add(new TextBlock { Text = MacText.T(routing.InvertB ? "Fase B invertida" : "Fase B normal"), FontSize = 11, Foreground = UiTheme.Text2 });
-        var box = new Border { Width = MixWidth, Height = ChainBlock.TileHeight, Background = UiTheme.Surface2, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 6), Child = lines };
+        var box = new Border { Width = MixWidth, Height = ChainBlock.TileHeight, Background = UiTheme.Surface2, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8), Child = lines };
         Canvas.SetLeft(box, x);
         Canvas.SetTop(box, y);
         stage.Children.Add(box);
@@ -401,7 +599,7 @@ internal sealed class SignalFlowView : Grid
     void PlaceBadge(string label, int group, int pos, double rise)
     {
         var modules = LoopGroup(group);
-        double rowY = !routing.Dual ? 0 : group switch { 1 => 0, 2 => RowHeight * 1.1, _ => RowHeight * 0.55 };
+        double rowY = !routing.Dual ? midY : group switch { 1 => laneA, 2 => laneB, _ => midY };
         double gapX;
         if (modules.Length == 0)
         {
@@ -419,7 +617,7 @@ internal sealed class SignalFlowView : Grid
         };
         badge.Measure(Size.Infinity);
         Canvas.SetLeft(badge, gapX - badge.DesiredSize.Width / 2);
-        Canvas.SetTop(badge, rowY + ChainBlock.TileHeight / 2 - badge.DesiredSize.Height / 2 + rise);
+        Canvas.SetTop(badge, rowY + ChainBlock.ThruY - badge.DesiredSize.Height / 2 + rise);
         Avalonia.Automation.AutomationProperties.SetName(badge, label);
         ToolTip.SetTip(badge, MacText.T("Arrastra sobre un bloque para mover este punto del loop"));
         badge.PointerPressed += async (_, e) =>
@@ -509,7 +707,13 @@ internal sealed class SignalFlowView : Grid
 
     static Button ZoomButton(string text, string name, Action action)
     {
-        var button = new Button { Content = text, Padding = new Thickness(9, 3), Background = UiTheme.Surface2, Foreground = UiTheme.Text, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = UiTheme.RadiusSmall };
+        bool fit = text.Length > 1;
+        var button = new Button
+        {
+            Content = text, MinWidth = 28, Height = 28, Padding = new Thickness(fit ? 9 : 0, 0), FontSize = fit ? 11.5 : 16, FontWeight = FontWeight.SemiBold,
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            Background = UiTheme.Surface2, Foreground = UiTheme.Text, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7),
+        };
         Avalonia.Automation.AutomationProperties.SetName(button, name);
         ToolTip.SetTip(button, name);
         button.Click += (_, _) => action();
@@ -519,8 +723,10 @@ internal sealed class SignalFlowView : Grid
     /// <summary>Draws the cables behind the tiles: straight on one row, an S-curve between rows (fork and merge).</summary>
     sealed class CableLayer(SignalFlowView owner) : Control
     {
-        static readonly Pen Solid = new(UiTheme.Cable, 2.5, lineCap: PenLineCap.Round);
-        static readonly Pen Dashed = new(UiTheme.Text3, 2, new DashStyle([3, 3], 0), PenLineCap.Round);
+        // Artboard #wires: a dark 6 px shadow under a 2 px cable; a bypassed block gets a thin dotted line.
+        static readonly Pen Shadow = new(new SolidColorBrush(Color.FromArgb(0xB3, 0x05, 0x08, 0x0B)), 6, lineCap: PenLineCap.Round);
+        static readonly Pen Solid = new(UiTheme.Cable, 2, lineCap: PenLineCap.Round);
+        static readonly Pen Dashed = new(UiTheme.Text3, 1.5, new DashStyle([1.3, 2.7], 0));
 
         public override void Render(DrawingContext context)
         {
@@ -529,6 +735,7 @@ internal sealed class SignalFlowView : Grid
                 var pen = cable.Dashed ? Dashed : Solid;
                 if (Math.Abs(cable.From.Y - cable.To.Y) < 0.5)
                 {
+                    if (!cable.Dashed) context.DrawLine(Shadow, cable.From, cable.To);
                     context.DrawLine(pen, cable.From, cable.To);
                     continue;
                 }
@@ -540,6 +747,7 @@ internal sealed class SignalFlowView : Grid
                     g.CubicBezierTo(new Point(cable.From.X + k, cable.From.Y), new Point(cable.To.X - k, cable.To.Y), cable.To);
                     g.EndFigure(false);
                 }
+                if (!cable.Dashed) context.DrawGeometry(null, Shadow, geometry);
                 context.DrawGeometry(null, pen, geometry);
             }
         }

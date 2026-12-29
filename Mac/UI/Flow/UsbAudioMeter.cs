@@ -140,11 +140,11 @@ internal sealed class UsbAudioMeter : IDisposable
 internal sealed class LevelMeter : Control
 {
     static readonly IBrush Good = Brush.Parse("#4ADE80"), Hot = Brush.Parse("#F5B942"), Clipping = Brush.Parse("#FF7B72");
-    static readonly Pen Outline = new(UiTheme.Line2, 1, new DashStyle([2, 2], 0));
+    static readonly Pen Outline = new(UiTheme.Text3, 1, new DashStyle([2, 2], 0));
 
     internal LevelMeter()
     {
-        Width = 14;
+        Width = 12; // two 5 px bars, 2 px apart (artboard .mtr .bars)
         Height = 40;
         ToolTip.SetTip(this, MacText.T("Nivel L/R del audio USB de la GP-200. Lo que lleva cada canal depende de «USB Rec Mode» en los ajustes del pedal."));
     }
@@ -152,6 +152,9 @@ internal sealed class LevelMeter : Control
     internal bool HasSignal { get; private set; }
     internal double LeftFill { get; private set; }
     internal double RightFill { get; private set; }
+    /// <summary>The louder channel, in dB, for the reading over the bars.</summary>
+    internal double PeakDb { get; private set; } = UsbAudioMeter.FloorDb;
+    internal event Action? Updated;
 
     static double Fill(double db) => Math.Clamp((db - UsbAudioMeter.FloorDb) / -UsbAudioMeter.FloorDb, 0, 1);
 
@@ -159,7 +162,9 @@ internal sealed class LevelMeter : Control
     {
         HasSignal = false;
         LeftFill = RightFill = 0;
+        PeakDb = UsbAudioMeter.FloorDb;
         InvalidateVisual();
+        Updated?.Invoke();
     }
 
     internal void SetLevels(double leftDb, double rightDb)
@@ -167,8 +172,10 @@ internal sealed class LevelMeter : Control
         HasSignal = true;
         LeftFill = Fill(leftDb);
         RightFill = Fill(rightDb);
-        if (Dispatcher.UIThread.CheckAccess()) InvalidateVisual();
-        else Dispatcher.UIThread.Post(InvalidateVisual);
+        PeakDb = Math.Max(leftDb, rightDb);
+        void Show() { InvalidateVisual(); Updated?.Invoke(); }
+        if (Dispatcher.UIThread.CheckAccess()) Show();
+        else Dispatcher.UIThread.Post(Show);
     }
 
     public override void Render(DrawingContext context)
@@ -177,11 +184,13 @@ internal sealed class LevelMeter : Control
         for (int i = 0; i < 2; i++)
         {
             var rect = new Rect(i * (bar + 2), 0, bar, Bounds.Height);
-            context.DrawRectangle(UiTheme.Bg, Outline, rect);
+            // Without USB audio the bars are empty dashed outlines; with it, a dim track filled from the bottom.
+            if (HasSignal) context.DrawRectangle(UiTheme.Line2, null, rect, 2, 2);
+            else context.DrawRectangle(null, Outline, rect.Deflate(0.5), 2, 2);
             double fill = i == 0 ? LeftFill : RightFill;
             if (!HasSignal || fill <= 0) continue;
             var brush = fill > 0.95 ? Clipping : fill > 0.8 ? Hot : Good;
-            context.DrawRectangle(brush, null, new Rect(rect.X, rect.Bottom - rect.Height * fill, rect.Width, rect.Height * fill));
+            context.DrawRectangle(brush, null, new Rect(rect.X, rect.Bottom - rect.Height * fill, rect.Width, rect.Height * fill), 2, 2);
         }
     }
 }

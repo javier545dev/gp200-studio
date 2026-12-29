@@ -53,7 +53,7 @@ public sealed class LevelMeterTests
         Assert.Single(meters);
         Assert.All(meters, m => Assert.False(m.HasSignal));
         var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("Sin audio USB", texts);
+        Assert.Contains("Niveles E/S: sin audio USB", texts);
         window.Close();
     }
 
