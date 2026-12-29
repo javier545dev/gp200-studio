@@ -382,4 +382,36 @@ public sealed class DrumAreaTests
         Assert.Equal("Reproducir", Label(Find<Button>(spanish, "DrumPlay")));
         Assert.Equal("Guardar banco", Find<Button>(spanish, "DrumSave").Content);
     }
+
+    // S3: the drum view asks before leaving with an edited bank, with the text the window used when closing.
+    [AvaloniaFact]
+    public async Task Leaving_the_drum_view_with_unsaved_patterns_asks_first()
+    {
+        MacText.SetLanguage("es", persist: false);
+        const string Question = "¿Cerrar sin guardar el banco en la GP-200? El patrón activo seguirá en RAM hasta cambiar de ritmo.";
+        var (drum, host) = await Open();
+        var editor = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
+        editor.AreaFactoryForTest = _ => drum;
+        editor.Show();
+        Assert.True(await editor.NavigateAsync("DrumGridWindow"));
+        Assert.True(await editor.NavigateAsync(null)); // nothing edited: no question
+        Assert.DoesNotContain(Question, host.Confirmations);
+
+        Assert.True(await editor.NavigateAsync("DrumGridWindow"));
+        var (column, _) = EmptyCell(drum);
+        Click(Find<Button>(drum, $"DrumCell_0_{column}"));
+        await drum.Idle();
+        Assert.EndsWith(" *", drum.Title);
+
+        host.ConfirmAnswer = false;
+        Assert.False(await editor.NavigateAsync(null));
+        Assert.Same(drum, editor.ActiveArea);
+        Assert.Equal(1, host.Confirmations.Count(c => c == Question));
+
+        host.ConfirmAnswer = true;
+        Assert.True(await editor.NavigateAsync(null));
+        Assert.Null(editor.ActiveArea);
+        Assert.Equal(2, host.Confirmations.Count(c => c == Question));
+        editor.Close();
+    }
 }
