@@ -57,3 +57,4 @@ notify when a new Custom firmware or a new editor version is published. New code
   Avalonia RenderTimer -6661 at launch, unrelated to this change), the Valeton app detection on a machine with it,
   and the whole install on hardware.
 - **L5** (user, 2026-12-28): "Ok ahora también debería haber una opción para desactivar y activar esa función"
+- **L6** (T3 06f9b69): UpdateChecker.AutoCheck persisted in updates.json (default true); off skips launch checks without network, hides the banner; on forces a check. RED: 3 tests failed to compile (missing AutoCheck, AutoCheckChanged, ApplyAutoCheck). Mac 84/84, Ai 61/61, Core 12/12, 0 warnings. Window not seen on screen.
