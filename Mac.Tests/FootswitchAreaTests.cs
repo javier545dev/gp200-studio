@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Xunit;
@@ -109,7 +111,7 @@ public sealed class FootswitchAreaTests : IDisposable
     {
         var (window, host) = await Open(new Host { Connected = false });
         Assert.Equal(0, host.Reads);
-        Assert.Equal("Conecta la GP-200 para leer o cambiar los ajustes.", Status(window));
+        Assert.Equal("GP-200 desconectada.", Status(window));
         window.Close();
 
         (window, host) = await Open();
@@ -221,15 +223,104 @@ public sealed class FootswitchAreaTests : IDisposable
         window.Close();
     }
 
+    static IEnumerable<string?> Texts(Control root) => root.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text);
+
+    [AvaloniaFact]
+    public async Task Before_reading_the_body_is_one_empty_state_with_the_amber_read()
+    {
+        // W1 + W3 offline: empty state with a disabled amber read and the connect text; status "GP-200 desconectada.".
+        var (window, host) = await Open(new Host { Connected = false });
+        Assert.Equal("Footswitch", Named<TextBlock>(window, "AreaTitle").Text);
+        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
+        Assert.Equal("Qué hace cada footswitch en TAP y en HOLD", Named<TextBlock>(window, "AreaSubtitle").Text);
+        Assert.Contains("GP-200 desconectada", Texts(Named<Border>(window, "AreaChip")));
+        var empty = Named<StackPanel>(window, "FootswitchEmpty");
+        Assert.Equal(320, empty.MaxWidth);
+        Assert.Equal(HorizontalAlignment.Center, empty.HorizontalAlignment);
+        Assert.Equal(VerticalAlignment.Center, empty.VerticalAlignment);
+        Assert.Equal(["Ajustes no leídos", "Conecta la GP-200 en la ventana principal primero."], empty.Children.OfType<TextBlock>().Select(t => t.Text));
+        var action = Named<Button>(window, "ReadFootswitchEmpty");
+        Assert.Contains("primary", action.Classes);
+        Assert.False(action.IsEnabled);
+        Assert.Equal("Leer GP-200", action.Content);
+        Assert.DoesNotContain(Controls(window).OfType<Border>(), b => b.CornerRadius.TopLeft == 10 && b.Background == UiTheme.Surface1 && b.Name != "AreaFooter");
+        Assert.Equal("GP-200 desconectada.", Status(window));
+        Assert.Equal(0, host.Reads);
+        window.Close();
+
+        // W3 connected and not read yet: "Ajustes no leídos." and the read text; the amber read reads.
+        MacText.SetLanguage("es", persist: false);
+        host = new Host();
+        var unread = new FootswitchAreaWindow(host);
+        Assert.Equal("Ajustes no leídos.", Status(unread));
+        Assert.Contains("Lee la GP-200 para ver y cambiar sus footswitches.", Texts(Named<StackPanel>(unread, "FootswitchEmpty")));
+        Assert.True(Named<Button>(unread, "ReadFootswitchEmpty").IsEnabled);
+        Click(unread, "ReadFootswitchEmpty");
+        await unread.Idle();
+        Assert.Equal(1, host.Reads);
+        Assert.DoesNotContain(Controls(unread), c => c.Name == "FootswitchEmpty");
+        unread.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task After_reading_a_toolbar_row_and_tiles_that_are_the_cards()
+    {
+        var (window, _) = await Open();
+        Assert.NotNull(Named<ScrollViewer>(window, "AreaScroll"));
+        // W7: toolbar row, height 30, FS Mode (120), Template (160), Reset on the right; no card around it.
+        var toolbar = Named<Grid>(window, "FootswitchToolbar");
+        Assert.Equal(30, toolbar.Height);
+        Assert.Equal(120, Named<ComboBox>(window, "Global35").Width);
+        Assert.Equal(160, Named<ComboBox>(window, "FootswitchTemplate").Width);
+        var reset = Named<Button>(window, "ResetTemplate");
+        Assert.Equal(toolbar.ColumnDefinitions.Count - 1, Grid.GetColumn(reset));
+        Assert.Same(toolbar, reset.Parent);
+        Assert.IsNotType<Border>(toolbar.Parent);
+        // W4: 4 star columns, gap 10; each tile is a card (s1, line, radius 10, padding 12).
+        var tiles = Named<Grid>(window, "FootswitchTiles");
+        Assert.Equal("1*,1*,1*,1*", tiles.ColumnDefinitions.ToString());
+        Assert.Equal((10, 10), (tiles.ColumnSpacing, tiles.RowSpacing));
+        Assert.Equal(8, tiles.Children.Count);
+        var tile = Assert.IsType<Border>(tiles.Children[0]);
+        Assert.Equal((UiTheme.Surface1, UiTheme.Line, 10.0, 12.0), (tile.Background, tile.BorderBrush, tile.CornerRadius.TopLeft, tile.Padding.Left));
+        Assert.IsNotType<Border>(tiles.Parent);
+        // W5: title and TAP/HOLD as caps; the select stretches.
+        var caps = tile.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.FontSize == 10.5).ToList();
+        Assert.Equal(["FS 1", "TAP", "HOLD"], caps.Select(t => t.Text));
+        Assert.Equal(40, caps[1].Width);
+        var tap = Named<ComboBox>(window, "Fs0Tap");
+        Assert.True(double.IsNaN(tap.Width));
+        Assert.Equal(HorizontalAlignment.Stretch, tap.HorizontalAlignment);
+        Assert.Equal("1*,1*,1*,1*", Named<Grid>(window, "FootswitchCombinations").ColumnDefinitions.ToString());
+        Assert.Contains("FOOTSWITCHES", Texts(window));
+        Assert.Contains("COMBINACIONES", Texts(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_scene_hint_is_a_notice()
+    {
+        var (window, _) = await Open(new Host { IsMx42 = true, SceneStatus = 0 });
+        var hint = Controls(window).OfType<TextBlock>().Single(t => t.Text?.StartsWith("Scene FS · ", StringComparison.Ordinal) == true);
+        var notice = Assert.IsType<Border>(hint.Parent);
+        Assert.Equal(7, notice.CornerRadius.TopLeft);
+        Assert.Equal(11, hint.FontSize);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Footswitch_uses_the_area_window_chrome()
     {
         var (window, _) = await Open();
         Assert.IsAssignableFrom<AreaWindow>(window);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FootswitchStatus");
-        Assert.Contains("primary", Named<Button>(window, "ReadFootswitch").Classes);
-        // Resetting a template replaces its assignments: destructive.
-        Assert.Contains("danger", Named<Button>(window, "ResetTemplate").Classes);
+        // W2: the header Read is plain with a 14 px icon.
+        var read = Named<Button>(window, "ReadFootswitch");
+        Assert.DoesNotContain("primary", read.Classes);
+        Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);
+        // W6: resetting a template opens a confirmation, so the button is red text, not the solid danger.
+        Assert.Contains("danger-text", Named<Button>(window, "ResetTemplate").Classes);
+        Assert.DoesNotContain("danger", Named<Button>(window, "ResetTemplate").Classes);
         Assert.True(Named<Border>(window, "AreaChip").IsVisible);
         window.Close();
     }
