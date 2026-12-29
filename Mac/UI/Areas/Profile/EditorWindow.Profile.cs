@@ -20,8 +20,7 @@ public sealed partial class EditorWindow
     {
         public AppPreferences Load() => AppPreferences.Load();
         public void Save(AppPreferences preferences) => preferences.Save();
-        public string PedalState => editor.live is null ? MacText.T("No conectada")
-            : CatalogRuntime.Current.IsMx42 ? MacText.T("Conectada · responde el firmware Custom") : MacText.T("Conectada · firmware de fábrica o perfil estándar");
+        public bool Connected => editor.live is not null;
         public string? Warning => AppPreferences.ProfileSelectionRequired ? AppPreferences.LoadWarning : null;
     }
 }
