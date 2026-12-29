@@ -45,12 +45,125 @@ public sealed class InspectorTests
         window.Close();
     }
 
+    static List<string?> Texts(Control root) => root.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+
+    static void Click(Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
     [AvaloniaFact]
-    public void Knobs_are_compact()
+    public void Each_knob_sits_in_a_card_with_name_value_and_range()
     {
         var window = Open();
-        var knob = window.GetVisualDescendants().OfType<RotaryKnob>().First();
-        Assert.True(knob.Bounds.Width <= 60 && knob.Bounds.Height <= 60, $"{knob.Bounds}");
+        var workspace = window.GetVisualDescendants().OfType<EditorWorkspace>().Single();
+        var effect = window.CurrentDocument!.GetEffect(workspace.SelectedModule);
+        var algorithm = CatalogRuntime.Current.Find(workspace.SelectedModule, effect.Code)!;
+        var knobs = window.GetVisualDescendants().OfType<RotaryKnob>().ToList();
+        Assert.NotEmpty(knobs);
+        foreach (var knob in knobs)
+        {
+            Assert.True(knob.Bounds.Width <= 96 && knob.Bounds.Height <= 96, $"{knob.Bounds}");
+            var parameter = algorithm.Parameters.Single(p => $"parameter-{p.Slot}" == (string?)knob.Tag);
+            var card = knob.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("param-card"));
+            var texts = Texts(card);
+            Assert.Equal(3, texts.Count); // name, value, range
+            Assert.Equal(parameter.Name, texts[0]);
+            Assert.False(string.IsNullOrEmpty(texts[1]));
+            Assert.Matches(@"^\S+ a \S+$", texts[2]);
+            Assert.Equal(UiTheme.Category[workspace.SelectedModule], knob.ArcBrush);
+        }
+        Assert.Contains("Perillas: arrastra arriba o abajo, o usa las flechas · doble clic: valor inicial · interruptores: clic", Texts(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_switch_parameter_is_a_toggle_card_with_on_off_text()
+    {
+        var window = new EditorWindow([], autoConnect: false);
+        var catalog = CatalogRuntime.Current;
+        var found = Enumerable.Range(0, 11)
+            .SelectMany(module => catalog.ForModule(module)
+                .SelectMany(algorithm => algorithm.Parameters.Where(parameter => parameter.Kind == "Switch").Select(parameter => (module, algorithm, parameter))))
+            .First();
+        var document = new PresetDocument(window.CurrentDocument!.ToBytes());
+        document.SetAlgorithm(found.module, found.algorithm);
+        var calls = new List<float>();
+        var workspace = new EditorWorkspace(document, catalog, (byte)found.module, _ => { }, (_, slot, value) => { if (slot == found.parameter.Slot) calls.Add(value); }, (_, _) => { }, (_, _) => { }, (_, _) => { });
+        var host = new Window { Content = workspace, Width = 1200, Height = 700 };
+        host.Show();
+
+        var card = Assert.IsType<Button>(workspace.ParameterControlForTest(found.parameter.Slot));
+        Assert.Contains("param-card", card.Classes);
+        bool on = document.GetEffect(found.module).Parameters[found.parameter.Slot] > 0;
+        var texts = Texts(card);
+        Assert.Contains(found.parameter.Name, texts);
+        Assert.Contains(on ? "ON" : "OFF", texts);
+        Assert.Contains("interruptor", texts);
+        Assert.Empty(card.GetVisualDescendants().OfType<CheckBox>());
+
+        Click(card);
+        Assert.Equal([on ? 0f : 1f], calls);
+        host.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_block_header_has_the_category_bar_family_routing_chip_and_power_switch()
+    {
+        var window = Open();
+        var workspace = window.GetVisualDescendants().OfType<EditorWorkspace>().Single();
+        byte module = workspace.SelectedModule;
+        var bar = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "CategoryBar");
+        Assert.Equal(UiTheme.Category[module], bar.Background);
+        var texts = Texts(window);
+        Assert.Contains($"Bloque {module + 1:00} · {PresetDocument.Modules[module]}", texts);
+        int count = CatalogRuntime.Current.ForModule(module).Length;
+        Assert.Contains(texts, t => t is not null && t.EndsWith($" · {count} modelos"));
+        Assert.Contains("cadena en serie", texts);
+
+        var power = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PowerSwitch");
+        Assert.Contains("Encendido", Texts(power));
+        bool enabled = window.CurrentDocument!.GetEffect(module).Enabled;
+        Click(power);
+        Assert.Equal(!enabled, window.CurrentDocument!.GetEffect(module).Enabled);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Scene_pills_show_on_off_and_what_each_scene_changes_for_the_block()
+    {
+        var window = Open(Chocolate());
+        await window.SceneLookupIdle();
+        window.SelectModuleForTest(8); // DLY
+        window.UpdateLayout();
+        var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Name?.StartsWith("ScenePill-") == true).ToList();
+        Assert.Equal(["ScenePill-BASE", "ScenePill-A", "ScenePill-B", "ScenePill-C", "ScenePill-D"], pills.Select(p => p.Name));
+        var a = Texts(pills[1]);
+        Assert.Equal("A", a[0]);
+        Assert.Equal("ON", a[1]);
+        Assert.Equal("Mix 8", a[2]);
+        Assert.Contains("dif", pills[1].Classes);
+        Assert.DoesNotContain("dif", pills[3].Classes);
+        Assert.Contains("E a H vacías", Texts(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_scene_table_has_scene_chips_and_rows_that_select_their_block()
+    {
+        var window = Open(Chocolate());
+        await window.SceneLookupIdle();
+        window.UpdateLayout();
+        var heads = window.GetVisualDescendants().OfType<Button>().Where(b => b.Name?.StartsWith("SceneHead-") == true).ToList();
+        Assert.Equal(["SceneHead-BASE", "SceneHead-A", "SceneHead-B", "SceneHead-C", "SceneHead-D"], heads.Select(p => p.Name));
+        Assert.Contains("on", heads[0].Classes);
+
+        Click(heads[2]);
+        window.UpdateLayout(); // the side panel is rebuilt with the new scene lit
+        var workspace = window.GetVisualDescendants().OfType<EditorWorkspace>().Single();
+        Assert.Contains(workspace.Flow!.Tiles, t => t.SceneChanged);
+        Assert.Contains("on", window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SceneHead-B").Classes);
+
+        var row = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SceneRow-DLY · Feedback");
+        Click(row);
+        Assert.Equal(8, window.GetVisualDescendants().OfType<EditorWorkspace>().Single().SelectedModule);
         window.Close();
     }
 
@@ -93,7 +206,7 @@ public sealed class InspectorTests
     {
         var window = Open();
         var tabs = window.GetVisualDescendants().OfType<TabControl>().Single(t => t.Name == "SidePanel");
-        Assert.Equal(["Cambios por escena", "Enrutamiento"], tabs.Items.Cast<TabItem>().Select(t => t.Header as string));
+        Assert.Equal(["Cambios por escena", "Enrutamiento · serie"], tabs.Items.Cast<TabItem>().Select(t => t.Header as string));
         window.Close();
     }
 }
