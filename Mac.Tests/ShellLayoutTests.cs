@@ -167,7 +167,7 @@ public sealed class ShellLayoutTests
     {
         var window = Open(1440, 900);
         var right = Named<TextBlock>(window, "StatusRight").Text;
-        Assert.Matches(@"^Carga de DSP: en la pantalla de la GP-200 · Firmware (Custom|Stock) · cadena (en serie|doble)$", right);
+        Assert.Matches(@"^Carga de DSP: en la pantalla de la GP-200 · Firmware sin detectar · cadena (en serie|doble)$", right);
         window.Close();
     }
 

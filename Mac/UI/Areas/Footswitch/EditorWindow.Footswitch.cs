@@ -13,7 +13,8 @@ public sealed partial class EditorWindow
         SceneFsTable? lastTable;
         public bool Connected => editor.live is not null;
         public bool Busy => editor.liveBusy || editor.liveEdits.Running || editor.liveEdits.Pending is not null;
-        public bool IsMx42 => CatalogRuntime.Current.IsMx42;
+        // firmware-detection S3: the Scene part follows the detection, not the manual profile.
+        public bool IsMx42 => editor.Firmware.FootswitchScenes.Enabled;
         public Task<bool> ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(editor, message);
         public Task<DeviceSettings> ReadSettingsAsync() => DeviceSettings.ReadAsync();
 

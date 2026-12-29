@@ -18,6 +18,7 @@ internal sealed class EffectPicker
 
     readonly IReadOnlyList<AlgorithmInfo> models;
     readonly Action<AlgorithmInfo> apply;
+    readonly Func<AlgorithmInfo, PickerMark>? mark;
     readonly StackPanel list = new();
     readonly ScrollViewer scroller;
     readonly TextBlock empty;
@@ -25,8 +26,12 @@ internal sealed class EffectPicker
     List<AlgorithmInfo> visible = [];
     int highlight = -1;
 
-    internal EffectPicker(Control anchor, byte module, IReadOnlyList<AlgorithmInfo> models, uint currentCode, Action<AlgorithmInfo> apply)
+    // odd/tasks/firmware-detection.md S4: mark gives each row its source (device, catalog, unverified); note says when the
+    // whole list is catalog-only. Unverified rows are read-only unless the block already holds them.
+    internal EffectPicker(Control anchor, byte module, IReadOnlyList<AlgorithmInfo> models, uint currentCode, Action<AlgorithmInfo> apply,
+        Func<AlgorithmInfo, PickerMark>? mark = null, string? note = null)
     {
+        this.mark = mark;
         Anchor = anchor;
         Module = module;
         MarkedCode = currentCode;
@@ -45,6 +50,12 @@ internal sealed class EffectPicker
         headerRow.Children.Add(new TextBlock { Name = "PickerHeader", Text = HeaderText, FontSize = 11, FontWeight = FontWeight.Bold, LetterSpacing = 0.4, Foreground = category, VerticalAlignment = VerticalAlignment.Center });
         DockPanel.SetDock(headerRow, Dock.Top);
         panel.Children.Add(headerRow);
+        if (note is not null)
+        {
+            var noteText = new TextBlock { Name = "PickerSourceNote", Text = note, FontSize = 10.5, Foreground = UiTheme.Text3, Margin = new Thickness(12, -4, 12, 8), TextWrapping = TextWrapping.Wrap };
+            DockPanel.SetDock(noteText, Dock.Top);
+            panel.Children.Add(noteText);
+        }
 
         Search = new TextBox
         {
@@ -123,9 +134,20 @@ internal sealed class EffectPicker
     /// <summary>Closes the picker and applies <paramref name="model"/> (what a click or Enter on a row does).</summary>
     internal void Choose(AlgorithmInfo model)
     {
+        if (Locked(model)) return;
         Close();
         apply(model);
     }
+
+    /// <summary>An unverified model the block does not already hold cannot be chosen.</summary>
+    bool Locked(AlgorithmInfo model) => model.Code != MarkedCode && mark?.Invoke(model) == PickerMark.Unverified;
+
+    static string MarkText(PickerMark value) => value switch
+    {
+        PickerMark.Device => MacText.T("dispositivo"),
+        PickerMark.Unverified => MacText.T("no verificado"),
+        _ => MacText.T("catálogo"),
+    };
 
     void OnKey(object? sender, KeyEventArgs e)
     {
@@ -157,7 +179,8 @@ internal sealed class EffectPicker
     Border Row(AlgorithmInfo model)
     {
         bool current = model.Code == MarkedCode;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("18,*") };
+        bool locked = Locked(model);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("18,*,Auto") };
         if (current)
         {
             var check = Icons.Make(CheckPath, 12, 16, 2, UiTheme.Accent);
@@ -173,12 +196,23 @@ internal sealed class EffectPicker
         };
         Grid.SetColumn(name, 1);
         grid.Children.Add(name);
+        if (mark?.Invoke(model) is { } source)
+        {
+            var chip = new TextBlock
+            {
+                Name = "PickerMark", Text = MarkText(source), FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
+                Foreground = source == PickerMark.Device ? UiTheme.Accent : UiTheme.Text3,
+            };
+            Grid.SetColumn(chip, 2);
+            grid.Children.Add(chip);
+        }
         var row = new Border
         {
-            Name = current ? "PickerRowCurrent" : "PickerRow", Child = grid, Height = RowHeight, Padding = new Thickness(8, 0, 10, 0),
+            Name = current ? "PickerRowCurrent" : locked ? "PickerRowLocked" : "PickerRow", Opacity = locked ? 0.5 : 1, Child = grid, Height = RowHeight, Padding = new Thickness(8, 0, 10, 0),
             CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand), Tag = model,
         };
         Avalonia.Automation.AutomationProperties.SetName(row, model.Name);
+        if (locked) ToolTip.SetTip(row, MacText.T("No verificado: solo lectura hasta conocer cuántos modelos de EQ tiene la pedalera."));
         row.PointerEntered += (_, _) => Highlight(rows.IndexOf(row));
         row.PointerReleased += (_, e) =>
         {
