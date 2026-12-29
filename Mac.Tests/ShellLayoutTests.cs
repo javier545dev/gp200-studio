@@ -76,7 +76,7 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Ajustes", "Perfil", "Firmware"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Firmware", "Perfil", "Ajustes"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -172,5 +172,19 @@ public sealed class ShellLayoutTests
             var color = Assert.IsType<Avalonia.Media.Color>(value);
             Assert.True(color.R > color.B + 80, $"{key} is not amber: {color}"); // amber: strong red/green, little blue
         }
+    }
+
+    [AvaloniaFact]
+    public void Profile_and_settings_sit_at_the_bottom_of_the_rail_below_the_editing_areas()
+    {
+        var window = Open(1440, 900);
+        var rail = Named<Control>(window, "AreaRail");
+        Button Area(string name) => rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+        double Top(string name) => Area(name).TranslatePoint(new Point(0, 0), rail)!.Value.Y;
+        double Bottom(string name) => Top(name) + Area(name).Bounds.Height;
+        Assert.True(Bottom("Ajustes") > rail.Bounds.Height - 24, "Ajustes is not at the bottom");
+        Assert.True(Top("Ajustes") > Top("Perfil"));
+        Assert.True(Top("Perfil") - Bottom("Firmware") > 100, "the editing areas are not separated from profile and settings");
+        window.Close();
     }
 }

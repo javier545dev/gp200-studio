@@ -244,13 +244,18 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     [
         ("Editor", "◎", null), ("NAM", "∿", "Mx42NamWindow"), ("IR", "▥", "IrWindow"), ("SnapTone", "◉", "SnapToneImportWindow"),
         ("FX Lab", "⚗", "FxLabWindow"), ("Footswitch", "⊙", "SceneFootswitchSettings"), ("Batería", "◍", "DrumGridWindow"),
-        ("Ajustes", "⚙", "SettingsWindow"), ("Perfil", "▣", "DeviceProfilePanel"), ("Firmware", "⇪", FirmwareArea),
+        ("Firmware", "⇪", FirmwareArea),
+        // Docked at the bottom of the rail, apart from the editing areas.
+        ("Perfil", "▣", "DeviceProfilePanel"), ("Ajustes", "⚙", "SettingsWindow"),
     ];
+    static readonly HashSet<string> BottomAreas = ["Perfil", "Ajustes"];
     const string FirmwareArea = "FirmwareWindow";
 
     Control BuildRail()
     {
-        var rail = new StackPanel { Name = "AreaRail", Spacing = 2, Margin = new Thickness(0, 10, 0, 0) };
+        var rail = new Grid { Name = "AreaRail", RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(0, 10, 0, 10) };
+        var top = new StackPanel { Spacing = 2 };
+        var bottom = new StackPanel { Spacing = 2 };
         foreach (var (label, glyph, window) in Areas)
         {
             string shown = MacText.T(label);
@@ -273,8 +278,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 OpenArea(window, ref opened);
                 if (!opened) await ShowUnavailableWindowAsync(window);
             };
-            rail.Children.Add(button);
+            (BottomAreas.Contains(label) ? bottom : top).Children.Add(button);
         }
+        Grid.SetRow(bottom, 1);
+        rail.Children.Add(top);
+        rail.Children.Add(bottom);
         return new Border { Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail };
     }
 
