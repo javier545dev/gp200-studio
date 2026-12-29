@@ -47,7 +47,6 @@ internal interface ILibraryHost
     Task AfterPedalWriteAsync();
     Task<bool> ConfirmAsync(string message);
     Task<int?> AskSlotAsync(string title);
-    Task<string?> AskNameAsync(string current);
     void Announce(string message);
 }
 
@@ -162,7 +161,8 @@ internal sealed class LibraryPanel : DockPanel
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("44,*,Auto"), Background = Brushes.Transparent, Tag = slot.Slot };
         row.Children.Add(new TextBlock { Text = slot.Position, FontSize = 12, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center });
-        var name = new TextBlock { Text = slot.Empty ? MacText.T("vacío") : slot.Name, FontStyle = slot.Empty ? FontStyle.Italic : FontStyle.Normal, Foreground = slot.Empty ? UiTheme.Text3 : UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Control name = renaming == slot.Slot ? RenameBox(slot) : new TextBlock { Text = slot.Empty ? MacText.T("vacío") : slot.Name, FontStyle = slot.Empty ? FontStyle.Italic : FontStyle.Normal, Foreground = slot.Empty ? UiTheme.Text3 : UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        if (name is TextBlock && !slot.Empty) name.DoubleTapped += (_, e) => { e.Handled = true; BeginRename(slot.Slot); };
         Grid.SetColumn(name, 1);
         row.Children.Add(name);
         var more = new Button { Content = "⋯", Padding = new Thickness(6, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
@@ -200,7 +200,7 @@ internal sealed class LibraryPanel : DockPanel
         {
             Items =
             {
-                Item(MacText.T("Renombrar"), () => Fire(() => RenamePedalAsync(slot.Slot))),
+                Item(MacText.T("Renombrar"), () => BeginRename(slot.Slot)),
                 Item(MacText.T("Duplicar en…"), () => Fire(() => DuplicatePedalAsync(slot.Slot))),
                 Item(MacText.T("Mover a…"), () => Fire(() => MovePedalAsync(slot.Slot))),
                 Item(MacText.T("Intercambiar con…"), () => Fire(() => SwapWithAsync(slot.Slot))),
@@ -276,11 +276,64 @@ internal sealed class LibraryPanel : DockPanel
         }
     }
 
-    internal async Task RenamePedalAsync(int slot)
+    int? renaming;
+    Task last = Task.CompletedTask;
+
+    /// <summary>Completes when the last rename started from the list has finished (tests await it).</summary>
+    internal Task Idle() => last;
+
+    /// <summary>Turns the slot's name into a text box in the list: Enter renames on the pedal, Escape or leaving cancels.</summary>
+    internal void BeginRename(int slot)
     {
         if (RequirePedal() is null) return;
-        var current = PedalSlots.FirstOrDefault(s => s.Slot == slot)?.Name ?? "";
-        if (await host.AskNameAsync(current) is not { } name) return;
+        renaming = slot;
+        if (pedalTab.IsChecked != true) Show(true);
+        RebuildPedalRows();
+    }
+
+    void EndRename()
+    {
+        renaming = null;
+        RebuildPedalRows();
+    }
+
+    void RebuildPedalRows()
+    {
+        var items = pedalList.ItemsSource;
+        pedalList.ItemsSource = null;
+        pedalList.ItemsSource = items;
+    }
+
+    Control RenameBox(PedalSlot slot)
+    {
+        var box = new TextBox { Name = "RenameBox", Text = slot.Name, MaxLength = 16, FontSize = 13, Padding = new Thickness(4, 1), MinHeight = 22 };
+        Avalonia.Automation.AutomationProperties.SetName(box, $"{MacText.T("Nuevo nombre para")} {slot.Position}");
+        bool done = false;
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter)
+            {
+                e.Handled = true;
+                done = true;
+                string name = box.Text ?? "";
+                EndRename();
+                if (name != slot.Name) last = Guarded(() => RenamePedalAsync(slot.Slot, name));
+            }
+            else if (e.Key == Avalonia.Input.Key.Escape)
+            {
+                e.Handled = true;
+                done = true;
+                EndRename();
+            }
+        };
+        box.LostFocus += (_, _) => { if (!done && renaming == slot.Slot) { done = true; EndRename(); } };
+        box.AttachedToVisualTree += (_, _) => { box.Focus(); box.SelectAll(); };
+        return box;
+    }
+
+    internal async Task RenamePedalAsync(int slot, string name)
+    {
+        if (RequirePedal() is null) return;
         if (!ValidName.IsMatch(name))
         {
             host.Announce(MacText.T("El nombre debe tener de 1 a 16 caracteres ASCII imprimibles."));

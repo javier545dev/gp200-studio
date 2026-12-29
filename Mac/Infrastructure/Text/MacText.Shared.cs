@@ -6,5 +6,6 @@ internal static partial class MacText
     static readonly Dictionary<string, string> CatalogShared = new()
     {
         ["Cerrar"] = "Close",
+        ["Nuevo nombre para"] = "New name for",
     };
 }

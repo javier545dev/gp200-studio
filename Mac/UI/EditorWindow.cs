@@ -18,7 +18,15 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     static readonly IBrush Muted = Brush.Parse("#91A1B4");
     readonly List<LibraryEntry> entries = [];
     readonly ListBox library = new();
-    readonly TextBlock status = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock status = CreateStatus();
+
+    /// <summary>The status line is a polite live region: screen readers announce each message without interrupting.</summary>
+    static TextBlock CreateStatus()
+    {
+        var text = new TextBlock { Name = "StatusText", Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(text, Avalonia.Automation.AutomationLiveSetting.Polite);
+        return text;
+    }
     readonly TextBlock title = new() { FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock subtitle = new() { FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap };
     readonly SceneToolbar sceneToolbar = new();
@@ -570,7 +578,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     string ILibraryHost.BackupRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Respaldos");
     Task<bool> ILibraryHost.ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(this, message);
     Task<int?> ILibraryHost.AskSlotAsync(string title) => LibraryDialogs.AskSlotAsync(this, title);
-    Task<string?> ILibraryHost.AskNameAsync(string current) => LibraryDialogs.AskNameAsync(this, current);
     void ILibraryHost.Announce(string message) => status.Text = message;
 
     // ---------- presets on this Mac ----------

@@ -129,4 +129,27 @@ public sealed class ShellLayoutTests
         Assert.False(window.UpdateBanner.IsVisible);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Status_messages_are_announced_politely()
+    {
+        var window = Open(1440, 900);
+        var status = Named<TextBlock>(window, "StatusText");
+        Assert.Equal(Avalonia.Automation.AutomationLiveSetting.Polite, Avalonia.Automation.AutomationProperties.GetLiveSetting(status));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Selected_list_items_use_the_amber_accent()
+    {
+        var list = new ListBox { ItemsSource = new[] { "Uno", "Dos" } };
+        var window = new Window { Width = 300, Height = 200, Content = list };
+        window.Show();
+        list.SelectedIndex = 0;
+        window.UpdateLayout();
+        var item = list.GetVisualDescendants().OfType<ListBoxItem>().First();
+        var presenter = item.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
+        Assert.Same(UiTheme.AccentBg, presenter.Background);
+        window.Close();
+    }
 }

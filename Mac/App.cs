@@ -1,3 +1,4 @@
+using Avalonia.Styling;
 // Ported from Editor/Source/Infrastructure/Program.cs @ b7c6615
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -43,6 +44,20 @@ public sealed class App : Application
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
+        // Lists select in the amber accent of the redesign instead of Fluent's blue.
+        foreach (var state in new[] { ":selected", ":selected:pointerover", ":selected:pressed", ":selected:focus" })
+        {
+            Styles.Add(new Avalonia.Styling.Style(x => state.Split(':', StringSplitOptions.RemoveEmptyEntries)
+                .Aggregate(x!.OfType<Avalonia.Controls.ListBoxItem>(), (selector, pseudo) => selector.Class(":" + pseudo)).Template()
+                .OfType<Avalonia.Controls.Presenters.ContentPresenter>().Name("PART_ContentPresenter"))
+            {
+                Setters =
+                {
+                    new Avalonia.Styling.Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, UiTheme.AccentBg),
+                    new Avalonia.Styling.Setter(Avalonia.Controls.Presenters.ContentPresenter.ForegroundProperty, UiTheme.Text),
+                },
+            });
+        }
     }
 
     public override void OnFrameworkInitializationCompleted()

@@ -1,4 +1,8 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Xunit;
 
 namespace Gp200.Replica;
@@ -42,7 +46,6 @@ public sealed class LibraryPanelTests : IDisposable
     {
         public bool ConfirmAnswer { get; set; } = true;
         public int? SlotAnswer { get; set; } = 10;
-        public string? NameAnswer { get; set; } = "Nuevo nombre";
         public List<string> Confirmations { get; } = [];
         public string? Announced { get; private set; }
         public string BackupRoot { get; } = Track(Directory.CreateTempSubdirectory("gp200-backup-").FullName);
@@ -54,7 +57,6 @@ public sealed class LibraryPanelTests : IDisposable
         public Task AfterPedalWriteAsync() { AfterWrites++; return Task.CompletedTask; }
         public Task<bool> ConfirmAsync(string message) { Confirmations.Add(message); return Task.FromResult(ConfirmAnswer); }
         public Task<int?> AskSlotAsync(string title) => Task.FromResult(SlotAnswer);
-        public Task<string?> AskNameAsync(string current) => Task.FromResult(NameAnswer);
         public void Announce(string message) => Announced = message;
     }
 
@@ -69,7 +71,7 @@ public sealed class LibraryPanelTests : IDisposable
         Assert.Equal(256, panel.PedalSlots.Count);
         Assert.True(panel.PedalSlots[7].Empty);
 
-        await panel.RenamePedalAsync(2);
+        await panel.RenamePedalAsync(2, "Nuevo nombre");
         await panel.DuplicatePedalAsync(2);
         await panel.MovePedalAsync(3);
         await panel.SwapPedalAsync(0, 1);
@@ -105,12 +107,11 @@ public sealed class LibraryPanelTests : IDisposable
     public async Task Names_longer_than_16_or_not_ascii_are_rejected_before_writing()
     {
         var pedal = new FakePedal();
-        var host = new Host(pedal) { NameAnswer = "Nombre demasiado largo" };
+        var host = new Host(pedal);
         var panel = new LibraryPanel(host);
         await panel.RefreshPedalAsync();
-        await panel.RenamePedalAsync(2);
-        host.NameAnswer = "Canción";
-        await panel.RenamePedalAsync(2);
+        await panel.RenamePedalAsync(2, "Nombre demasiado largo");
+        await panel.RenamePedalAsync(2, "Canción");
         Assert.Empty(pedal.Calls);
         Assert.Equal("El nombre debe tener de 1 a 16 caracteres ASCII imprimibles.", host.Announced);
     }
@@ -219,5 +220,38 @@ public sealed class LibraryPanelTests : IDisposable
         await panel.ClearPedalAsync(4);
         Assert.Equal("No se pudo completar: timeout del pedal", host.Announced);
         Assert.Equal(1, host.AfterWrites);
+    }
+
+    [AvaloniaFact]
+    public async Task Renaming_a_pedal_preset_happens_in_the_list_itself()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var panel = new LibraryPanel(new Host(pedal));
+        var window = new Window { Width = 400, Height = 800, Content = panel };
+        window.Show();
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+
+        panel.BeginRename(2);
+        window.UpdateLayout();
+        var box = window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "RenameBox");
+        Assert.Equal(pedal.Names[2], box.Text);
+        Assert.Equal(16, box.MaxLength);
+        box.Text = "Lead";
+        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        await panel.Idle();
+        Assert.Equal(["rename 2 Lead"], pedal.Calls);
+
+        panel.BeginRename(3);
+        window.UpdateLayout();
+        box = window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "RenameBox");
+        box.Text = "Otro";
+        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        await panel.Idle();
+        window.UpdateLayout();
+        Assert.Equal(["rename 2 Lead"], pedal.Calls);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<TextBox>(), t => t.Name == "RenameBox");
+        window.Close();
     }
 }
