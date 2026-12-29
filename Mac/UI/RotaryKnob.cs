@@ -130,7 +130,8 @@ internal sealed class RotaryKnob : Slider
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        var center = Bounds.Center;
+        // Render works in local coordinates: Bounds.Center is in the parent's space and shifts the drawing.
+        var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
         var radius = Math.Max(4, Math.Min(Bounds.Width, Bounds.Height) * .34);
         context.DrawRectangle(Brushes.Transparent, null, Bounds);
         for (var index = 0; index <= 10; index++)

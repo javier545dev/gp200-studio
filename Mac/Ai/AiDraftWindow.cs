@@ -20,6 +20,7 @@ internal sealed class AiDraftWindow : Window
     readonly AiDraftService service;
     readonly string songsDirectory;
     readonly Action<byte[], string>? openInEditor;
+    internal Action<byte[], string, System.Text.Json.Nodes.JsonObject>? OpenSongInEditor { get; init; }
 
     internal readonly TextBox RequestBox = new() { Watermark = MacText.T("Canción - Artista (p. ej. Robbers - The 1975)") };
     internal readonly ComboBox ProviderBox = new() { ItemsSource = ProviderIds, SelectedIndex = 0, MinWidth = 140 };
@@ -167,7 +168,9 @@ internal sealed class AiDraftWindow : Window
         {
             var song = Current.Spec["songs"]![0]!.AsObject();
             var (bytes, _) = SongBuilder.BuildSong(song, Draft.Author);
-            openInEditor?.Invoke(bytes, $"{song["file"]!.GetValue<string>()}.prst");
+            string fileName = $"{song["file"]!.GetValue<string>()}.prst";
+            if (OpenSongInEditor is not null) OpenSongInEditor(bytes, fileName, song);
+            else openInEditor?.Invoke(bytes, fileName);
             Status.Foreground = Muted;
             Status.Text = $"\"{Current.SongName}\" {MacText.T("abierto en el editor. Enviarlo al pedal requiere la conexión con la GP-200.")}";
         }

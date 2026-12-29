@@ -53,6 +53,15 @@ public sealed partial class EditorWindow : Window, IFlowActions
         Resources["ToggleButtonForegroundChecked"] = UiTheme.AccentInk;
         Resources["ToggleButtonForegroundCheckedPointerOver"] = UiTheme.AccentInk;
         Resources["ToggleButtonForegroundCheckedPressed"] = UiTheme.AccentInk;
+        Resources["ToggleSwitchFillOn"] = UiTheme.Accent;
+        Resources["ToggleSwitchFillOnPointerOver"] = UiTheme.Accent;
+        Resources["ToggleSwitchFillOnPressed"] = UiTheme.Accent;
+        Resources["ToggleSwitchKnobFillOn"] = UiTheme.AccentInk;
+        Resources["ToggleSwitchKnobFillOnPointerOver"] = UiTheme.AccentInk;
+        Resources["CheckBoxCheckBackgroundFillChecked"] = UiTheme.Accent;
+        Resources["CheckBoxCheckBackgroundFillCheckedPointerOver"] = UiTheme.Accent;
+        Resources["CheckBoxCheckBackgroundStrokeChecked"] = UiTheme.Accent;
+        Resources["CheckBoxCheckGlyphForegroundChecked"] = UiTheme.AccentInk;
         Width = 1380;
         Height = 930;
         MinWidth = 1080;
@@ -292,7 +301,7 @@ public sealed partial class EditorWindow : Window, IFlowActions
         actions.Children.Add(undo);
         actions.Children.Add(redo);
         actions.Children.Add(connect);
-        actions.Children.Add(ActionButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }).Show(this)));
+        actions.Children.Add(ActionButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddImportedSong(bytes, name, song); RenderDocument(); } }.Show(this)));
         actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
         LanguageButton.Content = UiText.Language == "en" ? "ES" : "EN";
         ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
@@ -459,7 +468,9 @@ public sealed partial class EditorWindow : Window, IFlowActions
                 (module, slot) => Guard(() => ResetParameter(module, slot)),
                 (module, enabled) => Guard(() => SetBypass(module, enabled)),
                 (module, target) => Guard(() => MoveBlock(module, target)),
-                this);
+                this,
+                ScenesFor(current),
+                (module, algorithm) => Guard(() => Edit(document => document.SetAlgorithm(module, algorithm))));
             if (workspaceHost is not null) workspaceHost.Content = workspace;
         }
         finally
@@ -499,6 +510,26 @@ public sealed partial class EditorWindow : Window, IFlowActions
         var effect = document.GetEffect(module);
         document.SetEffect(module, enabled, effect.Parameters);
     });
+
+    // Scene data from our song specs (gp-200-presets songs/*.json, AI drafts), looked up once per library entry.
+    readonly Dictionary<LibraryEntry, SceneSet?> sceneSets = [];
+
+    SceneSet? ScenesFor(LibraryEntry entry)
+    {
+        if (!sceneSets.TryGetValue(entry, out var scenes))
+        {
+            scenes = File.Exists(entry.Path) ? SceneSet.ForPresetFile(entry.Path) : null;
+            sceneSets[entry] = scenes;
+        }
+        return scenes;
+    }
+
+    /// <summary>Adds a preset built elsewhere (AI panel) together with its scenes.</summary>
+    internal void AddImportedSong(byte[] bytes, string name, System.Text.Json.Nodes.JsonObject song)
+    {
+        AddImportedBytes(bytes, name);
+        if (current is not null) sceneSets[current] = SceneSet.FromSong(song);
+    }
 
     // ---------- IFlowActions: chain edits requested by the signal flow ----------
     void IFlowActions.Move(byte module, int destination) => Guard(() => MoveBlock(module, destination));
