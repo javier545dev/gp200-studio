@@ -192,6 +192,9 @@ internal sealed class EditorWorkspace : Grid
     internal SignalFlowView? Flow => flow;
     internal RotaryKnob? FirstKnob { get; private set; }
     internal ComboBox? ModelSelector { get; private set; }
+    /// <summary>The connection's firmware detection: marks the picker entries (odd/tasks/firmware-detection.md S4).</summary>
+    internal FirmwareSession? Firmware { get; set; }
+
     /// <summary>The effect picker opened last from a tile or the model selector (L7).</summary>
     internal EffectPicker? Picker { get; private set; }
 
@@ -216,7 +219,7 @@ internal sealed class EditorWorkspace : Grid
         var picker = new EffectPicker(anchor, module, catalog.ForModule(module), document.GetEffect(module).Code, choice =>
         {
             if (choice.Code != document.GetEffect(module).Code) setModel?.Invoke(module, choice);
-        });
+        }, Firmware is { } firmware ? firmware.Mark : null, Firmware?.PickerNote);
         Picker = picker;
         Children.Add(picker.Popup);
         picker.Open();

@@ -314,6 +314,13 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             };
             bar.Classes.Add("rail-bar");
             railEntries.Add((window, button, bar));
+            if (RailGate(window) is { } gate)
+            {
+                // firmware-detection S3: an area the detected firmware lacks is disabled and says why.
+                button.IsEnabled = gate.Enabled;
+                ToolTip.SetTip(button, gate.Reason is { } reason ? MacText.T(reason) : MacText.T(label));
+                ToolTip.SetShowOnDisabled(button, true);
+            }
             (BottomAreas.Contains(label) ? bottom : rail).Children.Add(new Grid { Children = { button, bar } });
             if (RuleAfter.Contains(label))
             {
@@ -446,6 +453,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         connectButton = HeaderButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")), primary: true);
         connectButton.Name = "ConnectButton";
         actions.Children.Add(connectButton);
+        // S2: after a profile change the upstream catalog needs a new process.
+        restartButton = HeaderButton(MacText.T("Reiniciar ahora"), () => Firmware.RestartNow(), primary: true);
+        restartButton.Name = "RestartNow";
+        restartButton.IsVisible = Firmware.RestartPending;
+        if (Firmware.RestartMessage is { } restartTip) ToolTip.SetTip(restartButton, restartTip);
+        actions.Children.Add(restartButton);
         actions.Children.Add(new Border { Name = "HeaderSeparator", Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center });
         actions.Children.Add(HeaderButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddAiDraft(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddAiDraft(bytes, name, song); RenderDocument(); } }.Show(this)));
         actions.Children.Add(HeaderButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
@@ -877,8 +890,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     sealed class FirmwareHost(EditorWindow window) : IFirmwareHost
     {
         public UpdateChecker Updates => window.Updates;
-        public string PedalState => window.live is null ? MacText.T("No conectada")
-            : CatalogRuntime.Current.IsMx42 ? MacText.T("Conectada · responde el firmware Custom") : MacText.T("Conectada · firmware de fábrica o perfil estándar");
+        public string PedalState => window.live is null ? MacText.T("No conectada") : window.Firmware.PedalState;
         public string DownloadRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Firmware");
         public string? ValetonApp { get; } = FindValetonApp();
         public Task<string> GetAsync(Uri uri, CancellationToken token) => UpdateFeed.GetAsync(uri, token);
@@ -890,7 +902,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     IPedalBank? ILibraryHost.Pedal => live is null ? null : new BankPedal();
     string ILibraryHost.AutomaticBackupFolder => AppPaths.Backups;
     bool ILibraryHost.Busy => liveBusy || liveEdits.Running || liveEdits.Pending is not null || activeArea?.IsBusy == true;
-    bool ILibraryHost.SupportsBankMove => CatalogRuntime.Current.IsMx42;
+    bool ILibraryHost.SupportsBankMove => Firmware.MoveBank.Enabled;
+    internal bool SupportsBankMoveForTest => Firmware.MoveBank.Enabled;
     async Task ILibraryHost.AfterPedalWriteAsync()
     {
         // A bank write can touch the active preset: reread it so the editor never shows stale values.
@@ -1159,6 +1172,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 this,
                 ScenesFor(current),
                 (module, algorithm) => Guard(() => Edit(document => document.SetAlgorithm(module, algorithm))));
+            workspace.Firmware = Firmware;
             workspace.FlowCreated += AttachFlow;
             // The chain was rebuilt: show the scene the bar has selected again, or go back to BASE for another preset.
             if (sceneBarEntry != current) sceneToolbar.ResetPreview();
@@ -1298,7 +1312,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// <summary>Status bar right side (S7): DSP load hint, firmware profile and chain mode.</summary>
     void UpdateStatusRight()
     {
-        var parts = new List<string> { MacText.T("Carga de DSP: en la pantalla de la GP-200"), $"Firmware {(Catalog.IsMx42 ? "Custom" : "Stock")}" };
+        var parts = new List<string> { MacText.T("Carga de DSP: en la pantalla de la GP-200"), Firmware.StatusChip };
         if (current is not null)
             parts.Add(FlowRouting.From(current.Document).Dual ? MacText.T("cadena doble") : MacText.T("cadena en serie"));
         statusRight.Text = string.Join(" · ", parts);
@@ -1382,7 +1396,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     async Task TryAutoConnectAsync()
     {
-        if (AppPreferences.ProfileSelectionRequired || live is not null || DateTime.UtcNow < nextConnect)
+        if (ProfileBlocksConnect || live is not null || DateTime.UtcNow < nextConnect)
             return;
         nextConnect = DateTime.UtcNow.AddSeconds(3);
         if (ReadOnlyMidi.IsDeviceAvailable())
@@ -1400,7 +1414,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             status.Text = refused;
             return;
         }
-        if (AppPreferences.ProfileSelectionRequired)
+        if (ProfileBlocksConnect)
         {
             var error = new InvalidOperationException(AppPreferences.LoadWarning ?? "Select device profile before connecting.");
             status.Text = error.Message;
@@ -1430,10 +1444,24 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 autoReconnect = true;
             OpenSnapshot(connected.Baseline);
             UpdateUsbMeter(connected: true);
-            // ConnectAsync performs the MX42 capability probe and records EightScenes in DeviceSession.
-            status.Text = CatalogRuntime.Current.IsMx42
-                ? "MX42 conectado · edición en vivo y escenas detectadas."
-                : MacText.T("EN VIVO · Parámetros, bypass y cadena se envían con lectura de verificación.");
+            // odd/tasks/firmware-detection.md S1-S3: ask the pedal itself (HELLO), whatever profile the catalog uses.
+            DetectedFirmware detected;
+            try
+            {
+                using (connected.Session.Enter())
+                    detected = await FirmwareDetectorFactory().DetectAsync();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // Never claim Custom on an unexpected failure; native features keep working.
+                detected = DetectedFirmware.NotDetected(FirmwareDetector.InvalidAnswer, []);
+            }
+            if (live == connected)
+            {
+                Firmware.Apply(detected);
+                ApplyFirmwareUi();
+                status.Text = Firmware.ConnectStatus;
+            }
             await RefreshSceneToolbarAsync(force: true);
         }
         catch (Exception error)
@@ -1643,15 +1671,22 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         finally { sceneStatusPolling = false; }
     }
 
+    /// <summary>Whether the scene status may be polled: a live session on a device slot and the Scenes capability.</summary>
+    internal static bool ShouldPollScenes(FirmwareSession firmware, bool hasSession, int? slot) =>
+        hasSession && slot is not null && firmware.Scenes.Enabled;
+
     internal Task<int?> PollSceneStatusForTestAsync(Func<Task<int>> read) => PollSceneStatusAsync(read);
 
     async Task RefreshSceneToolbarAsync(bool force = false)
     {
         var session = live;
         var entry = liveEntry;
-        sceneToolbar.Session(Catalog.IsMx42, session is not null && entry is not null, entry?.DeviceSlot);
+        // Scenes and their mailbox polling only with SceneSnapshot on a detected Custom pedal (S2, S3): the polling sends
+        // the legacy scene mailbox write, which a pedal without Custom must never receive.
+        sceneToolbar.Session(Firmware.Scenes.Enabled, session is not null && entry is not null, entry?.DeviceSlot);
         sceneToolbar.Pause(liveBusy || liveEdits.Running || polling || current != entry);
-        if (session is null || entry?.DeviceSlot is not int slot || !Catalog.IsMx42 || sceneStatusPolling || (!force && DateTime.UtcNow < nextSceneStatus))
+        if (!ShouldPollScenes(Firmware, session is not null, entry?.DeviceSlot) || session is null || entry?.DeviceSlot is not int slot
+            || sceneStatusPolling || (!force && DateTime.UtcNow < nextSceneStatus))
             return;
         try
         {
@@ -2003,6 +2038,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         UpdateUsbMeter(connected: false);
         PaintConnection(false);
+        // The detection belongs to the connection; a pending restart stays offered.
+        Firmware.Disconnected();
+        ApplyFirmwareUi();
         Title = "GP200 Replica · Editor local";
         status.Text = error is null
             ? MacText.T("Sin dispositivo conectado. Conecta una GP-200 para edición en vivo.")

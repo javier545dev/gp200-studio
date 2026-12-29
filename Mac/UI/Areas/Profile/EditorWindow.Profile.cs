@@ -11,6 +11,9 @@ public sealed partial class EditorWindow
         public AppPreferences Load() => AppPreferences.Load();
         public void Save(AppPreferences preferences) => preferences.Save();
         public bool Connected => editor.live is not null;
-        public string? Warning => AppPreferences.ProfileSelectionRequired ? AppPreferences.LoadWarning : null;
+        public string? Warning => AppPreferences.ProfileSelectionRequired && editor.Firmware.Mode != DeviceProfileMode.Auto ? AppPreferences.LoadWarning : null;
+        public DeviceProfileMode LoadMode() => editor.Firmware.Store.Load();
+        public void SaveMode(DeviceProfileMode mode) => editor.Firmware.Store.Save(mode);
+        public DetectedFirmware? Detected => editor.live is null ? null : editor.Firmware.Detected;
     }
 }

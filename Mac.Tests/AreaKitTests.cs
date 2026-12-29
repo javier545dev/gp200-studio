@@ -25,6 +25,10 @@ public sealed class AreaKitTests
         public void Save(AppPreferences value) => preferences = value;
         public bool Connected => false;
         public string? Warning => null;
+        DeviceProfileMode mode;
+        public DeviceProfileMode LoadMode() => mode;
+        public void SaveMode(DeviceProfileMode value) => mode = value;
+        public DetectedFirmware? Detected => null;
     }
 
     static T Named<T>(Control root, string name) where T : Control =>
