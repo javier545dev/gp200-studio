@@ -76,3 +76,4 @@ and finish the small visual items left by the redesign, then a final visual pass
   (60/h) was used up by these checks (403, resets in ~16 min); the reason shows in the window's status line.
   Tests Mac 178/178, Ai 61/61, Core 12/12, 0 warnings. Pending: hardware test (S6, needs the GP-200) and the stuck
   T6 review (needs the user).
+- **L7** (user, 2026-12-28): "la seccion de ajustes en el sidebar lateral debe quedar en la parte de abajo al final junto con perfil de modo que queda en la parte de arriba toda la edicion y en la parte inferior perfil y ajustes". Done in b555ec5: the rail is a two-row Grid; editing areas (Editor, NAM, IR, SnapTone, FX Lab, Footswitch, Batería, Firmware) on top, Perfil and Ajustes docked at the bottom. RED test first; Mac 179/179; checked on screen.
