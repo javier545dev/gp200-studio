@@ -172,6 +172,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     internal readonly ToggleButton LibraryToggle = new() { Name = "LibraryToggle", IsChecked = true };
     readonly TextBlock connectionPill = new() { Name = "ConnectionPill", FontSize = 12, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
     readonly Avalonia.Controls.Shapes.Ellipse connectionDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock statusRight = new() { Name = "StatusRight", Foreground = UiTheme.Text2, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
     Border? libraryColumn;
     ContentControl? workspaceHost;
     Grid? body;
@@ -205,13 +206,17 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         statusBar.Children.Add(UpdateBanner);
         status.Margin = new Thickness(16, 0);
         status.VerticalAlignment = VerticalAlignment.Center;
-        status.FontSize = 12;
+        status.FontSize = 11.5;
+        status.Foreground = UiTheme.Text2;
         status.TextWrapping = TextWrapping.NoWrap;
         status.TextTrimming = TextTrimming.CharacterEllipsis;
         statusBar.Children.Add(status);
-        var dsp = new TextBlock { Text = MacText.T("Carga de DSP: en la pantalla de la GP-200"), Foreground = UiTheme.Text3, FontSize = 12, Margin = new Thickness(16, 0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(dsp, 2);
-        statusBar.Children.Add(dsp);
+        // Artboard 04 .status: message left; DSP load, firmware profile and chain mode right (S7).
+        Detached(statusRight);
+        statusRight.Margin = new Thickness(16, 0);
+        Grid.SetColumn(statusRight, 2);
+        statusBar.Children.Add(statusRight);
+        UpdateStatusRight();
         var statusBorder = new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = statusBar };
         Grid.SetRow(statusBorder, 2);
         root.Children.Add(statusBorder);
@@ -225,11 +230,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         if (libraryHooked) return;
         libraryHooked = true;
-        LibraryToggle.Content = MacText.T("Presets");
         // The real window size is only known once it opens (an object initializer sets Width after the constructor).
         Opened += (_, _) => LibraryToggle.IsChecked = (double.IsNaN(Width) ? ClientSize.Width : Width) >= UiTheme.LibraryAutoHideWidth;
         Avalonia.Automation.AutomationProperties.SetName(LibraryToggle, MacText.T("Mostrar u ocultar la lista de presets"));
-        LibraryToggle.IsCheckedChanged += (_, _) => ApplyLibraryVisibility();
+        LibraryToggle.IsCheckedChanged += (_, _) => { ApplyLibraryVisibility(); PaintLibraryIcon(); };
     }
 
     void ApplyLibraryVisibility()
@@ -286,71 +290,231 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         return new Border { Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail };
     }
 
+    // Main window fidelity T1 (odd/tasks/main-fidelity.md S2): the header of artboard 04 (.top).
+    readonly TextBlock slotChip = new() { Name = "SlotChip", FontSize = 12, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock saveChipText = new() { Name = "SaveChip", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+    readonly Avalonia.Controls.Shapes.Ellipse saveDot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+    readonly Border saveChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
+    readonly Border connectionChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
+    readonly Border libraryPane = new() { Width = 5, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(1, 0, 0, 1) };
+    readonly Border libraryIcon = new() { Name = "LibraryIcon", Width = 15, Height = 13, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(2.5), VerticalAlignment = VerticalAlignment.Center };
+    Button? connectButton;
+
+    /// <summary>Artboard 04 .btn: 30 px high, 8 px radius, s2 fill, line2 border, 12.5 px semibold.</summary>
+    Button HeaderButton(string label, Action action)
+    {
+        var button = new Button
+        {
+            Content = label, Height = 30, Padding = new Thickness(12, 0), CornerRadius = UiTheme.Radius, BorderThickness = new Thickness(1),
+            Background = UiTheme.Surface2, BorderBrush = UiTheme.Line2, Foreground = UiTheme.Text, FontSize = 12.5, FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        button.Resources["ButtonBackgroundPointerOver"] = UiTheme.Surface3;
+        button.Resources["ButtonBorderBrushPointerOver"] = UiTheme.Line2;
+        button.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
+        button.Click += (_, _) => Guard(action);
+        return button;
+    }
+
+    static T Detached<T>(T control) where T : Control
+    {
+        // The header reuses controls kept in fields across shell rebuilds (language switch).
+        switch (control.Parent)
+        {
+            case Panel panel: panel.Children.Remove(control); break;
+            case Decorator decorator: decorator.Child = null; break;
+            case ContentControl host: host.Content = null; break;
+        }
+        return control;
+    }
+
     Control BuildHeader()
     {
-        var header = new Grid { Name = "HeaderBar", ColumnDefinitions = new ColumnDefinitions($"{UiTheme.TrafficLightsWidth},Auto,*,Auto"), Background = UiTheme.Surface1 };
+        var header = new Grid { Name = "HeaderBar", ColumnDefinitions = new ColumnDefinitions($"{UiTheme.TrafficLightsWidth},*,Auto"), Background = UiTheme.Surface1 };
         // The first column is left free for the macOS traffic lights, which now sit inside the header.
 
-        var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-        LibraryToggle.Padding = new Thickness(12, 6);
-        LibraryToggle.Background = UiTheme.Surface2;
-        LibraryToggle.Foreground = UiTheme.Text;
-        LibraryToggle.BorderBrush = UiTheme.Line2;
-        LibraryToggle.BorderThickness = new Thickness(1);
-        (LibraryToggle.Parent as Panel)?.Children.Remove(LibraryToggle); // reused across shell rebuilds
-        preset.Children.Add(LibraryToggle);
-        var names = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), ClipToBounds = true };
+        StyleLibraryToggle();
+        preset.Children.Add(Detached(LibraryToggle));
+        preset.Children.Add(new Border
+        {
+            Padding = new Thickness(8, 4), CornerRadius = UiTheme.RadiusSmall, Background = UiTheme.Surface3, BorderBrush = UiTheme.Line2,
+            BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Child = Detached(slotChip),
+        });
+        ToolTip.SetTip(slotChip.Parent as Control ?? slotChip, MacText.T("Slot del preset en la GP-200"));
+        var names = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+        title.Name = "PresetTitle";
         title.FontSize = 18;
+        title.FontWeight = FontWeight.Bold;
+        title.LineHeight = 22;
         title.TextWrapping = TextWrapping.NoWrap;
-        subtitle.FontSize = 11;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.MaxWidth = 340; // a StackPanel gives its children unlimited width: keep long names off the actions
+        subtitle.MaxWidth = 340;
+        subtitle.Name = "PresetSubtitle";
+        subtitle.FontSize = 11.5;
         subtitle.Foreground = UiTheme.Text2;
         subtitle.TextWrapping = TextWrapping.NoWrap;
-        names.Children.Add(title);
-        names.Children.Add(subtitle);
+        subtitle.TextTrimming = TextTrimming.CharacterEllipsis;
+        names.Children.Add(Detached(title));
+        names.Children.Add(Detached(subtitle));
         preset.Children.Add(names);
+        var save = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        save.Children.Add(Detached(saveDot));
+        save.Children.Add(Detached(saveChipText));
+        Detached(saveChip).Child = save;
+        preset.Children.Add(saveChip);
         Grid.SetColumn(preset, 1);
         header.Children.Add(preset);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-        var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
-        (connectionDot.Parent as Panel)?.Children.Remove(connectionDot);
-        (connectionPill.Parent as Panel)?.Children.Remove(connectionPill);
-        pill.Children.Add(connectionDot);
-        pill.Children.Add(connectionPill);
-        actions.Children.Add(new Border { Child = pill, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4) });
-        var file = ActionButton(MacText.T("Archivo"), () => { });
-        file.Flyout = new MenuFlyout
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        connectionDot.Width = connectionDot.Height = 7;
+        pill.Children.Add(Detached(connectionDot));
+        connectionPill.FontSize = 11.5;
+        pill.Children.Add(Detached(connectionPill));
+        Detached(connectionChip).Child = pill;
+        actions.Children.Add(connectionChip);
+        connectButton = HeaderButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")));
+        connectButton.Name = "ConnectButton";
+        connectButton.Background = UiTheme.Accent;
+        connectButton.BorderBrush = UiTheme.Accent;
+        connectButton.Foreground = UiTheme.AccentInk;
+        connectButton.Resources["ButtonBackgroundPointerOver"] = Brush.Parse("#F7C55E");
+        connectButton.Resources["ButtonBorderBrushPointerOver"] = Brush.Parse("#F7C55E");
+        connectButton.Resources["ButtonForegroundPointerOver"] = UiTheme.AccentInk;
+        connectButton.Resources["ButtonBackgroundPressed"] = UiTheme.Accent;
+        connectButton.Resources["ButtonForegroundPressed"] = UiTheme.AccentInk;
+        actions.Children.Add(connectButton);
+        actions.Children.Add(new Border { Name = "HeaderSeparator", Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center });
+        actions.Children.Add(HeaderButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddImportedSong(bytes, name, song); RenderDocument(); } }.Show(this)));
+        actions.Children.Add(HeaderButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
+        actions.Children.Add(BuildLanguageSwitch());
+
+        // File and undo/redo leave the header (S2): same operations, in the "⋯" menu.
+        var more = HeaderButton("⋯", () => { });
+        more.Name = "MoreMenu";
+        more.Padding = new Thickness(9, 0);
+        more.FontSize = 15;
+        Avalonia.Automation.AutomationProperties.SetName(more, MacText.T("Más acciones"));
+        ToolTip.SetTip(more, MacText.T("Más acciones: archivo, deshacer y rehacer"));
+        more.Flyout = new MenuFlyout
         {
+            Placement = PlacementMode.BottomEdgeAlignedRight,
             Items =
             {
                 Menu(MacText.T("Importar"), () => _ = GuardAsync(ImportAsync, MacText.T("Importar"))),
                 Menu(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))),
                 Menu(MacText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))),
+                new Separator(),
+                Menu(UiText.T("Deshacer"), () => Guard(() => UndoLastChange())),
+                Menu(UiText.T("Rehacer"), () => Guard(() => RedoLastChange())),
             },
         };
-        var undo = ActionButton("↶", () => UndoLastChange());
-        Avalonia.Automation.AutomationProperties.SetName(undo, UiText.T("Deshacer"));
-        ToolTip.SetTip(undo, UiText.T("Deshacer"));
-        var redo = ActionButton("↷", () => RedoLastChange());
-        Avalonia.Automation.AutomationProperties.SetName(redo, UiText.T("Rehacer"));
-        ToolTip.SetTip(redo, UiText.T("Rehacer"));
-        var connect = ActionButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")));
-        connect.Background = UiTheme.Accent;
-        connect.Foreground = UiTheme.AccentInk;
-        connect.FontWeight = FontWeight.SemiBold;
-        actions.Children.Add(file);
-        actions.Children.Add(undo);
-        actions.Children.Add(redo);
-        actions.Children.Add(connect);
-        actions.Children.Add(ActionButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddImportedSong(bytes, name, song); RenderDocument(); } }.Show(this)));
-        actions.Children.Add(ActionButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
-        LanguageButton.Content = UiText.Language == "en" ? "ES" : "EN";
-        ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
-        (LanguageButton.Parent as Panel)?.Children.Remove(LanguageButton); // reused across shell rebuilds
-        actions.Children.Add(LanguageButton);
-        Grid.SetColumn(actions, 3);
+        actions.Children.Add(more);
+        Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
+        PaintSaveChip(current?.Dirty == true);
+        PaintConnection(live is not null);
         return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
+    }
+
+    /// <summary>Artboard 04 .libtog: icon and label; raised with a filled pane while the library shows.</summary>
+    void StyleLibraryToggle()
+    {
+        var label = new TextBlock { Text = MacText.T("Presets"), FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        Detached(libraryIcon).Child = Detached(libraryPane);
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        content.Children.Add(libraryIcon);
+        content.Children.Add(label);
+        LibraryToggle.Content = content;
+        LibraryToggle.Height = 30;
+        LibraryToggle.Padding = new Thickness(8, 0, 10, 0);
+        LibraryToggle.CornerRadius = UiTheme.Radius;
+        LibraryToggle.BorderThickness = new Thickness(1);
+        LibraryToggle.VerticalAlignment = VerticalAlignment.Center;
+        LibraryToggle.VerticalContentAlignment = VerticalAlignment.Center;
+        var resources = LibraryToggle.Resources;
+        resources["ToggleButtonBackground"] = UiTheme.Surface2;
+        resources["ToggleButtonBackgroundPointerOver"] = UiTheme.Surface3;
+        resources["ToggleButtonBackgroundPressed"] = UiTheme.Surface3;
+        resources["ToggleButtonBorderBrush"] = UiTheme.Line2;
+        resources["ToggleButtonBorderBrushPointerOver"] = UiTheme.Line2;
+        resources["ToggleButtonBorderBrushPressed"] = UiTheme.Line2;
+        resources["ToggleButtonForeground"] = UiTheme.Text2;
+        resources["ToggleButtonForegroundPointerOver"] = UiTheme.Text;
+        resources["ToggleButtonForegroundPressed"] = UiTheme.Text;
+        resources["ToggleButtonBackgroundChecked"] = UiTheme.Surface3;
+        resources["ToggleButtonBackgroundCheckedPointerOver"] = UiTheme.Surface3;
+        resources["ToggleButtonBackgroundCheckedPressed"] = UiTheme.Surface3;
+        resources["ToggleButtonBorderBrushChecked"] = UiTheme.Text2;
+        resources["ToggleButtonBorderBrushCheckedPointerOver"] = UiTheme.Text2;
+        resources["ToggleButtonBorderBrushCheckedPressed"] = UiTheme.Text2;
+        resources["ToggleButtonForegroundChecked"] = UiTheme.Text;
+        resources["ToggleButtonForegroundCheckedPointerOver"] = UiTheme.Text;
+        resources["ToggleButtonForegroundCheckedPressed"] = UiTheme.Text;
+        PaintLibraryIcon();
+    }
+
+    void PaintLibraryIcon()
+    {
+        bool open = LibraryToggle.IsChecked == true;
+        libraryIcon.BorderBrush = open ? UiTheme.Text : UiTheme.Text2;
+        libraryPane.Background = open ? UiTheme.Text : Brushes.Transparent;
+        ToolTip.SetTip(LibraryToggle, open ? MacText.T("Ocultar la lista de presets") : MacText.T("Mostrar la lista de presets"));
+    }
+
+    /// <summary>Artboard 04 .seg: ES | EN, the current language raised; the other one is the switch button.</summary>
+    Control BuildLanguageSwitch()
+    {
+        bool english = UiText.Language == "en";
+        LanguageButton.Content = english ? "ES" : "EN";
+        LanguageButton.MinWidth = 0;
+        LanguageButton.Padding = new Thickness(9, 3);
+        LanguageButton.FontSize = 11.5;
+        LanguageButton.Background = Brushes.Transparent;
+        LanguageButton.Foreground = UiTheme.Text2;
+        LanguageButton.BorderThickness = new Thickness(0);
+        LanguageButton.CornerRadius = new CornerRadius(0);
+        LanguageButton.VerticalAlignment = VerticalAlignment.Stretch;
+        LanguageButton.VerticalContentAlignment = VerticalAlignment.Center;
+        LanguageButton.Resources["ButtonBackgroundPointerOver"] = UiTheme.Surface2;
+        LanguageButton.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
+        ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
+        var active = new Border
+        {
+            Background = UiTheme.Surface3, Padding = new Thickness(9, 3),
+            Child = new TextBlock { Text = english ? "EN" : "ES", FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center },
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        if (english) { row.Children.Add(Detached(LanguageButton)); row.Children.Add(active); }
+        else { row.Children.Add(active); row.Children.Add(Detached(LanguageButton)); }
+        var segment = new Border
+        {
+            BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), ClipToBounds = true,
+            VerticalAlignment = VerticalAlignment.Center, Child = row,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(segment, MacText.T("Idioma"));
+        return segment;
+    }
+
+    /// <summary>Artboard 04 .savechip: grey when saved, amber while there are unsaved changes.</summary>
+    void PaintSaveChip(bool unsaved)
+    {
+        saveChipText.Text = unsaved ? MacText.T("Sin guardar") : MacText.T("Guardado");
+        saveChipText.Foreground = unsaved ? UiTheme.Accent : UiTheme.Text2;
+        saveDot.Fill = unsaved ? UiTheme.Accent : UiTheme.Text3;
+        saveChip.BorderBrush = unsaved ? UiTheme.Accent : UiTheme.Line;
+        saveChip.Background = unsaved ? UiTheme.AccentBg : Brushes.Transparent;
+    }
+
+    /// <summary>Artboard 04 .connchip and #connbtn: green chip and "Desconectar" while live.</summary>
+    void PaintConnection(bool connected)
+    {
+        connectionChip.BorderBrush = connected ? new SolidColorBrush(Color.FromArgb(0x80, 0x4A, 0xDE, 0x80)) : UiTheme.Line;
+        connectionPill.Foreground = connected ? UiTheme.Live : UiTheme.Text2;
+        if (connectButton is not null)
+            connectButton.Content = live is not null ? MacText.T("Desconectar") : MacText.T("Conectar");
     }
 
     static MenuItem Menu(string header, Action action)
@@ -360,17 +524,21 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         return item;
     }
 
+    // Main window fidelity T1 (S3): artboard 04 .scenes: caption, BASE / A-H, then the one-line explanation.
     Control BuildSceneBar()
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0) };
-        bar.Children.Add(new TextBlock { Text = MacText.T("ESCENAS"), Foreground = UiTheme.Text3, FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        (sceneToolbar.Parent as Panel)?.Children.Remove(sceneToolbar); // reused across shell rebuilds
-        sceneToolbar.HorizontalAlignment = HorizontalAlignment.Left;
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0) };
+        bar.Children.Add(new TextBlock { Text = MacText.T("ESCENAS"), Foreground = UiTheme.Text2, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, VerticalAlignment = VerticalAlignment.Center });
+        Detached(sceneToolbar);
         sceneToolbar.Execute = ExecuteToolbarSceneAsync;
         sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
+        sceneToolbar.Preview = id => workspace?.PreviewScene(id);
         bar.Children.Add(sceneToolbar);
-        bar.Children.Add(new TextBlock { Text = MacText.T("BASE es el preset guardado. Elige una escena y verás qué cambia."), Foreground = UiTheme.Text2, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
+        var summary = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 0) };
+        summary.Children.Add(new TextBlock { Text = "BASE", Foreground = UiTheme.Text, FontSize = 12, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center });
+        summary.Children.Add(new TextBlock { Text = MacText.T("es el preset guardado. Elige una escena y verás qué cambia."), Foreground = UiTheme.Text2, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        bar.Children.Add(summary);
+        return new Border { Name = "SceneBar", BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = bar, ClipToBounds = true };
     }
 
     LibraryPanel? libraryPanel;
@@ -434,6 +602,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         connectionPill.Text = MacText.T(connected ? "GP-200 conectada" : "GP-200 desconectada");
         connectionDot.Fill = connected ? UiTheme.Live : UiTheme.Text3;
+        PaintConnection(connected);
         if (connected && usbMeter is null)
         {
             // Device discovery runs ffmpeg: never on the UI thread.
@@ -692,6 +861,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         title.Text = UiText.T("Un espacio para tu sonido");
         subtitle.Text = MacText.T("Abre un preset para explorar bloques, parámetros y asignaciones.");
+        saveChip.IsVisible = false;
+        if (slotChip.Parent is Control slotBox) slotBox.IsVisible = false;
+        UpdateStatusRight();
     }
 
     /// <summary>ES/EN switch: saves the choice and rebuilds the shell in the new language.</summary>
@@ -753,8 +925,16 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             selectedModule = document.Chain.Contains(selectedModule) ? selectedModule : document.Chain[0];
             if (catalog.Find(selectedModule, document.GetEffect(selectedModule).Code)?.Parameters.Count == 0)
                 selectedModule = document.Chain.FirstOrDefault(module => catalog.Find(module, document.GetEffect(module).Code)?.Parameters.Count > 0);
-            title.Text = document.Name + (current.Dirty ? "  •" : string.Empty);
-            subtitle.Text = $"{(current == liveEntry && live is not null ? MacText.T("EN VIVO") : MacText.T("LOCAL"))} · {document.Index / 4 + 1:00}-{(char)('A' + document.Index % 4)} · {document.Tempo} BPM";
+            string slot = $"{document.Index / 4 + 1:00}-{(char)('A' + document.Index % 4)}";
+            title.Text = document.Name;
+            slotChip.Text = slot;
+            saveChip.IsVisible = true;
+            (slotChip.Parent as Control)!.IsVisible = true;
+            PaintSaveChip(current.Dirty);
+            // S2: "<artist> · <song> · <bpm> BPM" from the song spec when known, else where the preset lives.
+            subtitle.Text = songCaptions.GetValueOrDefault(current)
+                ?? $"{(current == liveEntry && live is not null ? MacText.T("EN VIVO") : MacText.T("LOCAL"))} · {slot} · {document.Tempo} BPM";
+            PaintConnection(live is not null);
             // Upstream EditorWindow.cs:251 refreshes each label before binding; DisplayLabel is empty until then.
             foreach (var entry in entries) entry.RefreshDisplayLabel();
             library.ItemsSource = entries;
@@ -770,6 +950,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 ScenesFor(current),
                 (module, algorithm) => Guard(() => Edit(document => document.SetAlgorithm(module, algorithm))));
             workspace.FlowCreated += AttachFlow;
+            // The chain was rebuilt: show the scene the bar has selected again, or go back to BASE for another preset.
+            if (sceneBarEntry != current) sceneToolbar.ResetPreview();
+            sceneBarEntry = current;
+            sceneToolbar.SetStored(ScenesFor(current)?.Scenes.Select(scene => scene.Id) ?? []);
+            if (sceneToolbar.ShownScene is { } shownScene) workspace.PreviewScene(shownScene);
+            UpdateStatusRight();
             if (workspace.Flow is { } createdFlow) AttachFlow(createdFlow);
             if (workspaceHost is not null) workspaceHost.Content = workspace;
         }
@@ -828,10 +1014,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (sceneSets.TryGetValue(entry, out var scenes)) return scenes;
         sceneSets[entry] = null; // looked up once
         string path = entry.Path;
-        sceneLookup = Task.Run(() => File.Exists(path) ? SceneSet.ForPresetFile(path) : null).ContinueWith(found =>
+        sceneLookup = Task.Run(() => File.Exists(path) ? (Scenes: SceneSet.ForPresetFile(path), Caption: SongCaptionFor(path)) : (null, null)).ContinueWith(found =>
         {
-            if (!found.IsCompletedSuccessfully || found.Result is null) return;
-            sceneSets[entry] = found.Result;
+            if (!found.IsCompletedSuccessfully || (found.Result.Scenes is null && found.Result.Caption is null)) return;
+            sceneSets[entry] = found.Result.Scenes;
+            if (found.Result.Caption is { } caption) songCaptions[entry] = caption;
             if (current == entry) RenderDocument();
         }, TaskScheduler.FromCurrentSynchronizationContext());
         return null;
@@ -841,7 +1028,68 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     internal void AddImportedSong(byte[] bytes, string name, System.Text.Json.Nodes.JsonObject song)
     {
         AddImportedBytes(bytes, name);
-        if (current is not null) sceneSets[current] = SceneSet.FromSong(song);
+        if (current is null) return;
+        sceneSets[current] = SceneSet.FromSong(song);
+        if (SongCaption(song["artist"]?.ToString(), song) is { } caption) songCaptions[current] = caption;
+    }
+
+    // Header subtitle (S2): artist, song and tempo of the song spec that describes the preset.
+    readonly Dictionary<LibraryEntry, string> songCaptions = [];
+    LibraryEntry? sceneBarEntry;
+
+    static string? SongCaption(string? artist, System.Text.Json.Nodes.JsonObject song)
+    {
+        string? name = song["song"]?.ToString();
+        string? bpm = song["bpm"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<double>(out var tempo) ? $"{tempo:0} BPM" : null;
+        var parts = new[] { artist, name, bpm }.Where(part => !string.IsNullOrWhiteSpace(part)).ToList();
+        return parts.Count == 0 || name is null ? null : string.Join(" · ", parts);
+    }
+
+    /// <summary>Finds the song spec of a preset file (same search as SceneSet.ForPresetFile) and returns its caption.</summary>
+    static string? SongCaptionFor(string path)
+    {
+        string stem = Path.GetFileNameWithoutExtension(path);
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        var candidates = new List<string>();
+        var options = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true, MaxRecursionDepth = 2 };
+        for (int level = 0; dir is not null && level < 4; level++, dir = Path.GetDirectoryName(dir))
+        {
+            try
+            {
+                candidates.AddRange(Directory.EnumerateFiles(dir, "*.json", new EnumerationOptions { IgnoreInaccessible = true }));
+                var songs = Path.Combine(dir, "songs");
+                if (Directory.Exists(songs)) candidates.AddRange(Directory.EnumerateFiles(songs, "*.json", options));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Unreadable folder: keep looking higher up.
+            }
+        }
+        foreach (var file in candidates.Distinct())
+        {
+            try
+            {
+                if (new FileInfo(file).Length > 2_000_000) continue;
+                if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject root || root["songs"] is not System.Text.Json.Nodes.JsonArray songs) continue;
+                foreach (var song in songs.OfType<System.Text.Json.Nodes.JsonObject>())
+                    if (song["file"]?.ToString() == stem)
+                        return SongCaption(root["artist"]?.ToString(), song);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+            {
+                // Not a song spec: keep looking.
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Status bar right side (S7): DSP load hint, firmware profile and chain mode.</summary>
+    void UpdateStatusRight()
+    {
+        var parts = new List<string> { MacText.T("Carga de DSP: en la pantalla de la GP-200"), $"Firmware {(Catalog.IsMx42 ? "Custom" : "Stock")}" };
+        if (current is not null)
+            parts.Add(FlowRouting.From(current.Document).Dual ? MacText.T("cadena doble") : MacText.T("cadena en serie"));
+        statusRight.Text = string.Join(" · ", parts);
     }
 
     // ---------- IFlowActions: chain edits requested by the signal flow ----------
@@ -1402,6 +1650,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     void SetDisconnected(string? error = null)
     {
         UpdateUsbMeter(connected: false);
+        PaintConnection(false);
         Title = "GP200 Replica · Editor local";
         status.Text = error is null
             ? MacText.T("Sin dispositivo conectado. Conecta una GP-200 para edición en vivo.")

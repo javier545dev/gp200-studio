@@ -103,6 +103,64 @@ public sealed class ShellLayoutTests
         window.Close();
     }
 
+    // Main window fidelity T1 (odd/tasks/main-fidelity.md S2, S7).
+    [AvaloniaFact]
+    public void The_header_shows_the_slot_chip_the_preset_title_and_the_save_state()
+    {
+        var window = Open(1440, 900);
+        Assert.Matches(@"^\d\d-[A-D]$", Named<TextBlock>(window, "SlotChip").Text);
+        var title = Named<TextBlock>(window, "PresetTitle");
+        Assert.Equal(18, title.FontSize);
+        Assert.Equal(Avalonia.Media.FontWeight.Bold, title.FontWeight);
+        Assert.Equal(window.CurrentDocument!.Name, title.Text);
+        Assert.Contains("BPM", Named<TextBlock>(window, "PresetSubtitle").Text);
+        Assert.Equal("Guardado", Named<TextBlock>(window, "SaveChip").Text);
+
+        var knob = window.FirstKnob!;
+        knob.Value = knob.Value + 1 <= knob.Maximum ? knob.Value + 1 : knob.Value - 1;
+        window.UpdateLayout();
+        Assert.Equal("Sin guardar", Named<TextBlock>(window, "SaveChip").Text);
+        Assert.Equal(window.CurrentDocument!.Name, Named<TextBlock>(window, "PresetTitle").Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_header_right_side_has_connect_ai_save_the_language_switch_and_a_more_menu_with_file_and_history()
+    {
+        var window = Open(1440, 900);
+        var header = Named<Control>(window, "HeaderBar");
+        var buttons = header.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible).Select(b => b.Content as string).OfType<string>().ToList();
+        Assert.Equal(["Conectar", "Preset con IA", "Guardar", "EN", "⋯"], buttons);
+        Assert.DoesNotContain("Archivo", buttons);
+        Assert.Contains(header.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "ES");
+        Assert.Single(header.GetVisualDescendants().OfType<Control>(), c => c.Name == "HeaderSeparator");
+        var more = Named<Button>(window, "MoreMenu");
+        var items = ((MenuFlyout)more.Flyout!).Items.OfType<MenuItem>().Select(i => i.Header as string).ToList();
+        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer"], items);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_presets_button_has_its_icon_and_the_connect_button_is_amber()
+    {
+        var window = Open(1440, 900);
+        var toggle = Named<ToggleButton>(window, "LibraryToggle");
+        Assert.Contains(toggle.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Presets");
+        Assert.Single(toggle.GetVisualDescendants().OfType<Control>(), c => c.Name == "LibraryIcon");
+        var connect = Named<Button>(window, "ConnectButton");
+        Assert.Same(UiTheme.Accent, connect.Background);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_status_bar_right_side_names_the_dsp_load_the_firmware_and_the_chain_mode()
+    {
+        var window = Open(1440, 900);
+        var right = Named<TextBlock>(window, "StatusRight").Text;
+        Assert.Matches(@"^Carga de DSP: en la pantalla de la GP-200 · Firmware (Custom|Stock) · cadena (en serie|doble)$", right);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void A_new_firmware_or_editor_release_shows_a_status_bar_button()
     {
