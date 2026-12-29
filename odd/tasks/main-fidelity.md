@@ -61,3 +61,11 @@ not part of the app.
   captured at the same 1480x923 size at 2x, cropped per region (`/tmp/gp200-fable/`), and Fable (author of the design)
   reviews them with the HTML and the code, writing an exact per-region change list (`/tmp/gp200-fable/REVIEW.md`).
   Added spec **S9**: the lower panel (inspector) is resizable with the artboard's grip between flow and inspector.
+- **L5** (2026-12-29): user feedback on scene names, broken connector lines, missing flow details (dB meters, dual chain
+  captions, mix box, FX loop pills) and the inspector/library looks. Detached workers (Fable; flow finished by Opus
+  after Fable hit HTTP 429): w-inspector 0a04d9e, w-library b94e546 (pressed scene shows "A Ritmo seco"; "En este Mac"
+  groups, dates, select mode), w-dual 75f7602 (presets/the-1975/13-Dual-Chain-Demo.prst built with Core), w-flow f229de8
+  (continuous cables, ports on the line, dB meters, dual captions/lanes/mix box, SEND/RETURN, AssertRunsAreContinuous).
+  Merged; Mac 265/265, Ai 61/61, Core 12/12, 0 warnings. Not seen on screen: the app could not start (Avalonia
+  RenderTimer -6661 = display off). Known gaps from the flow report: branch pan not read yet (shows "RAMA A"), input
+  meter stays "—" (one USB stereo pair, shown on Salida), flow dots static.
