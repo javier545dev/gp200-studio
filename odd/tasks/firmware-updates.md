@@ -24,8 +24,8 @@ notify when a new Custom firmware or a new editor version is published. New code
 
 ## Tasks
 
-- T1 S4-S6: feed parsing, version comparison, checker with state, throttle and notifications. Route: inline.
-- T2 S1-S3, S7: Firmware assistant window and rail entry, status-bar banner. Route: inline.
+- T1 S4-S6: feed parsing, version comparison, checker with state, throttle and notifications. Route: inline. Commit 847b9f2.
+- T2 S1-S3, S7: Firmware assistant window and rail entry, status-bar banner. Route: inline. Commit 146f8a7.
 
 ## Log
 
@@ -39,3 +39,15 @@ notify when a new Custom firmware or a new editor version is published. New code
   version over MIDI; the app only knows whether the Custom (MX42) profile answers.
 - **L3** Decision (agent, safety): no direct flashing (S2). Workers unavailable (gentle-ai-worker pinned to an
   unsupported model), so the work runs inline.
+- **L4** (T1 847b9f2, T2 146f8a7): `Mac/Updates/UpdateFeed.cs` (feed parsing, `UpdateChecker` with state in
+  `AppPaths.Root/updates.json`, 24 h throttle, notified-once per version) and `Mac/Updates/FirmwareWindow.cs`
+  (5 steps; download/install/mark locked until a backup is made in the window or declared; patcher saved to
+  `~/Documents/GP200 Firmware/Custom x.y.z/` only if the page is HTML, opened in Chrome with default-browser
+  fallback; Valeton app detected in /Applications or its page opened). Rail entry "Firmware", status-bar button and
+  one macOS notification per new version; launch check only in the real app (autoConnect). RED: both test files
+  failed to compile before the types existed (T2 tests and code were written in one step, then built). Tests:
+  UpdateFeedTests 6, FirmwareWindowTests 5, shell banner 1; Mac 81/81, Ai 61/61, Core 12/12, 0 warnings. Live probe
+  against GitHub (temporary test, not committed): latest firmware Custom 0.8.4 R1 and editor 0.8.4, so no notice
+  today; the 8.8 MB patcher downloads and is HTML. Not verified: the window on screen (the display was off:
+  Avalonia RenderTimer -6661 at launch, unrelated to this change), the Valeton app detection on a machine with it,
+  and the whole install on hardware.
