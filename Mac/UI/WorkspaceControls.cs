@@ -124,8 +124,13 @@ internal sealed class ChainBlock : Button
     }
 
     // Kept separate so the data-transfer path and the headless drag regression use identical ordering logic.
+    /// <summary>Set by the signal flow, which knows the whole chain and its groups; null keeps the sibling-based fallback.</summary>
+    internal Func<string?, bool>? DropHandler { get; set; }
+
     internal bool Drop(string? text)
     {
+        if (DropHandler is not null)
+            return DropHandler(text);
         if (text is null || !byte.TryParse(text, CultureInfo.InvariantCulture, out var source) || source == Module || Parent is not Panel panel)
             return false;
         var sourcePosition = panel.Children.OfType<ChainBlock>().ToList().FindIndex(block => block.Module == source);

@@ -3,6 +3,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -42,6 +43,18 @@ internal sealed record FlowRouting(byte[] In, byte[] A, byte[] B, byte[] Out, bo
     }
 }
 
+/// <summary>What the flow asks its owner to do; the owner edits the document (and the pedal when live).</summary>
+internal interface IFlowActions
+{
+    /// <summary>Serial chain: move <paramref name="module"/> to final chain index <paramref name="destination"/>.</summary>
+    void Move(byte module, int destination);
+    /// <summary>Dual Chain: move to group 0..3 (IN, A, B, OUT) at <paramref name="rank"/> within it.</summary>
+    void MoveToGroup(byte module, int group, int rank);
+    /// <summary>FX loop: place SEND or RETURN at gap <paramref name="position"/> of a group.</summary>
+    void MoveEndpoint(bool send, int group, int position);
+    void Announce(string message);
+}
+
 internal sealed class SignalFlowView : Grid
 {
     const int MinZoom = 60, MaxZoom = 150, ZoomStep = 10;
@@ -64,9 +77,12 @@ internal sealed class SignalFlowView : Grid
     Border? mix;
     bool fittedOnce;
 
-    internal SignalFlowView(IEnumerable<(ChainBlock Tile, string Summary)> blocks, FlowRouting routing)
+    readonly IFlowActions? actions;
+
+    internal SignalFlowView(IEnumerable<(ChainBlock Tile, string Summary)> blocks, FlowRouting routing, IFlowActions? actions = null)
     {
         this.routing = routing;
+        this.actions = actions;
         RowDefinitions = new RowDefinitions("Auto,*");
         cables = new CableLayer(this);
         int count = 0;
@@ -74,6 +90,9 @@ internal sealed class SignalFlowView : Grid
         {
             Tiles.Add(tile);
             byModule[tile.Module] = tile;
+            var current = tile;
+            tile.DropHandler = text => DropOn(current, text);
+            tile.KeyDown += (_, e) => { if (HandleKey(current, e.Key, e.KeyModifiers)) e.Handled = true; };
             summaries[tile.Module] = new TextBlock { Text = summary, FontSize = 11, Foreground = UiTheme.Text3, TextWrapping = TextWrapping.Wrap, MaxWidth = ChainBlock.TileWidth, LineHeight = 15 };
             count++;
         }
@@ -142,8 +161,8 @@ internal sealed class SignalFlowView : Grid
         if (routing.Dual)
         {
             double laneX = x + ForkSpace;
-            double endA = PlaceRow(routing.A, laneX, laneA);
-            double endB = PlaceRow(routing.B, laneX, laneB);
+            double endA = routing.A.Length == 0 ? PlaceEmptyLane(1, laneX, laneA) : PlaceRow(routing.A, laneX, laneA);
+            double endB = routing.B.Length == 0 ? PlaceEmptyLane(2, laneX, laneB) : PlaceRow(routing.B, laneX, laneB);
             x = Math.Max(Math.Max(endA, endB), laneX) + ForkSpace - Gap;
             mix = PlaceMix(x, midY);
             x += MixWidth + Gap;
@@ -174,6 +193,114 @@ internal sealed class SignalFlowView : Grid
             x += Step;
         }
         return x;
+    }
+
+    double PlaceEmptyLane(int group, double x, double y)
+    {
+        var zone = new Border
+        {
+            Width = ChainBlock.TileWidth, Height = ChainBlock.TileHeight, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9), Background = Brushes.Transparent,
+            Child = new TextBlock { Text = MacText.T(group == 1 ? "Rama A vacía" : "Rama B vacía"), FontSize = 11, Foreground = UiTheme.Text3, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6) },
+        };
+        Avalonia.Input.DragDrop.SetAllowDrop(zone, true);
+        zone.AddHandler(Avalonia.Input.DragDrop.DragOverEvent, (_, e) => { e.DragEffects = Avalonia.Input.DragDropEffects.Move; e.Handled = true; });
+        zone.AddHandler(Avalonia.Input.DragDrop.DropEvent, (_, e) => { if (DropOnEmptyLane(group, e.DataTransfer.TryGetText())) e.Handled = true; });
+        Canvas.SetLeft(zone, x);
+        Canvas.SetTop(zone, y);
+        stage.Children.Add(zone);
+        emptyLanes.Add(group);
+        return x + Step;
+    }
+
+    readonly HashSet<int> emptyLanes = [];
+
+    // ---------- moves (drag and drop, keyboard) ----------
+
+    byte[] Group(int g) => g switch { 0 => routing.In, 1 => routing.A, 2 => routing.B, _ => routing.Out };
+    int GroupOf(byte module) => Array.IndexOf(routing.In, module) >= 0 ? 0 : Array.IndexOf(routing.A, module) >= 0 ? 1 : Array.IndexOf(routing.B, module) >= 0 ? 2 : 3;
+    byte[] FullOrder => [.. routing.In, .. routing.A, .. routing.B, .. routing.Out];
+
+    /// <summary>A drop of a block ("<module>") or a loop endpoint ("loop:SEND"/"loop:RETURN") onto <paramref name="target"/>.</summary>
+    bool DropOn(ChainBlock target, string? text)
+    {
+        if (text is null) return false;
+        if (text.StartsWith("loop:", StringComparison.Ordinal))
+        {
+            int group = GroupOf(target.Module);
+            return MoveLoopEndpoint(text == "loop:SEND", group, Array.IndexOf(Group(group), target.Module));
+        }
+        if (!byte.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var source) || source == target.Module || !byModule.ContainsKey(source))
+            return false;
+        if (!routing.Dual)
+        {
+            var order = FullOrder.ToList();
+            int from = order.IndexOf(source), to = order.IndexOf(target.Module);
+            actions?.Move(source, from < to ? to - 1 : to);
+            return true;
+        }
+        int targetGroup = GroupOf(target.Module);
+        var members = Group(targetGroup).Where(m => m != source).ToList();
+        actions?.MoveToGroup(source, targetGroup, members.IndexOf(target.Module));
+        return true;
+    }
+
+    /// <summary>Drop on the placeholder of an empty lane (1 = A, 2 = B).</summary>
+    internal bool DropOnEmptyLane(int group, string? text)
+    {
+        if (!routing.Dual || !emptyLanes.Contains(group) || text is null || !byte.TryParse(text, out var source) || !byModule.ContainsKey(source))
+            return false;
+        actions?.MoveToGroup(source, group, 0);
+        return true;
+    }
+
+    bool MoveLoopEndpoint(bool send, int group, int position)
+    {
+        if (routing.Loop is not { } loop) return false;
+        byte sendByte = (byte)((send ? group : loop.SendGroup) << 4 | (send ? position : loop.SendPos));
+        byte returnByte = (byte)((send ? loop.ReturnGroup : group) << 4 | (send ? loop.ReturnPos : position));
+        if (!ChainFx.ValidPair(sendByte, returnByte))
+        {
+            bool sameGroup = sendByte >> 4 == returnByte >> 4;
+            actions?.Announce(MacText.T(sameGroup ? "RETURN no puede ir antes que SEND en el mismo grupo." : "Esa combinación de SEND y RETURN no es válida en el pedal."));
+            return false;
+        }
+        actions?.MoveEndpoint(send, group, position);
+        return true;
+    }
+
+    /// <summary>Alt+←/→ moves a block one step; Alt+↑/↓ moves it to lane A/B (Dual Chain only).</summary>
+    internal bool HandleKey(ChainBlock tile, Avalonia.Input.Key key, Avalonia.Input.KeyModifiers modifiers)
+    {
+        if (modifiers != Avalonia.Input.KeyModifiers.Alt) return false;
+        if (key is Avalonia.Input.Key.Up or Avalonia.Input.Key.Down)
+        {
+            if (!routing.Dual)
+            {
+                actions?.Announce(MacText.T("Activa la cadena doble para mover bloques entre ramas."));
+                return true;
+            }
+            int lane = key == Avalonia.Input.Key.Up ? 1 : 2;
+            actions?.MoveToGroup(tile.Module, lane, Group(lane).Count(m => m != tile.Module));
+            actions?.Announce($"{PresetDocument.Modules[tile.Module]} → " + MacText.T(lane == 1 ? "rama A" : "rama B"));
+            return true;
+        }
+        if (key is not (Avalonia.Input.Key.Left or Avalonia.Input.Key.Right)) return false;
+        int delta = key == Avalonia.Input.Key.Right ? 1 : -1;
+        if (!routing.Dual)
+        {
+            var order = FullOrder;
+            int index = Array.IndexOf(order, tile.Module), next = index + delta;
+            if (next < 0 || next >= order.Length) return true;
+            actions?.Move(tile.Module, next);
+            actions?.Announce($"{PresetDocument.Modules[tile.Module]} · " + MacText.T("posición") + $" {next + 1}");
+            return true;
+        }
+        int group = GroupOf(tile.Module);
+        var members = Group(group);
+        int rank = Array.IndexOf(members, tile.Module) + delta;
+        if (rank >= 0 && rank < members.Length) actions?.MoveToGroup(tile.Module, group, rank);
+        return true;
     }
 
     Control PlaceJack(string label, double x, double y)
@@ -221,6 +348,14 @@ internal sealed class SignalFlowView : Grid
         Canvas.SetLeft(badge, gapX - badge.DesiredSize.Width / 2);
         Canvas.SetTop(badge, rowY + ChainBlock.TileHeight / 2 - badge.DesiredSize.Height / 2 + rise);
         Avalonia.Automation.AutomationProperties.SetName(badge, label);
+        ToolTip.SetTip(badge, MacText.T("Arrastra sobre un bloque para mover este punto del loop"));
+        badge.PointerPressed += async (_, e) =>
+        {
+            if (!e.GetCurrentPoint(badge).Properties.IsLeftButtonPressed) return;
+            var transfer = new Avalonia.Input.DataTransfer();
+            transfer.Add(Avalonia.Input.DataTransferItem.CreateText($"loop:{label}"));
+            await Avalonia.Input.DragDrop.DoDragDropAsync(e, transfer, Avalonia.Input.DragDropEffects.Move);
+        };
         stage.Children.Add(badge);
         badges[label] = badge;
     }

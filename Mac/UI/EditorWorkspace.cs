@@ -21,12 +21,14 @@ internal sealed class EditorWorkspace : Grid
     readonly Action<byte, int> resetParameter;
     readonly Action<byte, bool> setBypass;
     readonly Action<byte, int> moveBlock;
+    readonly IFlowActions? flowActions;
     readonly Dictionary<int, Control> parameterControls = [];
 
     internal EditorWorkspace(PresetDocument document, Catalog catalog, byte selectedModule, Action<byte> select,
         Action<byte, int, float> setParameter, Action<byte, int> resetParameter, Action<byte, bool> setBypass,
-        Action<byte, int> moveBlock)
+        Action<byte, int> moveBlock, IFlowActions? flowActions = null)
     {
+        this.flowActions = flowActions;
         this.document = document;
         this.catalog = catalog;
         this.select = select;
@@ -75,7 +77,7 @@ internal sealed class EditorWorkspace : Grid
             var summary = string.Join("\n", (algorithm?.Parameters ?? []).Take(3).Select(p => $"{p.Name} {p.EditText(effect.Parameters[p.Slot])}"));
             blocks.Add((block, summary));
         }
-        flow = new SignalFlowView(blocks, FlowRouting.From(document));
+        flow = new SignalFlowView(blocks, FlowRouting.From(document), flowActions);
         if (previousZoom != 100 || flowWasShown) flow.KeepZoom();
         flowWasShown = true;
         while (flow.ZoomPercent < previousZoom) flow.ZoomIn();

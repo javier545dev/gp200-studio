@@ -10,7 +10,7 @@ using Avalonia.Threading;
 namespace Gp200.Replica;
 
 /// <summary>macOS composition root for the shared Core document and device services.</summary>
-public sealed partial class EditorWindow : Window
+public sealed partial class EditorWindow : Window, IFlowActions
 {
     static readonly IBrush BackgroundBrush = Brush.Parse("#10151C");
     static readonly IBrush PanelBrush = Brush.Parse("#19212C");
@@ -458,7 +458,8 @@ public sealed partial class EditorWindow : Window
                 (module, slot, value) => Guard(() => SetParameter(module, slot, value)),
                 (module, slot) => Guard(() => ResetParameter(module, slot)),
                 (module, enabled) => Guard(() => SetBypass(module, enabled)),
-                (module, target) => Guard(() => MoveBlock(module, target)));
+                (module, target) => Guard(() => MoveBlock(module, target)),
+                this);
             if (workspaceHost is not null) workspaceHost.Content = workspace;
         }
         finally
@@ -498,6 +499,26 @@ public sealed partial class EditorWindow : Window
         var effect = document.GetEffect(module);
         document.SetEffect(module, enabled, effect.Parameters);
     });
+
+    // ---------- IFlowActions: chain edits requested by the signal flow ----------
+    void IFlowActions.Move(byte module, int destination) => Guard(() => MoveBlock(module, destination));
+    void IFlowActions.MoveToGroup(byte module, int group, int rank) => Guard(() => Edit(document => ChainRouting.MoveToGroup(document, module, group, rank)));
+    void IFlowActions.MoveEndpoint(bool send, int group, int position) => Guard(() =>
+    {
+        if (live is not null)
+        {
+            status.Text = MacText.T("Mover SEND/RETURN con la GP-200 conectada todavía no está disponible.");
+            return;
+        }
+        Edit(document =>
+        {
+            uint word = document.RoutingWord(1);
+            byte point = (byte)(group << 4 | position);
+            uint updated = send ? (word & ~0xFFu) | point : (word & ~0xFF00u) | (uint)point << 8;
+            document.SetRoutingWord(1, updated);
+        });
+    });
+    void IFlowActions.Announce(string message) => status.Text = message;
 
     void MoveBlock(byte module, int target)
     {
