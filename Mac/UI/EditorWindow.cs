@@ -1,6 +1,7 @@
 // Ported from Editor/Source/UI/EditorWindow.cs @ b7c6615
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -192,6 +193,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         body.Children.Add(libraryColumn);
 
         var main = new Grid { Name = "MainArea", RowDefinitions = new RowDefinitions($"{UiTheme.SceneBarHeight},*") };
+        main.SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
         main.Children.Add(BuildSceneBar());
         workspaceHost = new ContentControl { Tag = "workspace-host", Margin = new Thickness(16, 10, 16, 8) };
         Grid.SetRow(workspaceHost, 1);
@@ -244,37 +246,25 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         body.ColumnDefinitions[1].Width = open ? new GridLength(UiTheme.LibraryWidth) : new GridLength(0);
     }
 
-    static readonly (string Label, string Glyph, string? Window)[] Areas =
+    // Fable review R6: the artboard's order, all stacked from the top; a rule follows Editor, FX Lab and Batería.
+    // Firmware is not in the artboard: it closes the last group.
+    static readonly (string Label, string Icon, string? Window)[] Areas =
     [
-        ("Editor", "◎", null), ("NAM", "∿", "Mx42NamWindow"), ("IR", "▥", "IrWindow"), ("SnapTone", "◉", "SnapToneImportWindow"),
-        ("FX Lab", "⚗", "FxLabWindow"), ("Footswitch", "⊙", "SceneFootswitchSettings"), ("Batería", "◍", "DrumGridWindow"),
-        ("Firmware", "⇪", FirmwareArea),
-        // Docked at the bottom of the rail, apart from the editing areas.
-        ("Perfil", "▣", "DeviceProfilePanel"), ("Ajustes", "⚙", "SettingsWindow"),
+        ("Editor", Icons.Editor, null), ("NAM", Icons.Nam, "Mx42NamWindow"), ("IR", Icons.Ir, "IrWindow"), ("SnapTone", Icons.SnapTone, "SnapToneImportWindow"),
+        ("FX Lab", Icons.FxLab, "FxLabWindow"), ("Footswitch", Icons.Footswitch, "SceneFootswitchSettings"), ("Batería", Icons.Drums, "DrumGridWindow"),
+        ("Ajustes", Icons.Settings, "SettingsWindow"), ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Firmware", Icons.Firmware, FirmwareArea),
     ];
-    static readonly HashSet<string> BottomAreas = ["Perfil", "Ajustes"];
+    static readonly HashSet<string> RuleAfter = ["Editor", "FX Lab", "Batería"];
     const string FirmwareArea = "FirmwareWindow";
 
     Control BuildRail()
     {
-        var rail = new Grid { Name = "AreaRail", RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(0, 10, 0, 10) };
-        var top = new StackPanel { Spacing = 2 };
-        var bottom = new StackPanel { Spacing = 2 };
-        foreach (var (label, glyph, window) in Areas)
+        // Fable review section 1: .rail is one column, padding 6 0, gap 2, nothing docked at the bottom.
+        var rail = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Top };
+        foreach (var (label, icon, window) in Areas)
         {
-            string shown = MacText.T(label);
-            var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
-            content.Children.Add(new TextBlock { Text = glyph, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center });
-            content.Children.Add(new TextBlock { Text = shown, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center });
-            var button = new Button
-            {
-                Content = content, Width = UiTheme.RailWidth - 8, Height = 52, HorizontalAlignment = HorizontalAlignment.Center,
-                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-                Background = window is null ? UiTheme.Surface3 : Brushes.Transparent, Foreground = window is null ? UiTheme.Text : UiTheme.Text2,
-                BorderThickness = new Thickness(window is null ? 3 : 0, 0, 0, 0), BorderBrush = UiTheme.Accent, CornerRadius = UiTheme.RadiusSmall,
-            };
-            Avalonia.Automation.AutomationProperties.SetName(button, label);
-            ToolTip.SetTip(button, shown);
+            bool selected = window is null; // the main window is the Editor area
+            var button = RailButton(label, icon, selected);
             if (window == FirmwareArea) button.Click += (_, _) => OpenFirmware();
             else if (window is not null) button.Click += async (_, _) =>
             {
@@ -282,12 +272,55 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 OpenArea(window, ref opened);
                 if (!opened) await ShowUnavailableWindowAsync(window);
             };
-            (BottomAreas.Contains(label) ? bottom : top).Children.Add(button);
+            // R2: the selected item is marked by a 3 px amber bar on the rail's very left edge, 8 px inset.
+            var bar = new Border
+            {
+                Width = 3, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8), CornerRadius = new CornerRadius(0, 3, 3, 0),
+                Background = UiTheme.Accent, IsVisible = selected, IsHitTestVisible = false,
+            };
+            bar.Classes.Add("rail-bar");
+            rail.Children.Add(new Grid { Children = { button, bar } });
+            if (RuleAfter.Contains(label))
+            {
+                // R5: hr, 36 x 1 px line, centred, margin 4 auto.
+                var rule = new Border { Width = 36, Height = 1, Background = UiTheme.Line, Margin = new Thickness(0, 4), HorizontalAlignment = HorizontalAlignment.Center };
+                rule.Classes.Add("rail-rule");
+                rail.Children.Add(rule);
+            }
         }
-        Grid.SetRow(bottom, 1);
-        rail.Children.Add(top);
-        rail.Children.Add(bottom);
-        return new Border { Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail };
+        return new Border { Name = "AreaRail", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail, ClipToBounds = true };
+    }
+
+    /// <summary>
+    /// Rail item (Fable review R1-R4, R8): full rail width, 50 high (Height = MinHeight), padding 7 2, a 20 px line icon,
+    /// gap 3 and a 10 px SemiBold label; transparent at rest and on hover, text tx2 (tx when selected or hovered).
+    /// </summary>
+    static Button RailButton(string label, string icon, bool selected)
+    {
+        string shown = MacText.T(label);
+        var content = new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        content.Children.Add(Icons.Rail(icon));
+        content.Children.Add(new TextBlock
+        {
+            Text = shown, FontSize = 10, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        var foreground = selected ? UiTheme.Text : UiTheme.Text2;
+        var button = new Button
+        {
+            Content = content, Height = 50, MinHeight = 50, MinWidth = 0, Padding = new Thickness(2, 7), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent, Foreground = foreground, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
+        };
+        button.Resources["ButtonBackgroundPointerOver"] = Brushes.Transparent;
+        button.Resources["ButtonBackgroundPressed"] = Brushes.Transparent;
+        button.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
+        button.Resources["ButtonForegroundPressed"] = UiTheme.Text;
+        button.Resources["ButtonBorderBrushPointerOver"] = Brushes.Transparent;
+        button.Resources["ButtonBorderBrushPressed"] = Brushes.Transparent;
+        Avalonia.Automation.AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, shown);
+        return button;
     }
 
     // Main window fidelity T1 (odd/tasks/main-fidelity.md S2): the header of artboard 04 (.top).
@@ -296,22 +329,14 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     readonly Avalonia.Controls.Shapes.Ellipse saveDot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
     readonly Border saveChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
     readonly Border connectionChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-    readonly Border libraryPane = new() { Width = 5, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(1, 0, 0, 1) };
-    readonly Border libraryIcon = new() { Name = "LibraryIcon", Width = 15, Height = 13, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(2.5), VerticalAlignment = VerticalAlignment.Center };
+    Control? libraryPane;
     Button? connectButton;
 
-    /// <summary>Artboard 04 .btn: 30 px high, 8 px radius, s2 fill, line2 border, 12.5 px semibold.</summary>
-    Button HeaderButton(string label, Action action)
+    /// <summary>Artboard 04 .btn through the button factory (Fable review H7, section 10); primary = amber.</summary>
+    Button HeaderButton(string label, Action action, bool primary = false)
     {
-        var button = new Button
-        {
-            Content = label, Height = 30, Padding = new Thickness(12, 0), CornerRadius = UiTheme.Radius, BorderThickness = new Thickness(1),
-            Background = UiTheme.Surface2, BorderBrush = UiTheme.Line2, Foreground = UiTheme.Text, FontSize = 12.5, FontWeight = FontWeight.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-        };
-        button.Resources["ButtonBackgroundPointerOver"] = UiTheme.Surface3;
-        button.Resources["ButtonBorderBrushPointerOver"] = UiTheme.Line2;
-        button.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
+        var button = UiButtons.Text(ButtonKind.Header, label, primary);
+        button.VerticalAlignment = VerticalAlignment.Center;
         button.Click += (_, _) => Guard(action);
         return button;
     }
@@ -331,7 +356,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     Control BuildHeader()
     {
         var header = new Grid { Name = "HeaderBar", ColumnDefinitions = new ColumnDefinitions($"{UiTheme.TrafficLightsWidth},*,Auto"), Background = UiTheme.Surface1 };
-        // The first column is left free for the macOS traffic lights, which now sit inside the header.
+        // The first column is left free for the macOS traffic lights, which now sit inside the header. H1: it takes the
+        // artboard's 72 px brand block, with its right border continuing the rail's edge up to the top.
+        header.Children.Add(new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), IsHitTestVisible = false });
 
         var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), ClipToBounds = true };
         StyleLibraryToggle();
@@ -342,10 +369,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Child = Detached(slotChip),
         });
         ToolTip.SetTip(slotChip.Parent as Control ?? slotChip, MacText.T("Slot del preset en la GP-200"));
+        slotChip.FontFeatures = [FontFeature.Parse("tnum")]; // H3: tabular figures
         var names = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
         title.Name = "PresetTitle";
-        title.FontSize = 18;
+        title.FontSize = 19; // H4: 19 px / 22 line, 700, letter-spacing .1
         title.FontWeight = FontWeight.Bold;
+        title.LetterSpacing = 0.1;
         title.LineHeight = 22;
         title.TextWrapping = TextWrapping.NoWrap;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -375,27 +404,20 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         pill.Children.Add(Detached(connectionPill));
         Detached(connectionChip).Child = pill;
         actions.Children.Add(connectionChip);
-        connectButton = HeaderButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")));
+        connectButton = HeaderButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")), primary: true);
         connectButton.Name = "ConnectButton";
-        connectButton.Background = UiTheme.Accent;
-        connectButton.BorderBrush = UiTheme.Accent;
-        connectButton.Foreground = UiTheme.AccentInk;
-        connectButton.Resources["ButtonBackgroundPointerOver"] = Brush.Parse("#F7C55E");
-        connectButton.Resources["ButtonBorderBrushPointerOver"] = Brush.Parse("#F7C55E");
-        connectButton.Resources["ButtonForegroundPointerOver"] = UiTheme.AccentInk;
-        connectButton.Resources["ButtonBackgroundPressed"] = UiTheme.Accent;
-        connectButton.Resources["ButtonForegroundPressed"] = UiTheme.AccentInk;
         actions.Children.Add(connectButton);
         actions.Children.Add(new Border { Name = "HeaderSeparator", Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center });
         actions.Children.Add(HeaderButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddImportedSong(bytes, name, song); RenderDocument(); } }.Show(this)));
         actions.Children.Add(HeaderButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
-        actions.Children.Add(BuildLanguageSwitch());
 
-        // File and undo/redo leave the header (S2): same operations, in the "⋯" menu.
-        var more = HeaderButton("⋯", () => { });
+        // File and undo/redo leave the header (S2): same operations, in the More menu. H10: a 30x30 icon button with a
+        // 16 px three-dot vector, placed before the language switch so the switch stays last as in the artboard.
+        var more = UiButtons.IconOnly(ButtonKind.Header, Icons.More, 16, filled: true);
+        more.Width = more.MinWidth = 30;
+        more.Padding = new Thickness(0);
+        more.VerticalAlignment = VerticalAlignment.Center;
         more.Name = "MoreMenu";
-        more.Padding = new Thickness(9, 0);
-        more.FontSize = 15;
         Avalonia.Automation.AutomationProperties.SetName(more, MacText.T("Más acciones"));
         ToolTip.SetTip(more, MacText.T("Más acciones: archivo, deshacer y rehacer"));
         more.Flyout = new MenuFlyout
@@ -412,6 +434,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             },
         };
         actions.Children.Add(more);
+        actions.Children.Add(BuildLanguageSwitch());
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
         PaintSaveChip(current?.Dirty == true);
@@ -422,18 +445,19 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// <summary>Artboard 04 .libtog: icon and label; raised with a filled pane while the library shows.</summary>
     void StyleLibraryToggle()
     {
-        var label = new TextBlock { Text = MacText.T("Presets"), FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        Detached(libraryIcon).Child = Detached(libraryPane);
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        content.Children.Add(libraryIcon);
-        content.Children.Add(label);
+        // H2: 16 px vector icon (viewBox 16, stroke 1.5); its left pane is a second, filled path shown with the library.
+        libraryPane = Icons.Make(Icons.PresetsPane, 16, filled: true);
+        libraryPane.Name = "LibraryPane";
+        var icon = new Grid { Name = "LibraryIcon", Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Children = { Icons.Make(Icons.PresetsToggle, 16), libraryPane } };
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        content.Children.Add(icon);
+        content.Children.Add(UiButtons.Label(MacText.T("Presets"), 12.5, FontWeight.SemiBold));
         LibraryToggle.Content = content;
-        LibraryToggle.Height = 30;
+        // Section 10 rules through the factory, then the .libtog padding 0 10 0 8. ToggleButton is not matched by the
+        // "ui" colour styles (exact type), so its two states keep the resources below.
+        UiButtons.Shape(LibraryToggle, ButtonKind.Header);
         LibraryToggle.Padding = new Thickness(8, 0, 10, 0);
-        LibraryToggle.CornerRadius = UiTheme.Radius;
-        LibraryToggle.BorderThickness = new Thickness(1);
         LibraryToggle.VerticalAlignment = VerticalAlignment.Center;
-        LibraryToggle.VerticalContentAlignment = VerticalAlignment.Center;
         var resources = LibraryToggle.Resources;
         resources["ToggleButtonBackground"] = UiTheme.Surface2;
         resources["ToggleButtonBackgroundPointerOver"] = UiTheme.Surface3;
@@ -459,8 +483,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     void PaintLibraryIcon()
     {
         bool open = LibraryToggle.IsChecked == true;
-        libraryIcon.BorderBrush = open ? UiTheme.Text : UiTheme.Text2;
-        libraryPane.Background = open ? UiTheme.Text : Brushes.Transparent;
+        if (libraryPane is not null) libraryPane.IsVisible = open;
         ToolTip.SetTip(LibraryToggle, open ? MacText.T("Ocultar la lista de presets") : MacText.T("Mostrar la lista de presets"));
     }
 
@@ -468,23 +491,26 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     Control BuildLanguageSwitch()
     {
         bool english = UiText.Language == "en";
-        LanguageButton.Content = english ? "ES" : "EN";
+        // H9: each half 22 high (+ the segment's 1 px border = 24), padding 0 9, 11.5 px, centred label.
+        LanguageButton.Content = UiButtons.Label(english ? "ES" : "EN", 11.5, FontWeight.Normal);
         LanguageButton.MinWidth = 0;
-        LanguageButton.Padding = new Thickness(9, 3);
+        LanguageButton.Height = LanguageButton.MinHeight = 22;
+        LanguageButton.Padding = new Thickness(9, 0);
         LanguageButton.FontSize = 11.5;
+        LanguageButton.HorizontalContentAlignment = HorizontalAlignment.Center;
         LanguageButton.Background = Brushes.Transparent;
         LanguageButton.Foreground = UiTheme.Text2;
         LanguageButton.BorderThickness = new Thickness(0);
         LanguageButton.CornerRadius = new CornerRadius(0);
-        LanguageButton.VerticalAlignment = VerticalAlignment.Stretch;
+        LanguageButton.VerticalAlignment = VerticalAlignment.Center;
         LanguageButton.VerticalContentAlignment = VerticalAlignment.Center;
         LanguageButton.Resources["ButtonBackgroundPointerOver"] = UiTheme.Surface2;
         LanguageButton.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
         ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
         var active = new Border
         {
-            Background = UiTheme.Surface3, Padding = new Thickness(9, 3),
-            Child = new TextBlock { Text = english ? "EN" : "ES", FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center },
+            Background = UiTheme.Surface3, Padding = new Thickness(9, 0), Height = 22,
+            Child = new TextBlock { Text = english ? "EN" : "ES", FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center },
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         if (english) { row.Children.Add(Detached(LanguageButton)); row.Children.Add(active); }
@@ -522,8 +548,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         connectionChip.BorderBrush = connected ? new SolidColorBrush(Color.FromArgb(0x80, 0x4A, 0xDE, 0x80)) : UiTheme.Line;
         connectionPill.Foreground = connected ? UiTheme.Live : UiTheme.Text2;
-        if (connectButton is not null)
-            connectButton.Content = live is not null ? MacText.T("Desconectar") : MacText.T("Conectar");
+        // H6: the live dot glows (box-shadow 0 0 8px live).
+        connectionDot.Effect = connected ? new DropShadowEffect { BlurRadius = 8, OffsetX = 0, OffsetY = 0, Color = Color.Parse("#4ADE80"), Opacity = 1 } : null;
+        if (connectButton?.Content is TextBlock connectLabel)
+            connectLabel.Text = live is not null ? MacText.T("Desconectar") : MacText.T("Conectar");
     }
 
     static MenuItem Menu(string header, Action action)
@@ -534,20 +562,106 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     // Main window fidelity T1 (S3): artboard 04 .scenes: caption, BASE / A-H, then the one-line explanation.
+    // Fable review G1: compact size set when the content area (window - rail - docked library) is under 1168 px.
+    bool compact;
+    Grid? sceneBarRow;
+    readonly ContentControl sceneSummary = new() { Name = "SceneSummary", VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
+
+    void ApplyCompact(double contentWidth)
+    {
+        bool value = contentWidth < UiTheme.CompactWidth;
+        bool changed = value != compact;
+        compact = value;
+        if (sceneBarRow is not null) sceneBarRow.Margin = new Thickness(UiTheme.Pad(compact), 0);
+        if (changed) UpdateSceneSummary();
+    }
+
+    void UpdateSceneSummary() => sceneSummary.Content = BuildSceneSummary(workspace?.Scenes, sceneToolbar.ShownScene, compact);
+
+    // Main window fidelity T1 (S3), Fable review section 3: .scenes: caption, BASE / A-H, then the one-line summary
+    // (flex 1, single line), padding 0 --pad, gap 10, 46 px including the 1 px bottom border.
     Control BuildSceneBar()
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0) };
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(UiTheme.Pad(compact), 0) };
+        sceneBarRow = bar;
         bar.Children.Add(new TextBlock { Text = MacText.T("ESCENAS"), Foreground = UiTheme.Text2, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, VerticalAlignment = VerticalAlignment.Center });
         Detached(sceneToolbar);
         sceneToolbar.Execute = ExecuteToolbarSceneAsync;
         sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
         sceneToolbar.Preview = id => workspace?.PreviewScene(id);
+        sceneToolbar.ShownChanged = _ => UpdateSceneSummary();
+        sceneToolbar.Margin = new Thickness(10, 0, 0, 0);
+        Grid.SetColumn(sceneToolbar, 1);
         bar.Children.Add(sceneToolbar);
-        var summary = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 0) };
-        summary.Children.Add(new TextBlock { Text = "BASE", Foreground = UiTheme.Text, FontSize = 12, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center });
-        summary.Children.Add(new TextBlock { Text = MacText.T("es el preset guardado. Elige una escena y verás qué cambia."), Foreground = UiTheme.Text2, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        bar.Children.Add(summary);
+        Detached(sceneSummary).Margin = new Thickness(10, 0, 0, 0);
+        Grid.SetColumn(sceneSummary, 2);
+        bar.Children.Add(sceneSummary);
+        UpdateSceneSummary();
         return new Border { Name = "SceneBar", BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = bar, ClipToBounds = true };
+    }
+
+    static readonly IBrush ChipBorder = new SolidColorBrush(Color.FromArgb(0x73, 0xF5, 0xB9, 0x42)); // rgba(245,185,66,.45)
+
+    /// <summary>
+    /// Scene summary of artboard 04 (.sc-sum, Fable review S7): 12 px tx2 with the bold part in tx, one line; for a scene
+    /// with changes, its change chips (.dchip): 3 in the roomy size set, 2 in compact, then "+N".
+    /// </summary>
+    internal static Control BuildSceneSummary(SceneSet? set, string? scene, bool compact)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        TextBlock Lead(string bold, string rest, bool trim)
+        {
+            var text = new TextBlock { FontSize = 12, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
+            if (trim) text.TextTrimming = TextTrimming.CharacterEllipsis;
+            text.Inlines!.Add(new Run(bold) { Foreground = UiTheme.Text, FontWeight = FontWeight.Bold });
+            text.Inlines.Add(new Run(rest));
+            return text;
+        }
+        if (scene is null)
+        {
+            return Lead("BASE", " " + MacText.T("es el preset guardado. Elige una escena y verás qué cambia."), trim: true);
+        }
+        string name = MacText.T("Escena") + " " + scene;
+        if (set is null || set.Scenes.All(s => s.Id != scene))
+        {
+            return Lead(name, " " + MacText.T("activa: sus cambios están en la GP-200."), trim: true);
+        }
+        var changes = set.Rows.Where(r => r.Values.TryGetValue(scene, out var value) && value != r.Base).ToList();
+        if (changes.Count == 0)
+        {
+            return Lead(name, " " + MacText.T("vacía: suena igual que BASE."), trim: true);
+        }
+        string count = changes.Count == 1 ? MacText.T("cambio sobre BASE:") : MacText.T("cambios sobre BASE:");
+        row.Children.Add(Lead(name, $" · {changes.Count} {count}", trim: false));
+        int max = compact ? 2 : 3;
+        foreach (var change in changes.Take(max)) row.Children.Add(ChangeChip(change, scene));
+        if (changes.Count > max)
+            row.Children.Add(new TextBlock { Text = $"+{changes.Count - max}", FontSize = 12, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    static Border ChangeChip(SceneRow change, string scene)
+    {
+        string block = PresetDocument.Modules[change.Module];
+        string value = change.Values[scene];
+        var text = new TextBlock { FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Accent, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
+        if (change.Base is "ON" or "OFF" && value is "ON" or "OFF")
+            text.Inlines!.Add(new Run($"{block} " + (value == "ON" ? MacText.T("se enciende") : MacText.T("se apaga"))));
+        else
+        {
+            int dot = change.Label.IndexOf(" · ", StringComparison.Ordinal);
+            string param = dot >= 0 ? change.Label[(dot + 3)..] : change.Label;
+            text.Inlines!.Add(new Run($"{block} {param} "));
+            text.Inlines.Add(new Run(change.Base) { TextDecorations = TextDecorations.Strikethrough, Foreground = UiTheme.Text2, FontWeight = FontWeight.Medium });
+            text.Inlines.Add(new Run("→" + value));
+        }
+        var chip = new Border
+        {
+            Padding = new Thickness(7, 2), CornerRadius = new CornerRadius(5), Background = UiTheme.AccentBg, BorderBrush = ChipBorder,
+            BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Child = text,
+        };
+        chip.Classes.Add("dchip");
+        return chip;
     }
 
     LibraryPanel? libraryPanel;
@@ -968,6 +1082,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             sceneBarEntry = current;
             sceneToolbar.SetStored(ScenesFor(current)?.Scenes.Select(scene => scene.Id) ?? []);
             if (sceneToolbar.ShownScene is { } shownScene) workspace.PreviewScene(shownScene);
+            UpdateSceneSummary();
             UpdateStatusRight();
             if (workspace.Flow is { } createdFlow) AttachFlow(createdFlow);
             if (workspaceHost is not null) workspaceHost.Content = workspace;
@@ -1282,6 +1397,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         liveEdits.Validate(live, candidate);
         devicePollSchedule.Activity(DateTime.UtcNow);
         liveEdits.Queue(candidate);
+        sceneToolbar.MarkEdited(); // an edit on the pedal while one of its scenes is active is not in that scene yet
         if (!liveEdits.Running)
             _ = PumpLiveAsync(live, liveEntry);
     }

@@ -19,5 +19,12 @@ internal static partial class MacText
         ["es el preset guardado. Elige una escena y verás qué cambia."] = "is the saved preset. Pick a scene to see what changes.",
         ["cadena en serie"] = "serial chain",
         ["cadena doble"] = "dual chain",
+        ["Escena"] = "Scene",
+        ["activa: sus cambios están en la GP-200."] = "active: its changes live on the GP-200.",
+        ["vacía: suena igual que BASE."] = "empty: sounds the same as BASE.",
+        ["cambio sobre BASE:"] = "change over BASE:",
+        ["cambios sobre BASE:"] = "changes over BASE:",
+        ["se enciende"] = "turns on",
+        ["se apaga"] = "turns off",
     };
 }

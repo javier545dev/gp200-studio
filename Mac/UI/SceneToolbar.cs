@@ -17,6 +17,10 @@ internal sealed class SceneToolbar : StackPanel
     internal readonly StackPanel Choices = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
     internal readonly Button BaseButton = SceneButton("BASE");
     internal readonly Button[] Buttons = new Button[8];
+    /// <summary>Dashed amber frame over each letter, shown while the pedal's active scene has uncaptured edits (Fable review S5).</summary>
+    internal readonly Avalonia.Controls.Shapes.Rectangle[] EditingFrames = Enumerable.Range(0, 8).Select(_ => EditingFrame()).ToArray();
+    /// <summary>Raised when the scene shown on the chain changes (null = BASE), so the window can redraw the summary.</summary>
+    internal Action<string?>? ShownChanged { get; set; }
     internal Func<int, Task<int>> Execute { get; set; } = _ => throw new InvalidOperationException("Disconnected");
     internal Action<Exception>? Failed { get; set; }
     /// <summary>Shows a scene of the song spec on the chain (null = BASE) when no Custom GP-200 drives the bar.</summary>
@@ -27,6 +31,8 @@ internal sealed class SceneToolbar : StackPanel
     bool busy;
     bool paused;
     int? previewed;
+    bool editing;
+    string? lastShown;
     HashSet<string> stored = [];
 
     internal SceneToolbar()
@@ -70,17 +76,26 @@ internal sealed class SceneToolbar : StackPanel
             }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
             button.AddHandler(PointerCaptureLostEvent, (_, _) => captureGesture = false);
             Buttons[index] = button;
-            Choices.Children.Add(button);
+            // The frame sits over the button (an Avalonia Border has no dashed stroke); it never takes the pointer.
+            Choices.Children.Add(new Grid { Children = { button, EditingFrames[index] } });
         }
         Refresh();
     }
 
-    // Artboard 04 .sc: 28 px high, 7 px radius, bold 12 px letter.
-    static Button SceneButton(string label) => new()
+    // Artboard 04 .sc through the button factory (Fable review S3, section 10): 28 high, 0 10, radius 7, 12/800.
+    static Button SceneButton(string label)
     {
-        Content = label, Height = 28, MinWidth = 28, Padding = new Thickness(10, 0), CornerRadius = new CornerRadius(7),
-        BorderThickness = new Thickness(1), FontSize = 12, FontWeight = FontWeight.ExtraBold,
-        HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+        var button = UiButtons.Shape(new Button { Content = label }, ButtonKind.Scene);
+        // Paint keeps per-state colours in the button's resources; the shared "ui" hover style would turn the amber
+        // active scene grey, so scene buttons take the factory's shape without its colour class.
+        button.Classes.Remove("ui");
+        return button;
+    }
+
+    static Avalonia.Controls.Shapes.Rectangle EditingFrame() => new()
+    {
+        Stroke = UiTheme.Accent, StrokeThickness = 1, StrokeDashArray = [3, 2], RadiusX = 7, RadiusY = 7,
+        IsVisible = false, IsHitTestVisible = false,
     };
 
     // Upstream SceneToolbar.cs:59: enabled=Status!=4. Status 4 means Scenes mode is off.
@@ -101,6 +116,17 @@ internal sealed class SceneToolbar : StackPanel
         : previewed;
 
     /// <summary>The scene letters the song spec stores; the others are shown dimmed.</summary>
+    /// <summary>
+    /// A parameter edit was sent to the pedal. While one of its scenes is active the edit is not in that scene until it
+    /// is captured (right click), so the letter shows the dashed editing state.
+    /// </summary>
+    internal void MarkEdited()
+    {
+        if (!DeviceDriven || ActiveIndex is null) return;
+        editing = true;
+        Refresh();
+    }
+
     internal void SetStored(IEnumerable<string> ids)
     {
         stored = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -111,6 +137,7 @@ internal sealed class SceneToolbar : StackPanel
     internal void ResetPreview()
     {
         previewed = null;
+        editing = false;
         Refresh();
     }
 
@@ -149,6 +176,7 @@ internal sealed class SceneToolbar : StackPanel
             return;
         }
         previewed = previewed == scene ? null : scene;
+        editing = false;
         Refresh();
         Preview?.Invoke(ShownScene);
     }
@@ -163,6 +191,7 @@ internal sealed class SceneToolbar : StackPanel
             return;
         }
         previewed = null;
+        editing = false;
         Refresh();
         Preview?.Invoke(null);
     }
@@ -178,7 +207,12 @@ internal sealed class SceneToolbar : StackPanel
             return;
         busy = true;
         Refresh();
-        try { Confirm(await Execute(command)); }
+        try
+        {
+            var result = await Execute(command);
+            if (command >= 3) editing = false; // a recall leaves the edits, a capture stores them
+            Confirm(result);
+        }
         catch (Exception error)
         {
             Confirm(null);
@@ -199,30 +233,42 @@ internal sealed class SceneToolbar : StackPanel
         Toggle.IsVisible = connected;
         var device = DeviceDriven;
         var active = ActiveIndex;
+        if (active is null || !device) editing = false;
         for (var index = 0; index < Buttons.Length; index++)
         {
             var available = index < 4 || Mx42SceneUsb.Universal;
             var empty = !device && !stored.Contains(((char)('A' + index)).ToString());
-            Paint(Buttons[index], active == index, empty);
+            var edited = editing && active == index;
+            Paint(Buttons[index], active == index, empty, edited);
+            EditingFrames[index].IsVisible = edited;
             Buttons[index].IsEnabled = !device || (enabled && Toggle.IsEnabled && available);
         }
-        Paint(BaseButton, active is null, empty: false);
+        Paint(BaseButton, active is null, empty: false, edited: false);
         BaseButton.IsEnabled = !device || (!busy && !paused);
+        var shown = ShownScene;
+        if (shown != lastShown)
+        {
+            lastShown = shown;
+            ShownChanged?.Invoke(shown);
+        }
     }
 
-    /// <summary>Artboard 04: amber when pressed, outlined on s2 when stored, transparent and dimmed when empty.</summary>
-    static void Paint(Button button, bool pressed, bool empty)
+    /// <summary>
+    /// Artboard 04: amber when pressed, outlined on s2 when stored, transparent and dimmed when empty; while the pressed
+    /// scene is being edited: acc-bg, acc text and the dashed frame instead of the solid border.
+    /// </summary>
+    static void Paint(Button button, bool pressed, bool empty, bool edited)
     {
-        IBrush background = pressed ? UiTheme.Accent : empty ? Brushes.Transparent : UiTheme.Surface2;
-        IBrush border = pressed ? UiTheme.Accent : empty ? UiTheme.Line : UiTheme.Line2;
-        IBrush foreground = pressed ? UiTheme.AccentInk : empty ? UiTheme.Text3 : UiTheme.Text;
+        IBrush background = edited ? UiTheme.AccentBg : pressed ? UiTheme.Accent : empty ? Brushes.Transparent : UiTheme.Surface2;
+        IBrush border = edited ? Brushes.Transparent : pressed ? UiTheme.Accent : empty ? UiTheme.Line : UiTheme.Line2;
+        IBrush foreground = edited ? UiTheme.Accent : pressed ? UiTheme.AccentInk : empty ? UiTheme.Text3 : UiTheme.Text;
         button.Background = background;
         button.BorderBrush = border;
         button.Foreground = foreground;
         button.Padding = new Thickness(empty && !pressed ? 9 : 10, 0);
         // Fluent replaces the local brushes while hovered or pressed: keep the state colours there too.
-        button.Resources["ButtonBackgroundPointerOver"] = pressed ? UiTheme.Accent : UiTheme.Surface3;
-        button.Resources["ButtonBackgroundPressed"] = pressed ? UiTheme.Accent : UiTheme.Surface3;
+        button.Resources["ButtonBackgroundPointerOver"] = pressed ? background : UiTheme.Surface3;
+        button.Resources["ButtonBackgroundPressed"] = pressed ? background : UiTheme.Surface3;
         button.Resources["ButtonForegroundPointerOver"] = foreground;
         button.Resources["ButtonForegroundPressed"] = foreground;
         button.Resources["ButtonBorderBrushPointerOver"] = border;
