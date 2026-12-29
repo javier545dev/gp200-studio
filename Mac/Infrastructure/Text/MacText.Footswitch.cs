@@ -5,17 +5,20 @@ internal static partial class MacText
     // Footswitch area (Mac/UI/Areas/Footswitch).
     static readonly Dictionary<string, string> CatalogFootswitch = new()
     {
-        ["Footswitches"] = "Footswitches",
         ["GP-200 · Asignación de footswitch"] = "GP-200 · Footswitch assignments",
         ["Asignaciones leídas de GP-200."] = "Assignments read from GP-200.",
         ["Asignación comprobada."] = "Assignment verified.",
         ["Plantilla"] = "Template",
-        ["Qué hace cada footswitch de la GP-200 al pulsar (TAP) y al mantener (HOLD)."] = "What each GP-200 footswitch does when pressed (TAP) and held (HOLD).",
+        ["Qué hace cada footswitch en TAP y en HOLD"] = "What each footswitch does on TAP and on HOLD",
+        // Layout (odd/tasks/fable-review-areas.md 2.5): empty state and status before reading.
+        ["Ajustes no leídos"] = "Settings not read",
+        ["Ajustes no leídos."] = "Settings not read.",
+        ["Lee la GP-200 para ver y cambiar sus footswitches."] = "Read the GP-200 to see and change its footswitches.",
+        ["Conecta la GP-200 en la ventana principal primero."] = "Connect the GP-200 in the main window first.",
+        ["GP-200 desconectada."] = "GP-200 disconnected.",
         ["Footswitches"] = "Footswitches",
         ["Combinaciones"] = "Combinations",
         ["Combinaciones y EXT"] = "Combinations and EXT",
-        ["Conectada"] = "Connected",
-        ["No conectada"] = "Not connected",
         ["Modo Patch"] = "Patch Mode",
         ["Modo Stomp"] = "Stomp Mode",
         ["Modo User"] = "User Mode",

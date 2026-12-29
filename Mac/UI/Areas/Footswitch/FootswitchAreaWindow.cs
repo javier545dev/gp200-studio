@@ -41,9 +41,12 @@ internal sealed class FootswitchAreaWindow : AreaWindow
     static readonly string[] Combinations = ["FS1 + FS5", "FS5 + FS6", "FS6 + FS7", "FS7 + FS8"];
 
     readonly IFootswitchHost host;
-    readonly StackPanel body = new() { Spacing = 14 };
+    // Layout: odd/tasks/fable-review-areas.md 2.5 (empty state until read, toolbar row, tiles that are the cards).
+    readonly StackPanel page = AreaKit.Stack();
+    readonly ScrollViewer scroll;
     readonly TextBlock status = AreaControls.Status("FootswitchStatus");
-    readonly Button read = AreaControls.Action("ReadFootswitch", "", primary: true);
+    readonly Button read = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer GP-200"), "ReadFootswitch");
+    readonly Button readEmpty = AreaKit.Primary(new Button { Name = "ReadFootswitchEmpty", Content = MacText.T("Leer GP-200") });
     DeviceSettings? state;
     SceneTable? table;
     string? sceneError;
@@ -61,26 +64,31 @@ internal sealed class FootswitchAreaWindow : AreaWindow
         sceneStatus is >= 0 and <= 3 or 5 or >= 6 and <= 9 ? 3 : stock is >= 0 and <= 2 ? stock : -1;
 
     internal FootswitchAreaWindow(IFootswitchHost host)
-        : base("Footswitch", MacText.T("Qué hace cada footswitch de la GP-200 al pulsar (TAP) y al mantener (HOLD)."), 880, 700)
+        : base("Footswitch", MacText.T("Qué hace cada footswitch en TAP y en HOLD"), 880, 700, Icons.Footswitch)
     {
         this.host = host;
         Title = MacText.T("GP-200 · Asignación de footswitch"); // window list name; the header shows the short title
         AddHeaderAction(read);
-        Body = new ScrollViewer { Content = body, Padding = new Thickness(0, 0, 4, 0) };
+        scroll = ScrollBody(page);
         UseStatus(status);
         ShowConnection();
-        read.Content = MacText.T("Leer GP-200");
-        status.Text = MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.");
+        Say(host.Connected ? MacText.T("Ajustes no leídos.") : MacText.T("GP-200 desconectada."));
         Render();
-        read.Click += (_, _) => pending = Work(async () => { await ReadAll(); Render(); return MacText.T("Asignaciones leídas de GP-200."); });
-        Opened += (_, _) => pending = Work(async () => { await ReadAll(); Render(); return MacText.T("Asignaciones leídas de GP-200."); });
+        read.Click += (_, _) => ReadNow();
+        readEmpty.Click += (_, _) => ReadNow();
+        Opened += (_, _) => { if (host.Connected) ReadNow(); };
         Closing += (_, e) =>
         {
             if (!busy) return;
             e.Cancel = true;
-            status.Text = MacText.T("Espera a que termine la lectura o verificación en curso.");
+            Say(MacText.T("Espera a que termine la lectura o verificación en curso."));
         };
     }
+
+    void ReadNow() => pending = Work(async () => { await ReadAll(); Render(); return MacText.T("Asignaciones leídas de GP-200."); });
+
+    /// <summary>Status bar text; danger only for a real error (being offline or a refusal is not one).</summary>
+    void Say(string text, bool error = false) => SetStatus(text, error);
 
     async Task ReadAll()
     {
@@ -103,34 +111,36 @@ internal sealed class FootswitchAreaWindow : AreaWindow
     async Task Work(Func<Task<string>> action)
     {
         if (busy) return;
-        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { status.Text = refusal; return; }
+        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Say(refusal); return; }
         busy = true;
-        read.IsEnabled = body.IsEnabled = false;
-        status.Text = MacText.T("Comunicando con GP-200…");
-        try { status.Text = await action(); }
+        read.IsEnabled = readEmpty.IsEnabled = page.IsEnabled = false;
+        Say(MacText.T("Comunicando con GP-200…"));
+        try { Say(await action()); }
         catch (Exception ex)
         {
             // As upstream: after a failure the assignments must be read again before editing.
             state = null;
             Render();
-            status.Text = ex.Message;
+            Say(ex.Message, error: true);
         }
         finally
         {
             busy = false;
-            read.IsEnabled = body.IsEnabled = true;
+            read.IsEnabled = page.IsEnabled = true;
+            readEmpty.IsEnabled = host.Connected;
             ShowConnection();
         }
     }
 
-    void ShowConnection() => SetChip(host.Connected ? MacText.T("Conectada") : MacText.T("No conectada"), host.Connected);
+    void ShowConnection() => SetConnection(host.Connected);
 
-    /// <summary>A capital-titled card added to the page; returns its content stack.</summary>
-    StackPanel Group(string title)
+    /// <summary>A capital section label 6 px above tiles that are themselves the cards (no frame around them).</summary>
+    void Group(string title, Control content)
     {
-        var rows = new StackPanel { Spacing = 10 };
-        body.Children.Add(AreaKit.Section(title, rows));
-        return rows;
+        var section = new StackPanel { Spacing = 6 };
+        section.Children.Add(AreaKit.SectionLabel(title));
+        section.Children.Add(content);
+        page.Children.Add(section);
     }
 
     /// <summary>Common gate of every write: not busy, connected, no live edit, and confirmed by the user.</summary>
@@ -138,10 +148,10 @@ internal sealed class FootswitchAreaWindow : AreaWindow
     {
         await Task.Yield(); // leave the control's change event before the panel is rebuilt
         if (busy) return false;
-        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Render(); status.Text = refusal; return false; }
+        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Render(); Say(refusal); return false; }
         if (await host.ConfirmAsync(question)) return true;
         Render();
-        status.Text = AreaControls.Cancelled;
+        Say(AreaControls.Cancelled);
         return false;
     }
 
@@ -151,7 +161,7 @@ internal sealed class FootswitchAreaWindow : AreaWindow
     {
         DeviceSettingChange change;
         try { change = make(); }
-        catch (ArgumentOutOfRangeException ex) { status.Text = ex.Message; return; }
+        catch (ArgumentOutOfRangeException ex) { Say(ex.Message, error: true); return; }
         if (!await MayWrite(AreaControls.Confirm(change.Description))) return;
         await Work(async () => { state = await host.ApplyAsync(change); Render(); return MacText.T("Verificado: ") + change.Description; });
     }
@@ -205,34 +215,82 @@ internal sealed class FootswitchAreaWindow : AreaWindow
         });
     }
 
-    static StackPanel Card(string title)
+    /// <summary>A footswitch tile: a card (s1, line, radius 10, padding 12) with its name as a cap.</summary>
+    static (Border Tile, StackPanel Rows) Tile(string title)
     {
-        var card = new StackPanel { Spacing = 2 };
-        card.Children.Add(new TextBlock { Text = title, FontSize = 12.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, Margin = new Thickness(0, 0, 0, 6) });
-        return card;
+        var rows = new StackPanel { Spacing = 6 };
+        rows.Children.Add(AreaKit.SectionLabel(title));
+        return (AreaKit.Panel(rows), rows);
     }
 
-    /// <summary>One footswitch inside a section: a bg tile with the line border (radius 8) on the s1 card.</summary>
-    static Border Framed(Control card) => new()
+    /// <summary>Tiles in 4 even columns, 10 apart, so the TAP/HOLD pickers line up.</summary>
+    static Grid Tiles(string name, IReadOnlyList<Border> tiles)
     {
-        Background = UiTheme.Bg, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-        Padding = new Thickness(10), Margin = new Thickness(0, 0, 8, 8), Child = card,
-    };
+        var grid = new Grid { Name = name, ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), ColumnSpacing = 10, RowSpacing = 10 };
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            if (i % 4 == 0) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetRow(tiles[i], i / 4);
+            Grid.SetColumn(tiles[i], i % 4);
+            grid.Children.Add(tiles[i]);
+        }
+        return grid;
+    }
 
-    /// <summary>Tiles in even columns so the TAP/HOLD pickers line up.</summary>
-    static UniformGrid Tiles() => new() { Columns = 4, Margin = new Thickness(0, 0, -8, -8) };
+    /// <summary>"TAP"/"HOLD" as a 40 wide cap, then the select stretched.</summary>
+    static Grid TileRow(string label, Control value)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("40,*") };
+        var cap = AreaKit.SectionLabel(label);
+        cap.Width = 40;
+        cap.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(cap);
+        Grid.SetColumn(value, 1);
+        row.Children.Add(value);
+        return row;
+    }
+
+    static ComboBox Stretch(ComboBox combo)
+    {
+        combo.Width = double.NaN;
+        combo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return combo;
+    }
+
+    /// <summary>A toolbar caption: the row's label restyled as a cap, sized to its text, 8 px before the select.</summary>
+    static DockPanel ToolbarItem(DockPanel row)
+    {
+        row.Margin = new Thickness(0);
+        row.VerticalAlignment = VerticalAlignment.Center;
+        var label = row.Children.OfType<TextBlock>().First();
+        label.Text = label.Text?.ToUpper(CultureInfo.CurrentCulture);
+        label.FontSize = 10.5;
+        label.FontWeight = FontWeight.Bold;
+        label.LetterSpacing = 0.9;
+        label.Width = double.NaN;
+        label.Margin = new Thickness(0, 0, 8, 0);
+        return row;
+    }
 
     void Render()
     {
-        body.Children.Clear();
+        page.Children.Clear();
         if (state is not { } s)
         {
-            body.Children.Add(AreaKit.Panel(AreaKit.Hint(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales."))));
+            var empty = AreaKit.Empty(Icons.Footswitch, MacText.T("Ajustes no leídos"),
+                host.Connected ? MacText.T("Lee la GP-200 para ver y cambiar sus footswitches.") : MacText.T("Conecta la GP-200 en la ventana principal primero."),
+                readEmpty);
+            empty.Name = "FootswitchEmpty";
+            readEmpty.IsEnabled = host.Connected && !busy;
+            // The scroll body keeps a 16 px right gutter; the same margin keeps the empty state centred.
+            Body = new Border { Child = empty, Margin = new Thickness(0, 0, 16, 0) };
             return;
         }
-        var mode = Group(MacText.T("Plantilla"));
-        var controls = new WrapPanel { Orientation = Orientation.Horizontal };
-        controls.Children.Add(AreaControls.Choice("Global35", "FS Mode", ["Wait", "Initial"], s.Global(35), 0, v => Request(() => DeviceSettings.SetGlobal(35, v)), 70, 120));
+        Body = scroll;
+
+        // Toolbar row (no card): FS Mode, Template, then Reset template… on the right.
+        var toolbar = new Grid { Name = "FootswitchToolbar", Height = 30, ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto") };
+        toolbar.Children.Add(ToolbarItem(AreaControls.Choice("Global35", "FS Mode", ["Wait", "Initial"], s.Global(35), 0, v => Request(() => DeviceSettings.SetGlobal(35, v)), 70, 120)));
         var labels = TemplateLabels();
         var template = AreaControls.Combo("FootswitchTemplate", labels, Math.Min(editingTemplate, labels.Length - 1), 160);
         int shown = editingTemplate;
@@ -241,85 +299,106 @@ internal sealed class FootswitchAreaWindow : AreaWindow
             int selected = template.SelectedIndex;
             if (selected >= 0 && selected != shown) pending = ChangeTemplate(selected);
         };
-        var templateRow = AreaControls.Row(MacText.T("Plantilla"), template, 70);
-        templateRow.Margin = new Thickness(24, 2, 0, 2);
-        controls.Children.Add(templateRow);
+        var templateRow = ToolbarItem(AreaControls.Row(MacText.T("Plantilla"), template, 70));
+        templateRow.Margin = new Thickness(16, 0, 0, 0);
+        Grid.SetColumn(templateRow, 1);
+        toolbar.Children.Add(templateRow);
         if (editingTemplate is >= 0 and <= 2)
         {
-            var row = new DockPanel();
-            var reset = AreaKit.Danger(AreaControls.Action("ResetTemplate", MacText.T("Restablecer plantilla…")));
+            var reset = AreaKit.DangerText(new Button { Name = "ResetTemplate", Content = MacText.T("Restablecer plantilla…"), VerticalAlignment = VerticalAlignment.Center });
             int current = editingTemplate;
             string label = labels[current];
             reset.Click += (_, _) => pending = ResetTemplate(current, label);
-            var actions = AreaKit.Actions(right: true, reset);
-            DockPanel.SetDock(actions, Dock.Right);
-            row.Children.Add(actions);
-            row.Children.Add(controls);
-            mode.Children.Add(row);
+            Grid.SetColumn(reset, 3);
+            toolbar.Children.Add(reset);
         }
-        else mode.Children.Add(controls);
+        page.Children.Add(toolbar);
 
         if (editingTemplate < 0)
         {
-            mode.Children.Add(AreaKit.Hint(MacText.T("Modo Footswitch desconocido conservado. Relee el equipo antes de editar asignaciones.")));
+            page.Children.Add(AreaKit.Notice(MacText.T("Modo Footswitch desconocido conservado. Relee el equipo antes de editar asignaciones."), onBackground: true));
             return;
         }
         if (editingTemplate == 3)
-            mode.Children.Add(AreaKit.Hint(table?.Status == 0
+            page.Children.Add(AreaKit.Notice(table?.Status == 0
                 ? MacText.T("Scene FS · Asignaciones leídas de GP-200. Se usa su persistencia de ajustes globales. Capture: mantén pulsado mientras eliges una escena.")
-                : MacText.T("Las asignaciones requieren firmware con soporte USB Scene FS. Pulsa Leer GP-200 después de instalarlo. ") + sceneError));
+                : MacText.T("Las asignaciones requieren firmware con soporte USB Scene FS. Pulsa Leer GP-200 después de instalarlo. ") + sceneError, onBackground: true));
 
-        var switches = Tiles();
+        var switches = new List<Border>();
         for (int i = 0; i < 8; i++)
         {
             int slot = i * 2;
-            var card = Card($"FS {i + 1}");
+            var (tile, rows) = Tile($"FS {i + 1}");
             if (editingTemplate == 3)
             {
-                card.Children.Add(ScenePicker(slot, "TAP", $"Scene{i}Tap", table?.Actions.Count == 22));
-                card.Children.Add(ScenePicker(slot + 1, "HOLD", $"Scene{i}Hold", table?.Actions.Count == 22));
+                rows.Children.Add(ScenePicker(slot, "TAP", $"Scene{i}Tap", table?.Actions.Count == 22));
+                rows.Children.Add(ScenePicker(slot + 1, "HOLD", $"Scene{i}Hold", table?.Actions.Count == 22));
             }
             else
             {
-                card.Children.Add(Assignment(s, slot, "TAP", $"Fs{i}Tap"));
-                card.Children.Add(Assignment(s, slot + 1, "HOLD", $"Fs{i}Hold"));
+                rows.Children.Add(Assignment(s, slot, "TAP", $"Fs{i}Tap"));
+                rows.Children.Add(Assignment(s, slot + 1, "HOLD", $"Fs{i}Hold"));
             }
-            switches.Children.Add(Framed(card));
+            switches.Add(tile);
         }
-        Group(MacText.T("Footswitches")).Children.Add(switches);
+        Group(MacText.T("Footswitches"), Tiles("FootswitchTiles", switches));
 
         bool wide = table?.Actions.Count == 22;
         if (editingTemplate == 3 && wide)
         {
             string[] names = [.. Combinations, "EXT 1", "EXT 2"];
-            var extra = Tiles();
+            var extra = new List<Border>();
             for (int j = 0; j < 6; j++)
             {
-                var card = Card(names[j]);
-                card.Children.Add(ScenePicker(16 + j, "TAP", $"SceneExtra{j}", wide));
-                extra.Children.Add(Framed(card));
+                var (tile, rows) = Tile(names[j]);
+                rows.Children.Add(ScenePicker(16 + j, "TAP", $"SceneExtra{j}", wide));
+                extra.Add(tile);
             }
-            Group(MacText.T("Combinaciones y EXT")).Children.Add(extra);
+            Group(MacText.T("Combinaciones y EXT"), Tiles("FootswitchCombinations", extra));
         }
 
         if (editingTemplate != 3)
         {
-            var combinations = Tiles();
+            var combinations = new List<Border>();
             for (int j = 0; j < 4; j++)
             {
-                var card = Card(Combinations[j]);
-                card.Children.Add(Assignment(s, 16 + j, "TAP", $"Combo{j}"));
-                combinations.Children.Add(Framed(card));
+                var (tile, rows) = Tile(Combinations[j]);
+                rows.Children.Add(Assignment(s, 16 + j, "TAP", $"Combo{j}"));
+                combinations.Add(tile);
             }
-            Group(MacText.T("Combinaciones")).Children.Add(combinations);
+            Group(MacText.T("Combinaciones"), Tiles("FootswitchCombinations", combinations));
         }
     }
 
+    /// <summary>
+    /// A TAP/HOLD choice bound to a device value (as AreaControls.Choice, minimum 0): an unknown value is shown and
+    /// preserved, never sent back.
+    /// </summary>
     Control Assignment(DeviceSettings s, int slot, string action, string name)
     {
         int template = editingTemplate;
-        return AreaControls.Choice(name, action, DeviceSettings.Actions.Select(UiText.T).ToArray(), s.Footswitch(template, slot), 0,
-            a => Request(() => DeviceSettings.SetFootswitch(template, slot, a)), 44, 124);
+        int current = s.Footswitch(template, slot);
+        var options = DeviceSettings.Actions.Select(UiText.T).ToArray();
+        bool known = current >= 0 && current < options.Length;
+        var combo = Stretch(AreaControls.Combo(name, options, known ? current : -1));
+        Control value = combo;
+        if (!known)
+        {
+            combo.IsEnabled = false;
+            ToolTip.SetTip(combo, MacText.T("Valor desconocido conservado: ") + current.ToString(CultureInfo.InvariantCulture));
+            var pair = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+            pair.Children.Add(combo);
+            var raw = new TextBlock { Text = current.ToString(CultureInfo.InvariantCulture), Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(raw, 1);
+            pair.Children.Add(raw);
+            value = pair;
+        }
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex >= 0 && combo.SelectedIndex != current) Request(() => DeviceSettings.SetFootswitch(template, slot, combo.SelectedIndex));
+        };
+        Avalonia.Automation.AutomationProperties.SetName(combo, action);
+        return TileRow(action, value);
     }
 
     Control ScenePicker(int index, string label, string name, bool wide)
@@ -334,7 +413,7 @@ internal sealed class FootswitchAreaWindow : AreaWindow
             options.Add((63, MacText.T("Heredar")));
         }
         int value = table?.Status == 0 ? table.Actions[index] : -1;
-        var combo = AreaControls.Combo(name, options.Select(x => x.text), options.FindIndex(x => x.id == value), 124);
+        var combo = Stretch(AreaControls.Combo(name, options.Select(x => x.text), options.FindIndex(x => x.id == value)));
         combo.IsEnabled = value >= 0;
         combo.SelectionChanged += (_, _) =>
         {
@@ -343,7 +422,6 @@ internal sealed class FootswitchAreaWindow : AreaWindow
             pending = SetScene(index, options[choice].id, $"Scene FS {index + 1} = {options[choice].text}");
         };
         Avalonia.Automation.AutomationProperties.SetName(combo, label);
-        var row = AreaControls.Row(label, combo, 44);
-        return row;
+        return TileRow(label, combo);
     }
 }

@@ -40,7 +40,7 @@ internal sealed class DrumAreaWindow : AreaWindow
     internal static readonly string FactoryPath = Path.Combine(AppContext.BaseDirectory, "Data", "factory.gpdrums");
     static readonly Lazy<DrumPattern[]> Factory = new(() => DrumBank.Load(FactoryPath));
     const int Step = 30; // One sixteenth at 120 ticks per quarter.
-    const int CellWidth = 24, CellHeight = 21, CellGap = 2;
+    const int CellWidth = 22, CellHeight = 22, CellGap = 2;
     static readonly string[] Instruments = ["E-Kick", "Kick", "Rim / Snare", "E-Snare", "Clap", "Snare", "Closed Hi-Hat", "Open Hi-Hat", "Ride"];
     static readonly DrumMeter[] Meters = [.. new[] { 4, 8 }.SelectMany(unit => Enumerable.Range(1, 12).Select(n => new DrumMeter(n, unit)))];
 
@@ -50,25 +50,25 @@ internal sealed class DrumAreaWindow : AreaWindow
         DrumBank.DecodePattern(pattern).Hits.Select(h => (h.Tick, h.Voice, h.Value)).ToList();
 
     readonly IDrumHost host;
-    readonly ComboBox patterns = new() { Name = "DrumPatterns", Width = 280, HorizontalAlignment = HorizontalAlignment.Left };
-    readonly ComboBox voices = new() { Name = "DrumVoice", Width = 140 };
-    readonly ComboBox meter = new() { Name = "DrumMeter", Width = 84 };
-    readonly ComboBox bars = new() { Name = "DrumBars", Width = 72 };
-    readonly TextBox tempo = new() { Name = "DrumTempo", Width = 56, MaxLength = 3, TextAlignment = TextAlignment.Center };
-    readonly TextBox tick = new() { Name = "DrumTick", Width = 70 };
-    readonly TextBox value = new() { Name = "DrumValue", Width = 56 };
-    readonly TextBlock lengthPreview = new() { Name = "DrumLengthPreview", Foreground = UiTheme.Accent, FontSize = 12, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 7) };
-    readonly TextBlock info = new() { Name = "DrumInfo", Foreground = UiTheme.Text3, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock status = new() { Name = "DrumStatus", TextWrapping = TextWrapping.Wrap, FontSize = 12 };
-    readonly TextBlock empty = new()
+    // Layout: odd/tasks/fable-review-areas.md 2.6 (header transport, tool strip, full grid, hit strip).
+    readonly ComboBox patterns = new() { Name = "DrumPatterns", Width = 240, VerticalAlignment = VerticalAlignment.Center };
+    readonly ComboBox voices = new() { Name = "DrumVoice", Width = 140, VerticalAlignment = VerticalAlignment.Center };
+    readonly ComboBox meter = new() { Name = "DrumMeter", Width = 84, VerticalAlignment = VerticalAlignment.Center };
+    readonly ComboBox bars = new() { Name = "DrumBars", Width = 72, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBox tempo = new() { Name = "DrumTempo", MaxLength = 3 };
+    readonly TextBox tick = new() { Name = "DrumTick", Width = 70, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBox value = new() { Name = "DrumValue", Width = 56, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock lengthPreview = new() { Name = "DrumLengthPreview", Foreground = UiTheme.Text2, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock status = new() { Name = "DrumStatus" };
+    readonly TextBlock hitHint = new()
     {
-        Name = "DrumEmpty", Text = MacText.T("Sin ritmo cargado. Conecta la GP-200 desde la ventana principal y elige un ritmo arriba."),
-        TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 420, FontSize = 12.5, Foreground = UiTheme.Text3,
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        Text = MacText.T("Clic para añadir o quitar un golpe. Clic derecho para editar uno."), FontSize = 11.5, Foreground = UiTheme.Text2,
+        VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
     };
+    readonly Control empty = AreaKit.Empty(Icons.Drums, MacText.T("Sin ritmo cargado"), MacText.T("Conecta la GP-200 y elige un ritmo."));
     readonly Button play, stop, save;
-    readonly StackPanel rows = new(), labels = new(), timing = new() { Spacing = 10 };
-    readonly DockPanel bar = new(), edit = new();
+    readonly StackPanel rows = new(), labels = new(), timing = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+    readonly StackPanel edit = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
     readonly ScrollViewer names = new() { Width = 110, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, IsHitTestVisible = false, Margin = new Thickness(0, 0, 6, 0) };
     readonly List<Task> inflight = [];
@@ -96,8 +96,30 @@ internal sealed class DrumAreaWindow : AreaWindow
         }
     }
 
+    /// <summary>A strip caption (.cap) with the artboard's 3 px extra space before its control.</summary>
+    static TextBlock Cap(string text)
+    {
+        var cap = AreaKit.SectionLabel(text);
+        cap.VerticalAlignment = VerticalAlignment.Center;
+        cap.Margin = new Thickness(0, 0, 3, 0);
+        return cap;
+    }
+
+    /// <summary>The artboard's vertical separator (.sep): 1×22, line.</summary>
+    static Border Separator() => new() { Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center };
+
+    static TextBlock Caption(string text) => new() { Text = text, FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>A 46 high strip (.scenes): padding 16,0, items centred 10 apart, a line on one edge.</summary>
+    static Border Strip(string name, Thickness line, params Control[] items)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var item in items) row.Children.Add(item);
+        return new Border { Name = name, Height = 46, Padding = new Thickness(16, 0), BorderBrush = UiTheme.Line, BorderThickness = line, Child = row, ClipToBounds = true };
+    }
+
     internal DrumAreaWindow(IDrumHost host)
-        : base(MacText.T("Editor de ritmos"), MacText.T("Edita los 100 ritmos de la batería; «Guardar banco» los graba en la pedalera."), 1000, 680)
+        : base(MacText.T("Batería"), MacText.T("100 ritmos · «Guardar banco» los graba en la pedalera"), 1000, 680, Icons.Drums)
     {
         this.host = host;
         bank = [.. Factory.Value.Select(Copy)];
@@ -105,37 +127,34 @@ internal sealed class DrumAreaWindow : AreaWindow
         MinWidth = 600;
         MinHeight = 480;
 
-        // Rhythm: what you choose, then play it and save the bank (the main action, right-aligned).
+        // Header: Play and Stop with icons, then Save bank (amber only while there are unsaved edits).
         patterns.ItemsSource = DeviceSettings.DrumPatterns.Select((name, i) => $"{i + 1:00} · {name}").ToArray();
+        patterns.PlaceholderText = MacText.T("Conecta la GP-200");
         syncing = true;
-        patterns.SelectedIndex = 0;
+        patterns.SelectedIndex = host.Connected ? 0 : -1;
         syncing = false;
-        play = MakeButton("DrumPlay", MacText.T("Reproducir"), () => Spawn(() => Run(() => Playback(true))));
-        stop = MakeButton("DrumStop", MacText.T("Parar"), () => Spawn(() => Run(() => Playback(false))));
-        save = AreaKit.Primary(MakeButton("DrumSave", MacText.T("Guardar banco"), () => Spawn(() => Run(WriteBank))));
-        var transport = AreaKit.Actions(right: true, play, stop, save);
-        transport.VerticalAlignment = VerticalAlignment.Bottom;
-        DockPanel.SetDock(transport, Dock.Right);
-        bar.Children.Add(transport);
-        bar.Children.Add(AreaKit.Field(MacText.T("Ritmo"), patterns));
+        play = AreaKit.IconButton(AreaKit.PlayIcon, MacText.T("Reproducir"), "DrumPlay");
+        play.Click += (_, _) => Spawn(() => Run(() => Playback(true)));
+        stop = AreaKit.IconButton(AreaKit.StopIcon, MacText.T("Parar"), "DrumStop");
+        stop.Click += (_, _) => Spawn(() => Run(() => Playback(false)));
+        save = MakeButton("DrumSave", MacText.T("Guardar banco"), () => Spawn(() => Run(WriteBank)));
+        AddHeaderAction(play);
+        AddHeaderAction(stop);
+        AddHeaderAction(save);
 
-        // Length and tempo of the active rhythm.
+        // Tool strip: RHYTHM · select | LENGTH · meter, bars, Set length, preview | TEMPO · stepper BPM.
         meter.ItemsSource = Meters;
         bars.ItemsSource = Enumerable.Range(1, DrumMeter.MaxBars).ToArray();
-        var length = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        length.Children.Add(AreaKit.Field(MacText.T("Compás"), meter));
-        length.Children.Add(AreaKit.Field(MacText.T("Compases"), bars));
-        var setLength = MakeButton("DrumSetLength", MacText.T("Aplicar duración"), SetLength);
-        setLength.VerticalAlignment = VerticalAlignment.Bottom;
-        length.Children.Add(setLength);
-        length.Children.Add(lengthPreview);
-        timing.Children.Add(length);
-        var bpm = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        bpm.Children.Add(MakeButton("DrumTempoDown", "−", () => ChangeTempo(-1)));
+        var setLength = AreaKit.Small(MakeButton("DrumSetLength", MacText.T("Aplicar duración"), SetLength));
+        setLength.VerticalAlignment = VerticalAlignment.Center;
         ToolTip.SetTip(tempo, MacText.T("40–250 BPM · Intro para aplicar"));
-        bpm.Children.Add(tempo);
-        bpm.Children.Add(MakeButton("DrumTempoUp", "+", () => ChangeTempo(1)));
-        timing.Children.Add(AreaKit.Field("Tempo (BPM)", bpm));
+        var stepper = AreaKit.Stepper(tempo, ChangeTempo);
+        stepper.VerticalAlignment = VerticalAlignment.Center;
+        stepper.Children[0].Name = "DrumTempoDown";
+        stepper.Children[2].Name = "DrumTempoUp";
+        foreach (var control in new Control[] { Cap(MacText.T("Duración")), meter, bars, setLength, lengthPreview, Separator(), Cap("Tempo"), stepper, Caption("BPM") })
+            timing.Children.Add(control);
+        var tools = Strip("DrumToolStrip", new Thickness(0, 0, 0, 1), Cap(MacText.T("Ritmo")), patterns, Separator(), timing);
         tempo.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key is not (Key.Enter or Key.Up or Key.Down or Key.Escape)) return;
@@ -147,34 +166,16 @@ internal sealed class DrumAreaWindow : AreaWindow
         meter.SelectionChanged += (_, _) => PreviewLength();
         bars.SelectionChanged += (_, _) => PreviewLength();
 
-        // The selected hit: its fields, then Apply and the destructive Delete hit on the right.
+        // Hit strip: SELECTED HIT · instrument, Tick, Value, Apply, Delete hit; only the hint while no hit is selected.
         voices.ItemsSource = Instruments;
-        var hitActions = AreaKit.Actions(right: true,
-            MakeButton("DrumApply", MacText.T("Aplicar"), Apply),
-            AreaKit.Danger(MakeButton("DrumDeleteHit", MacText.T("Quitar golpe"), DeleteHit)));
-        hitActions.VerticalAlignment = VerticalAlignment.Bottom;
-        hitActions.Margin = new Thickness(10, 0, 0, 0);
-        DockPanel.SetDock(hitActions, Dock.Right);
-        edit.Children.Add(hitActions);
-        var hitFields = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        hitFields.Children.Add(AreaKit.Field(MacText.T("Instrumento"), voices));
-        hitFields.Children.Add(AreaKit.Field("Tick", tick));
-        hitFields.Children.Add(AreaKit.Field(MacText.T("Valor"), value));
-        edit.Children.Add(hitFields);
-        var hitCard = new StackPanel { Spacing = 10 };
-        hitCard.Children.Add(edit);
-        hitCard.Children.Add(AreaKit.Hint(MacText.T("Clic izquierdo para añadir o quitar un golpe. Clic derecho para editar.")));
+        var apply = AreaKit.Small(MakeButton("DrumApply", MacText.T("Aplicar"), Apply));
+        var delete = AreaKit.Small(MakeButton("DrumDeleteHit", MacText.T("Quitar golpe"), DeleteHit));
+        apply.VerticalAlignment = delete.VerticalAlignment = VerticalAlignment.Center;
+        foreach (var control in new Control[] { voices, Caption("Tick"), tick, Caption(MacText.T("Valor")), value, apply, delete })
+            edit.Children.Add(control);
+        var hitStrip = Strip("DrumHitStrip", new Thickness(0, 1, 0, 0), Cap(MacText.T("Golpe seleccionado")), edit, hitHint);
 
-        var top = new StackPanel { Spacing = 14, Margin = new Thickness(0, 0, 0, 14) };
-        top.Children.Add(AreaKit.Section(MacText.T("Ritmo"), bar));
-        var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,14,*") };
-        cards.Children.Add(AreaKit.Section(MacText.T("Duración y tempo"), timing));
-        var hitSection = AreaKit.Section(MacText.T("Golpe seleccionado"), hitCard);
-        Grid.SetColumn(hitSection, 2);
-        cards.Children.Add(hitSection);
-        top.Children.Add(cards);
-
-        // The grid itself, drawn like the prototype's panels (bg, line border, radius 10).
+        // The grid itself on bg with the page padding; the kit's empty state while no rhythm is loaded.
         var gridBody = new DockPanel();
         names.Content = labels;
         DockPanel.SetDock(names, Dock.Left);
@@ -182,25 +183,19 @@ internal sealed class DrumAreaWindow : AreaWindow
         scroll.ScrollChanged += (_, _) => names.Offset = new Vector(0, scroll.Offset.Y);
         scroll.Content = rows;
         gridBody.Children.Add(scroll);
+        empty.Name = "DrumEmpty";
         var gridLayers = new Panel();
         gridLayers.Children.Add(gridBody);
         gridLayers.Children.Add(empty);
-        var gridPanel = new Border
-        {
-            Name = "DrumGrid", Background = UiTheme.Bg, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8), Child = gridLayers,
-        };
-        var gridHead = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        DockPanel.SetDock(info, Dock.Right);
-        gridHead.Children.Add(info);
-        gridHead.Children.Add(AreaKit.SectionLabel(MacText.T("Rejilla")));
+        var gridPanel = new Border { Name = "DrumGrid", Background = UiTheme.Bg, Padding = new Thickness(16), BorderThickness = new Thickness(0), Child = gridLayers };
 
-        var page = new DockPanel();
-        DockPanel.SetDock(top, Dock.Top);
-        page.Children.Add(top);
-        DockPanel.SetDock(gridHead, Dock.Top);
-        page.Children.Add(gridHead);
+        var page = new Grid { RowDefinitions = new RowDefinitions("46,*,46") };
+        page.Children.Add(tools);
+        Grid.SetRow(gridPanel, 1);
         page.Children.Add(gridPanel);
+        Grid.SetRow(hitStrip, 2);
+        page.Children.Add(hitStrip);
+        FullBleed();
         Body = page;
         UseStatus(status);
 
@@ -209,7 +204,7 @@ internal sealed class DrumAreaWindow : AreaWindow
             if (!busy && !syncing && patterns.SelectedIndex >= 0)
             {
                 int target = patterns.SelectedIndex;
-                if (Refusal(writing: false) is { } why) { Warn(why); Show(active?.Slot ?? -1); return; }
+                if (Refusal(writing: false) is { } why) { Info(why); Show(active?.Slot ?? -1); return; }
                 Spawn(() => Run(() => LoadPattern(target)));
             }
         };
@@ -228,7 +223,7 @@ internal sealed class DrumAreaWindow : AreaWindow
         UpdateTitle();
         Refresh();
         if (Refusal(writing: false) is { } why)
-            Warn(why);
+            Info(why);
         else
             Spawn(() => Run(() => LoadPattern(null)));
     }
@@ -254,24 +249,26 @@ internal sealed class DrumAreaWindow : AreaWindow
         inflight.Add(Guarded());
     }
 
-    void Info(string text) { status.Foreground = UiTheme.Text2; status.Text = text; }
-    void Warn(string text) { status.Foreground = UiTheme.Danger; status.Text = text; }
+    /// <summary>Status text in tx2 (being offline or refused is not an error).</summary>
+    void Info(string text) => SetStatus(text);
+    /// <summary>Status text for a real error (danger).</summary>
+    void Warn(string text) => SetStatus(text, error: true);
 
     /// <summary>Why the pedal cannot be used now, or null.</summary>
     string? Refusal(bool writing) =>
-        !host.Connected ? MacText.T("La GP-200 no está conectada. Conéctala desde la ventana principal para editar ritmos.")
+        !host.Connected ? MacText.T("GP-200 desconectada. Conéctala en la ventana principal para editar ritmos.")
         : writing && host.Busy ? MacText.T("Hay una edición en vivo en curso en el editor. Espera a que termine y vuelve a intentarlo.")
         : null;
 
     /// <summary>Checks connection and live edits, and asks once per window before the first live write to the pedal.</summary>
     async Task<bool> MayWrite()
     {
-        if (Refusal(writing: true) is { } why) { Warn(why); return false; }
+        if (Refusal(writing: true) is { } why) { Info(why); return false; }
         if (!liveConsent)
         {
             liveConsent = await host.ConfirmAsync(this, MacText.T("Las ediciones del editor de ritmos se envían al momento a la GP-200 (patrón activo, tempo, reproducción y RAM del patrón). Son temporales: solo «Guardar banco» las graba de forma permanente. ¿Continuar?"));
-            if (!liveConsent) { Warn(MacText.T("Cancelado: no se envió nada a la GP-200.")); return false; }
-            if (Refusal(writing: true) is { } after) { Warn(after); return false; }
+            if (!liveConsent) { Info(MacText.T("Cancelado: no se envió nada a la GP-200.")); return false; }
+            if (Refusal(writing: true) is { } after) { Info(after); return false; }
         }
         return true;
     }
@@ -337,7 +334,11 @@ internal sealed class DrumAreaWindow : AreaWindow
         PreviewLength();
     }
 
-    void UpdateTitle() => Title = MacText.T("Editor de ritmos") + " · GP-200" + (edited.Count == 0 ? "" : " *");
+    void UpdateTitle()
+    {
+        Title = MacText.T("Editor de ritmos") + " · GP-200" + (edited.Count == 0 ? "" : " *");
+        save.Classes.Set("primary", edited.Count > 0);
+    }
 
     void Track(int slot, byte[] bytes)
     {
@@ -347,12 +348,11 @@ internal sealed class DrumAreaWindow : AreaWindow
 
     void ShowState(string? message = null)
     {
-        status.Foreground = UiTheme.Accent;
-        status.Text = message ?? (!host.HasBank
+        Info(message ?? (!host.HasBank
             ? MacText.T("GP-200 · Edición temporal. Guardar requiere el firmware Drum Bank.")
             : edited.Count == 0 ? MacText.T("GP-200 · Al día")
             : string.Format(MacText.T("GP-200 · Patrones sin guardar: {0}"), edited.Count) +
-              (active?.Playing == true ? MacText.T(" · Para la batería antes de guardar.") : ""));
+              (active?.Playing == true ? MacText.T(" · Para la batería antes de guardar.") : "")));
     }
 
     /// <summary>Applies an edit to the active pattern after the write checks, then sends it to the pedal RAM.</summary>
@@ -384,21 +384,29 @@ internal sealed class DrumAreaWindow : AreaWindow
 
     void Refresh()
     {
-        SetChip(host.Connected ? MacText.T("Conectada") : MacText.T("No conectada"), host.Connected);
+        SetConnection(host.Connected);
         empty.IsVisible = rows.Children.Count == 0;
-        bar.IsEnabled = true;
+        patterns.IsEnabled = host.Connected;
         timing.IsEnabled = scroll.IsEnabled = active is not null;
-        edit.IsEnabled = active is not null && selected >= 0;
+        edit.IsEnabled = true;
+        ShowHit();
         play.IsEnabled = active?.Playing == false;
         stop.IsEnabled = active?.Playing == true;
         save.IsEnabled = host.HasBank && edited.Count > 0 && active?.Playing == false;
+    }
+
+    /// <summary>The hit strip shows the hit fields only while a hit is selected, else its hint.</summary>
+    void ShowHit()
+    {
+        edit.IsVisible = active is not null && selected >= 0;
+        hitHint.IsVisible = !edit.IsVisible;
     }
 
     async Task Run(Func<Task> action, bool allowEdits = false)
     {
         if (busy) return;
         busy = true;
-        bar.IsEnabled = timing.IsEnabled = false;
+        patterns.IsEnabled = timing.IsEnabled = play.IsEnabled = stop.IsEnabled = save.IsEnabled = false;
         if (!allowEdits) scroll.IsEnabled = edit.IsEnabled = false;
         try { await action(); }
         catch (Exception ex)
@@ -409,7 +417,8 @@ internal sealed class DrumAreaWindow : AreaWindow
             patterns.SelectedIndex = -1;
             rows.Children.Clear();
             labels.Children.Clear();
-            info.Text = lengthPreview.Text = "";
+            lengthPreview.Text = "";
+            SetStatusHint("");
             Warn(ex.Message + MacText.T(" Elige un patrón para reconectar."));
         }
         finally
@@ -488,7 +497,7 @@ internal sealed class DrumAreaWindow : AreaWindow
 
     async Task WriteBank()
     {
-        if (Refusal(writing: true) is { } why) { Warn(why); return; }
+        if (Refusal(writing: true) is { } why) { Info(why); return; }
         Task<bool> Confirm(int changed) => host.ConfirmAsync(this, string.Format(
             MacText.T("¿Guardar el banco de forma permanente en la GP-200? Patrones modificados: {0}. No apagues la GP-200."), changed));
         if (!await host.WriteBankAsync([.. bank.Select(DrumBank.EncodePattern)], lengths, Confirm, Info)) { ShowState(); return; }
@@ -551,8 +560,8 @@ internal sealed class DrumAreaWindow : AreaWindow
     {
         var p = Pattern;
         ShowLength();
-        info.Text = $"{p.Duration} ticks   ·   {MacText.T("Golpes")}: {p.Hits.Count}   ·   1/16 = {Step} ticks";
-        edit.IsEnabled = selected >= 0;
+        SetStatusHint($"{p.Duration} ticks   ·   {MacText.T("Golpes")}: {p.Hits.Count}   ·   1/16 = {Step} ticks");
+        ShowHit();
         var hit = selected >= 0 ? p.Hits[selected] : null;
         voices.SelectedIndex = hit is null ? -1 : Array.IndexOf(DrumBank.Voices, hit.Voice);
         tick.Text = hit?.Tick.ToString() ?? "";
@@ -563,15 +572,17 @@ internal sealed class DrumAreaWindow : AreaWindow
         var header = Row(MacText.T("Compás.Tiempo"));
         int columns = (p.Duration + Step - 1) / Step;
         var signature = p.Meter ?? DrumMeter.Factory(patterns.SelectedIndex);
+        bool BarStart(int col) => col > 0 && col * Step % signature.BarTicks == 0;
         for (int col = 0; col < columns; col++)
         {
             int t = col * Step, phase = t % signature.BarTicks;
             string label = t + Step > p.Duration && phase == 0 ? $"+{p.Duration - t}"
                 : phase % signature.BeatTicks == 0 ? $"{t / signature.BarTicks + 1}.{phase / signature.BeatTicks + 1}" : "·";
+            if (BarStart(col)) header.Children.Add(BarRule());
             header.Children.Add(new TextBlock
             {
-                Width = CellWidth + CellGap, Text = label, FontSize = label.Length > 4 ? 9 : 10, TextAlignment = TextAlignment.Center,
-                Foreground = phase == 0 ? UiTheme.Accent : UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center,
+                Width = CellWidth + CellGap, Text = label, FontSize = 10.5, TextAlignment = TextAlignment.Center,
+                Foreground = phase == 0 ? UiTheme.Text2 : UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center,
             });
         }
         for (int voiceRow = 0; voiceRow < DrumBank.Voices.Length; voiceRow++)
@@ -579,7 +590,10 @@ internal sealed class DrumAreaWindow : AreaWindow
             int voice = DrumBank.Voices[voiceRow];
             var row = Row(Instruments[voiceRow]);
             for (int col = 0; col < columns; col++)
+            {
+                if (BarStart(col)) row.Children.Add(BarRule());
                 row.Children.Add(Cell(p, voice, voiceRow, col, groups[(voice, col)].ToArray()));
+            }
         }
     }
 
@@ -589,13 +603,14 @@ internal sealed class DrumAreaWindow : AreaWindow
         bool chosen = indices.Contains(selected);
         var cell = new Button
         {
-            Name = $"DrumCell_{voiceRow}_{col}", Width = CellWidth, Height = CellHeight, MinHeight = 0, Margin = new Thickness(CellGap / 2.0),
-            Padding = new Thickness(0), FontSize = 10, CornerRadius = new CornerRadius(3),
+            Name = $"DrumCell_{voiceRow}_{col}", Width = CellWidth, Height = CellHeight, MinHeight = 0, MinWidth = 0, Margin = new Thickness(CellGap / 2.0),
+            Padding = new Thickness(0), FontSize = 10, CornerRadius = new CornerRadius(4),
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             Content = indices.Length switch { 0 => "", 1 => "●", _ => indices.Length.ToString() },
-            Background = indices.Length == 0 ? UiTheme.Surface1 : chosen ? UiTheme.Accent : UiTheme.AccentBg,
-            Foreground = chosen ? UiTheme.AccentInk : UiTheme.Accent,
-            BorderBrush = indices.Length == 0 ? UiTheme.Line : UiTheme.Accent, BorderThickness = new Thickness(1),
+            // Empty: s1 + line; hit: s3 + tx2 border, tx dot; selected: amber with acc-ink dot (no amber for plain hits).
+            Background = indices.Length == 0 ? UiTheme.Surface1 : chosen ? UiTheme.Accent : UiTheme.Surface3,
+            Foreground = chosen ? UiTheme.AccentInk : UiTheme.Text,
+            BorderBrush = indices.Length == 0 ? UiTheme.Line : chosen ? UiTheme.Accent : UiTheme.Text2, BorderThickness = new Thickness(1),
         };
         ToolTip.SetTip(cell, indices.Length == 0 ? $"Tick {start}" : string.Join(", ", indices.Select(i => $"{p.Hits[i].Tick} ({p.Hits[i].Value})")));
         void Choose(int index, bool remove)
@@ -636,9 +651,12 @@ internal sealed class DrumAreaWindow : AreaWindow
         labels.Children.Add(new Border
         {
             Height = row.Height,
-            Child = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Foreground = UiTheme.Text2 },
+            Child = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5, Foreground = UiTheme.Text2 },
         });
         rows.Children.Add(row);
         return row;
     }
+
+    /// <summary>The 1 px line2 rule drawn left of the first column of each bar.</summary>
+    static Border BarRule() => new() { Width = 1, Background = UiTheme.Line2 };
 }

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -68,6 +69,11 @@ public sealed class DrumAreaTests
 
     static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+    static string? Label(Button button) => button.Content as string ?? (button.Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
+
+    static IEnumerable<string?> StatusTexts(Window window) =>
+        window.GetLogicalDescendants().OfType<Grid>().Single(g => g.Name == "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text);
+
     static string Status(DrumAreaWindow window) => Find<TextBlock>(window, "DrumStatus").Text ?? "";
 
     static readonly string[] WriteCalls = ["write", "select", "tempo ", "play", "commit"];
@@ -105,7 +111,7 @@ public sealed class DrumAreaTests
             Assert.NotNull(Find<Button>(window, name));
         Assert.Equal("120", Find<TextBox>(window, "DrumTempo").Text);
         Assert.Equal(9, Enumerable.Range(0, 9).Count(row => window.GetLogicalDescendants().OfType<Button>().Any(b => b.Name == $"DrumCell_{row}_0")));
-        Assert.Contains("ticks", Find<TextBlock>(window, "DrumInfo").Text);
+        Assert.Contains(StatusTexts(window), t => t?.Contains("ticks") == true);
         Assert.False(Find<Button>(window, "DrumSave").IsEnabled);
         Assert.Equal(["connect", "readbank", "connect", "readtempo"], host.Calls);
         Assert.Equal("GP-200 · Al día", Status(window));
@@ -116,13 +122,13 @@ public sealed class DrumAreaTests
     {
         MacText.SetLanguage("es", persist: false);
         var (window, host) = await Open(h => h.Connected = false);
-        Assert.Equal("La GP-200 no está conectada. Conéctala desde la ventana principal para editar ritmos.", Status(window));
+        Assert.Equal("GP-200 desconectada. Conéctala en la ventana principal para editar ritmos.", Status(window));
         Find<ComboBox>(window, "DrumPatterns").SelectedIndex = 7;
         Click(Find<Button>(window, "DrumSave"));
         await window.Idle();
         Assert.Empty(host.Calls);
         Assert.Empty(host.Confirmations);
-        Assert.Equal("La GP-200 no está conectada. Conéctala desde la ventana principal para editar ritmos.", Status(window));
+        Assert.Equal("GP-200 desconectada. Conéctala en la ventana principal para editar ritmos.", Status(window));
     }
 
     [AvaloniaFact]
@@ -246,14 +252,116 @@ public sealed class DrumAreaTests
         Assert.IsAssignableFrom<AreaWindow>(window);
         var bar = window.GetLogicalDescendants().OfType<Grid>().Single(g => g.Name == "AreaStatusBar");
         Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "DrumStatus");
-        Assert.Contains("primary", Find<Button>(window, "DrumSave").Classes);
-        Assert.Contains("danger", Find<Button>(window, "DrumDeleteHit").Classes);
-        Assert.False(Find<TextBlock>(window, "DrumEmpty").IsVisible);
-        // Offline, the empty grid says what to do instead of showing a blank box.
+        // Save bank is plain until there are unsaved edits (then amber); Delete hit is plain small editing (D8).
+        Assert.DoesNotContain("primary", Find<Button>(window, "DrumSave").Classes);
+        Assert.Contains("small", Find<Button>(window, "DrumDeleteHit").Classes);
+        Assert.DoesNotContain("danger", Find<Button>(window, "DrumDeleteHit").Classes);
+        Assert.False(Find<StackPanel>(window, "DrumEmpty").IsVisible);
+        // Offline, the empty grid is the kit's empty state (D9).
         var (offline, _) = await Open(h => h.Connected = false);
-        var empty = Find<TextBlock>(offline, "DrumEmpty");
+        var empty = Find<StackPanel>(offline, "DrumEmpty");
         Assert.True(empty.IsVisible);
-        Assert.False(string.IsNullOrWhiteSpace(empty.Text));
+        Assert.Equal(["Sin ritmo cargado", "Conecta la GP-200 y elige un ritmo."], empty.Children.OfType<TextBlock>().Select(t => t.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task Drums_is_a_tool_strip_a_full_grid_and_a_hit_strip()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (window, _) = await Open();
+        window.Show();
+        // Header (D3, D4): short title, icon, subtitle; Play/Stop with icons and Save bank as header buttons.
+        Assert.Equal("Batería", Find<TextBlock>(window, "AreaTitle").Text);
+        Assert.NotNull(Find<Viewbox>(window, "AreaIcon"));
+        Assert.Equal("100 ritmos · «Guardar banco» los graba en la pedalera", Find<TextBlock>(window, "AreaSubtitle").Text);
+        var header = Find<Grid>(window, "AreaHeader");
+        foreach (var name in new[] { "DrumPlay", "DrumStop", "DrumSave" })
+            Assert.Contains(header.GetLogicalDescendants().OfType<Button>(), b => b.Name == name);
+        foreach (var name in new[] { "DrumPlay", "DrumStop" })
+            Assert.Equal(14, Assert.Single(Find<Button>(window, name).GetLogicalDescendants().OfType<Viewbox>()).Width);
+        Assert.Equal((1000, 680), (window.Width, window.Height));
+        // D2: tool strip (46, padding 16,0, bottom line) with caps, selects, separators, small Set length and stepper.
+        var tools = Find<Border>(window, "DrumToolStrip");
+        Assert.Equal((46.0, new Thickness(16, 0), new Thickness(0, 0, 0, 1)), (tools.Height, tools.Padding, tools.BorderThickness));
+        var caps = tools.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.FontSize == 10.5).Select(t => t.Text);
+        Assert.Equal(["RITMO", "DURACIÓN", "TEMPO"], caps);
+        Assert.Equal((240.0, 84.0, 72.0), (Find<ComboBox>(window, "DrumPatterns").Width, Find<ComboBox>(window, "DrumMeter").Width, Find<ComboBox>(window, "DrumBars").Width));
+        Assert.Equal(2, tools.GetLogicalDescendants().OfType<Border>().Count(b => b.Width == 1 && b.Height == 22 && b.Background == UiTheme.Line));
+        Assert.Contains("small", Find<Button>(window, "DrumSetLength").Classes);
+        var preview = Find<TextBlock>(window, "DrumLengthPreview");
+        Assert.Equal((11.5, UiTheme.Text2), (preview.FontSize, preview.Foreground));
+        // D7: the kit stepper.
+        Assert.Equal(56, Find<TextBox>(window, "DrumTempo").Width);
+        Assert.Equal((30.0, 30.0), (Find<Button>(window, "DrumTempoDown").Width, Find<Button>(window, "DrumTempoUp").Height));
+        Assert.Contains("BPM", tools.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        // Grid on bg, padding 16, no frame and no GRID label (D11: the info goes to the status bar).
+        var grid = Find<Border>(window, "DrumGrid");
+        Assert.Equal((UiTheme.Bg, new Thickness(16), new Thickness(0)), (grid.Background, grid.Padding, grid.BorderThickness));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "REJILLA");
+        // Hit strip (46, top line): only the cap and the hint until a hit is selected.
+        var hits = Find<Border>(window, "DrumHitStrip");
+        Assert.Equal((46.0, new Thickness(16, 0), new Thickness(0, 1, 0, 0)), (hits.Height, hits.Padding, hits.BorderThickness));
+        Assert.Contains("GOLPE SELECCIONADO", hits.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        var hint = hits.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "Clic para añadir o quitar un golpe. Clic derecho para editar uno.");
+        Assert.True(hint.IsEffectivelyVisible);
+        Assert.False(Find<ComboBox>(window, "DrumVoice").IsEffectivelyVisible);
+        window.EditHit(0);
+        Assert.True(Find<ComboBox>(window, "DrumVoice").IsEffectivelyVisible);
+        Assert.False(hint.IsEffectivelyVisible);
+        Assert.Equal((140.0, 70.0, 56.0), (Find<ComboBox>(window, "DrumVoice").Width, Find<TextBox>(window, "DrumTick").Width, Find<TextBox>(window, "DrumValue").Width));
+        Assert.Contains("small", Find<Button>(window, "DrumApply").Classes);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Save_bank_turns_amber_only_with_unsaved_edits()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (window, _) = await Open();
+        Assert.DoesNotContain("primary", Find<Button>(window, "DrumSave").Classes);
+        Click(Find<Button>(window, $"DrumCell_0_{EmptyCell(window).Column}"));
+        await window.Idle();
+        Assert.Contains("primary", Find<Button>(window, "DrumSave").Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task Offline_the_rhythm_select_is_disabled_and_the_status_is_not_an_error()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (window, _) = await Open(h => h.Connected = false);
+        var patterns = Find<ComboBox>(window, "DrumPatterns");
+        Assert.False(patterns.IsEnabled);
+        Assert.Equal(-1, patterns.SelectedIndex);
+        Assert.Equal("Conecta la GP-200", patterns.PlaceholderText);
+        Assert.Equal(UiTheme.Text2, Find<TextBlock>(window, "DrumStatus").Foreground);
+        Assert.Contains("GP-200 desconectada", Find<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        MacText.SetLanguage("en", persist: false);
+        try { Assert.Equal("GP-200 disconnected. Connect it in the main window to edit rhythms.", MacText.T("GP-200 desconectada. Conéctala en la ventana principal para editar ritmos.")); }
+        finally { MacText.SetLanguage("es", persist: false); }
+    }
+
+    [AvaloniaFact]
+    public async Task Grid_cells_follow_the_review_measures_and_colours()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (window, _) = await Open();
+        var cells = window.GetLogicalDescendants().OfType<Button>().Where(b => b.Name?.StartsWith("DrumCell_", StringComparison.Ordinal) == true).ToList();
+        Assert.All(cells, c => Assert.Equal((22.0, 22.0, 4.0, new Thickness(1)), (c.Width, c.Height, c.CornerRadius.TopLeft, c.Margin)));
+        var empty = Find<Button>(window, $"DrumCell_0_{EmptyCell(window).Column}");
+        Assert.Equal((UiTheme.Surface1, UiTheme.Line), (empty.Background, empty.BorderBrush));
+        var hit = cells.First(c => c.Content is "●");
+        Assert.Equal((UiTheme.Surface3, UiTheme.Text2, UiTheme.Text), (hit.Background, hit.BorderBrush, hit.Foreground));
+        Assert.DoesNotContain(cells, c => c.Background == UiTheme.AccentBg || c.Foreground == UiTheme.Accent);
+        window.EditHit(0);
+        var chosen = window.GetLogicalDescendants().OfType<Button>().Single(c => c.Name?.StartsWith("DrumCell_", StringComparison.Ordinal) == true && c.Background == UiTheme.Accent);
+        Assert.Equal(UiTheme.AccentInk, chosen.Foreground);
+        // Row labels 11.5 tx2; column headers 10.5, bar numbers tx2 and the rest tx3; bar starts get a 1 px line2 rule.
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "E-Kick" && t.FontSize == 11.5 && t.Foreground == UiTheme.Text2);
+        var head = window.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Text is "1.1" or "1.2").ToList();
+        Assert.All(head, t => Assert.Equal(10.5, t.FontSize));
+        Assert.Equal(UiTheme.Text2, head.Single(t => t.Text == "1.1").Foreground);
+        Assert.Equal(UiTheme.Text3, head.Single(t => t.Text == "1.2").Foreground);
+        Assert.Contains(window.GetLogicalDescendants().OfType<Border>(), b => b.Width == 1 && b.Background == UiTheme.Line2);
     }
 
     [AvaloniaFact]
@@ -264,14 +372,14 @@ public sealed class DrumAreaTests
         {
             var (window, _) = await Open();
             Assert.Equal("Drum grid · GP-200", window.Title);
-            Assert.Equal("Play", Find<Button>(window, "DrumPlay").Content);
+            Assert.Equal("Play", Label(Find<Button>(window, "DrumPlay")));
             Assert.Equal("Save bank", Find<Button>(window, "DrumSave").Content);
             Assert.Equal("GP-200 · Up to date", Status(window));
         }
         finally { MacText.SetLanguage("es", persist: false); }
         var (spanish, _) = await Open();
         Assert.Equal("Editor de ritmos · GP-200", spanish.Title);
-        Assert.Equal("Reproducir", Find<Button>(spanish, "DrumPlay").Content);
+        Assert.Equal("Reproducir", Label(Find<Button>(spanish, "DrumPlay")));
         Assert.Equal("Guardar banco", Find<Button>(spanish, "DrumSave").Content);
     }
 }

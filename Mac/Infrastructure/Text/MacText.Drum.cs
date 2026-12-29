@@ -13,7 +13,6 @@ internal static partial class MacText
         ["Compases"] = "Bars",
         ["Aplicar duración"] = "Set length",
         ["40–250 BPM · Intro para aplicar"] = "40–250 BPM · Enter to apply",
-        ["Clic izquierdo para añadir o quitar un golpe. Clic derecho para editar."] = "Left-click to add or remove a hit. Right-click to edit.",
         ["Instrumento"] = "Instrument",
         ["Valor"] = "Value",
         ["Aplicar"] = "Apply",
@@ -24,8 +23,6 @@ internal static partial class MacText
         ["Compás.Tiempo"] = "Bar.Beat",
         ["¿Cerrar sin guardar el banco en la GP-200? El patrón activo seguirá en RAM hasta cambiar de ritmo."] =
             "Close without saving the bank to the GP-200? The active pattern stays in RAM until you change rhythms.",
-        ["La GP-200 no está conectada. Conéctala desde la ventana principal para editar ritmos."] =
-            "The GP-200 is not connected. Connect it from the main window to edit rhythms.",
         ["Hay una edición en vivo en curso en el editor. Espera a que termine y vuelve a intentarlo."] =
             "A live edit is running in the editor. Wait for it to finish and try again.",
         ["Las ediciones del editor de ritmos se envían al momento a la GP-200 (patrón activo, tempo, reproducción y RAM del patrón). Son temporales: solo «Guardar banco» las graba de forma permanente. ¿Continuar?"] =
@@ -44,16 +41,16 @@ internal static partial class MacText
         ["¿Guardar el banco de forma permanente en la GP-200? Patrones modificados: {0}. No apagues la GP-200."] =
             "Save the bank permanently on the GP-200? Changed patterns: {0}. Keep the GP-200 on.",
         ["GP-200 · Banco guardado y verificado"] = "GP-200 · Bank saved and verified",
-        // Area window layout (odd/tasks/area-polish.md T4)
-        ["Edita los 100 ritmos de la batería; «Guardar banco» los graba en la pedalera."] =
-            "Edit the 100 drum rhythms; \"Save bank\" stores them on the pedal.",
+        // Area window layout (odd/tasks/fable-review-areas.md 2.6)
+        ["100 ritmos · «Guardar banco» los graba en la pedalera"] = "100 rhythms · “Save bank” writes them to the pedal",
+        ["Duración"] = "Length",
+        ["Conecta la GP-200"] = "Connect the GP-200",
+        ["Sin ritmo cargado"] = "No rhythm loaded",
+        ["Conecta la GP-200 y elige un ritmo."] = "Connect the GP-200 and choose a rhythm.",
+        ["Clic para añadir o quitar un golpe. Clic derecho para editar uno."] = "Click to add or remove a hit. Right-click to edit one.",
+        ["GP-200 desconectada. Conéctala en la ventana principal para editar ritmos."] =
+            "GP-200 disconnected. Connect it in the main window to edit rhythms.",
         ["Ritmo"] = "Rhythm",
-        ["Duración y tempo"] = "Length and tempo",
         ["Golpe seleccionado"] = "Selected hit",
-        ["Rejilla"] = "Grid",
-        ["Conectada"] = "Connected",
-        ["No conectada"] = "Not connected",
-        ["Sin ritmo cargado. Conecta la GP-200 desde la ventana principal y elige un ritmo arriba."] =
-            "No rhythm loaded. Connect the GP-200 from the main window and choose a rhythm above.",
     };
 }
