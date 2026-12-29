@@ -105,7 +105,7 @@ internal sealed class LibraryPanel : DockPanel
         var collapse = new Button { Name = "LibraryCollapse", Content = LibraryLook.Icon(LibraryLook.Collapse), Classes = { "lib-ib" }, Margin = new Thickness(6, 0, 0, 0) };
         ToolTip.SetTip(collapse, MacText.T("Ocultar la biblioteca"));
         Avalonia.Automation.AutomationProperties.SetName(collapse, MacText.T("Ocultar la biblioteca"));
-        collapse.Click += (_, _) => CollapseRequested?.Invoke();
+        collapse.Click += (_, _) => RequestCollapse();
         Grid.SetColumn(collapse, 2);
         title.Children.Add(collapse);
         top.Children.Add(title);
@@ -162,6 +162,7 @@ internal sealed class LibraryPanel : DockPanel
 
     /// <summary>The collapse button in the header ("«"): the window hides the library column.</summary>
     internal event Action? CollapseRequested;
+    internal void RequestCollapse() => CollapseRequested?.Invoke();
 
     /// <summary>The search box text changed; the panel filters the pedal rows and the list on this Mac itself.</summary>
     internal event Action<string>? SearchChanged;

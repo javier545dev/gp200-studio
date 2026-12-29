@@ -499,8 +499,17 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     /// <summary>Artboard 04 .savechip: grey when saved, amber while there are unsaved changes.</summary>
+    /// <summary>Highlights the active preset's pedal slot (when it was read from the pedal) and its unsaved dot in the library.</summary>
+    void SyncLibraryMarks()
+    {
+        if (libraryPanel is null) return;
+        libraryPanel.CurrentSlot = current is not null && current == liveEntry && live is not null ? current.Document.Index : null;
+        libraryPanel.Unsaved = current?.Dirty == true;
+    }
+
     void PaintSaveChip(bool unsaved)
     {
+        SyncLibraryMarks();
         saveChipText.Text = unsaved ? MacText.T("Sin guardar") : MacText.T("Guardado");
         saveChipText.Foreground = unsaved ? UiTheme.Accent : UiTheme.Text2;
         saveDot.Fill = unsaved ? UiTheme.Accent : UiTheme.Text3;
@@ -575,6 +584,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             };
         }
         libraryPanel = new LibraryPanel(this);
+        libraryPanel.CollapseRequested += () => LibraryToggle.IsChecked = false;
+        SyncLibraryMarks();
         libraryPanel.SetLocalView(library);
         return new Border { Name = "LibraryColumn", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = libraryPanel };
     }
@@ -1102,6 +1113,21 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Edit(document => ChainRouting.MoveBlock(document, module, from < destination ? destination + 1 : destination));
     });
     void IFlowActions.MoveToGroup(byte module, int group, int rank) => Guard(() => Edit(document => ChainRouting.MoveToGroup(document, module, group, rank)));
+    // Native FX loop mode each preset had before Dual Chain was switched on, restored when it is switched off (as upstream).
+    readonly Dictionary<LibraryEntry, int> nativeChainModes = [];
+
+    /// <summary>The flow's "Cadena doble" switch: upstream ChainControls' enable-chain behaviour.</summary>
+    void IFlowActions.SetDual(bool on) => Guard(() =>
+    {
+        if (current is null) return;
+        var document = current.Document;
+        if (ChainRouting.Enabled(document.FxLoopMode) == on) return;
+        if (on) nativeChainModes[current] = document.FxLoopMode;
+        int split = Math.Clamp(ChainRouting.Boundary(document), document.RoutingRaw[0], document.RoutingRaw[1]);
+        int native = nativeChainModes.GetValueOrDefault(current, 0);
+        Edit(d => ChainRouting.SetEnabled(d, on, split, native));
+    });
+
     void IFlowActions.MoveEndpoint(bool send, int group, int position) => Guard(() =>
     {
         if (live is not null)

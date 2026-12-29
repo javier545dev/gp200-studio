@@ -209,4 +209,31 @@ public sealed class InspectorTests
         Assert.Equal(["Cambios por escena", "Enrutamiento · serie"], tabs.Items.Cast<TabItem>().Select(t => t.Header as string));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void The_dual_chain_switch_turns_the_preset_routing_on_and_off()
+    {
+        var window = Open(Chocolate());
+        SignalFlowView Flow() => window.GetVisualDescendants().OfType<SignalFlowView>().Single();
+        Assert.False(Flow().DualSwitchOn);
+        ((IFlowActions)window).SetDual(true);
+        window.UpdateLayout();
+        Assert.True(Flow().DualSwitchOn);
+        ((IFlowActions)window).SetDual(false);
+        window.UpdateLayout();
+        Assert.False(Flow().DualSwitchOn);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_BASE_head_of_the_scene_table_is_not_cut()
+    {
+        var window = Open(Chocolate());
+        await window.SceneLookupIdle();
+        window.UpdateLayout();
+        var head = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SceneHead-BASE");
+        Assert.True(head.Bounds.Width >= head.DesiredSize.Width - 0.5, $"BASE head is {head.Bounds.Width} wide but needs {head.DesiredSize.Width}");
+        Assert.True(head.Bounds.Width >= 40);
+        window.Close();
+    }
 }

@@ -413,4 +413,17 @@ public sealed class LibraryPanelTests : IDisposable
         Assert.Empty(window.GetLogicalDescendants().OfType<CheckBox>());
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void The_library_collapse_button_hides_the_library_column()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
+        window.Show();
+        window.LibraryToggle.IsChecked = true;
+        var panel = window.GetLogicalDescendants().OfType<LibraryPanel>().Single();
+        panel.RequestCollapse();
+        Assert.False(window.LibraryToggle.IsChecked);
+        window.Close();
+    }
 }

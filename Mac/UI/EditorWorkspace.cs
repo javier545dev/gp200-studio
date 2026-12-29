@@ -399,7 +399,8 @@ internal sealed class EditorWorkspace : Grid
             return new TextBlock { Text = MacText.T("Este preset no tiene escenas guardadas en el editor."), FontSize = 12, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8) };
         var columns = new List<string?> { null };
         columns.AddRange(Scenes.Scenes.Select(s => s.Id));
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*" + string.Concat(columns.Select(_ => ",37"))) };
+        // BASE needs a wider column than the scene letters so its head chip is never cut.
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*" + string.Concat(columns.Select(c => c is null ? ",50" : ",37"))) };
         const double RowHeight = 32;
         void Put(Control cell, int row, int column, int span = 1)
         {
