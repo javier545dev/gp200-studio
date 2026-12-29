@@ -56,3 +56,15 @@ and finish the small visual items left by the redesign, then a final visual pass
   Messages from Core services stay in English as upstream. Worktrees needed a `.worktrees/tools` symlink
   (Ai.csproj reads ../../tools). Tests: Mac 176/176 (incl. every-area check), Ai 61/61, Core 12/12, 0 warnings.
   Slice note: area commits are 680-1580 lines each, above the ~400 guide; each is one area and reviewable alone.
+- **L5** (reviews + fix ded35fc): native risk reviews per area worktree (the whole batch exceeded the native context budget):
+  FX Lab review-f978599614dc1181 approved, no findings; NAM review-9cf67112d1ba34a4 approved with R1-001 (live-edit
+  guard only before confirmation, non-modal window), R1-002 (loader/recovery only gate buttons), R1-003 (stale
+  in-use flag); IR/SnapTone review-abe835d180f73f85 approved with R1-001 (SnapTone upload without OperationGate);
+  Drum review-aacdb8e877c64eee approved with R1-001 (two drum windows could overwrite the bank); Settings
+  review-d858bbdaf7e6d799 approved, no findings. Fixed: NAM rechecks connection, live edit, loader+recovery and a
+  fresh slot read after confirmation (RED test first); NAM, Drum, Footswitch and Settings now open modally like
+  upstream's device panels (FX Lab, IR, SnapTone already were). Not applied: the SnapTone gate, because
+  SnapToneImportService.LoadAsync already takes DeviceMidi.OperationGate (wrapping it would deadlock). T6 review
+  review-8885cca2bb71ae34 (worktree .worktrees/t6) is stuck: it was started with the reliability lens, whose reviewer
+  is pinned to the unsupported openai-codex/gpt-5.6-sol; unblocking needs the user (change that profile or abandon).
+  Tests: Mac 177/177, Ai 61/61, Core 12/12, 0 warnings.
