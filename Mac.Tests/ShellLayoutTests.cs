@@ -80,4 +80,16 @@ public sealed class ShellLayoutTests
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void The_header_replaces_the_grey_title_bar_and_leaves_room_for_the_window_buttons()
+    {
+        var window = Open(1440, 900);
+        Assert.True(window.ExtendClientAreaToDecorationsHint);
+        Assert.Equal(UiTheme.HeaderHeight, window.ExtendClientAreaTitleBarHeightHint);
+        var header = (Grid)Named<Control>(window, "HeaderBar");
+        Assert.True(header.ColumnDefinitions[0].ActualWidth >= 76, $"left space {header.ColumnDefinitions[0].ActualWidth}");
+        Assert.Empty(header.Children.Where(c => Grid.GetColumn(c) == 0));
+        window.Close();
+    }
 }

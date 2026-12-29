@@ -42,6 +42,17 @@ public sealed partial class EditorWindow : Window
     public EditorWindow(string[] paths, bool autoConnect = true)
     {
         Title = "GP200 Replica · Editor local";
+        // No grey macOS title bar: the dark header extends under it and keeps the traffic lights (user request).
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
+        ExtendClientAreaTitleBarHeightHint = UiTheme.HeaderHeight;
+        // Fluent's checked toggle is system blue; the design uses the amber accent.
+        Resources["ToggleButtonBackgroundChecked"] = UiTheme.Accent;
+        Resources["ToggleButtonBackgroundCheckedPointerOver"] = UiTheme.Accent;
+        Resources["ToggleButtonBackgroundCheckedPressed"] = UiTheme.Accent;
+        Resources["ToggleButtonForegroundChecked"] = UiTheme.AccentInk;
+        Resources["ToggleButtonForegroundCheckedPointerOver"] = UiTheme.AccentInk;
+        Resources["ToggleButtonForegroundCheckedPressed"] = UiTheme.AccentInk;
         Width = 1380;
         Height = 930;
         MinWidth = 1080;
@@ -233,9 +244,8 @@ public sealed partial class EditorWindow : Window
 
     Control BuildHeader()
     {
-        var header = new Grid { Name = "HeaderBar", ColumnDefinitions = new ColumnDefinitions($"{UiTheme.RailWidth},Auto,*,Auto"), Background = UiTheme.Surface1 };
-        var brand = new TextBlock { Text = "GP-200\nEDITOR", FontSize = 11, FontWeight = FontWeight.Bold, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = UiTheme.Text };
-        header.Children.Add(brand);
+        var header = new Grid { Name = "HeaderBar", ColumnDefinitions = new ColumnDefinitions($"{UiTheme.TrafficLightsWidth},Auto,*,Auto"), Background = UiTheme.Surface1 };
+        // The first column is left free for the macOS traffic lights, which now sit inside the header.
 
         var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         LibraryToggle.Padding = new Thickness(12, 6);

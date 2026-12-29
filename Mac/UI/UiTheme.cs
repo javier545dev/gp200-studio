@@ -27,6 +27,8 @@ internal static class UiTheme
 
     // Sizes (--rail-w, --top-h, --sc-h, --st-h, --lib-w)
     internal const double RailWidth = 72;
+    /// <summary>Space kept at the left of the header for the macOS close/minimize/zoom buttons.</summary>
+    internal const double TrafficLightsWidth = 80;
     internal const double HeaderHeight = 56;
     internal const double SceneBarHeight = 46;
     internal const double StatusHeight = 24;

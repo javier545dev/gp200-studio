@@ -1,4 +1,4 @@
-// Ported from Editor/Source/UI/EditorWorkspace.cs @ b7c6615
+// Ported from Editor/Source/UI/EditorWorkspace.cs @ b7c6615; chain replaced by our SignalFlowView (redesign T2)
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -9,7 +9,9 @@ namespace Gp200.Replica;
 
 internal sealed class EditorWorkspace : Grid
 {
-    readonly StackPanel chain = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    SignalFlowView? flow;
+    bool flowWasShown;
+    readonly ContentControl flowHost = new();
     readonly ContentControl inspector = new();
     readonly TextBlock selection = new() { Foreground = Brush.Parse("#91A1B4"), TextWrapping = TextWrapping.Wrap };
     readonly PresetDocument document;
@@ -33,20 +35,15 @@ internal sealed class EditorWorkspace : Grid
         this.setBypass = setBypass;
         this.moveBlock = moveBlock;
         RowDefinitions = new RowDefinitions("Auto,*");
-        var chainScroll = new ScrollViewer
-        {
-            Content = chain,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Margin = new Thickness(0, 0, 0, 12)
-        };
-        Children.Add(chainScroll);
+        flowHost.Margin = new Thickness(0, 0, 0, 12);
+        Children.Add(flowHost);
         Grid.SetRow(inspector, 1);
         Children.Add(inspector);
         Refresh(selectedModule);
     }
 
-    internal int ChainBlockCount => chain.Children.OfType<ChainBlock>().Count();
+    internal int ChainBlockCount => flow?.Tiles.Count ?? 0;
+    internal SignalFlowView? Flow => flow;
     internal RotaryKnob? FirstKnob { get; private set; }
     internal Control? ParameterControlForTest(int slot) => parameterControls.GetValueOrDefault(slot);
     internal void RequestMove(byte module, int target) => moveBlock(module, target);
@@ -65,7 +62,8 @@ internal sealed class EditorWorkspace : Grid
 
     internal void Refresh(byte selectedModule)
     {
-        chain.Children.Clear();
+        int previousZoom = flow?.ZoomPercent ?? 100;
+        var blocks = new List<(ChainBlock, string)>();
         foreach (var module in document.Chain)
         {
             var effect = document.GetEffect(module);
@@ -74,8 +72,15 @@ internal sealed class EditorWorkspace : Grid
             block.Click += (_, _) => select(module);
             block.BypassChanged += enabled => setBypass(module, enabled);
             block.MoveRequested += (source, target) => moveBlock(source, target);
-            chain.Children.Add(block);
+            var summary = string.Join("\n", (algorithm?.Parameters ?? []).Take(3).Select(p => $"{p.Name} {p.EditText(effect.Parameters[p.Slot])}"));
+            blocks.Add((block, summary));
         }
+        flow = new SignalFlowView(blocks, MacText.T("Cadena en serie") + $" · {blocks.Count} " + MacText.T("bloques"));
+        if (previousZoom != 100 || flowWasShown) flow.KeepZoom();
+        flowWasShown = true;
+        while (flow.ZoomPercent < previousZoom) flow.ZoomIn();
+        while (flow.ZoomPercent > previousZoom) flow.ZoomOut();
+        flowHost.Content = flow;
 
         var effectForInspector = document.GetEffect(selectedModule);
         var selectedAlgorithm = catalog.Find(selectedModule, effectForInspector.Code);

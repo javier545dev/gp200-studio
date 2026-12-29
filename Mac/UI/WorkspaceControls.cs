@@ -14,32 +14,50 @@ internal sealed class ChainBlock : Button
     Point? dragStart;
     bool dragging;
 
+    internal const double TileWidth = 92;
+    internal const double TileHeight = 96;
+    readonly Border card;
+    readonly bool selected;
+    bool sceneChanged;
+
     internal ChainBlock(byte module, string label, bool selected, bool enabled)
     {
         Module = module;
+        this.selected = selected;
         Tag = $"chain-module-{module}";
-        // This checkbox reflects effect.Enabled (the block is active), not its inverse.
-        bypass = new CheckBox { Content = "Bypass", IsChecked = enabled, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center };
-        bypass.IsCheckedChanged += (_, _) => BypassChanged?.Invoke(bypass.IsChecked == true);
-        Content = new StackPanel
+        Avalonia.Automation.AutomationProperties.SetName(this, $"{PresetDocument.Modules[module]} {label}");
+        // This checkbox reflects effect.Enabled (the block is active), not its inverse; shown as a LED + ON/OFF.
+        bypass = new CheckBox { Content = enabled ? "ON" : "OFF", IsChecked = enabled, FontSize = 10, Foreground = UiTheme.Text2, MinHeight = 0, Padding = new Thickness(4, 0, 0, 0) };
+        Avalonia.Automation.AutomationProperties.SetName(bypass, "Bypass");
+        bypass.IsCheckedChanged += (_, _) =>
         {
-            Spacing = 2,
-            Children =
-            {
-                new TextBlock { Text = $"{module + 1:00}", FontSize = 10, Foreground = Brush.Parse("#91A1B4"), HorizontalAlignment = HorizontalAlignment.Center },
-                new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 11 },
-                bypass
-            }
+            bypass.Content = bypass.IsChecked == true ? "ON" : "OFF";
+            ApplyLook();
+            BypassChanged?.Invoke(bypass.IsChecked == true);
         };
-        MinWidth = 72;
-        Height = 86;
-        Padding = new Thickness(5);
-        Background = Brush.Parse(selected ? "#1A4B4E" : "#151E28");
-        BorderBrush = Brush.Parse(selected ? "#70E0BA" : "#354456");
-        BorderThickness = new Thickness(1);
-        Foreground = Brushes.White;
+        var category = UiTheme.Category[Math.Min(module, (byte)(UiTheme.Category.Length - 1))];
+        var body = new Grid { RowDefinitions = new RowDefinitions("3,Auto,Auto,*,Auto") };
+        body.Children.Add(new Border { Background = category, CornerRadius = new CornerRadius(8, 8, 0, 0) });
+        var position = new TextBlock { Text = $"{module + 1:00} · {PresetDocument.Modules[module]}", FontSize = 10, Foreground = UiTheme.Text3, Margin = new Thickness(9, 7, 6, 0) };
+        Grid.SetRow(position, 1);
+        body.Children.Add(position);
+        var name = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, Margin = new Thickness(9, 2, 6, 0) };
+        Grid.SetRow(name, 2);
+        body.Children.Add(name);
+        bypass.Margin = new Thickness(7, 0, 0, 5);
+        Grid.SetRow(bypass, 4);
+        body.Children.Add(bypass);
+        card = new Border { Child = body, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1.5) };
+        Content = card;
+        Width = TileWidth;
+        Height = TileHeight;
+        Padding = new Thickness(0);
+        Background = Brushes.Transparent;
+        BorderThickness = new Thickness(0);
+        Foreground = UiTheme.Text;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        VerticalContentAlignment = VerticalAlignment.Center;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        ApplyLook();
         DragDrop.SetAllowDrop(this, true);
         AddHandler(PointerPressedEvent, OnPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -48,6 +66,21 @@ internal sealed class ChainBlock : Button
     }
 
     internal byte Module { get; }
+
+    /// <summary>The selected scene changes this block (amber border).</summary>
+    internal bool SceneChanged
+    {
+        get => sceneChanged;
+        set { sceneChanged = value; ApplyLook(); }
+    }
+
+    void ApplyLook()
+    {
+        bool on = bypass.IsChecked == true;
+        card.Background = on ? UiTheme.Surface2 : UiTheme.Surface1;
+        card.BorderBrush = selected ? UiTheme.Text : sceneChanged ? UiTheme.Accent : UiTheme.Line;
+        card.Opacity = on ? 1 : 0.72;
+    }
     internal bool BypassChecked => bypass.IsChecked == true;
     internal event Action<bool>? BypassChanged;
     // Carries the dragged SOURCE module: the event fires on the drop target, so the owner must not assume its own module.
