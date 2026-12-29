@@ -55,9 +55,11 @@ public sealed class InspectorTests
     }
 
     [AvaloniaFact]
-    public void A_preset_from_our_songs_shows_its_scenes_and_what_each_changes()
+    public async Task A_preset_from_our_songs_shows_its_scenes_and_what_each_changes()
     {
         var window = Open(Chocolate());
+        await window.SceneLookupIdle(); // the song JSON is looked up off the UI thread
+        window.UpdateLayout();
         var workspace = window.GetVisualDescendants().OfType<EditorWorkspace>().Single();
         var scenes = workspace.Scenes!;
         Assert.Equal(["A", "B", "C", "D"], scenes.Scenes.Select(s => s.Id));

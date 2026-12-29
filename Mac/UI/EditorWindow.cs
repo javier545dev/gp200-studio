@@ -806,14 +806,27 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     // Scene data from our song specs (gp-200-presets songs/*.json, AI drafts), looked up once per library entry.
     readonly Dictionary<LibraryEntry, SceneSet?> sceneSets = [];
 
+    Task sceneLookup = Task.CompletedTask;
+
+    /// <summary>Completes when the scene lookup started for the shown preset has finished (tests await it).</summary>
+    internal Task SceneLookupIdle() => sceneLookup;
+
+    /// <summary>
+    /// Cached scenes for an entry. The first time, the song JSON lookup (reading and parsing files up to four folders up)
+    /// runs off the UI thread and the preset is redrawn when it finishes; meanwhile it shows without scenes.
+    /// </summary>
     SceneSet? ScenesFor(LibraryEntry entry)
     {
-        if (!sceneSets.TryGetValue(entry, out var scenes))
+        if (sceneSets.TryGetValue(entry, out var scenes)) return scenes;
+        sceneSets[entry] = null; // looked up once
+        string path = entry.Path;
+        sceneLookup = Task.Run(() => File.Exists(path) ? SceneSet.ForPresetFile(path) : null).ContinueWith(found =>
         {
-            scenes = File.Exists(entry.Path) ? SceneSet.ForPresetFile(entry.Path) : null;
-            sceneSets[entry] = scenes;
-        }
-        return scenes;
+            if (!found.IsCompletedSuccessfully || found.Result is null) return;
+            sceneSets[entry] = found.Result;
+            if (current == entry) RenderDocument();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+        return null;
     }
 
     /// <summary>Adds a preset built elsewhere (AI panel) together with its scenes.</summary>

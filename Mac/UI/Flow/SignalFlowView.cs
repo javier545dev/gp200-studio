@@ -175,13 +175,17 @@ internal sealed class SignalFlowView : Grid
         x = PlaceRow(routing.In, x, midY);
         if (routing.Dual)
         {
+            PlaceGroupEnd(0, x, midY);
             double laneX = x + ForkSpace;
             double endA = routing.A.Length == 0 ? PlaceEmptyLane(1, laneX, laneA) : PlaceRow(routing.A, laneX, laneA);
             double endB = routing.B.Length == 0 ? PlaceEmptyLane(2, laneX, laneB) : PlaceRow(routing.B, laneX, laneB);
+            PlaceGroupEnd(1, endA, laneA);
+            PlaceGroupEnd(2, endB, laneB);
             x = Math.Max(Math.Max(endA, endB), laneX) + ForkSpace - Gap;
             mix = PlaceMix(x, midY);
             x += MixWidth + Gap;
             x = PlaceRow(routing.Out, x, midY);
+            PlaceGroupEnd(3, x, midY);
         }
         jacks.Add(PlaceJack(MacText.T("Salida"), x, midY));
         Canvas.SetLeft(Meter, x + JackWidth / 2 - Meter.Width / 2);
@@ -320,8 +324,51 @@ internal sealed class SignalFlowView : Grid
         int group = GroupOf(tile.Module);
         var members = Group(group);
         int rank = Array.IndexOf(members, tile.Module) + delta;
-        if (rank >= 0 && rank < members.Length) actions?.MoveToGroup(tile.Module, group, rank);
+        if (rank >= 0 && rank < members.Length)
+        {
+            actions?.MoveToGroup(tile.Module, group, rank);
+            actions?.Announce($"{PresetDocument.Modules[tile.Module]} · " + MacText.T("posición") + $" {rank + 1}");
+            return true;
+        }
+        // Past the edge of its group: start -> lane A, lanes -> end; going back, end -> lane A, lanes -> start.
+        int target = delta > 0 ? group switch { 0 => 1, 1 or 2 => 3, _ => -1 } : group switch { 3 => 1, 1 or 2 => 0, _ => -1 };
+        if (target < 0) return true;
+        int targetRank = delta > 0 ? 0 : Group(target).Count(m => m != tile.Module);
+        actions?.MoveToGroup(tile.Module, target, targetRank);
+        actions?.Announce($"{PresetDocument.Modules[tile.Module]} → " + GroupName(target));
         return true;
+    }
+
+    static string GroupName(int group) => MacText.T(group switch { 0 => "inicio de la cadena", 1 => "rama A", 2 => "rama B", _ => "final de la cadena" });
+
+    /// <summary>Drop of a block on the gap after the last block of a group (Dual Chain): it becomes that group's last block.</summary>
+    internal bool DropAtGroupEnd(int group, string? text)
+    {
+        if (!routing.Dual || text is null || !byte.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var source) || !byModule.ContainsKey(source))
+            return false;
+        actions?.MoveToGroup(source, group, Group(group).Count(m => m != source));
+        actions?.Announce($"{PresetDocument.Modules[source]} → " + GroupName(group));
+        return true;
+    }
+
+    /// <summary>A drop target over the gap that follows the last block of a group, ending at <paramref name="end"/>.</summary>
+    void PlaceGroupEnd(int group, double end, double y)
+    {
+        if (!routing.Dual || Group(group).Length == 0) return;
+        double width = Math.Max(Gap, 12);
+        var zone = new Border { Name = "GroupEnd", Width = width, Height = ChainBlock.TileHeight, Background = Brushes.Transparent, CornerRadius = new CornerRadius(6) };
+        Avalonia.Input.DragDrop.SetAllowDrop(zone, true);
+        zone.AddHandler(Avalonia.Input.DragDrop.DragEnterEvent, (_, _) => zone.Background = UiTheme.AccentBg);
+        zone.AddHandler(Avalonia.Input.DragDrop.DragLeaveEvent, (_, _) => zone.Background = Brushes.Transparent);
+        zone.AddHandler(Avalonia.Input.DragDrop.DragOverEvent, (_, e) => { e.DragEffects = Avalonia.Input.DragDropEffects.Move; e.Handled = true; });
+        zone.AddHandler(Avalonia.Input.DragDrop.DropEvent, (_, e) =>
+        {
+            zone.Background = Brushes.Transparent;
+            if (DropAtGroupEnd(group, e.DataTransfer.TryGetText())) e.Handled = true;
+        });
+        Canvas.SetLeft(zone, end - Step + ChainBlock.TileWidth + (Step - ChainBlock.TileWidth - width) / 2);
+        Canvas.SetTop(zone, y);
+        stage.Children.Add(zone);
     }
 
     Control PlaceJack(string label, double x, double y)

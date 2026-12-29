@@ -103,4 +103,34 @@ public sealed class ChainDragTests
         Assert.Equal("Activa la cadena doble para mover bloques entre ramas.", actions.LastMessage);
         host.Close();
     }
+
+    [AvaloniaFact]
+    public void In_a_dual_chain_alt_arrows_cross_between_groups_and_are_announced()
+    {
+        var (host, flow, actions) = Show(new FlowRouting(All[..7], [7, 8], [9], [10], true, 50, 0, false, null));
+        flow.HandleKey(Tile(flow, 6), Key.Right, KeyModifiers.Alt);  // last of the start -> first of lane A
+        flow.HandleKey(Tile(flow, 8), Key.Right, KeyModifiers.Alt);  // last of lane A -> first of the end
+        flow.HandleKey(Tile(flow, 9), Key.Right, KeyModifiers.Alt);  // last of lane B -> first of the end
+        flow.HandleKey(Tile(flow, 7), Key.Left, KeyModifiers.Alt);   // first of lane A -> last of the start
+        flow.HandleKey(Tile(flow, 10), Key.Left, KeyModifiers.Alt);  // first of the end -> last of lane A
+        Assert.Equal($"{PresetDocument.Modules[10]} → rama A", actions.LastMessage);
+        flow.HandleKey(Tile(flow, 0), Key.Left, KeyModifiers.Alt);   // already first: nothing
+        Assert.Equal(["group 6->1:0", "group 8->3:0", "group 9->3:0", "group 7->0:7", "group 10->1:2"], actions.Calls);
+        flow.HandleKey(Tile(flow, 3), Key.Right, KeyModifiers.Alt);  // inside a group: announced too
+        Assert.Equal($"{PresetDocument.Modules[3]} · posición 5", actions.LastMessage);
+        host.Close();
+    }
+
+    [AvaloniaFact]
+    public void In_a_dual_chain_a_block_can_be_dropped_at_the_end_of_a_group()
+    {
+        var (host, flow, actions) = Show(new FlowRouting(All[..7], [7, 8], [9], [10], true, 50, 0, false, null));
+        Assert.Equal(4, host.GetVisualDescendants().OfType<Border>().Count(b => b.Name == "GroupEnd"));
+        Assert.True(flow.DropAtGroupEnd(1, "9"));    // lane B block to the end of lane A
+        Assert.True(flow.DropAtGroupEnd(1, "7"));    // inside lane A: to its end
+        Assert.True(flow.DropAtGroupEnd(0, "10"));   // end block to the end of the start
+        Assert.False(flow.DropAtGroupEnd(1, "loop:SEND"));
+        Assert.Equal(["group 9->1:2", "group 7->1:1", "group 10->0:7"], actions.Calls);
+        host.Close();
+    }
 }
