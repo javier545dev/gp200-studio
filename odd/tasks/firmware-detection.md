@@ -36,3 +36,11 @@ Branch `feat/macos-port`. Evidence: `odd/tasks/firmware-detection-investigation.
   que tiene incorporado el multifecto? para poder listar elementos reales y no suposiciones dentro del multiefectos"
 - **L2** (user): "ok correcto pero investiga antes de hacerlo y cerramos todo". Investigation done (see evidence file);
   design kept Mac-side because upstream files are untouchable.
+- **L3** (T1 e678cdd, a985fe2, merged; Mac 406/406, Ai 61/61, Core 12/12): native risk review review-88f92e0a202374dd
+  approved with R1-001 (Restart forces Shutdown without busy/unsaved checks and relaunches while the old process holds
+  USB), R1-002 (header "Reiniciar ahora" has no confirmation nor busy check), R1-003 (in Automático a transient
+  NotDetected persistently rewrites AppPreferences.DeviceProfile to Stock, overwriting an explicit MX42 choice).
+  Fix decided: restart only when idle (no live edit, no bank/area write, no polling in flight), ask confirmation, offer
+  to save unsaved local documents first, disconnect the live session before relaunching; NotDetected never writes
+  Stock: it only turns Custom features off for the session; only a valid HELLO may switch the stored profile to MX42,
+  and a manual Stock/Custom override is never rewritten.
