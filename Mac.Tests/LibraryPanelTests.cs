@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace Gp200.Replica;
@@ -49,7 +50,7 @@ public sealed class LibraryPanelTests : IDisposable
         public List<string> Confirmations { get; } = [];
         public string? Announced { get; private set; }
         public string BackupRoot { get; } = Track(Directory.CreateTempSubdirectory("gp200-backup-").FullName);
-        public IPedalBank? Pedal => pedal;
+        public IPedalBank? Pedal { get; set; } = pedal;
         public bool Busy { get; set; }
         public bool SupportsBankMove { get; set; } = true;
         public int AfterWrites { get; private set; }
@@ -424,6 +425,177 @@ public sealed class LibraryPanelTests : IDisposable
         var panel = window.GetLogicalDescendants().OfType<LibraryPanel>().Single();
         panel.RequestCollapse();
         Assert.False(window.LibraryToggle.IsChecked);
+        window.Close();
+    }
+
+    // ---------- Fable review section 4 (odd/tasks/fable-review-main.md L1-L10, checklist 13) ----------
+
+    [AvaloniaFact]
+    public async Task L1_L2_L9_L10_buttons_are_factory_buttons_with_vector_icons()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(new FakePedal()));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+
+        // L1: 24x24, 1 px --line2 border on --s2, radius 6, icon in a 14x14 box, no text glyph.
+        var hide = Named<Button>(window, "LibraryCollapse");
+        Assert.Contains("ui", hide.Classes);
+        Assert.Equal(24, hide.Bounds.Width);
+        Assert.Equal(24, hide.Bounds.Height);
+        Assert.Equal(new Avalonia.Thickness(1), hide.BorderThickness);
+        Assert.Equal(new Avalonia.CornerRadius(6), hide.CornerRadius);
+        Assert.Same(UiTheme.Surface2, hide.Background);
+        Assert.Same(UiTheme.Line2, hide.BorderBrush);
+        var hideIcon = hide.GetLogicalDescendants().OfType<Viewbox>().Single();
+        Assert.Equal(14, hideIcon.Width);
+        Assert.Equal(14, hideIcon.Height);
+        Assert.Empty(hide.GetLogicalDescendants().OfType<TextBlock>());
+
+        // L2: .btn.sm.ico, 24 high with a 14 px icon and the label centred.
+        var backup = Named<Button>(window, "LibraryBackup");
+        Assert.Contains("ui", backup.Classes);
+        Assert.Equal(24, backup.Bounds.Height);
+        Assert.Equal(24, backup.MinHeight);
+        Assert.Equal(14, backup.GetLogicalDescendants().OfType<Viewbox>().Single().Width);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, backup.HorizontalContentAlignment);
+
+        // L10: Seleccionar is .btn.sm at 26 px.
+        var select = Named<Avalonia.Controls.Primitives.ToggleButton>(window, "LibrarySelect");
+        Assert.Contains("ui", select.Classes);
+        Assert.Equal(26, select.Bounds.Height);
+        Assert.Equal(26, select.MinHeight);
+
+        // L9: the kebab is 26x22 with three drawn dots, never the "⋯" glyph.
+        var kebab = Named<Border>(window, "Slot0").GetLogicalDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Acciones de 01-A");
+        Assert.Equal(26, kebab.Bounds.Width);
+        Assert.Equal(22, kebab.Bounds.Height);
+        Assert.Single(kebab.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "⋯");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Content is string);
+
+        // L8: the bank chevron is a 10x10 vector.
+        var chevron = Named<Button>(window, "Bank01Toggle").GetLogicalDescendants().OfType<Viewbox>().Single();
+        Assert.Equal(10, chevron.Width);
+        Assert.Equal(10, chevron.Height);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task L3_without_the_pedal_the_GP200_source_stays_selected_with_the_last_read_list()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var host = new Host(null);
+        var (panel, window) = Shown(host);
+        window.UpdateLayout();
+        // Never read: "En la GP-200" is the source, the list is empty and the note says "nunca".
+        Assert.True(Named<Avalonia.Controls.Primitives.ToggleButton>(window, "SourcePedal").IsChecked);
+        Assert.True(Named<Control>(window, "LibraryNotice").IsVisible);
+        Assert.Contains("nunca", Texts(Named<Control>(window, "LibraryNotice")));
+        Assert.Empty(Rows(window));
+
+        host.Pedal = new FakePedal();
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], Rows(window));
+
+        // Disconnected: the source does not change and the list read last time stays, its actions greyed.
+        host.Pedal = null;
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        Assert.True(Named<Avalonia.Controls.Primitives.ToggleButton>(window, "SourcePedal").IsChecked);
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], Rows(window));
+        var note = Named<Panel>(window, "LibraryNotice");
+        Assert.Contains("sin conexión", Texts(note));
+        Assert.Contains("hoy " + DateTime.Now.ToString("HH:mm"), string.Concat(Texts(note)));
+        Assert.NotNull(note.Children.OfType<Avalonia.Controls.Shapes.Rectangle>().Single().StrokeDashArray);
+        Assert.False(Named<Avalonia.Controls.Primitives.ToggleButton>(window, "LibrarySelect").IsEnabled);
+        Assert.All(Named<Border>(window, "Slot0").GetLogicalDescendants().OfType<Button>(), b => Assert.False(b.IsEnabled));
+        // L4: the second line of the note is 10.5/13.
+        var second = note.GetLogicalDescendants().OfType<TextBlock>().Last();
+        Assert.Equal(10.5, second.FontSize);
+        Assert.Equal(13, second.LineHeight);
+        window.Close();
+
+        // The shell builds a new panel (language change...): same source, same cached list.
+        (panel, window) = Shown(host);
+        window.UpdateLayout();
+        Assert.True(Named<Avalonia.Controls.Primitives.ToggleButton>(window, "SourcePedal").IsChecked);
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], Rows(window));
+        // Only the user changes the source, and that choice is kept too.
+        panel.ShowSource(pedal: false);
+        window.Close();
+        (_, window) = Shown(host);
+        Assert.True(Named<Avalonia.Controls.Primitives.ToggleButton>(window, "SourceMac").IsChecked);
+        window.Close();
+    }
+
+    public sealed record LocalItem(string DisplayLabel);
+
+    [AvaloniaFact]
+    public void L5_L6_the_list_on_this_Mac_uses_the_row_template_and_the_current_row_style()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(null));
+        var items = new[] { new LocalItem("01-A   Clean"), new LocalItem("01-B   Lead  •"), new LocalItem("01-C   Crunch") };
+        var list = new ListBox { ItemsSource = items, DisplayMemberBinding = new Avalonia.Data.Binding(nameof(LocalItem.DisplayLabel)), Margin = new Avalonia.Thickness(6, 0, 6, 8) };
+        panel.SetLocalView(list);
+        panel.ShowSource(pedal: false);
+        list.SelectedIndex = 1;
+        window.UpdateLayout();
+
+        // No outer margin; rows 26 px with a 3 px left edge.
+        Assert.Equal(0, list.Margin.Left);
+        Assert.Equal(0, list.Margin.Right);
+        var rows = list.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, r => Assert.Equal(26, r.Bounds.Height));
+        Assert.All(rows, r => Assert.Equal(new Avalonia.Thickness(3, 0, 0, 0), r.BorderThickness));
+        Assert.Equal(rows[0].Bounds.Width, list.Bounds.Width, 0);
+
+        // Slot 11 px --tx3, 30 wide; name 12.5 --tx2 with ellipsis.
+        var texts = rows[0].GetVisualDescendants().OfType<TextBlock>().ToList();
+        var slot = texts.Single(t => t.Text == "01-A");
+        Assert.Equal(11, slot.FontSize);
+        Assert.Same(UiTheme.Text3, slot.Foreground);
+        Assert.Equal(new GridLength(30), ((Grid)slot.Parent!).ColumnDefinitions[0].Width);
+        Assert.Equal(9, slot.Margin.Left);
+        var name = texts.Single(t => t.Text == "Clean");
+        Assert.Equal(12.5, name.FontSize);
+        Assert.Same(UiTheme.Text2, name.Foreground);
+        Assert.Equal(Avalonia.Media.TextTrimming.CharacterEllipsis, name.TextTrimming);
+
+        // L6: the current row is --s3 with a 3 px amber edge and a bold --tx name; unsaved shows the amber dot.
+        var presenter = rows[1].GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
+        Assert.Same(UiTheme.Surface3, presenter.Background);
+        Assert.Same(UiTheme.Accent, presenter.BorderBrush);
+        var current = rows[1].GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Lead");
+        Assert.Equal(Avalonia.Media.FontWeight.Bold, current.FontWeight);
+        Assert.Same(UiTheme.Text, current.Foreground);
+        var dot = rows[1].GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single(e => e.IsVisible);
+        Assert.Equal(7, dot.Width);
+        Assert.Same(UiTheme.Accent, dot.Fill);
+        Assert.DoesNotContain(rows[0].GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>(), e => e.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task L6_the_current_pedal_row_is_s3_with_an_amber_edge_and_a_bold_name()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(new FakePedal()));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        panel.CurrentSlot = 2;
+        window.UpdateLayout();
+        var row = Named<Border>(window, "Slot2");
+        Assert.Same(UiTheme.Surface3, row.Background);
+        Assert.Same(UiTheme.Accent, row.BorderBrush);
+        Assert.Equal(new Avalonia.Thickness(3, 0, 0, 0), row.BorderThickness);
+        Assert.Equal(26, row.Bounds.Height);
+        var name = row.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "Preset 2");
+        Assert.Equal(Avalonia.Media.FontWeight.Bold, name.FontWeight);
         window.Close();
     }
 }
