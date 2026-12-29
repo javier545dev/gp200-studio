@@ -6,6 +6,8 @@ internal static partial class MacText
     static readonly Dictionary<string, string> CatalogLibrary = new()
     {
         ["Ocultar la biblioteca"] = "Hide the library",
+        ["Cambiar el ancho de la lista de presets"] = "Resize the preset list",
+        ["Arrastra para cambiar el ancho · doble clic: ancho inicial"] = "Drag to resize · double-click: initial width",
         ["en este Mac"] = "on this Mac",
         [": archivos .prst y borradores de IA. No necesitan conexión."] = ": .prst files and AI drafts. They need no connection.",
         ["ARCHIVOS .PRST"] = "FILES .PRST",
