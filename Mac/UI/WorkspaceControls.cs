@@ -23,6 +23,7 @@ internal sealed class ChainBlock : Button
 {
     Point? dragStart;
     bool dragging;
+    bool pointerClick;
     bool enabled;
 
     // Artboard 04 serial tile at 100 %: 128 px tall, the cable (port line) at 87 px; the width is computed by the flow.
@@ -140,6 +141,7 @@ internal sealed class ChainBlock : Button
         DragDrop.SetAllowDrop(this, true);
         AddHandler(PointerPressedEvent, OnPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, OnPointerReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
     }
@@ -269,6 +271,22 @@ internal sealed class ChainBlock : Button
             await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
         }
         finally { dragging = false; }
+    }
+
+    // A press and release on the tile without a drag (not on the LED): the click that follows opens the effect picker.
+    void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        pointerClick = e.InitialPressMouseButton == MouseButton.Left && dragStart is not null && !dragging
+            && new Rect(Bounds.Size).Contains(e.GetPosition(this));
+        dragStart = null;
+    }
+
+    /// <summary>True once after a pointer click without a drag (a keyboard click returns false).</summary>
+    internal bool TakePointerClick()
+    {
+        bool click = pointerClick;
+        pointerClick = false;
+        return click;
     }
 
     bool FromState(object? source) => source is Visual visual && (ReferenceEquals(visual, stateArea) || stateArea.IsVisualAncestorOf(visual));
