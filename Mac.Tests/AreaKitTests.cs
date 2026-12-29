@@ -83,7 +83,7 @@ public sealed class AreaKitTests
         Assert.Equal(UiTheme.HeaderHeight, AreaWindow.HeaderHeight);
         var header = Named<Grid>(window, "AreaHeader");
         Assert.Equal(56, header.Bounds.Height);
-        Assert.Equal("80,Auto,1*,Auto", string.Join(",", header.ColumnDefinitions.Select(c => c.Width.ToString())));
+        Assert.Equal($"{UiTheme.TrafficLightsWidth},Auto,1*,Auto", string.Join(",", header.ColumnDefinitions.Select(c => c.Width.ToString())));
         var icon = Named<Viewbox>(window, "AreaIcon");
         Assert.Equal(1, Grid.GetColumn(icon));
         Assert.Equal(20, icon.Width);
