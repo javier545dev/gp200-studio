@@ -1,9 +1,12 @@
 // Our own (redesign T6, design/editor-signal-flow/04-signal-flow-pro.html): preset management on the pedal and on this Mac.
 using System.Text;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -84,25 +87,45 @@ internal sealed class LibraryPanel : DockPanel
     readonly ToggleButton pedalTab, localTab;
     readonly Dictionary<int, bool> bankOpen = [];
     readonly SortedSet<int> selected = [];
-    DateTime? lastRead;
+    readonly Memory memory;
     int? currentSlot;
     bool unsaved;
     Control? localView;
 
+    /// <summary>
+    /// What outlives one panel (the shell builds a new one on every rebuild): the source the user chose and the pedal
+    /// list read last time, shown greyed while the pedal is offline (Fable review L3). Kept per window (host).
+    /// </summary>
+    sealed class Memory
+    {
+        public bool Pedal = true;
+        public List<PedalSlot> Slots = [];
+        public DateTime? LastRead;
+    }
+
+    static readonly ConditionalWeakTable<ILibraryHost, Memory> Memories = new();
+
     internal LibraryPanel(ILibraryHost host)
     {
         this.host = host;
+        memory = Memories.GetValue(host, _ => new Memory());
+        PedalSlots.AddRange(memory.Slots);
         Styles.Add(LibraryLook.CreateStyles());
         var top = new StackPanel { Margin = new Thickness(0, 10, 0, 6), Spacing = 6 };
 
         // .lib-h: "PRESETS" · Respaldo · collapse.
         var title = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(12, 0) };
         title.Children.Add(LibraryLook.Cap(MacText.T("PRESETS")));
-        var backup = new Button { Name = "LibraryBackup", Content = LibraryLook.IconText(LibraryLook.History, MacText.T("Respaldo"), 5), Classes = { "lib-sm" } };
+        // L2 .btn.sm.ico: 24 high, 0 9, 14 px icon + gap 5.
+        var backup = UiButtons.IconText(ButtonKind.Small, Icons.Backup, MacText.T("Respaldo"), 14, 5);
+        backup.Name = "LibraryBackup";
         backup.Flyout = new MenuFlyout { Items = { Item(MacText.T("Respaldar los 256 presets"), () => Fire(() => BackupAsync())), Item(MacText.T("Restaurar un respaldo…"), () => Fire(() => RestoreAsync())) } };
         Grid.SetColumn(backup, 1);
         title.Children.Add(backup);
-        var collapse = new Button { Name = "LibraryCollapse", Content = LibraryLook.Icon(LibraryLook.Collapse), Classes = { "lib-ib" }, Margin = new Thickness(6, 0, 0, 0) };
+        // L1 .ib.libhide: 24x24, 1 px --line2 border on --s2, radius 6, icon 14x14.
+        var collapse = UiButtons.IconOnly(ButtonKind.Icon, Icons.HideLibrary, 14);
+        collapse.Name = "LibraryCollapse";
+        collapse.Margin = new Thickness(6, 0, 0, 0);
         ToolTip.SetTip(collapse, MacText.T("Ocultar la biblioteca"));
         Avalonia.Automation.AutomationProperties.SetName(collapse, MacText.T("Ocultar la biblioteca"));
         collapse.Click += (_, _) => RequestCollapse();
@@ -112,8 +135,8 @@ internal sealed class LibraryPanel : DockPanel
 
         // .src: segmented "En la GP-200 | En este Mac" with icons.
         var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
-        pedalTab = TabButton("SourcePedal", LibraryLook.Pedal, MacText.T("En la GP-200"), () => Show(pedal: true));
-        localTab = TabButton("SourceMac", LibraryLook.Laptop, MacText.T("En este Mac"), () => Show(pedal: false));
+        pedalTab = TabButton("SourcePedal", Icons.Pedal, MacText.T("En la GP-200"), () => Show(pedal: true));
+        localTab = TabButton("SourceMac", Icons.Laptop, MacText.T("En este Mac"), () => Show(pedal: false));
         var localCell = new Border { BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1, 0, 0, 0), Child = localTab };
         Grid.SetColumn(localCell, 1);
         tabs.Children.Add(pedalTab);
@@ -129,7 +152,9 @@ internal sealed class LibraryPanel : DockPanel
         Avalonia.Automation.AutomationProperties.SetName(search, MacText.T("Buscar preset o slot"));
         search.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) SearchChangedNow(); };
         tools.Children.Add(search);
-        selectToggle = new ToggleButton { Name = "LibrarySelect", Content = MacText.T("Seleccionar"), Classes = { "lib-sm" }, Height = 26, MinHeight = 26, Margin = new Thickness(6, 0, 0, 0) };
+        // L10: .btn.sm at the search row's 26 px.
+        selectToggle = UiButtons.Shape(new ToggleButton { Name = "LibrarySelect", Content = MacText.T("Seleccionar"), Margin = new Thickness(6, 0, 0, 0) }, ButtonKind.SmallSearch);
+        selectToggle.Classes.Add("lib-toggle");
         selectToggle.IsCheckedChanged += (_, _) =>
         {
             if (selectToggle.IsChecked != true) selected.Clear();
@@ -140,7 +165,7 @@ internal sealed class LibraryPanel : DockPanel
         top.Children.Add(tools);
 
         // .pickbar: what is selected and what can be done with it without writing to the pedal.
-        var export = new Button { Content = MacText.T("Exportar .prst"), Classes = { "lib-sm" } };
+        var export = UiButtons.Text(ButtonKind.Small, MacText.T("Exportar .prst"));
         export.Click += (_, _) => Fire(async () => await ExportSelectedAsync());
         var pickRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         pickRow.Children.Add(pickCount);
@@ -157,7 +182,9 @@ internal sealed class LibraryPanel : DockPanel
         Children.Add(top);
         Children.Add(body);
         pedalList = new ScrollViewer { Content = pedalRows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Show(pedal: false);
+        // L3: open on the source chosen last (the GP-200 by default) and never switch it automatically; the pedal is
+        // read here only if it never was (the window rereads it on connect).
+        Show(memory.Pedal, refresh: memory.LastRead is null && host.Pedal is not null);
     }
 
     /// <summary>The collapse button in the header ("«"): the window hides the library column.</summary>
@@ -192,33 +219,61 @@ internal sealed class LibraryPanel : DockPanel
     {
         if (localView is ItemsControl old) old.ContainerPrepared -= LocalContainerPrepared;
         localView = view;
-        if (view is ItemsControl items) items.ContainerPrepared += LocalContainerPrepared;
+        // L5: the same row as the pedal list, edge to edge.
+        view.Margin = new Thickness(0, 0, 0, 6);
+        if (view is ItemsControl items)
+        {
+            items.ContainerPrepared += LocalContainerPrepared;
+            foreach (var container in items.GetRealizedContainers()) StyleLocalRow(container);
+        }
         if (localTab.IsChecked == true) body.Content = view;
         FilterLocal();
     }
 
+    /// <summary>The user picked a source (also from the window): kept for the next panel of this window.</summary>
     internal void ShowSource(bool pedal) => Show(pedal);
 
-    void Show(bool pedal)
+    void Show(bool pedal, bool refresh = true)
     {
+        memory.Pedal = pedal;
         pedalTab.IsChecked = pedal;
         localTab.IsChecked = !pedal;
         notice.IsVisible = pedal;
-        selectToggle.IsEnabled = pedal;
+        UpdateSelectable();
         if (!pedal)
         {
-            selectToggle.IsChecked = false;
             body.Content = localView;
             return;
         }
         body.Content = pedalList;
         UpdateNotice();
-        Fire(RefreshPedalAsync);
+        RebuildPedalRows();
+        if (refresh) Fire(RefreshPedalAsync);
     }
 
+    bool Online => host.Pedal is not null;
+
+    /// <summary>Selecting exports from the pedal: only with the pedal source and the pedal connected (L3 greyed actions).</summary>
+    void UpdateSelectable()
+    {
+        bool enabled = pedalTab.IsChecked == true && Online;
+        if (!enabled) selectToggle.IsChecked = false;
+        selectToggle.IsEnabled = enabled;
+    }
+
+    /// <summary>Segment (.src button): 28 high, padding 0, icon 14 + gap 6 and a centred label without LineHeight.</summary>
     static ToggleButton TabButton(string name, string icon, string text, Action action)
     {
-        var tab = new ToggleButton { Name = name, Content = LibraryLook.IconText(icon, text), Classes = { "lib-src" } };
+        var label = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Children =
+            {
+                Icons.Make(icon, 14),
+                new TextBlock { Text = text, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        var tab = new ToggleButton { Name = name, Content = label, Classes = { "lib-src" } };
         tab.Click += (_, _) => action();
         return tab;
     }
@@ -250,8 +305,8 @@ internal sealed class LibraryPanel : DockPanel
 
     void UpdateNotice()
     {
-        bool online = host.Pedal is not null;
-        string when = lastRead is not { } read ? MacText.T("nunca")
+        bool online = Online;
+        string when = memory.LastRead is not { } read ? MacText.T("nunca")
             : read.Date == DateTime.Today ? $"{MacText.T("hoy")} {read:HH:mm}"
             : read.ToString("dd/MM HH:mm");
         var line = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -313,8 +368,59 @@ internal sealed class LibraryPanel : DockPanel
 
     void LocalContainerPrepared(object? sender, ContainerPreparedEventArgs e)
     {
+        StyleLocalRow(e.Container);
         if (sender is ItemsControl items) e.Container.IsVisible = MatchesLocal(items.ItemFromContainer(e.Container));
     }
+
+    // ---------- rows of the list on this Mac (Fable review L5-L6) ----------
+
+    static readonly Regex LocalLabelParts = new(@"^(\S+)\s{2,}(.*)$");
+
+    /// <summary>Splits the window's label ("01-A   Name  • …") into slot, name and the unsaved mark.</summary>
+    internal static (string Slot, string Name, bool Unsaved) SplitLocalLabel(string label)
+    {
+        var match = LocalLabelParts.Match(label);
+        string slot = match.Success ? match.Groups[1].Value : "";
+        string name = match.Success ? match.Groups[2].Value : label;
+        int mark = name.IndexOf("  •", StringComparison.Ordinal);
+        return mark >= 0 ? (slot, name[..mark], true) : (slot, name, false);
+    }
+
+    void StyleLocalRow(Control container)
+    {
+        container.Classes.Set("lib-local", true);
+        if (container is ContentControl row) row.ContentTemplate = LocalRowTemplate();
+    }
+
+    /// <summary>.row: slot 11 px --tx3 in 30 px (left padding 9), gap 8, name 12.5 with ellipsis, amber dot when unsaved, right padding 6.</summary>
+    FuncDataTemplate<object?> LocalRowTemplate() => new((item, _) =>
+    {
+        var slot = new TextBlock { FontSize = 11, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) };
+        var name = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 4, 0), Classes = { "nm" } };
+        var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(dot, MacText.T("Sin guardar"));
+        if (localView is ItemsControl { DisplayMemberBinding: Avalonia.Data.Binding { Path: { Length: > 0 } path } })
+        {
+            IValueConverter Part<T>(Func<(string Slot, string Name, bool Unsaved), T> pick) => new FuncValueConverter<object?, T>(v => pick(SplitLocalLabel(v?.ToString() ?? "")));
+            slot.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(path) { Converter = Part(p => p.Slot) });
+            name.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(path) { Converter = Part(p => p.Name) });
+            dot.Bind(IsVisibleProperty, new Avalonia.Data.Binding(path) { Converter = Part(p => p.Unsaved) });
+        }
+        else
+        {
+            var parts = SplitLocalLabel(item is null ? "" : LocalLabel(item));
+            slot.Text = parts.Slot;
+            name.Text = parts.Name;
+            dot.IsVisible = parts.Unsaved;
+        }
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("30,*,Auto"), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent };
+        Grid.SetColumn(name, 1);
+        Grid.SetColumn(dot, 2);
+        grid.Children.Add(slot);
+        grid.Children.Add(name);
+        grid.Children.Add(dot);
+        return grid;
+    });
 
     void FilterLocal()
     {
@@ -380,7 +486,7 @@ internal sealed class LibraryPanel : DockPanel
     {
         // .bank: 24 px, margin-top 3, padding 0 6 0 5; .bk-t: chevron, "BANCO 01", " · 4 de 4" in normal case.
         var header = new Grid { Name = $"Bank{bank + 1:00}", ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 24, Margin = new Thickness(5, 3, 6, 0) };
-        var chevron = LibraryLook.Icon(LibraryLook.Chevron, 10);
+        var chevron = Icons.Make(Icons.BankChevron, 10);
         if (open) chevron.RenderTransform = new RotateTransform(90);
         var label = new StackPanel
         {
@@ -406,9 +512,16 @@ internal sealed class LibraryPanel : DockPanel
         return header;
     }
 
-    static Button Kebab(string name, Func<MenuFlyout> menu)
+    /// <summary>L9: three 3 px dots, 3 px apart, drawn (a text glyph sits high or low depending on the font).</summary>
+    const string KebabDots = "M0 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M6 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0";
+
+    Button Kebab(string name, Func<MenuFlyout> menu)
     {
-        var more = new Button { Content = "⋯", Classes = { "lib-kebab" }, VerticalAlignment = VerticalAlignment.Center };
+        var more = new Button
+        {
+            Content = Icons.Make(KebabDots, 15, 15, filled: true, viewHeight: 3, height: 3), Classes = { "lib-kebab" },
+            VerticalAlignment = VerticalAlignment.Center, IsEnabled = Online,
+        };
         Avalonia.Automation.AutomationProperties.SetName(more, name);
         // Built on demand: 256 rows with their menus built up front would slow every refresh.
         more.Click += (_, _) => menu().ShowAt(more);
@@ -443,7 +556,7 @@ internal sealed class LibraryPanel : DockPanel
             else if (current) { text.Foreground = UiTheme.Text; text.FontWeight = FontWeight.Bold; }
             else text.Classes.Add("nm");
             name = text;
-            if (!slot.Empty) name.DoubleTapped += (_, e) => { e.Handled = true; BeginRename(slot.Slot); };
+            if (!slot.Empty && Online) name.DoubleTapped += (_, e) => { e.Handled = true; BeginRename(slot.Slot); };
         }
         name.Margin = new Thickness(8, 0, 4, 0);
         Grid.SetColumn(name, 2);
@@ -463,12 +576,12 @@ internal sealed class LibraryPanel : DockPanel
         if (current) row.Classes.Add("cur");
         if (slot.Empty) row.Classes.Add("empty");
         if (Selecting && selected.Contains(slot.Slot)) row.Classes.Add("sel");
-        row.ContextRequested += (_, e) => { e.Handled = true; SlotMenu(slot).ShowAt(row, showAtPointer: true); };
+        row.ContextRequested += (_, e) => { e.Handled = true; if (Online) SlotMenu(slot).ShowAt(row, showAtPointer: true); };
         // Drag a slot onto another to swap them (that is how presets are reordered on the pedal).
         DragDrop.SetAllowDrop(row, true);
         row.PointerPressed += async (_, e) =>
         {
-            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            if (!Online || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
             var transfer = new DataTransfer();
             transfer.Add(DataTransferItem.CreateText($"slot:{slot.Slot}"));
             await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
@@ -547,12 +660,16 @@ internal sealed class LibraryPanel : DockPanel
 
     internal async Task RefreshPedalAsync()
     {
-        PedalSlots.Clear();
+        // Offline the list read last time stays (L3); only a new read replaces it.
         if (host.Pedal is { } pedal)
         {
-            PedalSlots.AddRange(await pedal.ReadAllAsync());
-            lastRead = DateTime.Now;
+            var read = await pedal.ReadAllAsync();
+            PedalSlots.Clear();
+            PedalSlots.AddRange(read);
+            memory.Slots = [.. read];
+            memory.LastRead = DateTime.Now;
         }
+        UpdateSelectable();
         UpdateNotice();
         RebuildPedalRows();
     }

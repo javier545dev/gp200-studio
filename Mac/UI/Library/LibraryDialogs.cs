@@ -19,7 +19,8 @@ internal static class LibraryDialogs
 
     static Button Choice(string text, bool primary, Action action)
     {
-        var button = new Button { Content = text, Padding = new Thickness(14, 6), Background = primary ? UiTheme.Accent : UiTheme.Surface2, Foreground = primary ? UiTheme.AccentInk : UiTheme.Text, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1) };
+        // Fable review section 10: the factory's .btn (30 high, 0 12, radius 8, centred label; primary amber).
+        var button = UiButtons.Text(ButtonKind.Header, text, primary);
         button.Click += (_, _) => action();
         return button;
     }

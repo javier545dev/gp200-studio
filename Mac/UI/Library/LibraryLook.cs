@@ -1,12 +1,10 @@
 // Our own (main-fidelity T3, design/editor-signal-flow/04-signal-flow-pro.html .lib): the library panel's look.
-// Styles are scoped to the panel by class names (lib-*), so the window's own list of presets on this Mac keeps its look.
+// Styles are scoped to the panel by class names (lib-*); buttons come from UiButtons and icons from Icons (Fable review 10-11).
+// The window's list of presets on this Mac is restyled here (lib-local) with the pedal list's row (Fable review L5-L6).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Documents;
-using Avalonia.Controls.Shapes;
-using Path = Avalonia.Controls.Shapes.Path;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -19,38 +17,6 @@ internal static class LibraryLook
     internal static readonly IBrush Ink = Brush.Parse("#0A0E13");
     /// <summary>Artboard ".row.sel": rgba(255, 255, 255, .07).</summary>
     static readonly IBrush Selected = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
-
-    // 24x24 stroke icons (artboard .ic: 14 px, stroke 1.5, round caps).
-    internal const string History = "M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2";
-    internal const string Collapse = "M11 17l-5-5 5-5 M18 17l-5-5 5-5";
-    internal const string Pedal = "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M8 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z M16 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z";
-    internal const string Laptop = "M5 5h14a1 1 0 0 1 1 1v10H4V6a1 1 0 0 1 1-1z M2 19h20";
-    internal const string Chevron = "M9 6l6 6-6 6";
-
-    /// <summary>A stroke icon drawn on a 24-unit grid, shown at <paramref name="size"/> px; its stroke follows the text colour.</summary>
-    internal static Control Icon(string data, double size = 14)
-    {
-        var path = new Path
-        {
-            Data = Geometry.Parse(data),
-            StrokeThickness = 1.5 * 24 / size,
-            StrokeLineCap = PenLineCap.Round,
-            StrokeJoin = PenLineJoin.Round,
-        };
-        path.Bind(Shape.StrokeProperty, path.GetObservable(TextElement.ForegroundProperty));
-        var canvas = new Canvas { Width = 24, Height = 24 };
-        canvas.Children.Add(path);
-        return new Viewbox { Width = size, Height = size, Child = canvas, VerticalAlignment = VerticalAlignment.Center };
-    }
-
-    /// <summary>Icon and label side by side (artboard .btn.ico, gap 5-6 px).</summary>
-    internal static StackPanel IconText(string icon, string text, double gap = 6) => new()
-    {
-        Orientation = Orientation.Horizontal,
-        Spacing = gap,
-        VerticalAlignment = VerticalAlignment.Center,
-        Children = { Icon(icon), new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center } },
-    };
 
     /// <summary>Artboard .cap: 10.5 px, 700, letter-spacing .9 px, uppercase, --tx2.</summary>
     internal static TextBlock Cap(string text) => new()
@@ -77,43 +43,39 @@ internal static class LibraryLook
         var presenterFg = ContentPresenter.ForegroundProperty;
         var presenterLine = ContentPresenter.BorderBrushProperty;
 
-        // .btn.sm: 24 px high, 0 9 px, 11.5 px 600, radius 6, --s2 on --line2.
-        S(x => x!.Is<Button>().Class("lib-sm"),
-            (Layoutable.MinHeightProperty, 24.0), (Layoutable.HeightProperty, 24.0), (TemplatedControl.PaddingProperty, new Thickness(9, 0)),
-            (TemplatedControl.CornerRadiusProperty, new CornerRadius(6)), (TemplatedControl.BorderThicknessProperty, new Thickness(1)),
-            (TemplatedControl.BorderBrushProperty, UiTheme.Line2), (TemplatedControl.BackgroundProperty, UiTheme.Surface2),
-            (TemplatedControl.ForegroundProperty, UiTheme.Text), (TemplatedControl.FontSizeProperty, 11.5), (TemplatedControl.FontWeightProperty, FontWeight.SemiBold),
-            (ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center), (ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
-        S(x => Presenter(x, "lib-sm", ":pointerover"), (presenterBg, UiTheme.Surface3), (presenterLine, UiTheme.Line2), (presenterFg, UiTheme.Text));
-        S(x => Presenter(x, "lib-sm", ":pressed"), (presenterBg, UiTheme.Line), (presenterFg, UiTheme.Text));
-        S(x => Presenter(x, "lib-sm", ":disabled"), (presenterBg, Brushes.Transparent), (presenterLine, UiTheme.Line), (presenterFg, UiTheme.Text3));
-        // .lib-tools .btn[aria-pressed="true"]: white with dark text.
-        S(x => Presenter(x, "lib-sm", ":checked"), (presenterBg, UiTheme.Text), (presenterLine, UiTheme.Text), (presenterFg, Ink));
-        S(x => Presenter(x, "lib-sm", ":checked", ":pointerover"), (presenterBg, UiTheme.Text), (presenterLine, UiTheme.Text), (presenterFg, Ink));
+        // Seleccionar (a factory .btn.sm toggle, UiButtons): the App's "ui" colours cover Button only, so the toggle gets them
+        // here; pressed = white with dark text (.lib-tools .btn[aria-pressed="true"]).
+        S(x => x!.Is<ToggleButton>().Class("lib-toggle"),
+            (TemplatedControl.BorderBrushProperty, UiTheme.Line2), (TemplatedControl.BackgroundProperty, UiTheme.Surface2), (TemplatedControl.ForegroundProperty, UiTheme.Text));
+        S(x => Presenter(x, "lib-toggle", ":pointerover"), (presenterBg, UiTheme.Surface3), (presenterLine, UiTheme.Line2), (presenterFg, UiTheme.Text));
+        S(x => Presenter(x, "lib-toggle", ":pressed"), (presenterBg, UiTheme.Line), (presenterFg, UiTheme.Text));
+        S(x => Presenter(x, "lib-toggle", ":disabled"), (presenterBg, Brushes.Transparent), (presenterLine, UiTheme.Line), (presenterFg, UiTheme.Text3));
+        S(x => Presenter(x, "lib-toggle", ":checked"), (presenterBg, UiTheme.Text), (presenterLine, UiTheme.Text), (presenterFg, Ink));
+        S(x => Presenter(x, "lib-toggle", ":checked", ":pointerover"), (presenterBg, UiTheme.Text), (presenterLine, UiTheme.Text), (presenterFg, Ink));
 
-        // .ib.libhide / .kebab / .bk-t: borderless, --tx2, --s3 on hover.
-        foreach (var cls in new[] { "lib-ib", "lib-kebab", "lib-bank" })
+        // .kebab / .bk-t: borderless, --tx2, --s3 on hover; greyed while the pedal is offline.
+        foreach (var cls in new[] { "lib-kebab", "lib-bank" })
         {
             S(x => x!.Is<Button>().Class(cls),
                 (TemplatedControl.BackgroundProperty, Brushes.Transparent), (TemplatedControl.BorderThicknessProperty, new Thickness(0)),
-                (TemplatedControl.ForegroundProperty, UiTheme.Text2), (Layoutable.MinHeightProperty, 0.0), (Layoutable.MinWidthProperty, 0.0),
+                (TemplatedControl.ForegroundProperty, UiTheme.Text2), (Layoutable.MinWidthProperty, 0.0),
                 (ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center));
             S(x => Presenter(x, cls, ":pointerover"), (presenterBg, UiTheme.Surface3), (presenterFg, UiTheme.Text));
             S(x => Presenter(x, cls, ":pressed"), (presenterBg, UiTheme.Line), (presenterFg, UiTheme.Text));
+            S(x => Presenter(x, cls, ":disabled"), (presenterBg, Brushes.Transparent), (presenterFg, UiTheme.Text3));
         }
-        S(x => x!.Is<Button>().Class("lib-ib"), (Layoutable.WidthProperty, 24.0), (Layoutable.HeightProperty, 24.0), (TemplatedControl.PaddingProperty, new Thickness(0)),
-            (TemplatedControl.CornerRadiusProperty, new CornerRadius(6)), (ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
-        S(x => x!.Is<Button>().Class("lib-kebab"), (Layoutable.WidthProperty, 26.0), (Layoutable.HeightProperty, 22.0), (TemplatedControl.PaddingProperty, new Thickness(0, 0, 0, 5)),
-            (TemplatedControl.CornerRadiusProperty, new CornerRadius(5)), (TemplatedControl.FontSizeProperty, 15.0), (TemplatedControl.FontWeightProperty, FontWeight.ExtraBold),
+        // .kebab: 26x22, radius 5; three drawn dots centred (no glyph, so no padding-bottom).
+        S(x => x!.Is<Button>().Class("lib-kebab"), (Layoutable.WidthProperty, 26.0), (Layoutable.MinWidthProperty, 26.0), (Layoutable.HeightProperty, 22.0),
+            (Layoutable.MinHeightProperty, 22.0), (TemplatedControl.PaddingProperty, new Thickness(0)), (TemplatedControl.CornerRadiusProperty, new CornerRadius(5)),
             (ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
-        S(x => x!.Is<Button>().Class("lib-bank"), (Layoutable.HeightProperty, 22.0), (TemplatedControl.PaddingProperty, new Thickness(5, 0)),
+        S(x => x!.Is<Button>().Class("lib-bank"), (Layoutable.HeightProperty, 22.0), (Layoutable.MinHeightProperty, 22.0), (TemplatedControl.PaddingProperty, new Thickness(5, 0)),
             (TemplatedControl.CornerRadiusProperty, new CornerRadius(5)), (Layoutable.HorizontalAlignmentProperty, HorizontalAlignment.Stretch),
             (ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Left));
         S(x => Presenter(x, "lib-bank", ":pointerover"), (presenterBg, UiTheme.Surface2), (presenterFg, UiTheme.Text2));
 
         // .src button: 28 px, 11.5 px 600, --tx2; pressed = white with dark text, 700.
         S(x => x!.Is<Button>().Class("lib-src"),
-            (Layoutable.HeightProperty, 28.0), (Layoutable.MinHeightProperty, 28.0), (TemplatedControl.PaddingProperty, new Thickness(0)),
+            (Layoutable.HeightProperty, 28.0), (Layoutable.MinHeightProperty, 28.0), (Layoutable.MinWidthProperty, 0.0), (TemplatedControl.PaddingProperty, new Thickness(0)),
             (TemplatedControl.CornerRadiusProperty, new CornerRadius(0)), (TemplatedControl.BorderThicknessProperty, new Thickness(0)),
             (TemplatedControl.BackgroundProperty, Brushes.Transparent), (TemplatedControl.ForegroundProperty, UiTheme.Text2),
             (TemplatedControl.FontSizeProperty, 11.5), (TemplatedControl.FontWeightProperty, FontWeight.SemiBold),
@@ -144,6 +106,30 @@ internal static class LibraryLook
         S(x => x!.OfType<Border>().Class("lib-row").Class("cur"), (Border.BackgroundProperty, UiTheme.Surface3), (Border.BorderBrushProperty, UiTheme.Accent));
         S(x => x!.OfType<TextBlock>().Class("nm"), (TextBlock.ForegroundProperty, UiTheme.Text2));
         S(x => x!.OfType<Border>().Class("lib-row").Class(":pointerover").Descendant().OfType<TextBlock>().Class("nm"), (TextBlock.ForegroundProperty, UiTheme.Text));
+
+        // The list on this Mac uses the same .row: 26 px, no outer margin, 3 px left edge; hover --s2; the current
+        // (selected) preset --s3 with an amber edge and a bold --tx name, instead of the window's amber-tinted fill.
+        S(x => x!.Is<ListBoxItem>().Class("lib-local"),
+            (Layoutable.HeightProperty, 26.0), (Layoutable.MinHeightProperty, 26.0), (Layoutable.MarginProperty, new Thickness(0)),
+            (TemplatedControl.PaddingProperty, new Thickness(0)), (TemplatedControl.BorderThicknessProperty, new Thickness(3, 0, 0, 0)),
+            (TemplatedControl.CornerRadiusProperty, new CornerRadius(0)), (TemplatedControl.BackgroundProperty, Brushes.Transparent),
+            (TemplatedControl.BorderBrushProperty, Brushes.Transparent), (TemplatedControl.ForegroundProperty, UiTheme.Text2),
+            (ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch), (ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center));
+        Selector Item(Selector? x, params string[] pseudo)
+        {
+            var s = x!.Is<ListBoxItem>().Class("lib-local");
+            foreach (var p in pseudo) s = s.Class(p);
+            return s;
+        }
+        Selector ItemPresenter(Selector? x, params string[] pseudo) => Item(x, pseudo).Template().OfType<ContentPresenter>().Name("PART_ContentPresenter");
+        S(x => ItemPresenter(x, ":pointerover"), (presenterBg, UiTheme.Surface2), (presenterLine, Brushes.Transparent));
+        S(x => ItemPresenter(x, ":pressed"), (presenterBg, UiTheme.Surface2), (presenterLine, Brushes.Transparent));
+        S(x => Item(x, ":pointerover").Descendant().OfType<TextBlock>().Class("nm"), (TextBlock.ForegroundProperty, UiTheme.Text));
+        foreach (var state in new[] { new[] { ":selected" }, new[] { ":selected", ":pointerover" }, new[] { ":selected", ":pressed" }, new[] { ":selected", ":focus" } })
+        {
+            S(x => ItemPresenter(x, state), (presenterBg, UiTheme.Surface3), (presenterLine, UiTheme.Accent), (presenterFg, UiTheme.Text));
+            S(x => Item(x, state).Descendant().OfType<TextBlock>().Class("nm"), (TextBlock.ForegroundProperty, UiTheme.Text), (TextBlock.FontWeightProperty, FontWeight.Bold));
+        }
         return styles;
     }
 }
