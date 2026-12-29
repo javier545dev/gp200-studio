@@ -352,7 +352,7 @@ public sealed class SignalFlowTests
         Assert.Equal("Zoom de la ruta: 90 %.", flow.Message);
         flow.ZoomOut();
         flow.ZoomOut();
-        Assert.Equal("Zoom de la ruta: 70 %, bloques simplificados.", flow.Message);
+        Assert.Equal("Zoom de la ruta: 70 %.", flow.Message); // blocks keep every detail at every zoom (L8)
         flow.ZoomToFit();
         Assert.Equal("Zoom de la ruta: 100 %, ajustada al ancho.", flow.Message);
         Assert.True(flow.FitPressed);

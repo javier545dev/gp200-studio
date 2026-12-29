@@ -33,6 +33,5 @@ internal static partial class MacText
         ["muestras"] = "samples",
         ["Zoom de la ruta"] = "Route zoom",
         [", ajustada al ancho"] = ", fitted to the width",
-        [", bloques simplificados"] = ", simplified blocks",
     };
 }

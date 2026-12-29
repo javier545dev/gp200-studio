@@ -1212,7 +1212,7 @@ internal sealed class SignalFlowView : Grid
         ApplyZoom(zoom);
         // The editor rebuilds the flow and steps it back to the zoom it had before showing it: only a zoom the user sees is reported.
         if (TopLevel.GetTopLevel(this) is null) return;
-        string detail = zoom == 100 ? MacText.T(", ajustada al ancho") : zoom < FlowMetrics.LowZoom ? MacText.T(", bloques simplificados") : "";
+        string detail = zoom == 100 ? MacText.T(", ajustada al ancho") : "";
         ShowMessage(MacText.T("Zoom de la ruta") + $": {zoom} %{detail}.");
     }
 
