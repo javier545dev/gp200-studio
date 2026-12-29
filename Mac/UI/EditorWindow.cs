@@ -259,7 +259,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             Avalonia.Automation.AutomationProperties.SetName(button, label);
             ToolTip.SetTip(button, shown);
             if (window == FirmwareArea) button.Click += (_, _) => OpenFirmware();
-            else if (window is not null) button.Click += async (_, _) => await ShowUnavailableWindowAsync(window);
+            else if (window is not null) button.Click += async (_, _) =>
+            {
+                bool opened = false;
+                OpenArea(window, ref opened);
+                if (!opened) await ShowUnavailableWindowAsync(window);
+            };
             rail.Children.Add(button);
         }
         return new Border { Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = rail };
@@ -1335,6 +1340,34 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         await stream.CopyToAsync(buffer);
         return buffer.ToArray();
     }
+
+    /// <summary>
+    /// Each rail area is implemented in its own file (Mac/UI/Areas/<Area>/...) as the matching partial method, which sets
+    /// <paramref name="opened"/>; an area without one still shows the "not available" dialog.
+    /// </summary>
+    void OpenArea(string window, ref bool opened)
+    {
+        switch (window)
+        {
+            case "Mx42NamWindow": OpenNamArea(ref opened); break;
+            case "IrWindow": OpenIrArea(ref opened); break;
+            case "SnapToneImportWindow": OpenSnapToneArea(ref opened); break;
+            case "FxLabWindow": OpenFxLabArea(ref opened); break;
+            case "SceneFootswitchSettings": OpenFootswitchArea(ref opened); break;
+            case "DrumGridWindow": OpenDrumArea(ref opened); break;
+            case "SettingsWindow": OpenSettingsArea(ref opened); break;
+            case "DeviceProfilePanel": OpenProfileArea(ref opened); break;
+        }
+    }
+
+    partial void OpenNamArea(ref bool opened);
+    partial void OpenIrArea(ref bool opened);
+    partial void OpenSnapToneArea(ref bool opened);
+    partial void OpenFxLabArea(ref bool opened);
+    partial void OpenFootswitchArea(ref bool opened);
+    partial void OpenDrumArea(ref bool opened);
+    partial void OpenSettingsArea(ref bool opened);
+    partial void OpenProfileArea(ref bool opened);
 
     internal Task ShowUnavailableWindowAsync(string windowName) => MacUnavailableDialog.ShowAsync(this, windowName);
 

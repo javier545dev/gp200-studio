@@ -2,7 +2,7 @@
 // Ported strings keep using the upstream UiText catalog; MacText layers on top of it.
 namespace Gp200.Replica;
 
-internal static class MacText
+internal static partial class MacText
 {
     static readonly Dictionary<string, string> English = new()
     {
@@ -231,8 +231,19 @@ internal static class MacText
     };
 
     /// <summary>Mac-only strings first, then the upstream catalog (which handles both directions for ported text).</summary>
+    // Each window may add its own catalog in Mac/Infrastructure/Text/MacText.<Area>.cs as a static field named Catalog<Area>
+    // (Dictionary<string, string>, Spanish -> English), so parallel work never edits this file.
+    static readonly Lazy<Dictionary<string, string>> All = new(() =>
+    {
+        var all = new Dictionary<string, string>(English);
+        foreach (var field in typeof(MacText).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic))
+            if (field.Name.StartsWith("Catalog", StringComparison.Ordinal) && field.GetValue(null) is Dictionary<string, string> extra)
+                foreach (var (es, en) in extra) all.TryAdd(es, en);
+        return all;
+    });
+
     internal static string T(string spanish) =>
-        UiText.Language == "en" && English.TryGetValue(spanish, out var english) ? english : UiText.Language == "en" ? UiText.T(spanish) : spanish;
+        UiText.Language == "en" && All.Value.TryGetValue(spanish, out var english) ? english : UiText.Language == "en" ? UiText.T(spanish) : spanish;
 
     internal static IReadOnlyDictionary<string, string> Catalog => English;
 
