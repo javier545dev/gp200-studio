@@ -18,6 +18,7 @@ public sealed class ChainDragTests
         public void MoveToGroup(byte module, int group, int rank) => Calls.Add($"group {module}->{group}:{rank}");
         public void MoveEndpoint(bool send, int group, int position) => Calls.Add($"{(send ? "send" : "return")} {group}:{position}");
         public void Announce(string message) => LastMessage = message;
+        public void SetDual(bool on) => Calls.Add($"dual {on}");
     }
 
     static readonly byte[] All = Enumerable.Range(0, 11).Select(i => (byte)i).ToArray();
@@ -132,5 +133,21 @@ public sealed class ChainDragTests
         Assert.False(flow.DropAtGroupEnd(1, "loop:SEND"));
         Assert.Equal(["group 9->1:2", "group 7->1:1", "group 10->0:7"], actions.Calls);
         host.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_dual_chain_switch_asks_the_editor_to_change_the_routing()
+    {
+        var (host, flow, actions) = Show(new FlowRouting(All, [], [], [], false, 50, 0, false, null));
+        Assert.False(flow.DualSwitchOn);
+        flow.ToggleDual();
+        Assert.Equal(["dual True"], actions.Calls);
+        host.Close();
+
+        var (dualHost, dual, dualActions) = Show(new FlowRouting(All[..7], [7, 8], [9], [10], true, 50, 0, false, null));
+        Assert.True(dual.DualSwitchOn);
+        dual.ToggleDual();
+        Assert.Equal(["dual False"], dualActions.Calls);
+        dualHost.Close();
     }
 }

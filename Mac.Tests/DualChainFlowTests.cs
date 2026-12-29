@@ -46,6 +46,8 @@ public sealed class DualChainFlowTests
         Assert.Equal(Y(3), Y(10), 1);
         Assert.Equal("Cadena doble · 11 bloques", flow.RoutingText);
         Assert.Contains("BLEND 50", flow.MixText);
+        Assert.Contains("Las ramas suenan a la vez; BLEND las mezcla", flow.LegendItems);
+        Assert.DoesNotContain(flow.LegendItems, item => item.Contains('⌥'));
 
         var mix = flow.MixPort;
         // Fork from the last common block into both lanes, merge of both lanes into the mix box, mix box into OUT.

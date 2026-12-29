@@ -119,4 +119,72 @@ public sealed class SignalFlowTests
         Assert.Null(EditorWindow.SceneIdForStatus(EditorWindow.SceneStatus(255))); // BASE
         Assert.Null(EditorWindow.SceneIdForStatus(4));                            // scenes off
     }
+
+    static List<string?> Texts(Avalonia.Visual root) => root.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+
+    [AvaloniaFact]
+    public void Tiles_show_a_coloured_led_and_on_off_text_instead_of_a_check_box()
+    {
+        var (window, flow) = Open();
+        var doc = window.CurrentDocument!;
+        foreach (var tile in flow.Tiles)
+        {
+            bool on = doc.GetEffect(tile.Module).Enabled;
+            Assert.Empty(tile.GetVisualDescendants().OfType<CheckBox>());
+            Assert.Single(tile.GetVisualDescendants().OfType<Border>(), b => b.Name == "TileLed");
+            Assert.Equal(on ? "ON" : "OFF", tile.StateText);
+            Assert.Contains($"{tile.Module + 1:00} {PresetDocument.Modules[tile.Module]}", tile.Caption);
+        }
+        var first = flow.Tiles[0];
+        bool before = first.BypassChecked;
+        bool? raised = null;
+        first.BypassChanged += enabled => raised = enabled;
+        first.ToggleBypass();
+        Assert.Equal(!before, first.BypassChecked);
+        Assert.Equal(!before, raised);
+        Assert.Equal(!before ? "ON" : "OFF", first.StateText);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_flow_header_shows_the_mode_the_io_levels_the_zoom_and_the_dual_chain_switch()
+    {
+        var (window, flow) = Open();
+        var texts = Texts(flow);
+        Assert.Contains("RUTA DE LA SEÑAL", texts);
+        Assert.Contains("Cadena en serie · 11 bloques", texts);
+        Assert.Contains("Niveles E/S: sin audio USB", texts);
+        Assert.Contains($"{flow.ZoomPercent} %", texts);
+        Assert.Contains("Ajustar", flow.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string));
+        Assert.Contains("Cadena doble", texts);
+        Assert.Single(flow.GetVisualDescendants().OfType<Control>(), c => c.Name == "DualSwitch");
+        Assert.False(flow.DualSwitchOn);
+        flow.SetUsbAudio(true);
+        Assert.Contains("Niveles E/S: audio USB", Texts(flow));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Cables_meet_the_tiles_and_jacks_on_the_port_line_and_the_output_jack_has_the_lr_meter()
+    {
+        var (window, flow) = Open();
+        foreach (var tile in flow.Tiles)
+            Assert.Equal(ChainBlock.ThruY, flow.LeftPort(tile.Module).Y - flow.TileTop(tile.Module), 1);
+        var texts = Texts(flow);
+        Assert.Contains("LR", texts);
+        Assert.Contains("—", texts);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_legend_under_the_flow_explains_how_to_read_it()
+    {
+        var (window, flow) = Open();
+        Assert.Equal(
+            ["De izquierda a derecha: el orden en que suena", "Punteado: apagado, la señal pasa igual", "Ámbar: lo cambia la escena (antes→ahora)", "Arrastra para reordenar · con teclado, ⌥ y flechas"],
+            flow.LegendItems);
+        Assert.All(flow.LegendItems, item => Assert.Contains(item, Texts(flow)));
+        window.Close();
+    }
 }
+
