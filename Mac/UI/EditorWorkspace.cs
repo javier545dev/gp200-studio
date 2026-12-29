@@ -386,6 +386,13 @@ internal sealed class EditorWorkspace : Grid
         cardParts.Clear();
         parameterControls.Clear();
         FirstKnob = null;
+        // EQ blocks (odd/tasks/eq-view.md S1): the response graph with faders or nodes instead of the knob cards.
+        if (EqView.Handles(algorithm, module))
+        {
+            BuildEqBody(content, module, effect, algorithm!, category, change);
+            BuildSceneStrip(content, module, effect);
+            return;
+        }
         foreach (var parameter in algorithm?.Parameters ?? [])
         {
             var slot = parameter.Slot;
@@ -501,7 +508,34 @@ internal sealed class EditorWorkspace : Grid
         parameters.Children.Add(hint);
         Grid.SetRow(parameters, 1);
         content.Children.Add(parameters);
+        BuildSceneStrip(content, module, effect);
+    }
 
+    void BuildEqBody(Grid content, byte module, Effect effect, AlgorithmInfo algorithm, IBrush category, SceneBlockChange? change)
+    {
+        var view = new EqView(algorithm, effect, category, (slot, value) => setParameter(module, slot, value), slot => resetParameter(module, slot),
+            change?.Params.Keys.ToHashSet());
+        foreach (var (slot, control) in view.Controls) parameterControls[slot] = control;
+        FirstKnob = view.Controls.Values.OfType<RotaryKnob>().FirstOrDefault();
+        cardsRow = new StackPanel();
+        hint = new TextBlock
+        {
+            Name = "InspectorHint",
+            Text = MacText.T(view.Parametric
+                ? "Nodos: arrastra para frecuencia y ganancia · rueda o campo: Q · flechas, ⇧ para más · doble clic o Inicio: valor inicial"
+                : "Bandas: arrastra el punto o el fader · flechas, ⇧ para más · doble clic o Inicio: valor inicial"),
+            FontSize = 11, LineHeight = 14, Foreground = UiTheme.Text2, TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var body = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 7, Margin = new Thickness(0, 8) };
+        body.Children.Add(view);
+        Grid.SetRow(hint, 1);
+        body.Children.Add(hint);
+        Grid.SetRow(body, 1);
+        content.Children.Add(body);
+    }
+
+    void BuildSceneStrip(Grid content, byte module, Effect effect)
+    {
         // This block in every scene (.inscn): caption, one 32 px pill per scene (BASE + stored scenes), 5 px apart, never wrapped; a click previews it.
         var strip = new StackPanel { Name = "SceneStrip", Orientation = Orientation.Horizontal, Spacing = 5, Height = 32, VerticalAlignment = VerticalAlignment.Bottom };
         var caption = InspectorKit.Caption(MacText.T("EN CADA ESCENA"));
