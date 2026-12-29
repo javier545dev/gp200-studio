@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Xunit;
@@ -229,5 +230,85 @@ public sealed class DualChainFlowTests
         Assert.Contains(h2.GetVisualDescendants().OfType<TextBlock>(), t => t.Inlines is { Count: > 0 } i && string.Concat(i.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)) == "RAMA B · pan −100");
         h2.Close();
         host.Close();
+    }
+
+    [AvaloniaFact]
+    public void Dual_tiles_show_the_block_number_in_the_caption_like_the_serial_chain()
+    {
+        foreach (bool compact in new[] { false, true })
+        {
+            var (host, flow) = Show(Dual());
+            flow.Compact = compact;
+            host.UpdateLayout();
+            foreach (var tile in flow.Tiles)
+                Assert.Equal($"{tile.Module + 1:00} {PresetDocument.Modules[tile.Module]}", tile.SlotText);
+            host.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_patch_pan_of_the_preset_is_not_taken_for_the_branch_pan()
+    {
+        // The branch pan A/B lives on the pedal (MX42 request 1/2), not in the .prst; the only pan in the
+        // preset is the patch pan, which must not be shown as the pan of a branch.
+        string? path = null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null && path is null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "presets/the-1975/13-Dual-Chain-Demo.prst");
+            if (File.Exists(candidate)) path = candidate;
+        }
+        if (path is null) return;
+        var doc = new PresetDocument(File.ReadAllBytes(path));
+        doc.SetPatchOptions(pan: -30);
+        Assert.Equal(-30, doc.Pan);
+        var routing = FlowRouting.From(doc);
+        Assert.True(routing.Dual);
+        Assert.Null(routing.Pan);
+        var (host, _) = Show(routing);
+        var labels = host.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Inlines is { Count: > 0 } i ? string.Concat(i.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)) : t.Text).ToList();
+        Assert.Contains("RAMA A", labels);
+        Assert.Contains("RAMA B", labels);
+        Assert.DoesNotContain(labels, l => l?.Contains("pan") == true);
+        host.Close();
+    }
+
+    [AvaloniaFact]
+    public void At_auto_height_the_flow_reserves_lane_B_and_its_summaries_above_the_legend()
+    {
+        MacText.SetLanguage("es", persist: false);
+        foreach (bool compact in new[] { true, false })
+        {
+            var tiles = Enumerable.Range(0, 11).Select(m => (new ChainBlock((byte)m, PresetDocument.Modules[m], false, m != 2), $"Depth 45\nRate 0.8\nVolume {m}"));
+            var flow = new SignalFlowView(tiles, Dual());
+            // Auto height: the flow gets all the height it asks for, as the editor's Auto row does.
+            var host = new Window { Width = compact ? 1150 : 1800, Height = 900, Content = new StackPanel { Children = { flow } } };
+            host.Show();
+            flow.Compact = compact;
+            host.UpdateLayout();
+            while (flow.ZoomPercent > FlowMetrics.LowZoom) { flow.ZoomOut(); host.UpdateLayout(); }
+            for (; ; flow.ZoomIn(), host.UpdateLayout())
+            {
+                var legend = flow.Children[2];
+                double legendTop = legend.TranslatePoint(default, flow)!.Value.Y;
+                var laneB = flow.GetVisualDescendants().OfType<Grid>().Where(g => g.Name == "Lane").OrderBy(g => g.TranslatePoint(default, flow)!.Value.Y).Last();
+                double laneBottom = laneB.TranslatePoint(new Avalonia.Point(0, laneB.Bounds.Height), flow)!.Value.Y;
+                Assert.True(laneBottom <= legendTop, $"lane B ends at {laneBottom}, legend starts at {legendTop} (compact {compact})");
+                foreach (byte module in new byte[] { 8, 9 })
+                {
+                    var summary = flow.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Inlines is { Count: > 0 } i && string.Concat(i.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)).Contains($"Volume\u2002{module}"));
+                    // The block has a fixed height (its layout drops what does not fit): the three lines need the padding plus three line heights.
+                    int lines = summary.Inlines!.OfType<Avalonia.Controls.Documents.LineBreak>().Count() + 1;
+                    double needs = summary.Padding.Top + lines * summary.LineHeight + summary.Padding.Bottom;
+                    double textBottom = summary.TranslatePoint(new Avalonia.Point(0, needs), flow)!.Value.Y;
+                    Assert.True(needs <= summary.Bounds.Height + 0.5, $"summary of {module} is cut at {flow.ZoomPercent} %: needs {needs}, has {summary.Bounds.Height}");
+                    Assert.True(textBottom <= laneBottom, $"summary of {module} ends at {textBottom}, lane B at {laneBottom}");
+                    Assert.True(textBottom <= legendTop, $"summary of {module} ends at {textBottom}, legend at {legendTop}");
+                }
+                var viewport = flow.GetVisualDescendants().OfType<ScrollViewer>().First();
+                Assert.True(viewport.Extent.Height <= viewport.Viewport.Height + 0.5, $"the stage scrolls at auto height: {viewport.Extent.Height} > {viewport.Viewport.Height}");
+                if (flow.ZoomPercent >= 150) break;
+            }
+            host.Close();
+        }
     }
 }

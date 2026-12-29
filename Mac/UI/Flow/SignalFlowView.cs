@@ -96,14 +96,15 @@ internal sealed record FlowMetrics(
         double nameSize = dual ? (compact ? 11 : 13) : compact ? (shortWindow ? 12 : 13) : 15, nameLine = dual ? 16 : 18;
         double tileHeight = Math.Max(70, Math.Round(baseTile * zh));
         double thru = Math.Round(tileHeight * baseThru / baseTile);
-        double summary = low ? 0 : Math.Max(Math.Round(5 + 26 * type), Math.Round(baseSummary * (z > 1 ? 1 + (z - 1) * 1.2 : zh)));
+        // A summary is up to three lines of round(13 * type) under a 5 px pad (TileColumn): never less, or zooms under 100 % cut it.
+        double summary = low ? 0 : Math.Max(5 + 3 * Math.Round(13 * type), Math.Round(baseSummary * (z > 1 ? 1 + (z - 1) * 1.2 : zh)));
         double width = Math.Floor(Math.Max(z < 1 ? 60 : 0, z * tile100));
         double mix = compact ? 96 : 122;
         var tile = new TileMetrics(
             width, tileHeight, thru,
             low ? 10.5 : Math.Clamp(nameSize * zf, 10.5, 19), low ? 12 : Math.Max(12, Math.Round(nameLine * zf)),
             low ? 4 : Math.Max(4, Math.Round((dual ? 10 : 13) * zh)), z < 1 || (dual && compact) ? 3 : compact ? 6 : 8,
-            low ? 3 : Math.Max(3, Math.Round((dual ? 7 : 11) * zh)), type, low, Number: !(dual && compact));
+            low ? 3 : Math.Max(3, Math.Round((dual ? 7 : 11) * zh)), type, low, Number: true);
         return new FlowMetrics(
             dual, compact, zoom, width, tileHeight, thru, summary,
             Math.Round(Math.Max(6, gap * z)), 2 * Math.Round(Math.Max(jack, jack * z) / 2),
