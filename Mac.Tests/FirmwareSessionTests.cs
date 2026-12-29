@@ -19,9 +19,12 @@ public sealed class FirmwareSessionTests : IDisposable
     {
         public bool CatalogIsMx42 { get; set; }
         public List<bool> Written { get; } = [];
-        public int Restarts { get; private set; }
+        /// <summary>Every restart step in order: "release" (from the caller), "relaunch", "shutdown".</summary>
+        public List<string> Log { get; } = [];
+        public int Restarts => Log.Count(step => step == "relaunch");
         public void WriteCatalogProfile(bool mx42) => Written.Add(mx42);
-        public void Restart() => Restarts++;
+        public void Relaunch() => Log.Add("relaunch");
+        public void Shutdown() => Log.Add("shutdown");
     }
 
     const uint AllCustom = FirmwareFlags.SceneSnapshot | FirmwareFlags.SceneRestore | FirmwareFlags.PresetAdmission
@@ -63,20 +66,62 @@ public sealed class FirmwareSessionTests : IDisposable
         Assert.Equal("Reinicia la app para activar las funciones Custom.", session.Scenes.Reason);
         Assert.Equal("La pedalera responde como Custom. Reinicia para activar sus funciones.", session.ConnectStatus);
         Assert.Equal(0, env.Restarts);
-        session.RestartNow();
-        Assert.Equal(1, env.Restarts);
+        session.RestartNow(() => env.Log.Add("release"));
+        Assert.Equal(["release", "relaunch", "shutdown"], env.Log);
     }
 
     [Fact]
-    public void Not_detected_on_an_mx42_catalog_writes_stock_stops_scene_polling_and_offers_a_restart()
+    public void Not_detected_on_an_mx42_catalog_in_automatic_writes_nothing_and_only_turns_custom_off_for_the_session()
     {
-        var (session, env, _) = Make(catalogMx42: true);
+        var (session, env, store) = Make(catalogMx42: true);
         session.Apply(NotDetected());
-        Assert.Equal([false], env.Written);
-        Assert.True(session.RestartPending);
+        Assert.Empty(env.Written);
+        Assert.False(session.RestartPending);
+        Assert.Equal(DeviceProfileMode.Auto, store.Load());
+        Assert.False(session.CustomActive);
         Assert.False(session.Scenes.Enabled);
+        Assert.Equal("Custom no detectado: no disponible con este firmware.", session.Scenes.Reason);
         Assert.False(EditorWindow.ShouldPollScenes(session, hasSession: true, slot: 3));
-        Assert.Equal("Custom no detectado. Reinicia para usar el perfil Stock.", session.ConnectStatus);
+        Assert.Equal("EN VIVO · Custom no detectado: funciones nativas (edición, IR, SnapTone, ajustes).", session.ConnectStatus);
+        Assert.Equal("Firmware: Custom no detectado", session.StatusChip);
+        Assert.Null(session.RestartMessage);
+
+        // A later valid HELLO on the same MX42 process turns Custom back on without a restart.
+        session.Apply(Custom());
+        Assert.Empty(env.Written);
+        Assert.True(session.CustomActive);
+    }
+
+    [Theory]
+    [InlineData("Auto", false)]
+    [InlineData("Auto", true)]
+    [InlineData("Stock", false)]
+    [InlineData("Stock", true)]
+    [InlineData("Custom", false)]
+    [InlineData("Custom", true)]
+    public void Not_detected_never_writes_the_catalog_profile_nor_the_mode(string modeName, bool catalogMx42)
+    {
+        var mode = Enum.Parse<DeviceProfileMode>(modeName);
+        var (session, env, store) = Make(catalogMx42, mode);
+        session.Apply(NotDetected());
+        Assert.Empty(env.Written);
+        Assert.False(session.RestartPending);
+        Assert.Equal(mode, store.Load());
+        Assert.False(session.CustomActive);
+        Assert.Equal("Custom no detectado: no disponible con este firmware.", session.FxLab.Reason);
+    }
+
+    [Fact]
+    public void A_manual_stock_profile_on_an_mx42_catalog_is_not_rewritten_and_keeps_custom_off()
+    {
+        var (session, env, store) = Make(catalogMx42: true, DeviceProfileMode.Stock);
+        session.Apply(Custom());
+        Assert.Empty(env.Written);
+        Assert.False(session.RestartPending);
+        Assert.False(session.CustomActive);
+        Assert.Equal(DeviceProfileMode.Stock, store.Load());
+        Assert.Equal("El perfil Stock está elegido: funciones Custom desactivadas.", session.Scenes.Reason);
+        Assert.Equal("La pedalera responde como Custom; el perfil Stock mantiene solo funciones nativas.", session.ConnectStatus);
     }
 
     [Fact]
@@ -140,12 +185,15 @@ public sealed class FirmwareSessionTests : IDisposable
     }
 
     [Fact]
-    public void A_manual_profile_that_differs_from_the_catalog_asks_for_a_restart()
+    public void A_manual_custom_profile_on_a_stock_catalog_asks_for_a_restart_only_after_a_valid_hello_and_writes_nothing()
     {
-        var (session, env, _) = Make(catalogMx42: false, DeviceProfileMode.Custom);
+        var (session, env, store) = Make(catalogMx42: false, DeviceProfileMode.Custom);
         session.Apply(NotDetected());
-        Assert.Equal([true], env.Written);
+        Assert.False(session.RestartPending);
+        session.Apply(Custom());
+        Assert.Empty(env.Written);
         Assert.True(session.RestartPending);
+        Assert.Equal(DeviceProfileMode.Custom, store.Load());
     }
 
     [Fact]

@@ -454,7 +454,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         connectButton.Name = "ConnectButton";
         actions.Children.Add(connectButton);
         // S2: after a profile change the upstream catalog needs a new process.
-        restartButton = HeaderButton(MacText.T("Reiniciar ahora"), () => Firmware.RestartNow(), primary: true);
+        restartButton = HeaderButton(MacText.T("Reiniciar ahora"), () => _ = GuardAsync(RestartAsync, MacText.T("Reiniciar ahora")), primary: true);
         restartButton.Name = "RestartNow";
         restartButton.IsVisible = Firmware.RestartPending;
         if (Firmware.RestartMessage is { } restartTip) ToolTip.SetTip(restartButton, restartTip);
@@ -2033,6 +2033,100 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     };
 
     internal Task ShowUnavailableWindowAsync(string windowName) => MacUnavailableDialog.ShowAsync(this, windowName);
+
+    // ---------- Restart after a profile change (odd/tasks/firmware-detection.md L3) ----------
+
+    internal enum UnsavedChoice { Save, Discard, Cancel }
+
+    internal const string RestartBusyText = "No se puede reiniciar mientras hay una operación con la pedalera en curso.";
+    internal const string RestartConfirmText = "¿Reiniciar el editor para aplicar el firmware detectado?";
+    internal const string RestartUnsavedText = "Reinicio cancelado: el preset tiene cambios sin guardar.";
+
+    /// <summary>Confirmation before a restart (tests replace it; never a modal there).</summary>
+    internal Func<string, Task<bool>>? ConfirmRestartForTest { get; set; }
+    /// <summary>Guardar / Descartar / Cancelar for unsaved local changes (tests replace it).</summary>
+    internal Func<Task<UnsavedChoice>>? AskUnsavedForTest { get; set; }
+    /// <summary>Raised once the live session was released for a restart (tests record the order).</summary>
+    internal event Action? LiveReleased;
+
+    /// <summary>Why a restart is refused now: a live edit, a bank or area write, or polling in flight.</summary>
+    internal string? RestartRefusal() =>
+        liveBusy || liveEdits.Running || liveEdits.Pending is not null || activeArea?.IsBusy == true || polling || sceneStatusPolling
+            ? MacText.T(RestartBusyText) : null;
+
+    /// <summary>
+    /// "Reiniciar ahora": only when idle, after the unsaved prompt and a confirmation; the live session is released before
+    /// the new process starts, then this one shuts down.
+    /// </summary>
+    internal async Task RestartAsync()
+    {
+        if (RestartRefusal() is { } refused)
+        {
+            status.Text = refused;
+            return;
+        }
+        if (current?.Dirty == true)
+        {
+            var choice = await (AskUnsavedForTest?.Invoke() ?? AskUnsavedAsync());
+            if (choice == UnsavedChoice.Cancel) return;
+            if (choice == UnsavedChoice.Save)
+            {
+                await SaveAsync(SaveMode.Save);
+                if (current?.Dirty == true)
+                {
+                    status.Text = MacText.T(RestartUnsavedText);
+                    return;
+                }
+            }
+        }
+        string question = MacText.T(RestartConfirmText);
+        if (!await (ConfirmRestartForTest?.Invoke(question) ?? LibraryDialogs.ConfirmAsync(this, question))) return;
+        // The dialogs awaited: something may have started meanwhile.
+        if (RestartRefusal() is { } late)
+        {
+            status.Text = late;
+            return;
+        }
+        Firmware.RestartNow(ReleaseLiveSession);
+    }
+
+    void ReleaseLiveSession()
+    {
+        autoReconnect = false;
+        if (live is not null) DeviceSession.Current.Reset();
+        live = null;
+        liveEntry = null;
+        liveEdits.Clear();
+        SetDisconnected();
+        LiveReleased?.Invoke();
+    }
+
+    async Task<UnsavedChoice> AskUnsavedAsync()
+    {
+        var result = UnsavedChoice.Cancel;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var root = new StackPanel { Spacing = 14, Margin = new Thickness(18) };
+        root.Children.Add(new TextBlock { Text = MacText.T("El preset tiene cambios sin guardar."), TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Text });
+        root.Children.Add(buttons);
+        var dialog = new Window { Title = MacText.T("Reiniciar ahora"), Width = 440, SizeToContent = SizeToContent.Height, CanResize = false, Background = UiTheme.Surface1, Content = root, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        foreach (var (text, choice, primary) in new[] { (MacText.T("Cancelar"), UnsavedChoice.Cancel, false), (MacText.T("Descartar"), UnsavedChoice.Discard, false), (UiText.T("Guardar"), UnsavedChoice.Save, true) })
+        {
+            var button = UiButtons.Text(ButtonKind.Header, text, primary);
+            button.Click += (_, _) => { result = choice; dialog.Close(); };
+            buttons.Children.Add(button);
+        }
+        await dialog.ShowDialog(this);
+        return result;
+    }
+
+    internal void SetBusyForTest(bool liveBusy = false, bool polling = false, bool sceneStatusPolling = false, PresetDocument? pendingEdit = null)
+    {
+        this.liveBusy = liveBusy;
+        this.polling = polling;
+        this.sceneStatusPolling = sceneStatusPolling;
+        liveEdits.Clear();
+        if (pendingEdit is not null) liveEdits.Queue(pendingEdit);
+    }
 
     void SetDisconnected(string? error = null)
     {
