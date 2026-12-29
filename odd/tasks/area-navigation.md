@@ -38,3 +38,9 @@ open today as modal windows (`AreaWindow : Window`, `ShowDialog`). The rail alre
   navegacion"
 - **L2** (user, 2026-12-29, after the proposal: navigation from the rail, header and status bar shared, library hidden
   in areas, writes block navigation and live edits): "ok listo"
+- **L3** (T1 b505ada refactor + 5a938f9 feature, merged): AreaWindow -> AreaView (UserControl); EditorWindow hosts one
+  fresh view per area right of the rail, editor kept alive; rail marks the active entry; Presets toggle disabled
+  outside the editor; busy view refuses navigation and holds live edits, connection toggle, scene commands and
+  polling; Drum asks before leaving an unsaved bank; Cmd+1..9 and Escape. Mac 317/317, Ai 61/61, Core 12/12,
+  0 warnings. Checked in the running app with real clicks: NAM, Ajustes, Batería open inside the window (one window,
+  no modal), Editor returns with the same preset and layout.
