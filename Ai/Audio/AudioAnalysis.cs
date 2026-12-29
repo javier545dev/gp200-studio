@@ -42,9 +42,13 @@ public static class AudioAnalysis
         return new Section(start, end);
     }
 
+    /// <summary>ffmpeg from Homebrew or /usr/local when present (an app opened from Finder has no Homebrew PATH), else PATH.</summary>
+    public static string FfmpegPath { get; } =
+        new[] { "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg" }.FirstOrDefault(File.Exists) ?? "ffmpeg";
+
     static byte[] Ffmpeg(string path, Section? section, string format)
     {
-        var info = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var info = new ProcessStartInfo(FfmpegPath) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var a in new[] { "-v", "error", "-nostdin" }) info.ArgumentList.Add(a);
         if (section is not null)
         {

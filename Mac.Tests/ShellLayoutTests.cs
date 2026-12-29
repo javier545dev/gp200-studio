@@ -89,7 +89,16 @@ public sealed class ShellLayoutTests
         Assert.Equal(UiTheme.HeaderHeight, window.ExtendClientAreaTitleBarHeightHint);
         var header = (Grid)Named<Control>(window, "HeaderBar");
         Assert.True(header.ColumnDefinitions[0].ActualWidth >= 76, $"left space {header.ColumnDefinitions[0].ActualWidth}");
-        Assert.Empty(header.Children.Where(c => Grid.GetColumn(c) == 0));
+        Assert.DoesNotContain(header.Children, c => Grid.GetColumn(c) == 0);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_header_shows_the_connection_state()
+    {
+        var window = Open(1440, 900);
+        var pill = Named<TextBlock>(window, "ConnectionPill");
+        Assert.Equal("GP-200 desconectada", pill.Text);
         window.Close();
     }
 }

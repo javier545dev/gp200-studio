@@ -18,6 +18,9 @@ internal sealed record FxLoop(bool Parallel, int SendGroup, int SendPos, int Ret
 /// <summary>How the preset routes the signal; a serial chain has everything in <see cref="In"/>.</summary>
 internal sealed record FlowRouting(byte[] In, byte[] A, byte[] B, byte[] Out, bool Dual, float Blend, int Align, bool InvertB, FxLoop? Loop)
 {
+    /// <summary>The 4 routing groups (IN, A, B, OUT by the chain cuts) that FX loop positions refer to; for a serial chain the cuts can still be set.</summary>
+    internal byte[][]? LoopGroups { get; init; }
+
     internal static FlowRouting From(PresetDocument doc)
     {
         FxLoop? loop = null;
@@ -36,7 +39,12 @@ internal sealed record FlowRouting(byte[] In, byte[] A, byte[] B, byte[] Out, bo
             loop = null; // No routing record for owner 1: no FX loop to draw.
         }
         if (!ChainRouting.Enabled(doc.FxLoopMode))
-            return new FlowRouting(doc.Chain.ToArray(), [], [], [], false, 50, 0, false, loop);
+        {
+            byte[][]? cuts = null;
+            try { cuts = ChainRouting.Groups(doc); }
+            catch (Exception error) when (error is InvalidOperationException or InvalidDataException or ArgumentException) { cuts = null; }
+            return new FlowRouting(doc.Chain.ToArray(), [], [], [], false, 50, 0, false, loop) { LoopGroups = cuts };
+        }
         var groups = ChainRouting.Groups(doc);
         var (align, inverted) = ChainRouting.Alignment(doc);
         return new FlowRouting(groups[0], groups[1], groups[2], groups[3], true, ChainRouting.Blend(doc), align, inverted, loop);
@@ -136,7 +144,7 @@ internal sealed class SignalFlowView : Grid
     }
 
     /// <summary>Shows whether the GP-200 USB audio is being measured.</summary>
-    internal void SetUsbAudio(bool present) => usbText.Text = MacText.T(present ? "Audio USB: midiendo" : "Audio USB: sin señal");
+    internal void SetUsbAudio(bool present) => usbText.Text = MacText.T(present ? "Audio USB: midiendo" : "Sin audio USB");
 
     internal List<ChainBlock> Tiles { get; } = [];
     internal string RoutingText { get; }
@@ -228,6 +236,9 @@ internal sealed class SignalFlowView : Grid
     // ---------- moves (drag and drop, keyboard) ----------
 
     byte[] Group(int g) => g switch { 0 => routing.In, 1 => routing.A, 2 => routing.B, _ => routing.Out };
+    // Loop endpoints address the routing groups; in a serial chain those are the cuts, not the drawn row.
+    byte[] LoopGroup(int g) => !routing.Dual && routing.LoopGroups is { } cuts ? cuts[Math.Clamp(g, 0, 3)] : Group(g);
+    int LoopGroupOf(byte module) { for (int g = 0; g < 4; g++) if (Array.IndexOf(LoopGroup(g), module) >= 0) return g; return 0; }
     int GroupOf(byte module) => Array.IndexOf(routing.In, module) >= 0 ? 0 : Array.IndexOf(routing.A, module) >= 0 ? 1 : Array.IndexOf(routing.B, module) >= 0 ? 2 : 3;
     byte[] FullOrder => [.. routing.In, .. routing.A, .. routing.B, .. routing.Out];
 
@@ -237,8 +248,8 @@ internal sealed class SignalFlowView : Grid
         if (text is null) return false;
         if (text.StartsWith("loop:", StringComparison.Ordinal))
         {
-            int group = GroupOf(target.Module);
-            return MoveLoopEndpoint(text == "loop:SEND", group, Array.IndexOf(Group(group), target.Module));
+            int group = LoopGroupOf(target.Module);
+            return MoveLoopEndpoint(text == "loop:SEND", group, Array.IndexOf(LoopGroup(group), target.Module));
         }
         if (!byte.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var source) || source == target.Module || !byModule.ContainsKey(source))
             return false;
@@ -342,10 +353,15 @@ internal sealed class SignalFlowView : Grid
     /// <summary>A SEND/RETURN badge centred on the cable gap <paramref name="pos"/> of a group; SEND sits above the cable and RETURN below, so both stay readable in the same gap.</summary>
     void PlaceBadge(string label, int group, int pos, double rise)
     {
-        var modules = group switch { 0 => routing.In, 1 => routing.A, 2 => routing.B, _ => routing.Out };
-        double rowY = group switch { 1 => 0, 2 => RowHeight * 1.1, _ => routing.Dual ? RowHeight * 0.55 : 0 };
+        var modules = LoopGroup(group);
+        double rowY = !routing.Dual ? 0 : group switch { 1 => 0, 2 => RowHeight * 1.1, _ => RowHeight * 0.55 };
         double gapX;
-        if (modules.Length == 0) gapX = Pad + JackWidth;
+        if (modules.Length == 0)
+        {
+            // Empty group: next to the neighbouring group's edge (or the input jack).
+            var before = Enumerable.Range(0, group).Reverse().Select(LoopGroup).FirstOrDefault(g => g.Length > 0);
+            gapX = before is null ? Pad + JackWidth + Gap / 2 : Canvas.GetLeft((Control)byModule[before[^1]].Parent!) + ChainBlock.TileWidth + Gap / 2;
+        }
         else if (pos <= 0) gapX = Canvas.GetLeft((Control)byModule[modules[0]].Parent!) - Gap / 2;
         else if (pos >= modules.Length) gapX = Canvas.GetLeft((Control)byModule[modules[^1]].Parent!) + ChainBlock.TileWidth + Gap / 2;
         else gapX = Canvas.GetLeft((Control)byModule[modules[pos]].Parent!) - Gap / 2;
@@ -406,6 +422,19 @@ internal sealed class SignalFlowView : Grid
     }
 
     static FlowCable LaneEnd(Point from, Point mixIn) => new(from, mixIn, false);
+
+    /// <summary>Cmd + / Cmd − / Cmd 0 (Ctrl on other systems).</summary>
+    internal bool HandleZoomKey(Key key, KeyModifiers modifiers)
+    {
+        if (modifiers is not (KeyModifiers.Meta or KeyModifiers.Control) && modifiers != (KeyModifiers.Meta | KeyModifiers.Shift)) return false;
+        switch (key)
+        {
+            case Key.OemPlus or Key.Add: ZoomIn(); return true;
+            case Key.OemMinus or Key.Subtract: ZoomOut(); return true;
+            case Key.D0 or Key.NumPad0: SetZoom(100); return true;
+            default: return false;
+        }
+    }
 
     internal void ZoomIn() => SetZoom(ZoomPercent + ZoomStep);
     internal void ZoomOut() => SetZoom(ZoomPercent - ZoomStep);

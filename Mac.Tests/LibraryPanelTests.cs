@@ -5,8 +5,20 @@ namespace Gp200.Replica;
 
 /// <summary>Redesign T6 (odd/tasks/ui-redesign.md S8): preset management on the pedal and on this Mac, through fakes.</summary>
 [Collection("UiLanguage")]
-public sealed class LibraryPanelTests
+public sealed class LibraryPanelTests : IDisposable
 {
+    static readonly List<string> Created = [];
+    static string Track(string folder) { lock (Created) Created.Add(folder); return folder; }
+    public void Dispose()
+    {
+        lock (Created)
+        {
+            foreach (var folder in Created)
+                try { Directory.Delete(folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            Created.Clear();
+        }
+    }
+
     static byte[] Bytes() => new EditorWindow([], autoConnect: false).ExportCurrentBytes();
 
     sealed class FakePedal : IPedalBank
@@ -14,11 +26,14 @@ public sealed class LibraryPanelTests
         public List<string> Calls { get; } = [];
         public string[] Names { get; } = Enumerable.Range(0, 256).Select(i => i < 6 ? $"Preset {i}" : "").ToArray();
         public Task<IReadOnlyList<PedalSlot>> ReadAllAsync() => Task.FromResult<IReadOnlyList<PedalSlot>>(Names.Select((n, i) => new PedalSlot(i, n, n.Length == 0)).ToList());
+        public HashSet<int> Occupied { get; } = [];
+        public Task<bool> IsEmptyAsync(int slot) => Task.FromResult(!Occupied.Contains(slot) && Names[slot].Length == 0);
+        public Exception? FailWith { get; set; }
         public Task<byte[]> ReadAsync(int slot) => Task.FromResult(Bytes());
         public Task RenameAsync(int slot, string name) { Calls.Add($"rename {slot} {name}"); return Task.CompletedTask; }
         public Task CopyAsync(int source, int destination, bool move) { Calls.Add($"{(move ? "move" : "copy")} {source}->{destination}"); return Task.CompletedTask; }
         public Task SwapAsync(int first, int second) { Calls.Add($"swap {first}<->{second}"); return Task.CompletedTask; }
-        public Task ClearAsync(int slot) { Calls.Add($"clear {slot}"); return Task.CompletedTask; }
+        public Task ClearAsync(int slot) { if (FailWith is not null) throw FailWith; Calls.Add($"clear {slot}"); return Task.CompletedTask; }
         public Task CopyBankAsync(int source, int destination, bool move) { Calls.Add($"{(move ? "movebank" : "copybank")} {source}->{destination}"); return Task.CompletedTask; }
         public Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets) { Calls.Add($"replace {first} x{presets.Count}"); return Task.CompletedTask; }
     }
@@ -30,8 +45,13 @@ public sealed class LibraryPanelTests
         public string? NameAnswer { get; set; } = "Nuevo nombre";
         public List<string> Confirmations { get; } = [];
         public string? Announced { get; private set; }
-        public string BackupRoot { get; } = Directory.CreateTempSubdirectory("gp200-backup-").FullName;
+        public string BackupRoot { get; } = Track(Directory.CreateTempSubdirectory("gp200-backup-").FullName);
         public IPedalBank? Pedal => pedal;
+        public bool Busy { get; set; }
+        public bool SupportsBankMove { get; set; } = true;
+        public int AfterWrites { get; private set; }
+        public string AutomaticBackupFolder => "/tmp/auto-backups";
+        public Task AfterPedalWriteAsync() { AfterWrites++; return Task.CompletedTask; }
         public Task<bool> ConfirmAsync(string message) { Confirmations.Add(message); return Task.FromResult(ConfirmAnswer); }
         public Task<int?> AskSlotAsync(string title) => Task.FromResult(SlotAnswer);
         public Task<string?> AskNameAsync(string current) => Task.FromResult(NameAnswer);
@@ -58,9 +78,15 @@ public sealed class LibraryPanelTests
         await panel.MoveBankAsync(1);
 
         Assert.Equal(["rename 2 Nuevo nombre", "copy 2->10", "move 3->10", "swap 0<->1", "clear 4", "copybank 0->8", "movebank 4->8"], pedal.Calls);
-        // Destructive or overwriting operations ask first and say a backup is made.
-        Assert.All(host.Confirmations, c => Assert.Contains("respaldo", c));
-        Assert.True(host.Confirmations.Count >= 4);
+        // Exactly one confirmation per destructive or overwriting operation, naming it and the automatic backup folder.
+        Assert.Equal(5, host.Confirmations.Count);
+        Assert.Contains("Se moverá", host.Confirmations[0]);
+        Assert.Contains("Se intercambiarán", host.Confirmations[1]);
+        Assert.Contains("Se vaciará", host.Confirmations[2]);
+        Assert.Contains("Se copiará el banco", host.Confirmations[3]);
+        Assert.Contains("Se moverá el banco", host.Confirmations[4]);
+        Assert.All(host.Confirmations, c => Assert.Contains("/tmp/auto-backups", c));
+        Assert.Equal(7, host.AfterWrites);
     }
 
     [AvaloniaFact]
@@ -140,7 +166,8 @@ public sealed class LibraryPanelTests
     [AvaloniaFact]
     public void Looking_up_scenes_never_fails_on_an_unreadable_folder()
     {
-        var root = Directory.CreateTempSubdirectory("gp200-scenes-").FullName;
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) return;
+        var root = Track(Directory.CreateTempSubdirectory("gp200-scenes-").FullName);
         var locked = Directory.CreateDirectory(Path.Combine(root, "songs", "locked")).FullName;
         var preset = Path.Combine(root, "x.prst");
         File.WriteAllBytes(preset, Bytes());
@@ -150,5 +177,47 @@ public sealed class LibraryPanelTests
             Assert.Null(SceneSet.ForPresetFile(preset));
         }
         finally { File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+    }
+
+    [AvaloniaFact]
+    public async Task Duplicating_onto_a_slot_the_pedal_reports_as_used_asks_even_if_the_list_is_stale()
+    {
+        var pedal = new FakePedal();
+        var host = new Host(pedal) { SlotAnswer = 10, ConfirmAnswer = false };
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();   // the list says slot 10 is empty
+        pedal.Occupied.Add(10);            // but the pedal has a preset there now
+        await panel.DuplicatePedalAsync(2);
+        Assert.Single(host.Confirmations);
+        Assert.Empty(pedal.Calls);
+    }
+
+    [AvaloniaFact]
+    public async Task Pedal_writes_wait_for_live_edits_and_bank_moves_need_the_custom_profile()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var host = new Host(pedal) { Busy = true };
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+        await panel.ClearPedalAsync(4);
+        Assert.Equal("Espera a que termine la edición en vivo antes de cambiar presets en el pedal.", host.Announced);
+        host.Busy = false;
+        host.SupportsBankMove = false;
+        await panel.MoveBankAsync(1);
+        Assert.Equal("Mover un banco completo solo está disponible con el firmware Custom (perfil MX42).", host.Announced);
+        Assert.Empty(pedal.Calls);
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_pedal_write_is_reported_and_the_list_refreshed()
+    {
+        var pedal = new FakePedal { FailWith = new IOException("timeout del pedal") };
+        var host = new Host(pedal);
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+        await panel.ClearPedalAsync(4);
+        Assert.Equal("No se pudo completar: timeout del pedal", host.Announced);
+        Assert.Equal(1, host.AfterWrites);
     }
 }

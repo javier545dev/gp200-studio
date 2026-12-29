@@ -21,6 +21,8 @@ internal interface IPedalBank
 {
     Task<IReadOnlyList<PedalSlot>> ReadAllAsync();
     Task<byte[]> ReadAsync(int slot);
+    /// <summary>Reads the slot now (not the cached list) to know whether writing there replaces a preset.</summary>
+    Task<bool> IsEmptyAsync(int slot);
     Task RenameAsync(int slot, string name);
     Task CopyAsync(int source, int destination, bool move);
     Task SwapAsync(int first, int second);
@@ -35,6 +37,14 @@ internal interface ILibraryHost
 {
     IPedalBank? Pedal { get; }
     string BackupRoot { get; }
+    /// <summary>Where Goaltoday's BankService writes the automatic backup made before each write.</summary>
+    string AutomaticBackupFolder { get; }
+    /// <summary>A live edit is being sent: pedal writes must wait.</summary>
+    bool Busy { get; }
+    /// <summary>Moving a whole bank needs the Custom (MX42) profile in BankService.</summary>
+    bool SupportsBankMove { get; }
+    /// <summary>Called after every pedal write (also when it failed) so the window rereads the active preset.</summary>
+    Task AfterPedalWriteAsync();
     Task<bool> ConfirmAsync(string message);
     Task<int?> AskSlotAsync(string title);
     Task<string?> AskNameAsync(string current);
@@ -48,6 +58,7 @@ internal sealed class BankPedal : IPedalBank
     public async Task<IReadOnlyList<PedalSlot>> ReadAllAsync() =>
         (await bank.ReadLibraryAsync()).Select(e => new PedalSlot(e.Slot, e.Document.Name, BankService.IsCleared(e.Document))).ToList();
     public async Task<byte[]> ReadAsync(int slot) => (await bank.ReadAsync(slot)).ToBytes();
+    public async Task<bool> IsEmptyAsync(int slot) => BankService.IsCleared(await bank.ReadAsync(slot));
     public Task RenameAsync(int slot, string name) => bank.RenameAsync(slot, name);
     public Task CopyAsync(int source, int destination, bool move) => bank.CopyAsync(source, destination, move);
     public Task SwapAsync(int first, int second) => bank.SwapAsync(first, second);
@@ -73,7 +84,7 @@ internal sealed class LibraryPanel : DockPanel
         var title = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         title.Children.Add(new TextBlock { Text = MacText.T("PRESETS"), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center });
         var backup = new Button { Content = MacText.T("Respaldo"), Padding = new Thickness(8, 3), FontSize = 12, Background = UiTheme.Surface2, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1) };
-        backup.Flyout = new MenuFlyout { Items = { Item(MacText.T("Respaldar los 256 presets"), () => _ = BackupAsync()), Item(MacText.T("Restaurar un respaldo…"), () => _ = RestoreAsync()) } };
+        backup.Flyout = new MenuFlyout { Items = { Item(MacText.T("Respaldar los 256 presets"), () => Fire(() => BackupAsync())), Item(MacText.T("Restaurar un respaldo…"), () => Fire(() => RestoreAsync())) } };
         Grid.SetColumn(backup, 1);
         title.Children.Add(backup);
         top.Children.Add(title);
@@ -114,7 +125,7 @@ internal sealed class LibraryPanel : DockPanel
         stack.Children.Add(pedalNote);
         stack.Children.Add(pedalList);
         body.Content = stack;
-        _ = RefreshPedalAsync();
+        Fire(RefreshPedalAsync);
     }
 
     static ToggleButton TabButton(string text, Action action)
@@ -122,6 +133,22 @@ internal sealed class LibraryPanel : DockPanel
         var tab = new ToggleButton { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, FontSize = 12, Padding = new Thickness(6, 5) };
         tab.Click += (_, _) => action();
         return tab;
+    }
+
+    sealed class Relay(Action action) : System.Windows.Input.ICommand
+    {
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => action();
+    }
+
+    /// <summary>Menu actions run in the background; any error is shown instead of being lost.</summary>
+    void Fire(Func<Task> operation) => _ = Guarded(operation);
+
+    async Task Guarded(Func<Task> operation)
+    {
+        try { await operation(); }
+        catch (Exception error) when (error is not OutOfMemoryException) { host.Announce(MacText.T("No se pudo completar:") + $" {error.Message}"); }
     }
 
     static MenuItem Item(string header, Action action)
@@ -160,7 +187,7 @@ internal sealed class LibraryPanel : DockPanel
             if (text?.StartsWith("slot:", StringComparison.Ordinal) == true && int.TryParse(text[5..], out var source) && source != slot.Slot)
             {
                 e.Handled = true;
-                await SwapPedalAsync(source, slot.Slot);
+                await Guarded(() => SwapPedalAsync(source, slot.Slot));
             }
         });
         return row;
@@ -173,15 +200,15 @@ internal sealed class LibraryPanel : DockPanel
         {
             Items =
             {
-                Item(MacText.T("Renombrar"), () => _ = RenamePedalAsync(slot.Slot)),
-                Item(MacText.T("Duplicar en…"), () => _ = DuplicatePedalAsync(slot.Slot)),
-                Item(MacText.T("Mover a…"), () => _ = MovePedalAsync(slot.Slot)),
-                Item(MacText.T("Intercambiar con…"), () => _ = SwapWithAsync(slot.Slot)),
-                Item(MacText.T("Exportar .prst"), () => _ = ExportAsync(slot.Slot)),
-                Item(MacText.T("Eliminar (vaciar slot)"), () => _ = ClearPedalAsync(slot.Slot)),
+                Item(MacText.T("Renombrar"), () => Fire(() => RenamePedalAsync(slot.Slot))),
+                Item(MacText.T("Duplicar en…"), () => Fire(() => DuplicatePedalAsync(slot.Slot))),
+                Item(MacText.T("Mover a…"), () => Fire(() => MovePedalAsync(slot.Slot))),
+                Item(MacText.T("Intercambiar con…"), () => Fire(() => SwapWithAsync(slot.Slot))),
+                Item(MacText.T("Exportar .prst"), () => Fire(() => ExportAsync(slot.Slot))),
+                Item(MacText.T("Eliminar (vaciar slot)"), () => Fire(() => ClearPedalAsync(slot.Slot))),
                 new Separator(),
-                Item(MacText.T("Copiar banco a…"), () => _ = CopyBankAsync(bank / 4)),
-                Item(MacText.T("Mover banco a…"), () => _ = MoveBankAsync(bank / 4)),
+                Item(MacText.T("Copiar banco a…"), () => Fire(() => CopyBankAsync(bank / 4))),
+                new MenuItem { Header = MacText.T("Mover banco a…"), IsEnabled = host.SupportsBankMove, Command = new Relay(() => Fire(() => MoveBankAsync(bank / 4))) },
             },
         };
     }
@@ -190,7 +217,12 @@ internal sealed class LibraryPanel : DockPanel
 
     IPedalBank? RequirePedal()
     {
-        if (host.Pedal is { } pedal) return pedal;
+        if (host.Pedal is { } pedal)
+        {
+            if (!host.Busy) return pedal;
+            host.Announce(MacText.T("Espera a que termine la edición en vivo antes de cambiar presets en el pedal."));
+            return null;
+        }
         host.Announce(MacText.T("Conecta la GP-200 para leer, reordenar, renombrar o borrar sus presets. Los presets de este Mac siguen disponibles."));
         return null;
     }
@@ -203,8 +235,10 @@ internal sealed class LibraryPanel : DockPanel
         return true;
     }
 
-    static string Backup(string what) => $"{what}\n\n" + MacText.T("Antes de escribir se hace un respaldo automático del pedal; puedes restaurarlo desde «Respaldo».");
-    string Name(int slot) => PedalSlots.FirstOrDefault(s => s.Slot == slot) is { Empty: false } s ? $"{s.Position} «{s.Name}»" : BankService.Position(slot);
+    string Backup(string what) => $"{what}\n\n" + MacText.T("Antes de escribir se guarda un respaldo automático en") + $" {host.AutomaticBackupFolder}. " + MacText.T("Para poder restaurar todo desde «Respaldo», usa antes «Respaldar los 256 presets».");
+    string SlotName(int slot) => PedalSlots.FirstOrDefault(s => s.Slot == slot) is { Empty: false } s ? $"{s.Position} «{s.Name}»" : BankService.Position(slot);
+
+    internal Task RefreshPedalSafeAsync() => Guarded(RefreshPedalAsync);
 
     internal async Task RefreshPedalAsync()
     {
@@ -221,12 +255,25 @@ internal sealed class LibraryPanel : DockPanel
         pedalList.ItemsSource = PedalSlots.ToList();
     }
 
+    /// <summary>Runs one pedal write: refused while a live edit is sending, errors reported, the active preset reread afterwards.</summary>
     async Task Run(Func<IPedalBank, Task> write, string done)
     {
         if (RequirePedal() is not { } pedal) return;
-        await write(pedal);
-        host.Announce(done);
-        await RefreshPedalAsync();
+        try
+        {
+            await write(pedal);
+            host.Announce(done);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            host.Announce(MacText.T("No se pudo completar:") + $" {error.Message}");
+        }
+        finally
+        {
+            await host.AfterPedalWriteAsync();
+            try { await RefreshPedalAsync(); }
+            catch (Exception error) when (error is not OutOfMemoryException) { host.Announce(MacText.T("No se pudo leer la lista del pedal:") + $" {error.Message}"); }
+        }
     }
 
     internal async Task RenamePedalAsync(int slot)
@@ -245,17 +292,18 @@ internal sealed class LibraryPanel : DockPanel
     internal async Task DuplicatePedalAsync(int slot)
     {
         if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Duplicar en…")) is not int destination || Same(slot, destination)) return;
-        if (PedalSlots.FirstOrDefault(s => s.Slot == destination) is { Empty: false } &&
-            !await host.ConfirmAsync(Backup($"{MacText.T("Se reemplazará")} {Name(destination)} {MacText.T("con una copia de")} {Name(slot)}.")))
+        if (!await host.Pedal!.IsEmptyAsync(destination) &&
+            !await host.ConfirmAsync(Backup($"{MacText.T("Se reemplazará")} {SlotName(destination)} {MacText.T("con una copia de")} {SlotName(slot)}.")))
             return;
-        await Run(p => p.CopyAsync(slot, destination, false), $"{Name(slot)} → {BankService.Position(destination)}");
+        await Run(p => p.CopyAsync(slot, destination, false), $"{SlotName(slot)} → {BankService.Position(destination)}");
     }
 
     internal async Task MovePedalAsync(int slot)
     {
         if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Mover a…")) is not int destination || Same(slot, destination)) return;
-        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se moverá")} {Name(slot)} {MacText.T("a")} {BankService.Position(destination)} {MacText.T("y su posición quedará vacía.")}"))) return;
-        await Run(p => p.CopyAsync(slot, destination, true), $"{Name(slot)} → {BankService.Position(destination)}");
+        string replaces = await host.Pedal!.IsEmptyAsync(destination) ? "" : $" {MacText.T("Se reemplazará")} {SlotName(destination)}.";
+        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se moverá")} {SlotName(slot)} {MacText.T("a")} {BankService.Position(destination)} {MacText.T("y su posición quedará vacía.")}{replaces}"))) return;
+        await Run(p => p.CopyAsync(slot, destination, true), $"{SlotName(slot)} → {BankService.Position(destination)}");
     }
 
     async Task SwapWithAsync(int slot)
@@ -267,14 +315,14 @@ internal sealed class LibraryPanel : DockPanel
     internal async Task SwapPedalAsync(int first, int second)
     {
         if (RequirePedal() is null || Same(first, second)) return;
-        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se intercambiarán")} {Name(first)} {MacText.T("y")} {Name(second)}."))) return;
+        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se intercambiarán")} {SlotName(first)} {MacText.T("y")} {SlotName(second)}."))) return;
         await Run(p => p.SwapAsync(first, second), $"{BankService.Position(first)} ⇄ {BankService.Position(second)}");
     }
 
     internal async Task ClearPedalAsync(int slot)
     {
         if (RequirePedal() is null) return;
-        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se vaciará")} {Name(slot)}."))) return;
+        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se vaciará")} {SlotName(slot)}."))) return;
         await Run(p => p.ClearAsync(slot), $"{BankService.Position(slot)} " + MacText.T("vacío"));
     }
 
@@ -283,6 +331,11 @@ internal sealed class LibraryPanel : DockPanel
 
     async Task BankAsync(int bank, bool move)
     {
+        if (move && !host.SupportsBankMove)
+        {
+            host.Announce(MacText.T("Mover un banco completo solo está disponible con el firmware Custom (perfil MX42)."));
+            return;
+        }
         if (RequirePedal() is null || await host.AskSlotAsync(MacText.T(move ? "Mover banco a…" : "Copiar banco a…")) is not int target) return;
         int source = bank * 4, destination = target / 4 * 4;
         if (Same(source, destination)) return;
@@ -294,7 +347,7 @@ internal sealed class LibraryPanel : DockPanel
     async Task ExportAsync(int slot)
     {
         if (RequirePedal() is not { } pedal) return;
-        var folder = Path.Combine(host.BackupRoot, "exportados");
+        var folder = Path.Combine(Path.GetDirectoryName(host.BackupRoot.TrimEnd(Path.DirectorySeparatorChar)) ?? host.BackupRoot, "GP200 Exportados");
         Directory.CreateDirectory(folder);
         string file = Path.Combine(folder, $"{BankService.Position(slot)} {Safe(PedalSlots.FirstOrDefault(s => s.Slot == slot)?.Name)}.prst");
         await File.WriteAllBytesAsync(file, await pedal.ReadAsync(slot));
@@ -318,7 +371,10 @@ internal sealed class LibraryPanel : DockPanel
     async Task RestoreAsync()
     {
         if (RequirePedal() is null) return;
-        var folders = Directory.Exists(host.BackupRoot) ? Directory.GetDirectories(host.BackupRoot).Where(d => Directory.GetFiles(d, "*.prst").Length == 256).Order().ToList() : [];
+        // Only dated folders written by BackupAsync with all 256 presets count as restorable.
+        var folders = Directory.Exists(host.BackupRoot)
+            ? Directory.GetDirectories(host.BackupRoot).Where(d => Regex.IsMatch(Path.GetFileName(d), @"^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}$") && Directory.GetFiles(d, "*.prst").Length == 256).Order().ToList()
+            : [];
         if (folders.Count == 0)
         {
             host.Announce(MacText.T("No hay respaldos completos para restaurar."));

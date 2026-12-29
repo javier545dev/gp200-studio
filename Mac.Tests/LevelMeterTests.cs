@@ -24,6 +24,8 @@ public sealed class LevelMeterTests
         Assert.Null(UsbAudioMeter.FindDevice(Listing.Replace("GP-200  [uid:Apple", "Other  [uid:Apple")));
         // Video devices with the same name never count; only the audio section is searched.
         Assert.Null(UsbAudioMeter.FindDevice("[x] AVFoundation video devices:\n[x] [3] GP-200 [uid:v]\n[x] AVFoundation audio devices:\n[x] [0] Mic [uid:m]"));
+        // Older ffmpeg builds print no [uid:...] suffix.
+        Assert.Equal(1, UsbAudioMeter.FindDevice("[x] AVFoundation audio devices:\n[x] [0] Mic\n[x] [1] GP-200\n"));
     }
 
     [Fact]
@@ -51,7 +53,7 @@ public sealed class LevelMeterTests
         Assert.Single(meters);
         Assert.All(meters, m => Assert.False(m.HasSignal));
         var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("Audio USB: sin señal", texts);
+        Assert.Contains("Sin audio USB", texts);
         window.Close();
     }
 

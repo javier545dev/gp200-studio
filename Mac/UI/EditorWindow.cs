@@ -76,6 +76,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
         HookLanguageButton();
         HookUsbMeter();
+        connectionPill.Text = MacText.T("GP-200 desconectada");
+        connectionDot.Fill = UiTheme.Text3;
+        // Cmd +/−/0 zoom the signal flow from anywhere in the window.
+        AddHandler(KeyDownEvent, (_, e) => { if (workspace?.Flow?.HandleZoomKey(e.Key, e.KeyModifiers) == true) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -156,6 +160,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     // Redesign shell (odd/tasks/ui-redesign.md T1): header over the full width; icon rail | library | main; status bar.
     internal readonly ToggleButton LibraryToggle = new() { Name = "LibraryToggle", IsChecked = true };
+    readonly TextBlock connectionPill = new() { Name = "ConnectionPill", FontSize = 12, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
+    readonly Avalonia.Controls.Shapes.Ellipse connectionDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
     Border? libraryColumn;
     ContentControl? workspaceHost;
     Grid? body;
@@ -278,6 +284,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         header.Children.Add(preset);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+        (connectionDot.Parent as Panel)?.Children.Remove(connectionDot);
+        (connectionPill.Parent as Panel)?.Children.Remove(connectionPill);
+        pill.Children.Add(connectionDot);
+        pill.Children.Add(connectionPill);
+        actions.Children.Add(new Border { Child = pill, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4) });
         var file = ActionButton(MacText.T("Archivo"), () => { });
         file.Flyout = new MenuFlyout
         {
@@ -380,35 +392,63 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         if (usbHooked) return;
         usbHooked = true;
-        EditorWorkspace.FlowCreated += flow =>
-        {
-            meteredFlow = flow;
-            flow.SetUsbAudio(usbMeter is not null);
-        };
         Closed += (_, _) => usbMeter?.Dispose();
     }
 
     /// <summary>Starts measuring the GP-200 USB audio when the pedal is connected; stops when it disconnects.</summary>
+    void AttachFlow(SignalFlowView flow)
+    {
+        meteredFlow = flow;
+        flow.SetUsbAudio(usbMeter is not null);
+    }
+
     void UpdateUsbMeter(bool connected)
     {
+        connectionPill.Text = MacText.T(connected ? "GP-200 conectada" : "GP-200 desconectada");
+        connectionDot.Fill = connected ? UiTheme.Live : UiTheme.Text3;
         if (connected && usbMeter is null)
         {
+            // Device discovery runs ffmpeg: never on the UI thread.
             var meter = new UsbAudioMeter();
-            if (meter.Start((l, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => meteredFlow?.Meter.SetLevels(l, r))))
-                usbMeter = meter;
-            else
-                meter.Dispose();
+            usbMeter = meter;
+            if (libraryPanel is not null) _ = libraryPanel.RefreshPedalSafeAsync();
+            _ = Task.Run(() => meter.Start(
+                (l, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => meteredFlow?.Meter.SetLevels(l, r)),
+                () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (usbMeter != meter) return;
+                    usbMeter = null;
+                    meter.Dispose();
+                    meteredFlow?.Meter.Reset();
+                    meteredFlow?.SetUsbAudio(false);
+                }))).ContinueWith(started => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (usbMeter != meter) return;
+                    if (started.IsCompletedSuccessfully && started.Result) meteredFlow?.SetUsbAudio(true);
+                    else { usbMeter = null; meter.Dispose(); meteredFlow?.SetUsbAudio(false); }
+                }));
+            return;
         }
         else if (!connected && usbMeter is not null)
         {
             usbMeter.Dispose();
             usbMeter = null;
+            meteredFlow?.Meter.Reset();
         }
-        meteredFlow?.SetUsbAudio(usbMeter is not null);
+        meteredFlow?.SetUsbAudio(false);
+        if (libraryPanel is not null) _ = libraryPanel.RefreshPedalSafeAsync();
     }
 
     // ---------- ILibraryHost ----------
     IPedalBank? ILibraryHost.Pedal => live is null ? null : new BankPedal();
+    string ILibraryHost.AutomaticBackupFolder => AppPaths.Backups;
+    bool ILibraryHost.Busy => liveBusy || liveEdits.Running || liveEdits.Pending is not null;
+    bool ILibraryHost.SupportsBankMove => CatalogRuntime.Current.IsMx42;
+    async Task ILibraryHost.AfterPedalWriteAsync()
+    {
+        // A bank write can touch the active preset: reread it so the editor never shows stale values.
+        if (live is not null) await RefreshDeviceAsync();
+    }
     string ILibraryHost.BackupRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Respaldos");
     Task<bool> ILibraryHost.ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(this, message);
     Task<int?> ILibraryHost.AskSlotAsync(string title) => LibraryDialogs.AskSlotAsync(this, title);
@@ -441,7 +481,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     void RemoveLocal()
     {
-        if (current is null || entries.Count <= 1) return;
+        if (current is null) return;
+        if (entries.Count <= 1)
+        {
+            status.Text = MacText.T("La lista necesita al menos un preset abierto.");
+            return;
+        }
         int index = entries.IndexOf(current);
         entries.Remove(current);
         current = entries[Math.Clamp(index, 0, entries.Count - 1)];
@@ -450,12 +495,26 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     async Task TrashLocalAsync()
     {
-        if (current is null || !File.Exists(current.Path) || IsBundledPresetPath(current.Path)) return;
+        if (current is null || !File.Exists(current.Path)) return;
+        if (IsBundledPresetPath(current.Path))
+        {
+            status.Text = MacText.T("Los presets que trae la app no se pueden mover a la papelera.");
+            return;
+        }
         if (!await LibraryDialogs.ConfirmAsync(this, $"{MacText.T("Se moverá a la papelera el archivo")} {Path.GetFileName(current.Path)}.")) return;
-        string trash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".Trash");
-        string target = Path.Combine(trash, Path.GetFileName(current.Path));
-        if (File.Exists(target)) target = Path.Combine(trash, $"{Path.GetFileNameWithoutExtension(current.Path)} {DateTime.Now:HHmmss}.prst");
-        File.Move(current.Path, target);
+        // Finder's delete keeps "Put Back"; the path is passed as an argument, never inside the script text.
+        var info = new System.Diagnostics.ProcessStartInfo("osascript") { UseShellExecute = false, RedirectStandardError = true };
+        foreach (var a in new[] { "-e", "on run argv", "-e", "tell application \"Finder\" to delete (POSIX file (item 1 of argv) as alias)", "-e", "end run", current.Path }) info.ArgumentList.Add(a);
+        using (var process = System.Diagnostics.Process.Start(info)!)
+        {
+            string error = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            if (process.ExitCode != 0 || File.Exists(current.Path))
+            {
+                status.Text = MacText.T("No se pudo mover a la papelera:") + $" {error.Trim()}";
+                return;
+            }
+        }
         RemoveLocal();
     }
 
@@ -562,7 +621,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             if (catalog.Find(selectedModule, document.GetEffect(selectedModule).Code)?.Parameters.Count == 0)
                 selectedModule = document.Chain.FirstOrDefault(module => catalog.Find(module, document.GetEffect(module).Code)?.Parameters.Count > 0);
             title.Text = document.Name + (current.Dirty ? "  •" : string.Empty);
-            subtitle.Text = $"{(current == liveEntry && live is not null ? "EN VIVO" : "LOCAL")} · {document.Index / 4 + 1:00}-{(char)('A' + document.Index % 4)} · {document.Tempo} BPM";
+            subtitle.Text = $"{(current == liveEntry && live is not null ? MacText.T("EN VIVO") : MacText.T("LOCAL"))} · {document.Index / 4 + 1:00}-{(char)('A' + document.Index % 4)} · {document.Tempo} BPM";
             // Upstream EditorWindow.cs:251 refreshes each label before binding; DisplayLabel is empty until then.
             foreach (var entry in entries) entry.RefreshDisplayLabel();
             library.ItemsSource = entries;
@@ -577,6 +636,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 this,
                 ScenesFor(current),
                 (module, algorithm) => Guard(() => Edit(document => document.SetAlgorithm(module, algorithm))));
+            workspace.FlowCreated += AttachFlow;
+            if (workspace.Flow is { } createdFlow) AttachFlow(createdFlow);
             if (workspaceHost is not null) workspaceHost.Content = workspace;
         }
         finally
@@ -638,7 +699,14 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     // ---------- IFlowActions: chain edits requested by the signal flow ----------
-    void IFlowActions.Move(byte module, int destination) => Guard(() => MoveBlock(module, destination));
+    // ChainRouting.MoveBlock keeps the routing cuts (FX loop groups); it takes the insertion index before removal.
+    void IFlowActions.Move(byte module, int destination) => Guard(() =>
+    {
+        if (current is null) return;
+        int from = Array.IndexOf(current.Document.Chain.ToArray(), module);
+        if (from < 0 || destination == from) return;
+        Edit(document => ChainRouting.MoveBlock(document, module, from < destination ? destination + 1 : destination));
+    });
     void IFlowActions.MoveToGroup(byte module, int group, int rank) => Guard(() => Edit(document => ChainRouting.MoveToGroup(document, module, group, rank)));
     void IFlowActions.MoveEndpoint(bool send, int group, int position) => Guard(() =>
     {
@@ -958,6 +1026,16 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         finally { nextSceneStatus = DateTime.UtcNow.AddSeconds(2); }
     }
 
+    /// <summary>The scene letter for a mailbox status (A-H), or null for BASE / scenes off.</summary>
+    internal static int SceneStatus(int index) => SceneMailbox.StatusFor(index);
+
+    internal static string? SceneIdForStatus(int status)
+    {
+        for (int i = 0; i < 8; i++)
+            if (SceneMailbox.StatusFor(i) == status) return ((char)('A' + i)).ToString();
+        return null;
+    }
+
     async Task<int> ExecuteToolbarSceneAsync(int command)
     {
         Mx42Policy.RequireScenes();
@@ -999,6 +1077,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             status.Text = returnedToBase ? "BASE" : SceneMailbox.IsCapture(command)
                 ? UiText.T($"Escena {(char)('A' + SceneMailbox.Index(command))} capturada. Guardar conserva las escenas.")
                 : actual == SceneToolbar.ScenesOff ? "Scenes OFF" : "Scenes ON";
+            workspace?.PreviewScene(SceneIdForStatus(actual));
             return actual;
         }
         finally

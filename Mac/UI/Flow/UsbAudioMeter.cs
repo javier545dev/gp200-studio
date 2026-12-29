@@ -14,7 +14,8 @@ internal sealed class UsbAudioMeter : IDisposable
 {
     internal const double FloorDb = -60;
     const int Rate = 48000, Block = Rate / 20; // 50 ms of stereo frames
-    static readonly Regex DeviceLine = new(@"\[(\d+)\]\s+(.+?)\s+\[uid:", RegexOptions.CultureInvariant);
+    // ffmpeg 7+ appends "[uid:...]"; older builds end the line after the name.
+    static readonly Regex DeviceLine = new(@"\[(\d+)\]\s+(.+?)\s*(?:\[uid:[^\]]*\])?\s*$", RegexOptions.CultureInvariant | RegexOptions.Multiline);
     Process? process;
     CancellationTokenSource? cancel;
 
@@ -49,12 +50,17 @@ internal sealed class UsbAudioMeter : IDisposable
     {
         try
         {
-            var info = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
+            var info = new ProcessStartInfo(Gp200.Ai.Audio.AudioAnalysis.FfmpegPath) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
             foreach (var a in args) info.ArgumentList.Add(a);
             using var p = Process.Start(info)!;
-            string err = p.StandardError.ReadToEnd();
-            p.WaitForExit(10000);
-            return err;
+            var err = p.StandardError.ReadToEndAsync();
+            _ = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(10000))
+            {
+                p.Kill();
+                return null; // listing hung: treat as no device
+            }
+            return err.Result;
         }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -63,11 +69,11 @@ internal sealed class UsbAudioMeter : IDisposable
     }
 
     /// <summary>Starts capturing the GP-200 audio input; returns false (and reports nothing) when it is not present.</summary>
-    internal bool Start(Action<double, double> onLevels)
+    internal bool Start(Action<double, double> onLevels, Action? onEnded = null)
     {
         if (Run("-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "") is not { } listing || FindDevice(listing) is not int device)
             return false;
-        var info = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var info = new ProcessStartInfo(Gp200.Ai.Audio.AudioAnalysis.FfmpegPath) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", $":{device}", "-ac", "2", "-ar", $"{Rate}", "-f", "f32le", "-" })
             info.ArgumentList.Add(a);
         process = Process.Start(info);
@@ -75,6 +81,7 @@ internal sealed class UsbAudioMeter : IDisposable
         cancel = new CancellationTokenSource();
         var token = cancel.Token;
         var stdout = process.StandardOutput.BaseStream;
+        _ = process.StandardError.ReadToEndAsync(); // drained so a chatty ffmpeg never blocks
         _ = Task.Run(async () =>
         {
             var bytes = new byte[Block * 2 * sizeof(float)];
@@ -83,8 +90,14 @@ internal sealed class UsbAudioMeter : IDisposable
                 int read = 0;
                 while (read < bytes.Length)
                 {
-                    int n = await stdout.ReadAsync(bytes.AsMemory(read), token);
-                    if (n == 0) return;
+                    int n;
+                    try { n = await stdout.ReadAsync(bytes.AsMemory(read), token); }
+                    catch (OperationCanceledException) { return; }
+                    if (n == 0)
+                    {
+                        if (!token.IsCancellationRequested) onEnded?.Invoke(); // capture stopped by itself
+                        return;
+                    }
                     read += n;
                 }
                 var (l, r) = PeakDb(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes));
@@ -106,7 +119,7 @@ internal sealed class UsbAudioMeter : IDisposable
 /// <summary>Two thin vertical bars (L, R); empty with a dashed outline when there is no USB audio.</summary>
 internal sealed class LevelMeter : Control
 {
-    static readonly IBrush Good = Brush.Parse("#4ADE80"), Hot = Brush.Parse("#F5B942"), Clip = Brush.Parse("#FF7B72");
+    static readonly IBrush Good = Brush.Parse("#4ADE80"), Hot = Brush.Parse("#F5B942"), Clipping = Brush.Parse("#FF7B72");
     static readonly Pen Outline = new(UiTheme.Line2, 1, new DashStyle([2, 2], 0));
 
     internal LevelMeter()
@@ -121,6 +134,13 @@ internal sealed class LevelMeter : Control
     internal double RightFill { get; private set; }
 
     static double Fill(double db) => Math.Clamp((db - UsbAudioMeter.FloorDb) / -UsbAudioMeter.FloorDb, 0, 1);
+
+    internal void Reset()
+    {
+        HasSignal = false;
+        LeftFill = RightFill = 0;
+        InvalidateVisual();
+    }
 
     internal void SetLevels(double leftDb, double rightDb)
     {
@@ -140,7 +160,7 @@ internal sealed class LevelMeter : Control
             context.DrawRectangle(UiTheme.Bg, Outline, rect);
             double fill = i == 0 ? LeftFill : RightFill;
             if (!HasSignal || fill <= 0) continue;
-            var brush = fill > 0.95 ? Clip : fill > 0.8 ? Hot : Good;
+            var brush = fill > 0.95 ? Clipping : fill > 0.8 ? Hot : Good;
             context.DrawRectangle(brush, null, new Rect(rect.X, rect.Bottom - rect.Height * fill, rect.Width, rect.Height * fill));
         }
     }

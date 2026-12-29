@@ -61,7 +61,7 @@ internal sealed class EditorWorkspace : Grid
     internal byte SelectedModule { get; private set; }
     internal SceneSet? Scenes { get; }
     /// <summary>Raised each time the flow is rebuilt, so the window can attach the USB level meter.</summary>
-    internal static event Action<SignalFlowView>? FlowCreated;
+    internal event Action<SignalFlowView>? FlowCreated;
     internal IReadOnlyList<SceneRow> SceneTable => Scenes?.Rows ?? [];
     internal Control? ParameterControlForTest(int slot) => parameterControls.GetValueOrDefault(slot);
     internal void RequestMove(byte module, int target) => moveBlock(module, target);

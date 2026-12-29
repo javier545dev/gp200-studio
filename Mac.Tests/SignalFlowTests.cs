@@ -96,4 +96,27 @@ public sealed class SignalFlowTests
         Assert.All(flow.Cables, c => Assert.Equal(c.From.Y, c.To.Y, 1));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Cmd_plus_minus_and_zero_zoom_the_flow()
+    {
+        var (window, flow) = Open();
+        int start = flow.ZoomPercent;
+        Assert.True(flow.HandleZoomKey(Avalonia.Input.Key.OemPlus, Avalonia.Input.KeyModifiers.Meta));
+        Assert.Equal(Math.Min(start + 10, 150), flow.ZoomPercent);
+        Assert.True(flow.HandleZoomKey(Avalonia.Input.Key.OemMinus, Avalonia.Input.KeyModifiers.Meta));
+        Assert.True(flow.HandleZoomKey(Avalonia.Input.Key.D0, Avalonia.Input.KeyModifiers.Meta));
+        Assert.Equal(100, flow.ZoomPercent);
+        Assert.False(flow.HandleZoomKey(Avalonia.Input.Key.OemPlus, Avalonia.Input.KeyModifiers.None));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_scene_recalled_from_the_scene_bar_is_shown_on_the_flow()
+    {
+        Assert.Equal("A", EditorWindow.SceneIdForStatus(EditorWindow.SceneStatus(0)));
+        Assert.Equal("E", EditorWindow.SceneIdForStatus(EditorWindow.SceneStatus(4)));
+        Assert.Null(EditorWindow.SceneIdForStatus(EditorWindow.SceneStatus(255))); // BASE
+        Assert.Null(EditorWindow.SceneIdForStatus(4));                            // scenes off
+    }
 }
