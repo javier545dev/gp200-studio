@@ -416,6 +416,25 @@ public sealed class FlowCanvasTests
     }
 
     [AvaloniaFact]
+    public void Ajustar_in_the_editor_fits_the_width_even_from_50_percent()
+    {
+        // The flow row of the editor is Auto: its height follows the scaled stage, so only the width can limit the fit.
+        var window = OpenEditor();
+        ZoomTo(window, Workspace(window).Flow!, 50);
+        Workspace(window).Refresh(Workspace(window).SelectedModule);
+        Settle(window);
+        var flow = Workspace(window).Flow!;
+        Assert.Equal(50, flow.ZoomPercent);
+        flow.ZoomToFit();
+        Settle(window);
+        double k = flow.Scale, next = (flow.ZoomPercent + 1) / 100.0;
+        Assert.True(flow.ZoomPercent > 50, $"Ajustar stays at {flow.ZoomPercent} %");
+        Assert.True(flow.StageSize.Width * k <= flow.ViewportSize.Width + 0.5, $"{flow.StageSize.Width * k} > {flow.ViewportSize.Width}");
+        Assert.True(flow.ZoomPercent == 150 || flow.StageSize.Width * next > flow.ViewportSize.Width, $"not the largest zoom: {flow.ZoomPercent} %");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_stage_is_scaled_as_vectors_without_a_bitmap_cache()
     {
         var (host, flow) = Show(Serial);

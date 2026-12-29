@@ -142,6 +142,8 @@ internal sealed class SignalFlowView : Grid
     readonly LayoutTransformControl zoomBox = new() { Name = "FlowZoom", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly Grid stageHost = new() { Name = "FlowStageHost", Background = Brushes.Transparent };
     bool fitted, refit, adjusting;
+    /// <summary>The flow is measured with no height limit (the editor's Auto row): its height follows the stage, so only the width limits a fit.</summary>
+    bool autoHeight;
     Vector? pendingOffset;
     Point? panFrom;
     Vector panOrigin;
@@ -524,6 +526,12 @@ internal sealed class SignalFlowView : Grid
     internal Point? LoopBadge(string label) => badges.TryGetValue(label, out var badge) ? new Point(Canvas.GetLeft(badge) + badge.Width / 2, Canvas.GetTop(badge) + badge.Height / 2) : null;
     /// <summary>Kept for the editor: a redrawn flow takes the view of the last one when it is attached to the window (see <see cref="ViewState"/>).</summary>
     internal void KeepZoom() { }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        autoHeight = double.IsPositiveInfinity(availableSize.Height);
+        return base.MeasureOverride(availableSize);
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -1221,7 +1229,7 @@ internal sealed class SignalFlowView : Grid
         fitted = true;
         if (area.Width <= 0 || area.Height <= 0 || plan.Width <= 0) { refit = true; FitLook(); return; }
         refit = false;
-        double scale = Math.Min(area.Width / plan.Width, area.Height / plan.Height);
+        double scale = autoHeight ? area.Width / plan.Width : Math.Min(area.Width / plan.Width, area.Height / plan.Height);
         ApplyZoom(Math.Clamp((int)Math.Floor(scale * 100 + 1e-6), MinZoom, MaxZoom), null);
         // Centred: when even 50 % is bigger than the area, the view shows the middle of the stage.
         Layout();
