@@ -160,6 +160,13 @@ internal sealed class SceneToolbar : StackPanel
     /// <b>letter</b>, 6 px, name (11.5 px / 600, ellipsis, at most 150 px) in the button's own ink. The full name is in
     /// the tooltip, so it stays readable when the bar trims it.
     /// </summary>
+    /// <summary>The scene's short name for its button: song specs write "Name: what changes"; the rest goes to the tooltip.</summary>
+    internal static string ShortName(string label)
+    {
+        int cut = label.IndexOfAny([':', '—']);
+        return (cut > 0 ? label[..cut] : label).Trim();
+    }
+
     void Label(int index, string? name)
     {
         var button = Buttons[index];
@@ -188,7 +195,7 @@ internal sealed class SceneToolbar : StackPanel
             },
         };
         var block = (TextBlock)row.Children[1];
-        block.Text = name;
+        block.Text = ShortName(name);
         Fit(block);
         button.Content = row;
         ToolTip.SetTip(button, $"{MacText.T("Escena")} {letter}: {name}\n{SceneTip}");

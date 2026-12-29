@@ -390,4 +390,13 @@ public sealed class SceneBarTests
         Assert.Contains("Parte 7 con un nombre largo", ToolTip.GetTip(last) as string);
         narrow.Window.Close();
     }
+
+    [Fact]
+    public void The_button_shows_the_short_scene_name_and_keeps_the_description_for_the_tooltip()
+    {
+        Assert.Equal("Dry rhythm", SceneToolbar.ShortName("Dry rhythm: MOD off, DLY mix 8"));
+        Assert.Equal("Solo/level boost", SceneToolbar.ShortName("Solo/level boost: VOL Volume 95"));
+        Assert.Equal("Big chorus", SceneToolbar.ShortName("Big chorus — MOD Depth 65"));
+        Assert.Equal("Ritmo seco", SceneToolbar.ShortName("Ritmo seco"));
+    }
 }
