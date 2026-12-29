@@ -24,3 +24,4 @@ Branch `feat/macos-port`.
 ## Log
 
 - **L1** (user, 2026-12-29): "para el modulo de EQ podemos implementar un diseño mas acorde al EQ"
+- **L2** (user, 2026-12-29): "los controles estan de mas pudiendo usar las mismas ondas". Decision: remove the band faders; the curve points carry the value labels, focus (Tab), keyboard (arrows, Shift, Home) and double-click reset; the scene-changed band is amber; the graph takes the freed height.
