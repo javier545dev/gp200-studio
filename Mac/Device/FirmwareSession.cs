@@ -1,7 +1,7 @@
 // Our own (odd/tasks/firmware-detection.md S2-S4): the Mac-side device profile (Automático / Stock / Custom), the
 // detection of the current connection, and every gate and text derived from it. The upstream catalog is built once
-// per process from AppPreferences.DeviceProfile, so a profile that differs from the catalog in use is written there and
-// the app offers "Reiniciar ahora"; until the restart Custom features stay off.
+// per process from AppPreferences.DeviceProfile. Only a valid HELLO in Automático on a Stock catalog writes MX42 there and
+// offers "Reiniciar ahora"; a NotDetected reply never writes it and a manual override is never rewritten (L3).
 using System.Diagnostics;
 using System.Text.Json;
 using Avalonia;
@@ -51,7 +51,10 @@ internal interface IFirmwareEnvironment
     bool CatalogIsMx42 { get; }
     /// <summary>Saves the catalog profile for the next launch (AppPreferences.DeviceProfile: MX42 or Stock).</summary>
     void WriteCatalogProfile(bool mx42);
-    void Restart();
+    /// <summary>Starts the new process (the live session is already released).</summary>
+    void Relaunch();
+    /// <summary>Shuts this process down after the relaunch.</summary>
+    void Shutdown();
 }
 
 internal readonly record struct FirmwareGate(bool Enabled, string? Reason)
@@ -75,28 +78,33 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
     internal DetectedFirmware? Detected { get; private set; }
     /// <summary>A different catalog profile was saved; it applies after the restart. Sticky for the process.</summary>
     internal bool RestartPending { get; private set; }
-    /// <summary>Custom features run only on a detected Custom pedal with the MX42 catalog in use.</summary>
-    internal bool CustomActive => Detected is { IsCustom: true } && environment.CatalogIsMx42 && !RestartPending;
+    /// <summary>Custom features run only on a detected Custom pedal with the MX42 catalog in use and Stock not chosen.</summary>
+    internal bool CustomActive => CustomBlocked() is null;
 
+    /// <summary>
+    /// Applies a detection (L3). NotDetected (timeout, invalid reply, exception) only turns Custom features off for this
+    /// session and never writes the catalog profile. Only a valid HELLO on a Stock catalog asks for a restart, and only in
+    /// Automático is MX42 written for it: a manual Stock or Custom choice is never rewritten.
+    /// </summary>
     internal void Apply(DetectedFirmware detected)
     {
         Detected = detected;
-        bool wanted = Mode switch
-        {
-            DeviceProfileMode.Stock => false,
-            DeviceProfileMode.Custom => true,
-            _ => detected.IsCustom,
-        };
-        if (wanted != environment.CatalogIsMx42)
-        {
-            environment.WriteCatalogProfile(wanted);
-            RestartPending = true;
-        }
+        if (!detected.IsCustom || environment.CatalogIsMx42) return;
+        var mode = Mode;
+        if (mode == DeviceProfileMode.Stock) return;
+        if (mode == DeviceProfileMode.Auto) environment.WriteCatalogProfile(true);
+        RestartPending = true;
     }
 
     internal void Disconnected() => Detected = null;
 
-    internal void RestartNow() => environment.Restart();
+    /// <summary>Releases the live session first, then starts the new process, then shuts this one down.</summary>
+    internal void RestartNow(Action releaseLiveSession)
+    {
+        releaseLiveSession();
+        environment.Relaunch();
+        environment.Shutdown();
+    }
 
     // ---------- Gates (S3) ----------
 
@@ -106,7 +114,7 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
         null => ReasonOffline,
         _ when RestartPending => ReasonRestart,
         { IsCustom: false } => ReasonNotDetected,
-        _ when !environment.CatalogIsMx42 => ReasonStockChosen,
+        _ when !environment.CatalogIsMx42 || Mode == DeviceProfileMode.Stock => ReasonStockChosen,
         _ => null,
     };
 
@@ -142,10 +150,9 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
     {
         null => MacText.T("Sin dispositivo conectado. Conecta una GP-200 para edición en vivo."),
         { IsCustom: true } when RestartPending => MacText.T("La pedalera responde como Custom. Reinicia para activar sus funciones."),
-        { IsCustom: false } when RestartPending => MacText.T("Custom no detectado. Reinicia para usar el perfil Stock."),
-        { IsCustom: true } when !environment.CatalogIsMx42 => MacText.T("La pedalera responde como Custom; el perfil Stock mantiene solo funciones nativas."),
+        { IsCustom: true } when !environment.CatalogIsMx42 || Mode == DeviceProfileMode.Stock => MacText.T("La pedalera responde como Custom; el perfil Stock mantiene solo funciones nativas."),
         { IsCustom: true } => MacText.T("Custom conectado") + " · " + Summary(Detected),
-        _ when environment.CatalogIsMx42 => MacText.T("Perfil Custom elegido, pero la pedalera no responde a HELLO. Solo funciones nativas."),
+        _ when Mode == DeviceProfileMode.Custom => MacText.T("Perfil Custom elegido, pero la pedalera no responde a HELLO. Solo funciones nativas."),
         _ => MacText.T("EN VIVO · Custom no detectado: funciones nativas (edición, IR, SnapTone, ajustes)."),
     };
 
@@ -218,18 +225,19 @@ internal sealed class AppFirmwareEnvironment : IFirmwareEnvironment
     public void WriteCatalogProfile(bool mx42) =>
         (AppPreferences.Load() with { DeviceProfile = mx42 ? "MX42" : "Stock", NeedsProfileSelection = false }).Save();
 
-    public void Restart()
+    public void Relaunch()
     {
         // Inside a .app bundle relaunch the bundle (open -n); otherwise the executable itself.
-        string? executable = Environment.ProcessPath;
-        if (executable is null) return;
+        string executable = Environment.ProcessPath ?? throw new InvalidOperationException(MacText.T("No se pudo reiniciar la app."));
         int bundle = executable.IndexOf(".app/Contents/MacOS/", StringComparison.Ordinal);
         var start = bundle > 0 ? new ProcessStartInfo("open", ["-n", executable[..(bundle + 4)]])
             // Under `dotnet Gp200.Mac.dll` the process is the host: relaunch it with the same assembly.
             : Path.GetFileNameWithoutExtension(executable) == "dotnet" ? new ProcessStartInfo(executable, [Environment.GetCommandLineArgs()[0]])
             : new ProcessStartInfo(executable);
         start.UseShellExecute = false;
-        Process.Start(start);
-        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+        _ = Process.Start(start) ?? throw new InvalidOperationException(MacText.T("No se pudo reiniciar la app."));
     }
+
+    public void Shutdown() =>
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
 }

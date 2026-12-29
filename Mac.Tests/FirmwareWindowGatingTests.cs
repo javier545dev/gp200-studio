@@ -74,8 +74,129 @@ public sealed class FirmwareWindowGatingTests : IDisposable
         Assert.False(window.SupportsBankMoveForTest);
         Assert.False(window.RailButtonForTest("FxLabWindow").IsEnabled);
         Assert.Equal("Reinicia la app para activar las funciones Custom.", ToolTip.GetTip(window.RailButtonForTest("FxLabWindow")));
+        var questions = new List<string>();
+        window.ConfirmRestartForTest = question => { questions.Add(question); return Task.FromResult(true); };
+        window.LiveReleased += () => env.Log.Add("release");
         Click(window, "RestartNow");
-        Assert.Equal(1, env.Restarts);
+        Assert.Equal(["¿Reiniciar el editor para aplicar el firmware detectado?"], questions);
+        // The live session is released before the new process starts, then this one shuts down.
+        Assert.Equal(["release", "relaunch", "shutdown"], env.Log);
+        window.Close();
+    }
+
+    static readonly DetectedFirmware Hello = DetectedFirmware.Custom(FirmwareFlags.SceneSnapshot, 1024, true, true, 7, []);
+    const string Busy = "No se puede reiniciar mientras hay una operación con la pedalera en curso.";
+
+    (EditorWindow Window, FirmwareSessionTests.FakeEnvironment Env, List<string> Asked) OpenPending()
+    {
+        var (window, env) = Open(catalogMx42: false);
+        window.ApplyFirmwareForTest(Hello);
+        var asked = new List<string>();
+        window.ConfirmRestartForTest = question => { asked.Add("confirm"); return Task.FromResult(true); };
+        window.AskUnsavedForTest = () => { asked.Add("unsaved"); return Task.FromResult(EditorWindow.UnsavedChoice.Cancel); };
+        window.LiveReleased += () => env.Log.Add("release");
+        return (window, env, asked);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("bank")]
+    [InlineData("edit")]
+    [InlineData("polling")]
+    [InlineData("scenes")]
+    public void A_restart_is_refused_while_the_pedal_is_busy(string source)
+    {
+        var (window, env, asked) = OpenPending();
+        window.SetBusyForTest(
+            liveBusy: source == "bank",
+            polling: source == "polling",
+            sceneStatusPolling: source == "scenes",
+            pendingEdit: source == "edit" ? new PresetDocument(window.CurrentDocument!.ToBytes()) : null);
+        Click(window, "RestartNow");
+        Assert.Empty(asked);
+        Assert.Empty(env.Log);
+        Assert.Equal(Busy, Named<TextBlock>(window, "StatusText").Text);
+        window.SetBusyForTest();
+        window.Close();
+    }
+
+    sealed class BusyArea(string key) : AreaView(key, "", 600, 400)
+    {
+        internal override bool IsBusy => true;
+    }
+
+    [AvaloniaFact]
+    public async Task A_restart_is_refused_while_an_area_writes_to_the_pedal()
+    {
+        var (window, env, asked) = OpenPending();
+        window.AreaFactoryForTest = key => new BusyArea(key);
+        Assert.True(await window.NavigateAsync("SettingsWindow"));
+        await window.RestartAsync();
+        Assert.Empty(asked);
+        Assert.Empty(env.Log);
+        Assert.Equal(Busy, Named<TextBlock>(window, "StatusText").Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Declining_the_confirmation_does_nothing()
+    {
+        var (window, env, asked) = OpenPending();
+        window.ConfirmRestartForTest = _ => { asked.Add("confirm"); return Task.FromResult(false); };
+        Click(window, "RestartNow");
+        Assert.Equal(["confirm"], asked);
+        Assert.Empty(env.Log);
+        Assert.True(Named<Button>(window, "RestartNow").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Cancel")]
+    [InlineData("Discard")]
+    [InlineData("Save")]
+    public async Task Unsaved_changes_offer_save_discard_or_cancel_before_the_confirmation(string choiceName)
+    {
+        var choice = Enum.Parse<EditorWindow.UnsavedChoice>(choiceName);
+        var (window, env, asked) = OpenPending();
+        window.SavePathForTest = Path.Combine(folder, "saved.prst");
+        Directory.CreateDirectory(folder);
+        window.AskUnsavedForTest = () => { asked.Add("unsaved"); return Task.FromResult(choice); };
+        var knob = window.FirstKnob!;
+        knob.Value = knob.Value + 1 <= knob.Maximum ? knob.Value + 1 : knob.Value - 1;
+        window.UpdateLayout();
+        Assert.Equal("Sin guardar", Named<TextBlock>(window, "SaveChip").Text);
+        await window.RestartAsync();
+        if (choice == EditorWindow.UnsavedChoice.Cancel)
+        {
+            Assert.Equal(["unsaved"], asked);
+            Assert.Empty(env.Log);
+        }
+        else
+        {
+            Assert.Equal(["unsaved", "confirm"], asked);
+            Assert.Equal(["release", "relaunch", "shutdown"], env.Log);
+        }
+        Assert.Equal(choice == EditorWindow.UnsavedChoice.Save, File.Exists(Path.Combine(folder, "saved.prst")));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_saved_document_skips_the_unsaved_prompt()
+    {
+        var (window, env, asked) = OpenPending();
+        Click(window, "RestartNow");
+        Assert.Equal(["confirm"], asked);
+        Assert.Equal(["release", "relaunch", "shutdown"], env.Log);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Not_detected_on_an_mx42_catalog_shows_custom_no_detectado_without_a_restart()
+    {
+        var (window, env) = Open(catalogMx42: true);
+        window.ApplyFirmwareForTest(DetectedFirmware.NotDetected("La pedalera no respondió a HELLO.", []));
+        Assert.Empty(env.Written);
+        Assert.False(Named<Button>(window, "RestartNow").IsVisible);
+        Assert.Contains("Custom no detectado", Named<TextBlock>(window, "StatusRight").Text);
         window.Close();
     }
 }
