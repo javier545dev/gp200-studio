@@ -21,7 +21,7 @@ Branch `feat/macos-port`. Our own UI module: it no longer mirrors the upstream W
 
 | ID | Specs | Task | Route | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1 S9 S8 S11 | Theme tokens (MacTheme) + new shell: icon rail, header, scene bar, status bar, full-height collapsible library column (existing list inside); layout tests | inline | |
+| T1 | S1 S9 S8 S11 | Theme tokens (MacTheme) + new shell: icon rail, header, scene bar, status bar, full-height collapsible library column (existing list inside); layout tests | inline | 914ace0 |
 | T2 | S2 S4 S5 | SignalFlowView: tiles, cables (serial), bypass dashed, param summary, scene markers, zoom; replaces chain buttons | inline | |
 | T3 | S3 | Dual Chain lanes + mix box + FX loop rendering from the document routing words | inline | |
 | T4 | S6 | Drag and drop + keyboard moves through Core ChainRouting/ChainFx, invalid-drop messages | inline | |
@@ -33,3 +33,4 @@ Branch `feat/macos-port`. Our own UI module: it no longer mirrors the upstream W
 
 - **L1** (user): "esta perfecto todo empieza la construccion" (after reviewing artboard 04 on the canvas).
 - **L2** (context): Design history and evidence are in design/editor-signal-flow/REPORT-04.md and macos-port.md L23-L26. Worker route unavailable (subagents.json still points gentle-ai-worker at openai-codex/gpt-5.6-terra after reload), so tasks run inline.
+- **L3** (T1, 914ace0): Mac/UI/UiTheme.cs holds the artboard 04 tokens (surfaces, text, amber accent, category colors, sizes). It is named UiTheme because Window already has a Theme property. The new shell has a header (brand, Presets toggle, preset name, Archivo menu with Importar/Guardar como/Exportar, undo/redo, Conectar accent, Preset con IA, Guardar, ES/EN), an icon rail (Editor + 8 areas that open the existing 'not yet available' dialog), a full-height LibraryColumn with a hide/show ToggleButton (starts hidden under 1240 px, decided on Opened), a scene bar and a status bar with the DSP note. RED: ShellLayoutTests 4/4 failing; GREEN: Mac.Tests 30/30. Seen in the running app: shell correct. Minor: the checked Presets toggle uses the Fluent blue instead of the amber accent. The chain is still the old button row (T2).
