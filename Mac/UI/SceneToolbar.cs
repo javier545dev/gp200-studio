@@ -34,6 +34,8 @@ internal sealed class SceneToolbar : StackPanel
     bool editing;
     string? lastShown;
     HashSet<string> stored = [];
+    Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
+    readonly string?[] shownNames = new string?[8];
 
     internal SceneToolbar()
     {
@@ -115,7 +117,6 @@ internal sealed class SceneToolbar : StackPanel
         ? Enumerable.Range(0, Buttons.Length).Select(i => (int?)i).FirstOrDefault(i => Status == SceneMailbox.StatusFor(i!.Value))
         : previewed;
 
-    /// <summary>The scene letters the song spec stores; the others are shown dimmed.</summary>
     /// <summary>
     /// A parameter edit was sent to the pedal. While one of its scenes is active the edit is not in that scene until it
     /// is captured (right click), so the letter shows the dashed editing state.
@@ -127,10 +128,40 @@ internal sealed class SceneToolbar : StackPanel
         Refresh();
     }
 
-    internal void SetStored(IEnumerable<string> ids)
+    /// <summary>
+    /// The scene letters the song spec stores (the others are shown dimmed) and the name it gives each one, shown next
+    /// to the letter of the pressed scene (artboard 04 .sc: "A Ritmo seco").
+    /// </summary>
+    internal void SetStored(IEnumerable<string> ids, IReadOnlyDictionary<string, string>? labels = null)
     {
         stored = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        names = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, label) in labels ?? new Dictionary<string, string>())
+            if (!string.IsNullOrWhiteSpace(label)) names[id] = label.Trim();
         Refresh();
+    }
+
+    /// <summary>
+    /// .sc content: the bare letter, or for the pressed scene <b>letter</b>, 6 px, <span>name</span> (11.5 px / 600) in
+    /// the button's own ink. One TextBlock either way, so the label stays centred like every factory button.
+    /// </summary>
+    void Label(int index, string? name)
+    {
+        var button = Buttons[index];
+        string letter = ((char)('A' + index)).ToString();
+        Avalonia.Automation.AutomationProperties.SetName(button, name is null ? $"{MacText.T("Escena")} {letter}" : $"{MacText.T("Escena")} {letter} {name}");
+        if (shownNames[index] == name || button.Content is not TextBlock label) return;
+        shownNames[index] = name;
+        label.Inlines!.Clear();
+        if (name is null)
+        {
+            label.Text = letter;
+            return;
+        }
+        label.Text = null;
+        label.Inlines.Add(new Avalonia.Controls.Documents.Run(letter) { FontWeight = FontWeight.ExtraBold });
+        label.Inlines.Add(new Avalonia.Controls.Documents.InlineUIContainer(new Border { Width = 6, Height = 1 }));
+        label.Inlines.Add(new Avalonia.Controls.Documents.Run(name) { FontSize = 11.5, FontWeight = FontWeight.SemiBold });
     }
 
     /// <summary>Back to BASE without notifying (the chain was rebuilt for another preset).</summary>
@@ -240,6 +271,7 @@ internal sealed class SceneToolbar : StackPanel
             var empty = !device && !stored.Contains(((char)('A' + index)).ToString());
             var edited = editing && active == index;
             Paint(Buttons[index], active == index, empty, edited);
+            Label(index, active == index ? names.GetValueOrDefault(((char)('A' + index)).ToString()) : null);
             EditingFrames[index].IsVisible = edited;
             Buttons[index].IsEnabled = !device || (enabled && Toggle.IsEnabled && available);
         }

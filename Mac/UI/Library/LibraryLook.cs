@@ -107,6 +107,25 @@ internal static class LibraryLook
         S(x => x!.OfType<TextBlock>().Class("nm"), (TextBlock.ForegroundProperty, UiTheme.Text2));
         S(x => x!.OfType<Border>().Class("lib-row").Class(":pointerover").Descendant().OfType<TextBlock>().Class("nm"), (TextBlock.ForegroundProperty, UiTheme.Text));
 
+        // .row input[type=checkbox]: 14x14 after 9 px, accent --tx (white box, dark mark), in both lists. Fluent centres the
+        // box in a fixed 20 px column, so the control is 20 wide and its margins take those 3 px back on each side.
+        S(x => x!.OfType<CheckBox>().Class("lib-check"), (Layoutable.MarginProperty, new Thickness(6, 0, -3, 0)), (Layoutable.MinWidthProperty, 0.0), (Layoutable.MinHeightProperty, 0.0),
+            (Layoutable.WidthProperty, 20.0), (Layoutable.HeightProperty, 14.0), (TemplatedControl.PaddingProperty, new Thickness(0)), (Layoutable.VerticalAlignmentProperty, VerticalAlignment.Center));
+        Selector Box(Selector? x, params string[] pseudo)
+        {
+            var s = x!.OfType<CheckBox>().Class("lib-check");
+            foreach (var p in pseudo) s = s.Class(p);
+            return s.Template().OfType<Border>().Name("NormalRectangle");
+        }
+        S(x => x!.OfType<CheckBox>().Class("lib-check").Template().OfType<Grid>(), (Layoutable.HeightProperty, 14.0));
+        foreach (var state in new[] { Array.Empty<string>(), [":pointerover"], [":pressed"] })
+            S(x => Box(x, state), (Layoutable.WidthProperty, 14.0), (Layoutable.HeightProperty, 14.0), (Border.CornerRadiusProperty, new CornerRadius(3)),
+                (Border.BackgroundProperty, UiTheme.Text), (Border.BorderBrushProperty, UiTheme.Text2), (Border.BorderThicknessProperty, new Thickness(1)));
+        foreach (var state in new[] { new[] { ":checked" }, [":checked", ":pointerover"], [":checked", ":pressed"] })
+            S(x => Box(x, state), (Border.BackgroundProperty, UiTheme.Text), (Border.BorderBrushProperty, UiTheme.Text));
+        S(x => x!.OfType<CheckBox>().Class("lib-check").Template().OfType<Avalonia.Controls.Shapes.Path>().Name("CheckGlyph"),
+            (Avalonia.Controls.Shapes.Shape.FillProperty, Ink));
+
         // The list on this Mac uses the same .row: 26 px, no outer margin, 3 px left edge; hover --s2; the current
         // (selected) preset --s3 with an amber edge and a bold --tx name, instead of the window's amber-tinted fill.
         S(x => x!.Is<ListBoxItem>().Class("lib-local"),
@@ -122,6 +141,11 @@ internal static class LibraryLook
             return s;
         }
         Selector ItemPresenter(Selector? x, params string[] pseudo) => Item(x, pseudo).Template().OfType<ContentPresenter>().Name("PART_ContentPresenter");
+        // Each group of the list on this Mac is a bare list: no frame, no padding, as tall as its rows.
+        S(x => x!.OfType<ListBox>().Class("lib-group"), (TemplatedControl.BackgroundProperty, Brushes.Transparent), (TemplatedControl.BorderThicknessProperty, new Thickness(0)),
+            (TemplatedControl.PaddingProperty, new Thickness(0)), (Layoutable.MarginProperty, new Thickness(0)), (TemplatedControl.ForegroundProperty, UiTheme.Text));
+        // .row.sel (checked in select mode): rgba(255, 255, 255, .07); the open preset keeps its own look below.
+        S(x => Item(x).Class("sel").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"), (presenterBg, Selected));
         S(x => ItemPresenter(x, ":pointerover"), (presenterBg, UiTheme.Surface2), (presenterLine, Brushes.Transparent));
         S(x => ItemPresenter(x, ":pressed"), (presenterBg, UiTheme.Surface2), (presenterLine, Brushes.Transparent));
         S(x => Item(x, ":pointerover").Descendant().OfType<TextBlock>().Class("nm"), (TextBlock.ForegroundProperty, UiTheme.Text));

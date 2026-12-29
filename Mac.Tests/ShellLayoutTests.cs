@@ -221,6 +221,49 @@ public sealed class ShellLayoutTests
         window.Close();
     }
 
+    // Artboard 04 src=mac: the window's presets on this Mac in two groups; AI drafts are the ones added from the AI panel.
+    [AvaloniaFact]
+    public void The_Mac_tab_lists_files_and_AI_drafts_and_a_click_opens_the_preset()
+    {
+        var window = Open(1440, 900);
+        var first = window.ExportCurrentBytes();
+        window.AddAiDraft(first, "Funk limpio.prst");
+        window.RenderDocumentForTests();
+        window.UpdateLayout();
+        Named<ToggleButton>(window, "SourceMac").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+
+        var column = Named<Border>(window, "LibraryColumn");
+        List<string> Texts(Control c) => c.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text ?? "").ToList();
+        var note = Named<Panel>(window, "LibraryNotice").GetLogicalDescendants().OfType<TextBlock>().Single();
+        Assert.Equal("2 en este Mac", note.Inlines!.OfType<Avalonia.Controls.Documents.Run>().First().Text);
+        Assert.Contains("ARCHIVOS .PRST · 1", Texts(column));
+        Assert.Contains("BORRADORES DE IA · 1", Texts(column));
+        var rows = column.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(".prst", Texts(rows[0])[0]);
+        Assert.Equal("IA", Texts(rows[1])[0]);
+        Assert.Equal("hoy", Texts(rows[1])[^1]);
+        Assert.True(rows[1].IsSelected); // the draft was just opened
+        Assert.All(rows, r => Assert.True(r.GetVisualDescendants().OfType<Button>().Single().IsEnabled));
+
+        // Clicking the file row opens it; the draft row is no longer the current one.
+        var lists = column.GetVisualDescendants().OfType<ListBox>().ToList();
+        lists[0].SelectedIndex = 0;
+        window.UpdateLayout();
+        rows = column.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+        Assert.True(rows[0].IsSelected);
+        Assert.False(rows[1].IsSelected);
+
+        // Select mode: the bottom bar offers sending (needs the pedal) and exporting.
+        Named<ToggleButton>(window, "LibrarySelect").IsChecked = true;
+        window.UpdateLayout();
+        Assert.Equal(2, column.GetVisualDescendants().OfType<CheckBox>().Count());
+        Assert.True(Named<Border>(window, "LibraryPickBar").IsVisible);
+        Assert.False(Named<Button>(window, "LibrarySelSend").IsEnabled);
+        window.Close();
+    }
+
     [Fact]
     public void Every_rail_area_has_its_window()
     {
