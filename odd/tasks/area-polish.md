@@ -40,3 +40,9 @@ Ajustes) work but look like plain Fluent dialogs. Give them the visual language 
   process ended before its tests finished (it backgrounded them), leaving the work uncommitted: the parent ran the
   build/tests, fixed the missing translation and committed. Screenshots of all 9 windows taken in the running app
   (S5). Mac.Tests 189/189, 0 warnings.
+- **L3** (Fable review of the areas, odd/tasks/fable-review-areas.md): kit K1-K8 + Profile (a-kit 546e092, merged
+  3f3a691; test fixed to the theme's 72 px traffic-light column, b3c48a9); Firmware + Settings (8577137, merged
+  0111d2e); NAM + FX Lab + IR (45d83ad, merged 65af15f); SnapTone + Footswitch + Drums (9d4295d, merged dfc8a9b).
+  Every worker stayed inside its surfaces. Mac 306/306, Ai 61/61, Core 12/12, 0 warnings. Coordinated with session
+  01a2c018 (it did the main-window flow, inspector, splitter and dual-chain preset) via intercom: one merge at a time.
+  Not verified on screen yet: the display is off/locked (Avalonia RenderTimer -6661), screenshots pending.
