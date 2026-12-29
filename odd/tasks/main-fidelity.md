@@ -83,3 +83,8 @@ not part of the app.
   with dual lanes empty it looks broken. Decision (parent): readable at every zoom: numbers and summaries always shown
   (scaled), names never wrap (ellipsis), empty lanes keep a readable box "Rama vacía · arrastra un bloque aquí" with
   the dashed line stopping at the box edges, mix box keeps "MEZCLA A/B".
+- **L9** (user, 2026-12-29): "lo ideal es que fuera como un canva para evitar ese problema extraño o que opinas tu es
+  sobre ingenieria?"; after the proposal: "ok hazlo manteniendo el diseño que hemos fijado". Decision: the signal flow
+  becomes a canvas: one fixed layout at 100 % (the current approved look), zoom = uniform scale of that layout
+  (50 %-150 %), pan by trackpad/scroll and by dragging empty space, pinch and Cmd+wheel zoom, "Ajustar" fits and
+  centres. Replaces the per-zoom relayout and compact thresholds inside the flow. Supersedes Fable F8 deliberately.
