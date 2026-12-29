@@ -69,62 +69,34 @@ internal interface IFlowActions
 }
 
 /// <summary>
-/// Every measure of the flow at one zoom and size set (artboard 04: --gap, --jack-w, --tw, --tile-h, --thru-y, --delta-h...).
-/// Tiles, jacks, mix box and cables are all placed from these numbers: nothing is scaled with a transform.
+/// Every measure of the flow's stage (artboard 04 at 100 %, roomy size set: --gap, --jack-w, --tw, --tile-h, --thru-y, --delta-h...).
+/// The stage is laid out once with these numbers, whatever the zoom or the width of the window: the zoom scales the whole stage (main-fidelity L9).
 /// </summary>
 internal sealed record FlowMetrics(
-    bool Dual, bool Compact, int Zoom, double TileWidth, double TileHeight, double Thru, double SummaryHeight, double Gap, double JackWidth,
+    bool Dual, double TileWidth, double TileHeight, double Thru, double SummaryHeight, double Gap, double JackWidth,
     double Split, double Merge, double MixWidth, double MixHeight, double LanePad, double SendWidth, double ReturnWidth,
-    double StageTop, double StageBottom, double LaneBottom, double MeterUp, double Type, TileMetrics Tile)
+    double StageTop, double StageBottom, double LaneBottom, double MeterUp, TileMetrics Tile)
 {
-    internal const int LowZoom = 80;
     internal const double LaneLabel = 18, LaneGap = 12, StagePad = 4, Plug = 20;
-    /// <summary>Under 80 % the blocks are tighter (smaller paddings and names); numbers, summaries and the mix caption stay (main-fidelity L8).</summary>
-    internal bool Low => Zoom < LowZoom;
-    /// <summary>The value lines under a tile: they follow the zoom below 100 %, never under 9 px.</summary>
-    internal double SummaryFont => SummaryFontFor(Compact, Zoom, Type);
-    internal double SummaryLine => SummaryLineFor(Compact, Zoom, Type);
-    static double SummaryFontFor(bool compact, int zoom, double type) => Math.Max(9, (compact ? 10 : 10.5) * (zoom < 100 ? zoom / 100.0 : type));
-    static double SummaryLineFor(bool compact, int zoom, double type) => Math.Round(13 * SummaryFontFor(compact, zoom, type) / (compact ? 10 : 10.5));
+    /// <summary>The value lines under a tile (artboard .delta: 10.5 px on 13 px lines).</summary>
+    internal double SummaryFont => 10.5;
+    internal double SummaryLine => 13;
     internal double LaneHeight => LaneLabel + TileHeight + SummaryHeight + LaneBottom;
 
-    /// <param name="tile100">Width of a tile at 100 % (the chain fits the stage); the zoom scales it.</param>
-    internal static FlowMetrics For(bool dual, bool compact, bool shortWindow, int zoom, double tile100)
+    /// <summary>Serial: tiles 112 x 128, port line at 87, summary room 48. Dual: tiles 100 x 104, port line at 72, summary room 44.</summary>
+    internal static FlowMetrics For(bool dual)
     {
-        double z = zoom / 100.0;
-        bool low = zoom < LowZoom;
-        double zh = z < 1 ? 1 - (1 - z) * 0.8 : 1 + (z - 1) * 0.5;
-        double zf = z < 1 ? Math.Max(0.8, z) : 1 + (z - 1) * 0.4;
-        double type = Math.Max(1, zf);
-        double gap = compact ? (dual ? 7 : 8) : 10, jack = compact ? 32 : 40;
-        double baseTile = dual ? 104 : 128, baseThru = dual ? 72 : 87, baseSummary = dual ? 44 : 48;
-        double nameSize = dual ? (compact ? 11 : 13) : compact ? (shortWindow ? 12 : 13) : 15, nameLine = dual ? 16 : 18;
-        double tileHeight = Math.Max(70, Math.Round(baseTile * zh));
-        double thru = Math.Round(tileHeight * baseThru / baseTile);
-        // A summary is up to three lines under a 5 px pad (TileColumn): never less, or zooms under 100 % cut it.
-        double summary = Math.Max(5 + 3 * SummaryLineFor(compact, zoom, type), Math.Round(baseSummary * (z > 1 ? 1 + (z - 1) * 1.2 : zh)));
-        double width = Math.Floor(Math.Max(z < 1 ? 60 : 0, z * tile100));
-        double mix = compact ? 96 : 122;
-        var tile = new TileMetrics(
-            width, tileHeight, thru,
-            low ? 10.5 : Math.Clamp(nameSize * zf, 10.5, 19), low ? 12 : Math.Max(12, Math.Round(nameLine * zf)),
-            low ? 4 : Math.Max(4, Math.Round((dual ? 10 : 13) * zh)), z < 1 || (dual && compact) ? 3 : compact ? 6 : 8,
-            low ? 3 : Math.Max(3, Math.Round((dual ? 7 : 11) * zh)), type, low, Number: true);
+        double width = dual ? 100 : 112, height = dual ? 104 : 128, thru = dual ? 72 : 87;
+        var tile = new TileMetrics(width, height, thru, dual ? 13 : 15, dual ? 16 : 18, dual ? 10 : 13, 8, dual ? 7 : 11, 1, false, Number: true);
         return new FlowMetrics(
-            dual, compact, zoom, width, tileHeight, thru, summary,
-            Math.Round(Math.Max(6, gap * z)), 2 * Math.Round(Math.Max(jack, jack * z) / 2),
-            Math.Round(Math.Max(14, (compact ? (dual ? 20 : 24) : 36) * z)), Math.Round(Math.Max(12, (compact ? (dual ? 16 : 18) : 30) * z)),
-            Math.Round(Math.Max(low ? 92 : mix, mix * z)), low ? 80 : 124, compact ? (dual ? 3 : 4) : 8,
-            compact ? (dual ? 32 : 34) : 40, compact ? (dual ? 44 : 46) : 54,
-            dual ? 6 : 24, low ? 6 : dual ? 2 : 10, low ? 0 : 4, dual ? 40 : 0, type, tile);
+            dual, width, height, thru, dual ? 44 : 48, 10, 40, 36, 30, 122, 124, 8, 40, 54,
+            dual ? 6 : 24, dual ? 2 : 10, 4, dual ? 40 : 0, tile);
     }
 }
 
 internal sealed class SignalFlowView : Grid
 {
-    const int MinZoom = 60, MaxZoom = 150, ZoomStep = 10;
-    /// <summary>The artboard switches to its compact size set when the main area is under 1168 px; the stage is that minus the flow's 2 x 12 padding.</summary>
-    const double CompactBelow = 1168 - 24;
+    internal const int MinZoom = 50, MaxZoom = 150, ZoomStep = 10;
 
     enum ItemKind { Tile, Send, Return, Placeholder }
     /// <summary>One element of a row, in stage coordinates. Its box is as tall as a tile; the cable crosses it on the port line.</summary>
@@ -166,9 +138,20 @@ internal sealed class SignalFlowView : Grid
     readonly Avalonia.Threading.DispatcherTimer messageTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     TextBlock? dragHint;
     Plan plan = new();
-    bool? compactOverride;
-    bool compact, shortWindow;
-    double stageWidth;
+    /// <summary>Scales the stage (vector, no bitmap cache): the scroll extent is the scaled size, so the viewport scrolls the canvas.</summary>
+    readonly LayoutTransformControl zoomBox = new() { Name = "FlowZoom", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    readonly Grid stageHost = new() { Name = "FlowStageHost", Background = Brushes.Transparent };
+    bool fitted, refit, adjusting;
+    /// <summary>The flow is measured with no height limit (the editor's Auto row): its height follows the stage, so only the width limits a fit.</summary>
+    bool autoHeight;
+    Vector? pendingOffset;
+    Point? panFrom;
+    Vector panOrigin;
+    double pinch;
+    /// <summary>The zoom, pan and "Ajustar" state of the flow last shown in a window: the editor redraws the flow (and its whole
+    /// workspace) on every edit or selection, and the new flow picks the view up when it is attached to the same window.</summary>
+    sealed record ViewState(int Zoom, Vector Offset, bool Fitted);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TopLevel, ViewState> sessions = new();
     string mixText = "";
     /// <summary>The L/R meter over SALIDA: the stereo pair the GP-200 sends over USB.</summary>
     internal LevelMeter Meter => jackOut.Bars;
@@ -181,6 +164,7 @@ internal sealed class SignalFlowView : Grid
     {
         this.routing = routing;
         this.actions = actions;
+        Metrics = FlowMetrics.For(routing.Dual);
         branchPan = routing.Pan;
         RowDefinitions = new RowDefinitions("Auto,*,Auto");
         cables = new CableLayer(this);
@@ -215,11 +199,12 @@ internal sealed class SignalFlowView : Grid
         fitButton.Click += (_, _) => ZoomToFit();
 
         Children.Add(Header());
-        // The chain is centred in the visible area: when the splitter makes the flow taller (or the window wider),
-        // the stage host fills the viewport and centres the stage; it only scrolls when the chain is bigger.
-        var stageHost = new Grid { Name = "FlowStageHost" };
-        stageHost.Children.Add(stage);
-        stage.VerticalAlignment = VerticalAlignment.Center;
+        // The canvas: the stage is laid out once at 100 % and the zoom scales it. When it is smaller than the visible area the host fills
+        // the viewport and centres it (horizontally and vertically); when it is bigger it scrolls and pans.
+        stage.HorizontalAlignment = HorizontalAlignment.Left;
+        stage.VerticalAlignment = VerticalAlignment.Top;
+        zoomBox.Child = stage;
+        stageHost.Children.Add(zoomBox);
         viewport.Content = stageHost;
         viewport.PropertyChanged += (_, e) =>
         {
@@ -227,6 +212,9 @@ internal sealed class SignalFlowView : Grid
             stageHost.MinWidth = viewport.Viewport.Width;
             stageHost.MinHeight = viewport.Viewport.Height;
         };
+        viewport.ScrollChanged += (_, _) => Remember();
+        viewport.LayoutUpdated += (_, _) => Settle();
+        WirePan();
         Grid.SetRow(viewport, 1);
         Children.Add(viewport);
         var footer = Legend();
@@ -236,37 +224,71 @@ internal sealed class SignalFlowView : Grid
         ToolTip.SetTip(InputMeter, MacText.T("La GP-200 envía un solo par estéreo por USB: se mide en Salida."));
         Meter.Updated += () => jackOut.Reading.Text = !Meter.HasSignal ? "—" : Meter.PeakDb <= UsbAudioMeter.FloorDb ? "−∞ dB" : $"{Meter.PeakDb:0} dB".Replace('-', '−');
         messageTimer.Tick += (_, _) => ClearMessage();
-        ApplyZoom(100);
+        Relayout();
+        ApplyZoom(100, null);
         viewport.SizeChanged += (_, e) =>
         {
             if (e.NewSize.Width <= 0) return;
             var top = TopLevel.GetTopLevel(this);
-            bool nowCompact = compactOverride ?? e.NewSize.Width < CompactBelow;
-            bool nowShort = top is not null && top.ClientSize.Height <= 820;
             if (dragHint is not null && top is not null && !routing.Dual)
                 dragHint.Text = top.ClientSize.Width <= 1240 ? MacText.T("Arrastra para reordenar") : legend[^1];
-            if (Math.Abs(e.NewSize.Width - 2 * FlowMetrics.StagePad - stageWidth) < 0.5 && nowCompact == compact && nowShort == shortWindow) return;
-            stageWidth = e.NewSize.Width - 2 * FlowMetrics.StagePad;
-            compact = nowCompact;
-            shortWindow = nowShort;
-            Relayout();
+            // "Ajustar" stays on while the area changes size: the stage is fitted again after the layout.
+            if (fitted) refit = true;
         };
         viewport.AddHandler(PointerWheelChangedEvent, (_, e) =>
         {
-            // Cmd/Ctrl + wheel zooms; a plain wheel scrolls.
+            // Cmd/Ctrl + wheel zooms around the pointer; a plain wheel or a two-finger swipe scrolls the canvas both ways.
             if ((e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) == 0 || e.Delta.Y == 0) return;
-            if (e.Delta.Y > 0) ZoomIn(); else ZoomOut();
+            int target = (int)Math.Round(ZoomPercent * Math.Pow(1.1, e.Delta.Y));
+            if (target == ZoomPercent) target += Math.Sign(e.Delta.Y);
+            SetZoom(target, e.GetPosition(viewport));
             e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        double pinch = 0;
-        viewport.AddHandler(Gestures.PointerTouchPadGestureMagnifyEvent, (_, e) =>
+        viewport.AddHandler(Gestures.PointerTouchPadGestureMagnifyEvent, (_, e) => Magnify(e.Delta.X + e.Delta.Y, e.GetPosition(viewport)));
+    }
+
+    /// <summary>A trackpad pinch: the zoom follows the fingers (1 % at a time) around the pointer.</summary>
+    internal void Magnify(double delta, Point at)
+    {
+        pinch += delta;
+        int change = (int)Math.Round(ZoomPercent * pinch);
+        if (change == 0) return;
+        pinch = 0;
+        SetZoom(ZoomPercent + change, at);
+    }
+
+    /// <summary>Dragging on empty canvas space pans it. Tiles, SEND / RETURN and the drop zones handle their own presses first.</summary>
+    void WirePan()
+    {
+        stageHost.PointerPressed += (_, e) =>
         {
-            pinch += e.Delta.X + e.Delta.Y;
-            if (Math.Abs(pinch) < 0.1) return;
-            if (pinch > 0) ZoomIn(); else ZoomOut();
-            pinch = 0;
+            if (e.Handled || !e.GetCurrentPoint(viewport).Properties.IsLeftButtonPressed) return;
+            panFrom = e.GetPosition(viewport);
+            panOrigin = viewport.Offset;
+            e.Pointer.Capture(stageHost);
+            stageHost.Cursor = new Cursor(StandardCursorType.SizeAll);
             e.Handled = true;
-        });
+        };
+        stageHost.PointerMoved += (_, e) =>
+        {
+            if (panFrom is not { } from) return;
+            var delta = from - e.GetPosition(viewport);
+            ScrollTo(panOrigin + delta);
+            e.Handled = true;
+        };
+        void End()
+        {
+            panFrom = null;
+            stageHost.Cursor = null;
+        }
+        stageHost.PointerReleased += (_, e) =>
+        {
+            if (panFrom is null) return;
+            e.Pointer.Capture(null);
+            End();
+            e.Handled = true;
+        };
+        stageHost.PointerCaptureLost += (_, _) => End();
     }
 
     /// <summary>Shows whether the GP-200 USB audio is being measured.</summary>
@@ -479,9 +501,18 @@ internal sealed class SignalFlowView : Grid
     internal string LoopText => routing.Loop is { } loop ? MacText.T("Loop de efectos") + " · " + MacText.T(loop.Parallel ? "paralelo" : "serie") : "";
     internal IReadOnlyList<string> JackLabels => jackLabels;
     internal int ZoomPercent { get; private set; }
-    internal FlowMetrics Metrics { get; private set; } = FlowMetrics.For(false, false, false, 100, 112);
-    internal double ContentWidth => plan.Width;
+    /// <summary>The fixed measures of the stage (100 %); the zoom does not change them.</summary>
+    internal FlowMetrics Metrics { get; private set; }
+    /// <summary>The size of the stage at 100 %, in stage coordinates.</summary>
+    internal Size StageSize => new(plan.Width, plan.Height);
+    /// <summary>The width of the stage on screen (scaled by the zoom).</summary>
+    internal double ContentWidth => plan.Width * Scale;
     internal double ViewportWidth => viewport.Bounds.Width;
+    internal Size ViewportSize => viewport.Bounds.Size;
+    /// <summary>The zoom as a factor: the stage is drawn at this scale.</summary>
+    internal double Scale => ZoomPercent / 100.0;
+    /// <summary>How far the canvas is scrolled (panned), in screen pixels.</summary>
+    internal Vector ViewOffset => viewport.Offset;
     internal string SummaryFor(byte module) => summaryText.GetValueOrDefault(module) ?? "";
     /// <summary>The value lines under a tile.</summary>
     internal TextBlock SummaryBlockFor(byte module) => summaries[module];
@@ -493,8 +524,25 @@ internal sealed class SignalFlowView : Grid
     internal Rect MixBox => plan.Mix;
     internal Rect LaneBox(int group) => group == 1 ? plan.LaneA : plan.LaneB;
     internal Point? LoopBadge(string label) => badges.TryGetValue(label, out var badge) ? new Point(Canvas.GetLeft(badge) + badge.Width / 2, Canvas.GetTop(badge) + badge.Height / 2) : null;
-    /// <summary>Kept for the editor: the flow used to fit itself on first show; 100 % now fits by definition.</summary>
+    /// <summary>Kept for the editor: a redrawn flow takes the view of the last one when it is attached to the window (see <see cref="ViewState"/>).</summary>
     internal void KeepZoom() { }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        autoHeight = double.IsPositiveInfinity(availableSize.Height);
+        return base.MeasureOverride(availableSize);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (TopLevel.GetTopLevel(this) is not { } top || !sessions.TryGetValue(top, out var kept)) return;
+        // The pan waits for the first layout (the scroll extent must exist); a fitted stage is fitted again to this area.
+        pendingOffset = kept.Offset;
+        fitted = kept.Fitted;
+        refit = kept.Fitted;
+        ApplyZoom(kept.Zoom, null);
+    }
     /// <summary>A point of a control of the flow, in stage (cable) coordinates, from the real layout.</summary>
     internal Point StagePoint(Visual visual, Point point) => visual.TranslatePoint(point, stage) ?? throw new InvalidOperationException("Not on the stage.");
     /// <summary>The plug circle of a jack, in stage coordinates, from the real layout.</summary>
@@ -503,13 +551,6 @@ internal sealed class SignalFlowView : Grid
         var plug = (output ? jackOut : jackIn).Plug;
         return new Rect(StagePoint(plug, default), plug.Bounds.Size);
     }
-    /// <summary>The compact size set (artboard .app.compact). Set by the width of the stage; assigning it fixes it.</summary>
-    internal bool Compact
-    {
-        get => compact;
-        set { compactOverride = value; compact = value; Relayout(); }
-    }
-
     /// <summary>The left port of a block, or null when the routing leaves that block out of every group (it is not drawn).</summary>
     internal Point? LeftPortOrDefault(byte module) => plan.Rows.SelectMany(r => r).Any(i => i.Kind == ItemKind.Tile && i.Module == module) ? LeftPort(module) : null;
 
@@ -697,21 +738,21 @@ internal sealed class SignalFlowView : Grid
         p.LoopWires.Add((Attach(ret), new Point(Centre(ret), PillTop(ret))));
     }
 
-    /// <summary>Padding 4 9 5, a bold 11 px title and a 10 px line of 14 px each (the line goes under 80 %), 1 px border.</summary>
+    /// <summary>Padding 4 9 5, a bold 11 px title and a 10 px line of 14 px each, 1 px border.</summary>
     (double Width, double Height) LoopBoxSize(FlowMetrics m)
     {
         var (title, line) = LoopBoxTexts(m);
         title.Measure(Size.Infinity);
         line.Measure(Size.Infinity);
-        double text = Math.Max(title.DesiredSize.Width, m.Low ? 0 : line.DesiredSize.Width);
-        return (Math.Ceiling(text) + 2 * 9 + 2, 4 + 14 + (m.Low ? 0 : 14) + 5 + 2);
+        double text = Math.Max(title.DesiredSize.Width, line.DesiredSize.Width);
+        return (Math.Ceiling(text) + 2 * 9 + 2, 4 + 14 + 14 + 5 + 2);
     }
 
     string LoopBoxLine => MacText.T("loop de efectos") + " · " + MacText.T(routing.Loop?.Parallel == true ? "en paralelo" : "en serie");
 
     (TextBlock Title, TextBlock Line) LoopBoxTexts(FlowMetrics m) => (
         new TextBlock { Text = MacText.T("Pedales externos"), FontSize = 11, LineHeight = 14, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap },
-        new TextBlock { Text = LoopBoxLine, FontSize = 10, LineHeight = 14, Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap, IsVisible = !m.Low });
+        new TextBlock { Text = LoopBoxLine, FontSize = 10, LineHeight = 14, Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap });
 
     Control LoopBoxControl(Rect box, FlowMetrics m)
     {
@@ -725,28 +766,10 @@ internal sealed class SignalFlowView : Grid
         return control;
     }
 
-    /// <summary>The metrics for the current zoom, size set and stage width: at 100 % the chain fits the stage, tiles capped at 112 (100 in dual).</summary>
-    FlowMetrics ComputeMetrics()
-    {
-        bool dual = routing.Dual;
-        double cap = dual ? 100 : 112, tile100 = cap;
-        if (stageWidth > 0)
-        {
-            // Everything that is not a tile, measured on a plan at 100 % with tiles of no width.
-            var bare = BuildPlan(FitMixCaption(FlowMetrics.For(dual, compact, shortWindow, 100, 0)));
-            int tiles(int g) => bare.Rows[g].Count(i => i.Kind is ItemKind.Tile or ItemKind.Placeholder);
-            int cols = Math.Max(1, tiles(0) + Math.Max(tiles(1), tiles(2)) + tiles(3));
-            tile100 = Math.Clamp(Math.Floor((stageWidth + 2 * FlowMetrics.StagePad - bare.Width) / cols), 40, cap);
-            // Lanes of different length: the longer lane in tiles is not always the wider one without them.
-            while (tile100 > 40 && BuildPlan(FitMixCaption(FlowMetrics.For(dual, compact, shortWindow, 100, tile100))).Width > stageWidth + 2 * FlowMetrics.StagePad) tile100--;
-        }
-        return FitMixCaption(FlowMetrics.For(dual, compact, shortWindow, ZoomPercent, tile100));
-    }
-
-    /// <summary>Recomputes the measures and puts every control on its box. Called on zoom, on a new stage width and on a change of size set.</summary>
+    /// <summary>Lays the stage out at its fixed 100 % measures and puts every control on its box. The zoom never calls it: it only scales the stage.</summary>
     void Relayout()
     {
-        var m = Metrics = ComputeMetrics();
+        var m = Metrics;
         plan = BuildPlan(m);
         stage.Children.Clear();
         badges.Clear();
@@ -860,7 +883,7 @@ internal sealed class SignalFlowView : Grid
         const double Pad = 5;
         var text = new TextBlock
         {
-            Text = MacText.T("Rama vacía · arrastra un bloque aquí"), Width = Math.Max(1, m.TileWidth - 2 * Pad), FontSize = m.Compact ? 9.5 : 10, LineHeight = m.Compact ? 12 : 13,
+            Text = MacText.T("Rama vacía · arrastra un bloque aquí"), Width = Math.Max(1, m.TileWidth - 2 * Pad), FontSize = 10, LineHeight = 13,
             Foreground = UiTheme.Text2, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
         };
         text.Measure(new Size(text.Width, double.PositiveInfinity));
@@ -1053,7 +1076,7 @@ internal sealed class SignalFlowView : Grid
             Height = m.TileHeight;
             SetLeft(Plug, m.JackWidth / 2 - FlowMetrics.Plug / 2);
             SetTop(Plug, m.Thru - FlowMetrics.Plug / 2);
-            name.FontSize = m.Dual && m.Compact ? 9.5 : 10;
+            name.FontSize = 10;
             name.Measure(Size.Infinity);
             SetLeft(name, output ? m.JackWidth - name.DesiredSize.Width : 0);
             SetTop(name, m.Thru + 14);
@@ -1068,62 +1091,48 @@ internal sealed class SignalFlowView : Grid
 
     static string Signed(int value) => value > 0 ? $"+{value}" : value < 0 ? $"−{-value}" : "0";
 
-    /// <summary>Padding 8 8 0 22 (19 / 4 at the sides in compact, 6 4 0 17 simplified); the lines never wrap or clip (white-space: nowrap).</summary>
-    static (double Left, double Right) MixPads(FlowMetrics m) => (m.Low ? 17 : m.Compact ? 19 : 22, m.Low || m.Compact ? 4 : 8);
+    /// <summary>Padding 8 8 0 22; the lines never wrap or clip (white-space: nowrap).</summary>
+    const double MixPadLeft = 22, MixPadRight = 8;
 
-    /// <summary>"MEZCLA A/B": kept at every zoom (main-fidelity L8), tighter in the simplified and compact boxes.</summary>
-    static TextBlock MixCaption(FlowMetrics m) => new()
+    static TextBlock MixCaption() => new()
     {
-        Text = MacText.T("MEZCLA A/B"), FontSize = m.Low || m.Compact ? 9.5 : 10.5, LineHeight = 13, FontWeight = FontWeight.Bold, LetterSpacing = m.Low || m.Compact ? 0.4 : 0.9,
+        Text = MacText.T("MEZCLA A/B"), FontSize = 10.5, LineHeight = 13, FontWeight = FontWeight.Bold, LetterSpacing = 0.9,
         Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Left,
     };
-
-    /// <summary>The simplified and compact mix boxes are never narrower than their caption and paddings; the roomy one keeps the artboard's 122.</summary>
-    static FlowMetrics FitMixCaption(FlowMetrics m)
-    {
-        if (!m.Dual || !(m.Low || m.Compact)) return m;
-        var caption = MixCaption(m);
-        caption.Measure(Size.Infinity);
-        var (left, right) = MixPads(m);
-        return m with { MixWidth = Math.Max(m.MixWidth, Math.Ceiling(caption.DesiredSize.Width) + left + right + 2) };
-    }
 
     /// <summary>The mix box (.mix): where lanes A and B meet. BLEND with its bar, ALIGN and the phase of B; "A" and "B" mark the two ports.</summary>
     Control MixControl(FlowMetrics m)
     {
-        bool low = m.Low;
         string blend = $"{routing.Blend:0}", align = "ALIGN " + Signed(routing.Align);
         string phase = routing.InvertB ? MacText.T("Fase B invertida") : MacText.T("Fase B normal");
         mixText = $"{MacText.T("MEZCLA A/B")} BLEND {blend} ALIGN {routing.Align} {phase}";
         TextBlock Line(string text) => new() { Text = text, FontSize = 10.5, LineHeight = 13, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap };
         var lines = new StackPanel();
-        lines.Children.Add(MixCaption(m));
-        var big = new StackPanel { Orientation = low ? Orientation.Vertical : Orientation.Horizontal, Margin = low ? new Thickness(0, 0, 0, 5) : new Thickness(0, 3, 0, 6) };
-        big.Children.Add(new TextBlock { Text = "BLEND", FontSize = low ? 10 : 12, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, low ? 0 : 1.5) });
-        big.Children.Add(new TextBlock { Text = blend, FontSize = low ? 15 : 16, FontWeight = FontWeight.ExtraBold, Foreground = UiTheme.Text, Margin = new Thickness(low ? 0 : 3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Bottom });
+        lines.Children.Add(MixCaption());
+        var big = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 6) };
+        big.Children.Add(new TextBlock { Text = "BLEND", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1.5) });
+        big.Children.Add(new TextBlock { Text = blend, FontSize = 16, FontWeight = FontWeight.ExtraBold, Foreground = UiTheme.Text, Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Bottom });
         lines.Children.Add(big);
         var bar = new Grid { Height = 4, Margin = new Thickness(0, 0, 0, 3), ClipToBounds = false };
         bar.Children.Add(new Border { Background = UiTheme.Line2, CornerRadius = new CornerRadius(2) });
-        var (padLeft, padRight) = MixPads(m);
-        double inner = m.MixWidth - 2 - padLeft - padRight;
+        double inner = m.MixWidth - 2 - MixPadLeft - MixPadRight;
         bar.Width = inner;
         bar.HorizontalAlignment = HorizontalAlignment.Left;
         bar.Children.Add(new Border { Width = 4, Height = 10, CornerRadius = new CornerRadius(2), Background = UiTheme.Text, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(Math.Round(inner * Math.Clamp(routing.Blend, 0, 100) / 100) - 2, -3, 0, -3) });
         lines.Children.Add(bar);
-        if (!low)
         {
             var ab = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             ab.Children.Add(new TextBlock { Text = "A", FontSize = 9.5, LineHeight = 13, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Left });
             ab.Children.Add(new TextBlock { Text = "B", FontSize = 9.5, LineHeight = 13, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Right });
             lines.Children.Add(ab);
-            lines.Children.Add(Line(m.Compact ? align : align + " " + MacText.T("muestras")));
+            lines.Children.Add(Line(align + " " + MacText.T("muestras")));
             lines.Children.Add(Line(phase));
         }
         var content = new Grid { ClipToBounds = false };
         var free = new Canvas { Children = { lines } };
         lines.MinWidth = inner;
-        Canvas.SetLeft(lines, padLeft);
-        Canvas.SetTop(lines, low ? 6 : 8);
+        Canvas.SetLeft(lines, MixPadLeft);
+        Canvas.SetTop(lines, 8);
         content.Children.Add(free);
         // "A" and "B" next to the ports: 28 % and 72 % of the height, where the lane cables arrive.
         var ports = new Canvas { IsHitTestVisible = false };
@@ -1131,7 +1140,7 @@ internal sealed class SignalFlowView : Grid
         {
             var port = new TextBlock { Text = letter, FontSize = 10, FontWeight = FontWeight.ExtraBold, Foreground = UiTheme.Text };
             port.Measure(Size.Infinity);
-            Canvas.SetLeft(port, (low ? 5 : 7) - 1);
+            Canvas.SetLeft(port, 7 - 1);
             Canvas.SetTop(port, Math.Round(m.MixHeight * at) - 1 - port.DesiredSize.Height / 2);
             ports.Children.Add(port);
         }
@@ -1154,7 +1163,7 @@ internal sealed class SignalFlowView : Grid
         {
             Name = "Loop" + label, Width = item.Box.Width, Height = 20, Background = UiTheme.Surface2, BorderBrush = UiTheme.Cable, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10),
             Cursor = new Cursor(StandardCursorType.Hand),
-            Child = new TextBlock { Text = label, FontSize = m.Compact ? 8.5 : 9, FontWeight = FontWeight.ExtraBold, LetterSpacing = m.Compact ? 0.1 : 0.4, Foreground = UiTheme.Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            Child = new TextBlock { Text = label, FontSize = 9, FontWeight = FontWeight.ExtraBold, LetterSpacing = 0.4, Foreground = UiTheme.Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
         Canvas.SetLeft(pill, item.Box.X);
         Canvas.SetTop(pill, item.Box.Y + m.Thru - 10);
@@ -1163,6 +1172,7 @@ internal sealed class SignalFlowView : Grid
         pill.PointerPressed += async (_, e) =>
         {
             if (!e.GetCurrentPoint(pill).Properties.IsLeftButtonPressed) return;
+            e.Handled = true; // a drag of the pill, not a pan of the canvas
             var transfer = new DataTransfer();
             transfer.Add(DataTransferItem.CreateText($"loop:{label}"));
             await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
@@ -1199,33 +1209,112 @@ internal sealed class SignalFlowView : Grid
         }
     }
 
-    internal void ZoomIn() => SetZoom(ZoomPercent + ZoomStep);
-    internal void ZoomOut() => SetZoom(ZoomPercent - ZoomStep);
-    /// <summary>"Ajustar": 100 % is, by definition, the chain fitted to the width of the stage.</summary>
-    internal void ZoomToFit() => SetZoom(100, say: true);
-    internal bool FitPressed => ZoomPercent == 100;
-
-    void SetZoom(int percent, bool say = false)
+    /// <summary>To the next multiple of 10 (a fitted 73 % goes to 80 %).</summary>
+    internal void ZoomIn() => SetZoom((ZoomPercent / ZoomStep + 1) * ZoomStep);
+    /// <summary>To the previous multiple of 10 (a fitted 73 % goes to 70 %).</summary>
+    internal void ZoomOut() => SetZoom((ZoomPercent + ZoomStep - 1) / ZoomStep * ZoomStep - ZoomStep);
+    /// <summary>"Ajustar": the largest zoom (50 %-150 %) that shows the whole stage, centred.</summary>
+    internal void ZoomToFit()
     {
-        int zoom = Math.Clamp(percent, MinZoom, MaxZoom);
-        if (zoom == ZoomPercent && !say) return;
-        ApplyZoom(zoom);
-        // The editor rebuilds the flow and steps it back to the zoom it had before showing it: only a zoom the user sees is reported.
-        if (TopLevel.GetTopLevel(this) is null) return;
-        string detail = zoom == 100 ? MacText.T(", ajustada al ancho") : "";
-        ShowMessage(MacText.T("Zoom de la ruta") + $": {zoom} %{detail}.");
+        Fit();
+        if (TopLevel.GetTopLevel(this) is not null)
+            ShowMessage(MacText.T("Zoom de la ruta") + $": {ZoomPercent} %" + MacText.T(", ajustada al ancho") + ".");
+    }
+    /// <summary>Pressed while the stage is fitted ("Ajustar"); any other zoom releases it.</summary>
+    internal bool FitPressed => fitted;
+
+    void Fit()
+    {
+        var area = viewport.Bounds.Size;
+        fitted = true;
+        if (area.Width <= 0 || area.Height <= 0 || plan.Width <= 0) { refit = true; FitLook(); return; }
+        refit = false;
+        double scale = autoHeight ? area.Width / plan.Width : Math.Min(area.Width / plan.Width, area.Height / plan.Height);
+        ApplyZoom(Math.Clamp((int)Math.Floor(scale * 100 + 1e-6), MinZoom, MaxZoom), null);
+        // Centred: when even 50 % is bigger than the area, the view shows the middle of the stage.
+        Layout();
+        ScrollTo(new Vector((viewport.Extent.Width - viewport.Viewport.Width) / 2, (viewport.Extent.Height - viewport.Viewport.Height) / 2));
+        Remember();
     }
 
-    void ApplyZoom(int zoom)
+    /// <param name="anchor">A point of the viewport that keeps showing the same point of the stage (the pointer); the centre when null.</param>
+    void SetZoom(int percent, Point? anchor = null, bool say = false)
     {
+        int zoom = Math.Clamp(percent, MinZoom, MaxZoom);
+        bool wasFitted = fitted;
+        fitted = false;
+        if (zoom == ZoomPercent && !say)
+        {
+            if (wasFitted) { FitLook(); Remember(); }
+            return;
+        }
+        ApplyZoom(zoom, anchor ?? new Point(viewport.Bounds.Width / 2, viewport.Bounds.Height / 2));
+        // The editor rebuilds the flow and steps it back to the zoom it had before showing it: only a zoom the user sees is reported.
+        if (TopLevel.GetTopLevel(this) is null) return;
+        ShowMessage(MacText.T("Zoom de la ruta") + $": {zoom} %.");
+    }
+
+    void ApplyZoom(int zoom, Point? anchor)
+    {
+        // The stage point under the anchor, before the scale changes.
+        Point? fixedPoint = anchor is { } at && TopLevel.GetTopLevel(this) is not null && viewport.Bounds.Width > 0 ? viewport.TranslatePoint(at, stage) : null;
         ZoomPercent = zoom;
         zoomLabel.Text = $"{zoom} %";
         zoomOutButton.IsEnabled = zoom > MinZoom;
         zoomInButton.IsEnabled = zoom < MaxZoom;
-        // Artboard .zb.fit[aria-pressed="true"]: pressed while the chain is fitted.
-        fitButton.Background = FitPressed ? UiTheme.Surface3 : UiTheme.Surface2;
-        fitButton.BorderBrush = FitPressed ? UiTheme.Text2 : UiTheme.Line2;
-        Relayout();
+        zoomBox.LayoutTransform = new ScaleTransform(Scale, Scale);
+        FitLook();
+        if (fixedPoint is { } point && anchor is { } screen)
+        {
+            Layout();
+            if (stage.TranslatePoint(point, stageHost) is { } now) ScrollTo(new Vector(now.X - screen.X, now.Y - screen.Y));
+        }
+        Remember();
+    }
+
+    /// <summary>Artboard .zb.fit[aria-pressed="true"]: pressed while the stage is fitted.</summary>
+    void FitLook()
+    {
+        fitButton.Background = fitted ? UiTheme.Surface3 : UiTheme.Surface2;
+        fitButton.BorderBrush = fitted ? UiTheme.Text2 : UiTheme.Line2;
+    }
+
+    /// <summary>Lays the canvas out now, so the scroll extent matches the new scale before the view is moved.</summary>
+    void Layout()
+    {
+        adjusting = true;
+        try { viewport.UpdateLayout(); }
+        finally { adjusting = false; }
+    }
+
+    /// <summary>Scrolls (pans) the canvas, kept inside the scaled stage.</summary>
+    void ScrollTo(Vector offset)
+    {
+        double maxX = Math.Max(0, viewport.Extent.Width - viewport.Viewport.Width), maxY = Math.Max(0, viewport.Extent.Height - viewport.Viewport.Height);
+        viewport.Offset = new Vector(Math.Clamp(offset.X, 0, maxX), Math.Clamp(offset.Y, 0, maxY));
+    }
+
+    /// <summary>After a layout: a kept pan is restored once the stage has its size, a fitted stage is fitted again to a new area.</summary>
+    void Settle()
+    {
+        if (adjusting || viewport.Bounds.Width <= 0 || viewport.Extent.Width <= 0) return;
+        if (refit)
+        {
+            pendingOffset = null;
+            Fit();
+            return;
+        }
+        if (pendingOffset is not { } offset) return;
+        pendingOffset = null;
+        ScrollTo(offset);
+        Remember();
+    }
+
+    /// <summary>Keeps the view for the next redraw of the flow in this session.</summary>
+    void Remember()
+    {
+        if (pendingOffset is not null || TopLevel.GetTopLevel(this) is not { } top) return;
+        sessions.AddOrUpdate(top, new ViewState(ZoomPercent, viewport.Offset, fitted));
     }
 
     /// <summary>Marks the blocks the selected scene changes (amber border and a badge with the scene); an empty set clears the marks.</summary>

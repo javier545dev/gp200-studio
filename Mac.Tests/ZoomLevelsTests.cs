@@ -6,26 +6,25 @@ using Xunit;
 
 namespace Gp200.Replica;
 
-/// <summary>odd/tasks/main-fidelity.md L8: the flow stays readable at every zoom from 60 % to 150 %, serial and dual.</summary>
+/// <summary>odd/tasks/main-fidelity.md L8/L9: the flow keeps every detail at every zoom from 50 % to 150 %, serial and dual (the stage is scaled, never simplified).</summary>
 [Collection("UiLanguage")]
 public sealed class ZoomLevelsTests
 {
     static readonly byte[] All = Enumerable.Range(0, 11).Select(i => (byte)i).ToArray();
-    static readonly int[] Zooms = [60, 80, 100, 150];
+    static readonly int[] Zooms = [50, 60, 80, 100, 150];
     const string LongName = "Guitar EQ 1 with a very long model name";
 
     static FlowRouting Serial => new(All, [], [], [], false, 50, 0, false, null);
     static FlowRouting DualWithBlocks => new(All[..7], [7], [8, 9], [10], true, 50, 0, false, null);
     static FlowRouting DualEmptyLanes => new(All[..4], [], [], All[4..], true, 50, 0, false, null);
 
-    static (Window Host, SignalFlowView Flow) Show(FlowRouting routing, bool compact = false)
+    static (Window Host, SignalFlowView Flow) Show(FlowRouting routing, double width = 1800)
     {
         MacText.SetLanguage("es", persist: false);
         var tiles = Enumerable.Range(0, 11).Select(m => (new ChainBlock((byte)m, m == 8 ? LongName : PresetDocument.Modules[m], false, m != 2), $"Gain {m}\nLevel {m}"));
         var flow = new SignalFlowView(tiles, routing);
-        var host = new Window { Width = 1800, Height = 900, Content = flow };
+        var host = new Window { Width = width, Height = 900, Content = flow };
         host.Show();
-        flow.Compact = compact;
         host.UpdateLayout();
         return (host, flow);
     }
@@ -38,13 +37,14 @@ public sealed class ZoomLevelsTests
         host.UpdateLayout();
     }
 
-    static IEnumerable<(string What, FlowRouting Routing, bool Compact)> Layouts()
+    /// <summary>Each routing in a wide and a narrow window: the stage is the same in both.</summary>
+    static IEnumerable<(string What, FlowRouting Routing, double Width)> Layouts()
     {
-        foreach (bool compact in new[] { false, true })
+        foreach (double width in new[] { 1800d, 1100d })
         {
-            yield return ($"serial{(compact ? " compact" : "")}", Serial, compact);
-            yield return ($"dual{(compact ? " compact" : "")}", DualWithBlocks, compact);
-            yield return ($"dual empty lanes{(compact ? " compact" : "")}", DualEmptyLanes, compact);
+            yield return ($"serial at {width}", Serial, width);
+            yield return ($"dual at {width}", DualWithBlocks, width);
+            yield return ($"dual empty lanes at {width}", DualEmptyLanes, width);
         }
     }
 
@@ -53,9 +53,9 @@ public sealed class ZoomLevelsTests
     [AvaloniaFact]
     public void Block_numbers_are_shown_at_every_zoom()
     {
-        foreach (var (what, routing, compact) in Layouts())
+        foreach (var (what, routing, width) in Layouts())
         {
-            var (host, flow) = Show(routing, compact);
+            var (host, flow) = Show(routing, width);
             foreach (int zoom in Zooms)
             {
                 ZoomTo(host, flow, zoom);
@@ -67,12 +67,11 @@ public sealed class ZoomLevelsTests
     }
 
     [AvaloniaFact]
-    public void Value_summaries_are_shown_at_every_zoom_with_a_scaled_font_of_at_least_9_px()
+    public void Value_summaries_are_shown_at_every_zoom_and_scale_with_the_stage()
     {
-        foreach (var (what, routing, compact) in Layouts())
+        foreach (var (what, routing, width) in Layouts())
         {
-            var (host, flow) = Show(routing, compact);
-            double previous = 0;
+            var (host, flow) = Show(routing, width);
             foreach (int zoom in Zooms)
             {
                 ZoomTo(host, flow, zoom);
@@ -82,15 +81,14 @@ public sealed class ZoomLevelsTests
                     var summary = flow.SummaryBlockFor(tile.Module);
                     Assert.True(summary.IsEffectivelyVisible, $"{what} {zoom} %: summary of {tile.Caption} hidden");
                     Assert.True(summary.Bounds.Height > 0, $"{what} {zoom} %: summary of {tile.Caption} has no height");
-                    Assert.True(summary.FontSize >= 9, $"{what} {zoom} %: summary font {summary.FontSize}");
-                    // Two summary lines plus the 5 px pad fit in the room given to them.
+                    // The stage keeps the approved 10.5 px on 13 px lines; the zoom scales the whole picture.
+                    Assert.Equal(10.5, summary.FontSize);
                     Assert.True(5 + 2 * summary.LineHeight <= flow.Metrics.SummaryHeight, $"{what} {zoom} %: summary lines cut");
+                    var top = summary.TranslatePoint(default, host)!.Value;
+                    var bottom = summary.TranslatePoint(new Point(0, summary.Bounds.Height), host)!.Value;
+                    Assert.Equal(summary.Bounds.Height * zoom / 100.0, bottom.Y - top.Y, 3);
                 }
-                double font = flow.SummaryBlockFor(0).FontSize;
-                Assert.True(font >= previous, $"{what}: summary font shrinks from {previous} to {font} at {zoom} %");
-                previous = font;
             }
-            Assert.True(flow.SummaryBlockFor(0).FontSize > 9, $"{what}: the summary font does not scale with the zoom");
             host.Close();
         }
     }
@@ -98,9 +96,9 @@ public sealed class ZoomLevelsTests
     [AvaloniaFact]
     public void Tile_names_stay_on_one_line_with_an_ellipsis_and_the_full_name_in_the_tooltip()
     {
-        foreach (var (what, routing, compact) in Layouts())
+        foreach (var (what, routing, width) in Layouts())
         {
-            var (host, flow) = Show(routing, compact);
+            var (host, flow) = Show(routing, width);
             foreach (int zoom in Zooms)
             {
                 ZoomTo(host, flow, zoom);
@@ -124,9 +122,9 @@ public sealed class ZoomLevelsTests
     {
         MacText.SetLanguage("en", persist: false);
         Assert.Equal("Empty branch · drag a block here", MacText.T("Rama vacía · arrastra un bloque aquí"));
-        foreach (bool compact in new[] { false, true })
+        foreach (double width in new[] { 1800d, 1100d })
         {
-            var (host, flow) = Show(DualEmptyLanes, compact);
+            var (host, flow) = Show(DualEmptyLanes, width);
             foreach (int zoom in Zooms)
             {
                 ZoomTo(host, flow, zoom);
@@ -134,7 +132,7 @@ public sealed class ZoomLevelsTests
                 Assert.Equal(2, zones.Count);
                 foreach (var zone in zones)
                 {
-                    string what = $"{(compact ? "compact " : "")}{zoom} %";
+                    string what = $"{width} {zoom} %";
                     var box = InStage(flow, zone);
                     Assert.True(box.Height >= flow.Metrics.TileHeight, $"{what}: empty lane {box.Height} tall");
                     var text = zone.GetVisualDescendants().OfType<TextBlock>().Single();
@@ -165,22 +163,18 @@ public sealed class ZoomLevelsTests
     public void The_mix_box_keeps_its_caption_at_every_zoom()
     {
         foreach (var routing in new[] { DualWithBlocks, DualEmptyLanes })
-            foreach (bool compact in new[] { false, true })
+            foreach (double width in new[] { 1800d, 1100d })
             {
-                var (host, flow) = Show(routing, compact);
+                var (host, flow) = Show(routing, width);
                 foreach (int zoom in Zooms)
                 {
                     ZoomTo(host, flow, zoom);
                     var mix = host.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "MixBox");
                     var caption = mix.GetVisualDescendants().OfType<TextBlock>().SingleOrDefault(t => t.Text == "MEZCLA A/B");
-                    Assert.True(caption is { IsEffectivelyVisible: true }, $"{(compact ? "compact " : "")}{zoom} %: no MEZCLA A/B");
+                    Assert.True(caption is { IsEffectivelyVisible: true }, $"{width} {zoom} %: no MEZCLA A/B");
                     var box = InStage(flow, mix);
                     var text = InStage(flow, caption!);
                     Assert.True(caption!.Bounds.Height > 0 && text.Top >= box.Top && text.Bottom <= box.Bottom, $"{zoom} %: caption {text} outside the mix box {box}");
-                    // The simplified and compact boxes are sized from the measured caption; the roomy one keeps the artboard's 122
-                    // (the real system font fits there, the headless test font is wider).
-                    if (zoom < FlowMetrics.LowZoom || compact)
-                        Assert.True(box.Contains(text), $"{(compact ? "compact " : "")}{zoom} %: caption {text} ({caption!.DesiredSize}) leaves the mix box {box}");
                 }
                 host.Close();
             }
@@ -189,9 +183,9 @@ public sealed class ZoomLevelsTests
     [AvaloniaFact]
     public void Cables_stay_continuous_at_60_80_100_and_150_percent()
     {
-        foreach (var (what, routing, compact) in Layouts())
+        foreach (var (what, routing, width) in Layouts())
         {
-            var (host, flow) = Show(routing, compact);
+            var (host, flow) = Show(routing, width);
             foreach (int zoom in Zooms)
             {
                 ZoomTo(host, flow, zoom);

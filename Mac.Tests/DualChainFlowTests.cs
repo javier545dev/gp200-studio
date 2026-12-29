@@ -127,11 +127,10 @@ public sealed class DualChainFlowTests
     public void Dual_chain_uses_the_tighter_lane_measures()
     {
         var (host, flow) = Show(Dual(new FxLoop(Parallel: false, SendGroup: 0, SendPos: 5, ReturnGroup: 0, ReturnPos: 5)));
-        flow.Compact = false;
         host.UpdateLayout();
         var m = flow.Metrics;
         Assert.Equal((104d, 72d, 44d, 13d), (m.TileHeight, m.Thru, m.SummaryHeight, m.Tile.NameSize));
-        Assert.InRange(m.TileWidth, 60, 100);
+        Assert.Equal(100, m.TileWidth);
         Assert.Equal(new Avalonia.Size(122, 124), flow.MixBox.Size);
         // Lane = label 18 + tile 104 + summary 44 + 4, 12 px apart; the common row sits half way.
         Assert.Equal(18 + 104 + 44 + 4 + 12, flow.TileTop(8) - flow.TileTop(7), 0.5);
@@ -235,10 +234,10 @@ public sealed class DualChainFlowTests
     [AvaloniaFact]
     public void Dual_tiles_show_the_block_number_in_the_caption_like_the_serial_chain()
     {
-        foreach (bool compact in new[] { false, true })
+        foreach (double width in new[] { 1100d, 1800d })
         {
             var (host, flow) = Show(Dual());
-            flow.Compact = compact;
+            host.Width = width;
             host.UpdateLayout();
             foreach (var tile in flow.Tiles)
                 Assert.Equal($"{tile.Module + 1:00} {PresetDocument.Modules[tile.Module]}", tile.SlotText);
@@ -283,9 +282,8 @@ public sealed class DualChainFlowTests
             // Auto height: the flow gets all the height it asks for, as the editor's Auto row does.
             var host = new Window { Width = compact ? 1150 : 1800, Height = 900, Content = new StackPanel { Children = { flow } } };
             host.Show();
-            flow.Compact = compact;
             host.UpdateLayout();
-            while (flow.ZoomPercent > FlowMetrics.LowZoom) { flow.ZoomOut(); host.UpdateLayout(); }
+            while (flow.ZoomPercent > SignalFlowView.MinZoom) { flow.ZoomOut(); host.UpdateLayout(); }
             for (; ; flow.ZoomIn(), host.UpdateLayout())
             {
                 var legend = flow.Children[2];

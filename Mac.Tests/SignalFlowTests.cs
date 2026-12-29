@@ -65,21 +65,21 @@ public sealed class SignalFlowTests
     }
 
     [AvaloniaFact]
-    public void Zoom_steps_between_60_and_150_percent_and_fit_puts_the_whole_chain_in_view()
+    public void Zoom_steps_between_50_and_150_percent_and_fit_puts_the_whole_chain_in_view()
     {
         var (window, flow) = Open();
         int start = flow.ZoomPercent;
-        Assert.Equal(100, start); // 100 % is "the chain fits the width": nothing to fit on open
+        Assert.Equal(100, start); // the stage opens at its own size (main-fidelity L9)
         flow.ZoomIn();
         Assert.Equal(Math.Min(start + 10, 150), flow.ZoomPercent);
         for (int i = 0; i < 20; i++) flow.ZoomIn();
         Assert.Equal(150, flow.ZoomPercent);
         for (int i = 0; i < 20; i++) flow.ZoomOut();
-        Assert.Equal(60, flow.ZoomPercent);
+        Assert.Equal(50, flow.ZoomPercent);
 
         flow.ZoomToFit();
         window.UpdateLayout();
-        Assert.Equal(100, flow.ZoomPercent);
+        Assert.True(flow.FitPressed);
         Assert.True(flow.ContentWidth <= flow.ViewportWidth + 1, $"{flow.ContentWidth} vs {flow.ViewportWidth}");
         window.Close();
     }
@@ -96,11 +96,11 @@ public sealed class SignalFlowTests
     }
 
     [AvaloniaFact]
-    public void The_chain_fits_the_view_at_100_percent_and_cables_are_straight()
+    public void At_100_percent_the_stage_is_drawn_at_its_own_size_and_cables_are_straight()
     {
         var (window, flow) = Open();
         Assert.Equal(100, flow.ZoomPercent);
-        Assert.True(flow.ContentWidth <= flow.ViewportWidth + 1, $"{flow.ContentWidth} vs {flow.ViewportWidth}");
+        Assert.Equal(flow.StageSize.Width, flow.ContentWidth);
         Assert.All(flow.Cables, c => Assert.Equal(c.From.Y, c.To.Y, 1));
         window.Close();
     }
@@ -247,7 +247,7 @@ public sealed class SignalFlowTests
     {
         var (window, flow) = Open();
         for (int i = 0; i < 20; i++) flow.ZoomOut();
-        for (int zoom = 60; zoom <= 150; zoom += 10)
+        for (int zoom = 50; zoom <= 150; zoom += 10)
         {
             Assert.Equal(zoom, flow.ZoomPercent);
             window.UpdateLayout();
@@ -261,47 +261,38 @@ public sealed class SignalFlowTests
     }
 
     [AvaloniaFact]
-    public void Zoom_recomputes_the_measures_instead_of_scaling_the_stage()
+    public void Zoom_scales_the_stage_and_keeps_its_measures()
     {
         var (window, flow) = Open();
-        Assert.Empty(flow.GetVisualDescendants().OfType<LayoutTransformControl>());
-        Assert.All(flow.GetVisualDescendants(), v => Assert.False(v.RenderTransform is Avalonia.Media.ScaleTransform));
-        // 100 %: tiles are as wide as the stage allows, up to 112, and 128 tall with the port line at 87.
+        var scaler = Assert.Single(flow.GetVisualDescendants().OfType<LayoutTransformControl>());
+        // 100 %: the approved serial tile, 112 x 128 with the port line at 87, whatever the window.
         var m = flow.Metrics;
-        Assert.InRange(m.TileWidth, 60, 112);
-        Assert.Equal(128, m.TileHeight);
-        Assert.Equal(87, m.Thru);
-        Assert.All(flow.Tiles, t => Assert.Equal(new Avalonia.Size(m.TileWidth, 128), t.Bounds.Size));
-        double fit = m.TileWidth;
-        Assert.True(flow.ContentWidth > flow.ViewportWidth - (flow.Tiles.Count + 1) - 1 || fit == 112, "the chain uses the width");
-
-        for (int i = 0; i < 5; i++) flow.ZoomIn(); // 150 %
-        window.UpdateLayout();
-        Assert.InRange(flow.Metrics.TileWidth, Math.Floor(fit * 1.5) - 1, Math.Ceiling((fit + 1) * 1.5));
-        Assert.Equal(160, flow.Metrics.TileHeight);          // 128 x (1 + .5 x .5)
-        Assert.Equal(109, flow.Metrics.Thru);                // round(160 x 87 / 128)
-        Assert.True(flow.ContentWidth > flow.ViewportWidth);  // above 100 % the stage scrolls sideways
-
-        for (int i = 0; i < 9; i++) flow.ZoomOut(); // 60 %
-        window.UpdateLayout();
-        Assert.Equal(Math.Max(60, Math.Floor(fit * 0.6)), flow.Metrics.TileWidth);
-        Assert.Equal(87, flow.Metrics.TileHeight);           // round(128 x (1 - .4 x .8))
-        Assert.True(flow.Metrics.SummaryHeight >= 5 + 3 * flow.Metrics.SummaryLine); // the summary stays at every zoom (main-fidelity L8)
-        Assert.Equal(9, flow.Metrics.SummaryFont);          // max(9, 10.5 x .6)
+        Assert.Equal((112d, 128d, 87d, 48d), (m.TileWidth, m.TileHeight, m.Thru, m.SummaryHeight));
+        Assert.All(flow.Tiles, t => Assert.Equal(new Avalonia.Size(112, 128), t.Bounds.Size));
+        foreach (int steps in new[] { 5, -9 })
+        {
+            for (int i = 0; i < Math.Abs(steps); i++) { if (steps > 0) flow.ZoomIn(); else flow.ZoomOut(); }
+            window.UpdateLayout();
+            Assert.Same(m, flow.Metrics);
+            Assert.All(flow.Tiles, t => Assert.Equal(new Avalonia.Size(112, 128), t.Bounds.Size));
+            Assert.Equal(flow.Scale, scaler.LayoutTransform!.Value.M11, 6);
+        }
+        Assert.Equal(60, flow.ZoomPercent);
         window.Close();
     }
 
     [AvaloniaFact]
-    public void Compact_uses_the_small_size_set()
+    public void The_roomy_size_set_is_used_at_every_window_width()
     {
-        var (window, flow) = Open();
-        flow.Compact = false;
-        Assert.Equal((10d, 40d, 15d, 8d), (flow.Metrics.Gap, flow.Metrics.JackWidth, flow.Metrics.Tile.NameSize, flow.Metrics.Tile.SidePad));
-        flow.Compact = true;
-        Assert.Equal((8d, 32d, 13d, 6d), (flow.Metrics.Gap, flow.Metrics.JackWidth, flow.Metrics.Tile.NameSize, flow.Metrics.Tile.SidePad));
-        window.UpdateLayout();
-        AssertRunsAreContinuous(flow, "serial compact");
-        window.Close();
+        foreach (double width in new[] { 1000d, 1440d, 2200d })
+        {
+            var (window, flow) = Open();
+            window.Width = width;
+            window.UpdateLayout();
+            Assert.Equal((10d, 40d, 15d, 8d), (flow.Metrics.Gap, flow.Metrics.JackWidth, flow.Metrics.Tile.NameSize, flow.Metrics.Tile.SidePad));
+            AssertRunsAreContinuous(flow, $"serial at {width}");
+            window.Close();
+        }
     }
 
     [AvaloniaFact]
@@ -346,7 +337,7 @@ public sealed class SignalFlowTests
         var (window, flow) = Open();
         Assert.DoesNotContain("+", Texts(flow));
         Assert.DoesNotContain("−", Texts(flow));
-        Assert.True(flow.FitPressed);
+        Assert.False(flow.FitPressed); // 100 % is the stage's own size, not a fit
         flow.ZoomOut();
         Assert.False(flow.FitPressed);
         Assert.Equal("Zoom de la ruta: 90 %.", flow.Message);
@@ -354,8 +345,10 @@ public sealed class SignalFlowTests
         flow.ZoomOut();
         Assert.Equal("Zoom de la ruta: 70 %.", flow.Message); // blocks keep every detail at every zoom (L8)
         flow.ZoomToFit();
-        Assert.Equal("Zoom de la ruta: 100 %, ajustada al ancho.", flow.Message);
+        Assert.Equal($"Zoom de la ruta: {flow.ZoomPercent} %, ajustada al ancho.", flow.Message);
         Assert.True(flow.FitPressed);
+        flow.ZoomIn();
+        Assert.False(flow.FitPressed);
         window.Close();
     }
     [AvaloniaFact]
