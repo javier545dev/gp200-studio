@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace Gp200.Replica;
@@ -13,14 +15,15 @@ public sealed class FirmwareWindowTests : IDisposable
 
     const string Listing = """[{"name":"GP200_Custom_0.8.5.html","type":"file"},{"name":"GP200_Custom_0.8.4_R1.html","type":"file"}]""";
 
-    sealed class Host(string folder) : IFirmwareHost
+    sealed class Host(string folder, bool rateLimited = false) : IFirmwareHost
     {
         public string? BackupResult { get; set; } = "/tmp/backup-1";
         public int Backups { get; private set; }
         public List<string> Launched { get; } = [];
         public string Page { get; set; } = "<!DOCTYPE html><html><body>patcher</body></html>";
         public UpdateChecker Updates { get; } = new(
-            (uri, _) => Task.FromResult(uri.Host == "api.github.com" ? (uri.ToString().Contains("contents") ? Listing : "[]") : ""),
+            (uri, _) => rateLimited ? throw new HttpRequestException("Response status code does not indicate success: 403 (rate limit exceeded).")
+                : Task.FromResult(uri.Host == "api.github.com" ? (uri.ToString().Contains("contents") ? Listing : "[]") : ""),
             Path.Combine(folder, "updates.json"), () => DateTime.UtcNow);
         public string PedalState => "No conectada";
         public string DownloadRoot => Path.Combine(folder, "GP200 Firmware");
@@ -33,10 +36,10 @@ public sealed class FirmwareWindowTests : IDisposable
     static T Named<T>(Window window, string name) where T : Control =>
         window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
-    static async Task<(FirmwareWindow Window, Host Host)> Open(string folder)
+    static async Task<(FirmwareWindow Window, Host Host)> Open(string folder, bool rateLimited = false)
     {
         MacText.SetLanguage("es", persist: false);
-        var host = new Host(folder);
+        var host = new Host(folder, rateLimited);
         var window = new FirmwareWindow(host);
         window.Show();
         await window.Loaded;
@@ -113,10 +116,12 @@ public sealed class FirmwareWindowTests : IDisposable
     public async Task Marking_the_install_records_the_version()
     {
         var (window, host) = await Open(folder);
-        Assert.Equal("Sin marcar (esta app está hecha para Custom 0.8.4 R1)", Named<TextBlock>(window, "FirmwareInstalled").Text);
+        Assert.Equal("Sin marcar", Named<TextBlock>(window, "FirmwareInstalled").Text);
+        Assert.Equal("Esta app está hecha para Custom 0.8.4 R1", Named<TextBlock>(window, "FirmwareTarget").Text);
         Named<CheckBox>(window, "HaveBackup").IsChecked = true;
         Named<Button>(window, "MarkInstalled").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal("Custom 0.8.5", Named<TextBlock>(window, "FirmwareInstalled").Text);
+        Assert.False(Named<TextBlock>(window, "FirmwareTarget").IsVisible);
         Assert.Equal("Custom 0.8.5", host.Updates.MarkedFirmware!.Label);
         window.Close();
     }
@@ -125,7 +130,10 @@ public sealed class FirmwareWindowTests : IDisposable
     public async Task The_automatic_check_switch_is_saved_and_reported()
     {
         var (window, host) = await Open(folder);
-        var toggle = Named<CheckBox>(window, "AutoCheck");
+        var toggle = Named<ToggleButton>(window, "AutoCheck");
+        Assert.Contains("toggle", toggle.Classes);
+        Assert.IsNotType<CheckBox>(toggle);
+        Assert.Equal("Buscar versiones nuevas automáticamente", toggle.Content);
         Assert.True(toggle.IsChecked);
         bool? reported = null;
         window.AutoCheckChanged += on => reported = on;
@@ -145,10 +153,128 @@ public sealed class FirmwareWindowTests : IDisposable
         Assert.IsAssignableFrom<AreaWindow>(window);
         Assert.Equal("Instalar firmware Custom", window.Title);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FirmwareStatus");
-        // Installing with Valeton's software is the main action; the assistant has no destructive action.
-        Assert.Contains("primary", Named<Button>(window, "OpenValeton").Classes);
+        // The amber button follows the current step (fable-review-areas.md U5); no destructive action.
+        Assert.Contains("primary", Named<Button>(window, "BackupButton").Classes);
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
         Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        window.Close();
+    }
+
+    static string[] Texts(Control root) => root.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+
+    // odd/tasks/fable-review-areas.md 2.7 (U1, U3, U4, U6, U8, U9, U10): header, notice, versions card, one step list, footer.
+    [AvaloniaFact]
+    public async Task Firmware_is_a_versions_card_and_one_list_of_four_steps()
+    {
+        var (window, _) = await Open(folder);
+        Assert.Equal("Firmware", Named<TextBlock>(window, "AreaTitle").Text);
+        Assert.Equal("Guía para instalar el firmware Custom", Named<TextBlock>(window, "AreaSubtitle").Text);
+        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
+        Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        Assert.Equal(660, window.Width);
+        Assert.Equal(720, window.Height);
+
+        // Header: plain "Check now" with the read icon (14 px).
+        var check = Named<Button>(window, "CheckFirmware");
+        Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b == check);
+        Assert.DoesNotContain("primary", check.Classes);
+        Assert.Equal(14, check.GetLogicalDescendants().OfType<Viewbox>().Single().Width);
+        Assert.Contains("Buscar ahora", Texts(check));
+
+        // U8: scrolling body with the kit gutters; U9: the intro is a notice.
+        Assert.NotNull(Named<ScrollViewer>(window, "AreaScroll"));
+        var notice = Named<Border>(window, "FirmwareNotice");
+        Assert.Equal(new Avalonia.CornerRadius(7), notice.CornerRadius);
+        Assert.Equal("Esta app nunca escribe firmware. Lo instala el software oficial de Valeton, así que un error aquí no puede inutilizar la pedalera.", Texts(notice).Single());
+
+        // U3, U6: unnumbered VERSIONS card, keys without colon, 11.5 tx2, width 150.
+        var texts = Texts(window);
+        Assert.Contains("VERSIONES", texts);
+        Assert.DoesNotContain(texts, t => t.StartsWith("1. ", StringComparison.Ordinal) || t.EndsWith(':'));
+        foreach (var key in new[] { "Pedalera", "Instalado", "Última versión Custom" })
+        {
+            var block = window.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == key);
+            Assert.Equal(11.5, block.FontSize);
+            Assert.Equal(UiTheme.Text2, block.Foreground);
+            Assert.Equal(150, block.Width);
+        }
+        Assert.Equal("No conectada", Named<TextBlock>(window, "FirmwarePedal").Text);
+
+        // U4: one step list (a table panel) with four rows, each with badge, title, text and its button on the row.
+        var steps = Named<Border>(window, "FirmwareSteps");
+        Assert.Equal(new Avalonia.Thickness(0), steps.Padding);
+        Assert.True(steps.ClipToBounds);
+        string[] titles = ["Respaldar", "Conseguir el firmware de Valeton", "Generar el .bin Custom", "Instalar"];
+        string[] buttons = ["BackupButton", "ValetonPage", "DownloadPatcher", "OpenValeton"];
+        string[] labels = ["Respaldar 256 presets", "Abrir página de descargas", "Abrir generador", "Descargar software de Valeton"];
+        for (int i = 0; i < 4; i++)
+        {
+            var row = Named<Grid>(window, $"FirmwareStep{i + 1}");
+            Assert.Contains(row.GetLogicalAncestors(), a => a == steps);
+            var badge = Named<Border>(window, $"FirmwareBadge{i + 1}");
+            Assert.Equal(20, badge.Width);
+            Assert.Equal(20, badge.Height);
+            Assert.Contains((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Texts(badge));
+            Assert.Contains(titles[i], Texts(row));
+            var button = Named<Button>(window, buttons[i]);
+            Assert.Contains(row.GetLogicalDescendants(), c => c == button);
+            Assert.Contains(labels[i], Texts(button).Append(button.Content as string ?? ""));
+        }
+        Assert.Equal(14, Named<Button>(window, "BackupButton").GetLogicalDescendants().OfType<Viewbox>().Single().Width);
+        Assert.Contains(Named<Grid>(window, "FirmwareStep1").GetLogicalDescendants().OfType<Control>(), c => c.Name == "HaveBackup");
+
+        // U10: footer with the guide (ghost) on the left and "Mark as installed" (plain) on the right.
+        var footer = Named<Border>(window, "AreaFooter");
+        Assert.True(footer.IsVisible);
+        var guide = Named<Button>(window, "FirmwareGuide");
+        Assert.Contains("ghost", guide.Classes);
+        Assert.Equal("Guía de Goaltoday", guide.Content);
+        var mark = Named<Button>(window, "MarkInstalled");
+        Assert.Equal("Marcar como instalado", mark.Content);
+        Assert.DoesNotContain("primary", mark.Classes);
+        Assert.Contains(footer.GetLogicalDescendants().OfType<Button>(), b => b == guide);
+        Assert.Contains(footer.GetLogicalDescendants().OfType<Button>(), b => b == mark);
+        window.Close();
+    }
+
+    // U5: one amber button, on the current step; done steps get a live badge, the current one an accent badge.
+    [AvaloniaFact]
+    public async Task The_amber_button_follows_the_current_step()
+    {
+        var (window, _) = await Open(folder);
+        string[] buttons = ["BackupButton", "ValetonPage", "DownloadPatcher", "OpenValeton"];
+        void Current(int step)
+        {
+            for (int i = 0; i < 4; i++)
+                Assert.Equal(i == step, Named<Button>(window, buttons[i]).Classes.Contains("primary"));
+            Assert.Single(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("primary"));
+            for (int i = 0; i < 4; i++)
+            {
+                var badge = Named<Border>(window, $"FirmwareBadge{i + 1}");
+                if (i < step) Assert.Equal(UiTheme.Live, badge.BorderBrush);
+                else if (i == step) Assert.Equal(UiTheme.Accent, badge.Background);
+                else Assert.Equal(UiTheme.Line2, badge.BorderBrush);
+            }
+        }
+        Current(0);
+        Named<CheckBox>(window, "HaveBackup").IsChecked = true;
+        Current(1);
+        Named<Button>(window, "ValetonPage").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Current(2);
+        Named<Button>(window, "DownloadPatcher").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await window.Idle();
+        Current(3);
+        window.Close();
+    }
+
+    // U2: a failed check never prints the exception text; it is an error line.
+    [AvaloniaFact]
+    public async Task A_failed_check_shows_a_plain_message()
+    {
+        var (window, _) = await Open(folder, rateLimited: true);
+        var status = Named<TextBlock>(window, "FirmwareStatus");
+        Assert.Equal("No se pudo buscar actualizaciones (límite de consultas). Inténtalo más tarde.", status.Text);
+        Assert.Equal(UiTheme.Danger, status.Foreground);
         window.Close();
     }
 }

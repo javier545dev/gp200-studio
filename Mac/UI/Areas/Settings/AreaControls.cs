@@ -20,32 +20,46 @@ internal static class AreaControls
         Name = name, FontSize = 12, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 8),
     };
 
+    /// <summary>A button; its text is centred by the kit styles and its place is decided by the container.</summary>
     internal static Button Action(string name, string text, bool primary = false)
     {
-        var button = new Button { Name = name, Content = text, HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new Button { Name = name, Content = text };
         return primary ? AreaKit.Primary(button) : button;
     }
 
+    /// <summary>
+    /// A setting row (fable-review-areas.md G6): 32 high, label on the left (12.5 tx2), control right-aligned. Rows in one
+    /// card are separated by <see cref="Divide"/>.
+    /// </summary>
     internal static DockPanel Row(string title, Control control, double labelWidth = 180)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 2) };
+        var row = new DockPanel { Height = 32 };
         var label = new TextBlock { Text = title, Width = labelWidth, FontSize = 12.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         DockPanel.SetDock(label, Dock.Left);
         row.Children.Add(label);
+        control.HorizontalAlignment = HorizontalAlignment.Right;
+        control.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(control);
         return row;
     }
 
-    internal static ComboBox Combo(string name, IEnumerable<string> options, int index, double width = 220) => new()
+    /// <summary>Puts a 1 px line rule between the rows of a card (G6).</summary>
+    internal static void Divide(Panel rows)
     {
-        Name = name, ItemsSource = options.ToArray(), SelectedIndex = index, Width = width, HorizontalAlignment = HorizontalAlignment.Left,
+        for (int i = rows.Children.Count - 1; i > 0; i--)
+            rows.Children.Insert(i, new Border { Height = 1, Background = UiTheme.Line });
+    }
+
+    internal static ComboBox Combo(string name, IEnumerable<string> options, int index, double width = 200) => new()
+    {
+        Name = name, ItemsSource = options.ToArray(), SelectedIndex = index, Width = width,
     };
 
     /// <summary>
     /// A choice bound to a device value. An unknown value (outside <paramref name="options"/>) is shown and preserved, never
     /// rewritten; picking another option calls <paramref name="changed"/> with the device value (index + minimum).
     /// </summary>
-    internal static DockPanel Choice(string name, string title, IReadOnlyList<string> options, int current, int minimum, Action<int> changed, double labelWidth = 180, double width = 220)
+    internal static DockPanel Choice(string name, string title, IReadOnlyList<string> options, int current, int minimum, Action<int> changed, double labelWidth = 180, double width = 200)
     {
         int index = current - minimum;
         bool known = index >= 0 && index < options.Count;
@@ -74,7 +88,7 @@ internal static class AreaControls
     {
         var box = new TextBox
         {
-            Name = name, Text = current.ToString("G9", CultureInfo.CurrentCulture), Width = 110, HorizontalAlignment = HorizontalAlignment.Left,
+            Name = name, Text = current.ToString("G9", CultureInfo.CurrentCulture), Width = 88,
         };
         string shown = box.Text;
         void Commit()
@@ -97,12 +111,13 @@ internal static class AreaControls
             Commit();
         };
         box.LostFocus += (_, _) => Commit();
+        // The range sits on the left of the field (11 tx3), so the field keeps the right edge of the row.
         var host = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        host.Children.Add(box);
         host.Children.Add(new TextBlock
         {
-            Text = string.Create(CultureInfo.CurrentCulture, $"{min} … {max}"), FontSize = 11.5, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center,
+            Text = string.Create(CultureInfo.CurrentCulture, $"{min} … {max}"), FontSize = 11, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center,
         });
+        host.Children.Add(box);
         Avalonia.Automation.AutomationProperties.SetName(box, title);
         return Row(title, host);
     }

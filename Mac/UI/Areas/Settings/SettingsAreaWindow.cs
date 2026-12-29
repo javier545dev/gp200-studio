@@ -25,10 +25,17 @@ internal interface ISettingsHost
 
 internal sealed class SettingsAreaWindow : AreaWindow
 {
+    // Navigation rows (fable-review-areas.md 2.9): the device groups, the MIDI reference, a rule, then Language.
+    const int DeviceGroups = 5, MidiList = 5, Rule = 6, Language = 7;
+
     readonly ISettingsHost host;
-    readonly TabControl tabs = NavigationTabs();
+    readonly ListBox nav = new() { Name = "SettingsNav" };
+    readonly Grid pages = new() { Name = "SettingsPages" };
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
-    readonly Button read = AreaControls.Action("ReadSettings", "", primary: true);
+    readonly Button read = AreaKit.IconButton(AreaKit.ReadIcon, "", "ReadSettings");
+    readonly Control?[] page = new Control?[Language + 1];
+    Control? empty;
+    Button? readEmpty;
     DeviceSettings? state;
     bool busy;
     Task pending = Task.CompletedTask;
@@ -37,97 +44,108 @@ internal sealed class SettingsAreaWindow : AreaWindow
     internal Task Idle() => pending;
 
     internal SettingsAreaWindow(ISettingsHost host)
-        : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200; cada cambio se confirma y se verifica."), 900, 640)
+        : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640, Icons.Settings)
     {
         this.host = host;
         AddHeaderAction(read);
-        Body = tabs;
+        FullBleed();
+        Body = Layout();
         UseStatus(status);
+        read.Click += (_, _) => pending = ReadAsync(MacText.T("Estado leído; cada cambio pide confirmación antes de enviarse."));
+        nav.SelectionChanged += (_, _) => ShowPage();
         Localize();
-        status.Text = MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.");
-        read.Click += (_, _) => pending = Work(async () => { state = await host.ReadAsync(); Render(); return MacText.T("Estado leído; cada cambio pide confirmación antes de enviarse."); });
+        Say(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales."));
         Opened += (_, _) => pending = Work(async () => { state = await host.ReadAsync(); Render(); return MacText.T("Ajustes leídos de GP-200."); });
         Closing += (_, e) =>
         {
             if (!busy) return;
             e.Cancel = true;
-            status.Text = MacText.T("Espera a que termine la lectura o verificación en curso.");
+            Say(MacText.T("Espera a que termine la lectura o verificación en curso."));
         };
     }
+
+    Task ReadAsync(string done) => Work(async () => { state = await host.ReadAsync(); Render(); return done; });
+
+    /// <summary>Navigation pane (200, s1, right line, padding 0 8) and the detail area.</summary>
+    Control Layout()
+    {
+        nav.FontSize = 12.5;
+        nav.FontWeight = Avalonia.Media.FontWeight.SemiBold;
+        nav.Foreground = UiTheme.Text2;
+        ScrollViewer.SetHorizontalScrollBarVisibility(nav, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+        var pane = new Border
+        {
+            Name = "SettingsNavPane", Child = nav, Background = UiTheme.Surface1, BorderBrush = UiTheme.Line,
+            BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(0, 8),
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*") };
+        grid.Children.Add(pane);
+        Grid.SetColumn(pages, 1);
+        grid.Children.Add(pages);
+        return grid;
+    }
+
+    void Say(string text, bool error = false) => SetStatus(text, error);
 
     void Localize()
     {
         Title = MacText.T("GP-200 · Ajustes"); // window list name; the header shows the short title
         if (this.GetLogicalDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "AreaTitle") is { } heading) heading.Text = MacText.T("Ajustes");
-        SetSubtitle(MacText.T("Ajustes globales de la GP-200; cada cambio se confirma y se verifica."));
-        read.Content = MacText.T("Leer GP-200");
+        SetSubtitle(MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."));
+        if (read.Content is StackPanel content && content.Children.OfType<TextBlock>().FirstOrDefault() is { } label) label.Text = MacText.T("Leer GP-200");
+        Avalonia.Automation.AutomationProperties.SetName(read, MacText.T("Leer GP-200"));
+        int selected = Math.Max(nav.SelectedIndex, 0);
+        nav.Items.Clear();
+        string[] labels = ["General", MacText.T("EXP / Footswitch externo"), MacText.T("EQ global"), "MIDI", MacText.T("Ritmos"), MacText.T("Lista MIDI")];
+        foreach (var text in labels) nav.Items.Add(new ListBoxItem { Content = text });
+        nav.Items.Add(new ListBoxItem
+        {
+            Content = new Border { Height = 1, Background = UiTheme.Line, Margin = new Thickness(12, 6) },
+            IsEnabled = false, Focusable = false, Height = 13, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+        });
+        nav.Items.Add(new ListBoxItem { Content = MacText.T("Idioma") });
         ShowConnection();
         Render();
+        nav.SelectedIndex = selected == Rule ? 0 : selected;
     }
 
-    void ShowConnection() => SetChip(host.Connected ? MacText.T("Conectada") : MacText.T("No conectada"), host.Connected);
-
-    /// <summary>Left navigation with the prototype's tab look: s3 when selected with a 2 px bar in tx, line2 frame.</summary>
-    static TabControl NavigationTabs()
+    void ShowConnection()
     {
-        var tabs = new TabControl { Name = "SettingsTabs", TabStripPlacement = Dock.Left, Padding = new Thickness(0) };
-        var r = tabs.Resources;
-        r["TabItemHeaderBackgroundUnselected"] = Avalonia.Media.Brushes.Transparent;
-        r["TabItemHeaderBackgroundUnselectedPointerOver"] = UiTheme.Surface2;
-        r["TabItemHeaderBackgroundUnselectedPressed"] = UiTheme.Surface2;
-        r["TabItemHeaderBackgroundSelected"] = UiTheme.Surface3;
-        r["TabItemHeaderBackgroundSelectedPointerOver"] = UiTheme.Surface3;
-        r["TabItemHeaderBackgroundSelectedPressed"] = UiTheme.Surface3;
-        r["TabItemHeaderBackgroundDisabled"] = Avalonia.Media.Brushes.Transparent;
-        r["TabItemHeaderForegroundUnselected"] = UiTheme.Text2;
-        r["TabItemHeaderForegroundUnselectedPointerOver"] = UiTheme.Text;
-        r["TabItemHeaderForegroundUnselectedPressed"] = UiTheme.Text;
-        r["TabItemHeaderForegroundSelected"] = UiTheme.Text;
-        r["TabItemHeaderForegroundSelectedPointerOver"] = UiTheme.Text;
-        r["TabItemHeaderForegroundSelectedPressed"] = UiTheme.Text;
-        r["TabItemHeaderForegroundDisabled"] = UiTheme.Text3;
-        r["TabItemHeaderSelectedPipeFill"] = UiTheme.Text;
-        r["TabItemHeaderFontSize"] = 12.5;
-        r["TabItemHeaderThemeFontWeight"] = Avalonia.Media.FontWeight.SemiBold;
-        r["TabItemHeaderMargin"] = new Thickness(12, 0);
-        tabs.Styles.Add(new Style(x => x.OfType<TabItem>())
-        {
-            Setters =
-            {
-                new Setter(Layoutable.MinHeightProperty, 32.0),
-                new Setter(Layoutable.MinWidthProperty, 190.0),
-                new Setter(Avalonia.Controls.Primitives.TemplatedControl.PaddingProperty, new Thickness(12, 0)),
-                new Setter(Avalonia.Controls.Primitives.TemplatedControl.BorderBrushProperty, UiTheme.Line2),
-                new Setter(Avalonia.Controls.Primitives.TemplatedControl.BorderThicknessProperty, new Thickness(0, 0, 0, 1)),
-                new Setter(Layoutable.MarginProperty, new Thickness(0)),
-            },
-        });
-        tabs.Styles.Add(new Style(x => x.OfType<TabItem>().Template().OfType<Border>().Name("PART_SelectedPipe"))
-        {
-            Setters = { new Setter(Layoutable.WidthProperty, 2.0) },
-        });
-        return tabs;
+        SetConnection(host.Connected);
+        if (readEmpty is not null) readEmpty.IsEnabled = host.Connected && !busy;
+    }
+
+    /// <summary>Shows the page of the selected row; a device group not read yet shows the empty state.</summary>
+    void ShowPage()
+    {
+        int selected = nav.SelectedIndex;
+        if (selected == Rule) { nav.SelectedIndex = Language; return; }
+        bool unread = state is null && selected is >= 0 and < DeviceGroups;
+        if (empty is not null) empty.IsVisible = unread;
+        for (int i = 0; i < page.Length; i++)
+            if (page[i] is { } p) p.IsVisible = i == selected && !unread;
     }
 
     async Task Work(Func<Task<string>> action)
     {
         if (busy) return;
-        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { status.Text = refusal; return; }
+        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Say(refusal); return; }
         busy = true;
-        read.IsEnabled = tabs.IsEnabled = false;
-        status.Text = MacText.T("Comunicando con GP-200…");
-        try { status.Text = await action(); }
+        read.IsEnabled = nav.IsEnabled = pages.IsEnabled = false;
+        if (readEmpty is not null) readEmpty.IsEnabled = false;
+        Say(MacText.T("Comunicando con GP-200…"));
+        try { Say(await action()); }
         catch (Exception ex)
         {
             // As upstream: after a failure the shown state is no longer trusted until it is read again.
             state = null;
             Render();
-            status.Text = ex.Message;
+            Say(ex.Message, error: true);
         }
         finally
         {
             busy = false;
-            read.IsEnabled = tabs.IsEnabled = true;
+            read.IsEnabled = nav.IsEnabled = pages.IsEnabled = true;
             ShowConnection();
         }
     }
@@ -136,52 +154,59 @@ internal sealed class SettingsAreaWindow : AreaWindow
 
     async Task Apply(Func<DeviceSettingChange> make)
     {
-        await Task.Yield(); // leave the control's change event before the tabs are rebuilt
+        await Task.Yield(); // leave the control's change event before the pages are rebuilt
         if (busy) return;
-        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Render(); status.Text = refusal; return; }
+        if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Render(); Say(refusal); return; }
         DeviceSettingChange change;
         try { change = make(); }
-        catch (ArgumentOutOfRangeException ex) { Render(); status.Text = ex.Message; return; }
-        if (!await host.ConfirmAsync(AreaControls.Confirm(change.Description))) { Render(); status.Text = AreaControls.Cancelled; return; }
+        catch (ArgumentOutOfRangeException ex) { Render(); Say(ex.Message, error: true); return; }
+        if (!await host.ConfirmAsync(AreaControls.Confirm(change.Description))) { Render(); Say(AreaControls.Cancelled); return; }
         await Work(async () => { state = await host.ApplyAsync(change); Render(); return MacText.T("Verificado: ") + change.Description; });
     }
 
-    void Reject(string message) => status.Text = message;
+    void Reject(string message) => Say(message, error: true);
 
-    StackPanel Tab(string title)
+    /// <summary>A detail page with the ScrollBody rules: padding 16,16,0,16 and a 16 px gutter right of the content.</summary>
+    StackPanel Page(int index)
     {
-        var panel = new StackPanel { Spacing = 14, Margin = new Thickness(16, 0, 4, 4) };
-        tabs.Items.Add(new TabItem
+        var column = new StackPanel { Spacing = 16, Margin = new Thickness(0, 0, 16, 0) };
+        var host = new Border
         {
-            Header = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis },
-            Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto },
-        });
-        return panel;
+            Padding = new Thickness(16, 16, 0, 16),
+            Child = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
+        };
+        page[index] = host;
+        pages.Children.Add(host);
+        return column;
     }
 
-    /// <summary>A capital-titled card in <paramref name="tab"/>; returns the card's row stack.</summary>
+    /// <summary>A capital-titled card in <paramref name="tab"/>; returns the card's row stack (rows divided after Render).</summary>
     static StackPanel Group(StackPanel tab, string title)
     {
-        var rows = new StackPanel { Spacing = 2 };
-        tab.Children.Add(AreaKit.Section(title, rows));
+        var rows = new StackPanel();
+        var section = (StackPanel)AreaKit.Section(title, rows);
+        ((Border)section.Children[1]).Padding = new Thickness(12, 4);
+        tab.Children.Add(section);
         return rows;
     }
 
     void Render()
     {
-        int selected = tabs.SelectedIndex;
-        tabs.Items.Clear();
+        pages.Children.Clear();
+        Array.Clear(page);
+        var cards = new List<StackPanel>();
+        StackPanel Card(StackPanel tab, string title) { var rows = Group(tab, title); cards.Add(rows); return rows; }
         if (state is { } s)
         {
-            var general = Tab("General");
-            Globals(Group(general, MacText.T("Entrada / salida")), s, [2, 1, 3, 4]);
-            Globals(Group(general, MacText.T("Audio USB")), s, [5, 6, 7, 8, 9]);
-            Globals(Group(general, "Auto Cab Match"), s, [36]);
-            Globals(Group(general, MacText.T("Pantalla del equipo")), s, [40]);
+            var general = Page(0);
+            Globals(Card(general, MacText.T("Entrada / salida")), s, [2, 1, 3, 4]);
+            Globals(Card(general, MacText.T("Audio USB")), s, [5, 6, 7, 8, 9]);
+            Globals(Card(general, "Auto Cab Match"), s, [36]);
+            Globals(Card(general, MacText.T("Pantalla del equipo")), s, [40]);
 
             string externalTitle = MacText.T("EXP / Footswitch externo");
-            var externalTab = Tab(externalTitle);
-            var external = Group(externalTab, externalTitle);
+            var externalTab = Page(1);
+            var external = Card(externalTab, externalTitle);
             Globals(external, s, [12]);
             if (s.Global(12) > 0)
             {
@@ -190,42 +215,49 @@ internal sealed class SettingsAreaWindow : AreaWindow
             }
             externalTab.Children.Add(AreaKit.Hint(MacText.T("Las asignaciones de los footswitch del equipo están en el área Footswitch.")));
 
-            string eqTitle = MacText.T("EQ global");
-            var eq = Group(Tab(eqTitle), eqTitle);
+            var eq = Card(Page(2), MacText.T("EQ global"));
             Globals(eq, s, [30]);
             foreach (var item in DeviceSettings.Equalizer)
                 eq.Children.Add(AreaControls.Number($"Eq{item.Selector}", UiText.T(item.Name), s.Eq(item.Selector), item.Minimum, item.Maximum, false,
                     v => Request(() => DeviceSettings.SetEq(item.Selector, v)), Reject));
 
-            var midi = Tab("MIDI");
-            Globals(Group(midi, MacText.T("Entrada MIDI")), s, [14, 15, 16]);
-            Globals(Group(midi, MacText.T("Salida MIDI")), s, [17, 18]);
-            Globals(Group(midi, MacText.T("Reloj MIDI")), s, [19, 20, 21]);
+            var midi = Page(3);
+            Globals(Card(midi, MacText.T("Entrada MIDI")), s, [14, 15, 16]);
+            Globals(Card(midi, MacText.T("Salida MIDI")), s, [17, 18]);
+            Globals(Card(midi, MacText.T("Reloj MIDI")), s, [19, 20, 21]);
             midi.Children.Add(AreaKit.Hint(MacText.T("Omni recibe en todos los canales. DIN Only, USB Only y External usan reloj externo; en esos modos TAP Tempo no controla el tempo. Clock Out habilita la salida de reloj del equipo.")));
 
-            string drumTitle = MacText.T("Ritmos");
-            var drumTab = Tab(drumTitle);
-            var drum = Group(drumTab, drumTitle);
+            var drumTab = Page(4);
+            var drum = Card(drumTab, MacText.T("Ritmos"));
             drum.Children.Add(AreaControls.Choice("DrumPattern", MacText.T("Patrón"), DeviceSettings.DrumPatterns, s.Drum(0), 0, v => Request(() => DeviceSettings.SetDrum(0, v))));
             drum.Children.Add(AreaControls.Number("DrumVolume", MacText.T("Volumen"), s.Drum(1), 0, 100, true, v => Request(() => DeviceSettings.SetDrum(1, (int)v)), Reject));
             drum.Children.Add(AreaControls.Number("DrumTempo", MacText.T("Tempo en BPM"), s.Drum(2), 40, 250, true, v => Request(() => DeviceSettings.SetDrum(2, (int)v)), Reject));
-            var play = AreaControls.Action("DrumPlay", s.DrumPlaying ? MacText.T("Parar ritmo") : MacText.T("Reproducir ritmo"));
             bool playing = s.DrumPlaying;
+            var play = AreaKit.IconButton(playing ? AreaKit.StopIcon : AreaKit.PlayIcon, playing ? MacText.T("Parar ritmo") : MacText.T("Reproducir ritmo"), "DrumPlay");
             play.Click += (_, _) => Request(() => DeviceSettings.SetDrumPlaying(!playing));
-            var playRow = AreaKit.Actions(right: true, play);
-            playRow.Margin = new Thickness(0, 10, 0, 0);
+            var playRow = new DockPanel { Height = 40 };
+            play.HorizontalAlignment = HorizontalAlignment.Right;
+            play.VerticalAlignment = VerticalAlignment.Center;
+            playRow.Children.Add(play);
             drum.Children.Add(playRow);
             drumTab.Children.Add(AreaKit.Hint(MacText.T("El editor de patrones está en el área Batería.")));
-
-            MidiReference(Tab(MacText.T("Lista MIDI")));
         }
         else
         {
-            var empty = Group(Tab(MacText.T("Ajustes")), MacText.T("Ajustes"));
-            empty.Children.Add(AreaKit.Hint(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.")));
+            readEmpty = AreaKit.Primary(new Button { Name = "ReadSettingsEmpty", Content = MacText.T("Leer GP-200") });
+            readEmpty.Click += (_, _) => pending = ReadAsync(MacText.T("Estado leído; cada cambio pide confirmación antes de enviarse."));
+            var text = host.Connected ? MacText.T("Lee la GP-200 para ver y cambiar este grupo.") : MacText.T("Conecta la GP-200 por USB para ver y cambiar este grupo.");
+            var view = (StackPanel)AreaKit.Empty(Icons.Settings, MacText.T("Ajustes no leídos"), text, readEmpty);
+            view.Name = "SettingsEmpty";
+            empty = view;
+            pages.Children.Add(view);
         }
-        LanguageTab(Tab(MacText.T("Idioma")));
-        tabs.SelectedIndex = Math.Clamp(selected, 0, tabs.Items.Count - 1);
+        if (state is not null) { empty = null; readEmpty = null; }
+        MidiReference(Page(MidiList));
+        LanguagePage(Page(Language), Card);
+        foreach (var rows in cards) AreaControls.Divide(rows);
+        ShowConnection();
+        ShowPage();
     }
 
     void Globals(StackPanel panel, DeviceSettings s, int[] selectors)
@@ -243,7 +275,7 @@ internal sealed class SettingsAreaWindow : AreaWindow
         }
     }
 
-    void LanguageTab(StackPanel panel)
+    void LanguagePage(StackPanel panel, Func<StackPanel, string, StackPanel> card)
     {
         var language = AreaControls.Combo("SettingsLanguage", ["English", "Español"], UiText.Language == "en" ? 0 : 1, 180);
         language.SelectionChanged += (_, _) =>
@@ -252,11 +284,8 @@ internal sealed class SettingsAreaWindow : AreaWindow
             if (language.SelectedIndex < 0 || chosen == UiText.Language) return;
             pending = SwitchLanguage(chosen);
         };
-        var card = Group(panel, MacText.T("Idioma"));
-        card.Children.Add(AreaControls.Row(MacText.T("Idioma del editor"), language));
-        var hint = AreaKit.Hint(MacText.T("Es el mismo cambio que el botón ES/EN de la ventana principal: se guarda y se aplica al momento."));
-        hint.Margin = new Thickness(0, 8, 0, 0);
-        card.Children.Add(hint);
+        card(panel, MacText.T("Idioma")).Children.Add(AreaControls.Row(MacText.T("Idioma del editor"), language));
+        panel.Children.Add(AreaKit.Hint(MacText.T("Es el mismo cambio que el botón ES/EN de la ventana principal: se guarda y se aplica al momento.")));
     }
 
     async Task SwitchLanguage(string language)
@@ -266,12 +295,12 @@ internal sealed class SettingsAreaWindow : AreaWindow
         {
             host.SetLanguage(language);
             Localize();
-            status.Text = MacText.T("Idioma cambiado.");
+            Say(MacText.T("Idioma cambiado."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             Render();
-            status.Text = ex.Message;
+            Say(ex.Message, error: true);
         }
     }
 
