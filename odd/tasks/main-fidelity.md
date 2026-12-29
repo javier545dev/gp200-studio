@@ -53,3 +53,11 @@ not part of the app.
   "Unsaved" chip). Still different: rail icons are text glyphs (artboard uses drawn icons), a long tile name such as
   "Guitar EQ 1" wraps at fit zoom, the drop target lacks the dashed "SOLTAR" outline, scene chips in the inspector do
   not move the scene bar (hook suggested by T1). Tests: Mac 216/216, Ai 61/61, Core 12/12, 0 warnings.
+- **L3** (user, 2026-12-28): "revisa esos dise;os con fable que propusiste y pasalos al app que creamos nada esta
+  coherente con el dise;o, botones con texto no centrado, iconos mas peque;os de lo normal. la barra inferior no
+  permite hacer resize y la parte de la cadena no se parece, el menu de escenas y su selector esta mal colocado la
+  barra izquiera tampoco esta bien"
+- **L4** (parent): previous pass judged "close" from downscaled screenshots; not enough. New method: artboard and app
+  captured at the same 1480x923 size at 2x, cropped per region (`/tmp/gp200-fable/`), and Fable (author of the design)
+  reviews them with the HTML and the code, writing an exact per-region change list (`/tmp/gp200-fable/REVIEW.md`).
+  Added spec **S9**: the lower panel (inspector) is resizable with the artboard's grip between flow and inspector.
