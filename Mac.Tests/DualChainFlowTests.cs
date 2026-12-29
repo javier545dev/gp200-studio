@@ -309,4 +309,19 @@ public sealed class DualChainFlowTests
             host.Close();
         }
     }
+
+    [AvaloniaFact]
+    public void The_mix_box_lines_up_with_the_blocks_tops()
+    {
+        foreach (var routing in new[] { Dual(), Dual(b: []), new FlowRouting(All[..4], [], [], All[4..], true, 50, 0, false, null) })
+        {
+            var (host, flow) = Show(routing);
+            var mix = host.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "MixBox");
+            var tile = flow.Tiles.First(t => t.Module == 0);
+            double mixTop = mix.TranslatePoint(new Avalonia.Point(0, 0), flow)!.Value.Y;
+            double tileTop = tile.TranslatePoint(new Avalonia.Point(0, 0), flow)!.Value.Y;
+            Assert.Equal(tileTop, mixTop, 1);
+            host.Close();
+        }
+    }
 }

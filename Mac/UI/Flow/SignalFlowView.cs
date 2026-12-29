@@ -645,7 +645,7 @@ internal sealed class SignalFlowView : Grid
             p.LaneA = new Rect(lanesLeft, top, lanesRight - lanesLeft, m.LaneHeight);
             p.LaneB = new Rect(lanesLeft, top + m.LaneHeight + FlowMetrics.LaneGap, lanesRight - lanesLeft, m.LaneHeight);
             x = lanesRight + m.Merge + m.Gap;
-            p.Mix = new Rect(x, Math.Round(common + m.Thru - m.MixHeight / 2), m.MixWidth, m.MixHeight);
+            p.Mix = new Rect(x, common, m.MixWidth, m.MixHeight); // top aligned with the blocks (artboard); out port stays on the cable
             x += m.MixWidth;
             Row(3, common);
         }
