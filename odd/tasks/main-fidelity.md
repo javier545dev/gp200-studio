@@ -78,3 +78,8 @@ not part of the app.
   clicking a block tile (not dragging) opens a popup anchored to it with the models of that block's type, grouped by
   sub-category when the catalog has it, a search box, the current model marked; picking one changes the model like the
   inspector selector, which opens the same picker.
+- **L8** (user, 2026-12-29, screenshot /tmp/gp200-fable/zoom60.jpg): "mira lo que pasa al ponerle zoom de 60". At 60 %
+  the app applies the artboard's low-zoom rules (.zlow: no block numbers, no summaries, small names, no mix caption);
+  with dual lanes empty it looks broken. Decision (parent): readable at every zoom: numbers and summaries always shown
+  (scaled), names never wrap (ellipsis), empty lanes keep a readable box "Rama vacía · arrastra un bloque aquí" with
+  the dashed line stopping at the box edges, mix box keeps "MEZCLA A/B".
