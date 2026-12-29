@@ -423,7 +423,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                     meteredFlow?.SetUsbAudio(false);
                 }))).ContinueWith(started => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    if (usbMeter != meter) return;
+                    if (usbMeter != meter) { meter.Dispose(); return; } // superseded or disconnected meanwhile
                     if (started.IsCompletedSuccessfully && started.Result) meteredFlow?.SetUsbAudio(true);
                     else { usbMeter = null; meter.Dispose(); meteredFlow?.SetUsbAudio(false); }
                 }));

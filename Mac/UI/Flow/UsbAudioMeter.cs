@@ -18,6 +18,16 @@ internal sealed class UsbAudioMeter : IDisposable
     static readonly Regex DeviceLine = new(@"\[(\d+)\]\s+(.+?)\s*(?:\[uid:[^\]]*\])?\s*$", RegexOptions.CultureInvariant | RegexOptions.Multiline);
     Process? process;
     CancellationTokenSource? cancel;
+    readonly object gate = new();
+    bool disposed;
+    readonly Func<string?> listDevices;
+    readonly Func<ProcessStartInfo, Process?> launch;
+
+    internal UsbAudioMeter(Func<string?>? listDevices = null, Func<ProcessStartInfo, Process?>? launch = null)
+    {
+        this.listDevices = listDevices ?? (() => Run("-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", ""));
+        this.launch = launch ?? Process.Start;
+    }
 
     /// <summary>Index of the GP-200 in the audio section of `ffmpeg -f avfoundation -list_devices true -i ""`.</summary>
     internal static int? FindDevice(string listing)
@@ -71,14 +81,19 @@ internal sealed class UsbAudioMeter : IDisposable
     /// <summary>Starts capturing the GP-200 audio input; returns false (and reports nothing) when it is not present.</summary>
     internal bool Start(Action<double, double> onLevels, Action? onEnded = null)
     {
-        if (Run("-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "") is not { } listing || FindDevice(listing) is not int device)
+        if (listDevices() is not { } listing || FindDevice(listing) is not int device)
             return false;
         var info = new ProcessStartInfo(Gp200.Ai.Audio.AudioAnalysis.FfmpegPath) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", $":{device}", "-ac", "2", "-ar", $"{Rate}", "-f", "f32le", "-" })
             info.ArgumentList.Add(a);
-        process = Process.Start(info);
-        if (process is null) return false;
-        cancel = new CancellationTokenSource();
+        // Start runs off the UI thread: a disconnect (Dispose) during the listing must win, never leave a capture behind.
+        lock (gate)
+        {
+            if (disposed) return false;
+            process = launch(info);
+            if (process is null) return false;
+            cancel = new CancellationTokenSource();
+        }
         var token = cancel.Token;
         var stdout = process.StandardOutput.BaseStream;
         _ = process.StandardError.ReadToEndAsync(); // drained so a chatty ffmpeg never blocks
@@ -109,10 +124,15 @@ internal sealed class UsbAudioMeter : IDisposable
 
     public void Dispose()
     {
-        cancel?.Cancel();
-        try { if (process is { HasExited: false }) process.Kill(); }
-        catch (InvalidOperationException) { /* already gone */ }
-        process?.Dispose();
+        lock (gate)
+        {
+            if (disposed) return;
+            disposed = true;
+            cancel?.Cancel();
+            try { if (process is { HasExited: false }) process.Kill(); }
+            catch (InvalidOperationException) { /* already gone */ }
+            process?.Dispose();
+        }
     }
 }
 

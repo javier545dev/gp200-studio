@@ -66,4 +66,16 @@ public sealed class LevelMeterTests
         Assert.True(meter.LeftFill > meter.RightFill);
         Assert.InRange(meter.LeftFill, 0, 1);
     }
+
+    [Fact]
+    public void A_disconnect_during_device_listing_never_starts_the_capture()
+    {
+        int launched = 0;
+        UsbAudioMeter? meter = null;
+        meter = new UsbAudioMeter(
+            listDevices: () => { meter!.Dispose(); return "[x] AVFoundation audio devices:\n[x] [1] GP-200\n"; },
+            launch: _ => { launched++; return null; });
+        Assert.False(meter.Start((_, _) => { }));
+        Assert.Equal(0, launched);
+    }
 }
