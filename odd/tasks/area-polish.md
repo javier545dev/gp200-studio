@@ -33,3 +33,10 @@ Ajustes) work but look like plain Fluent dialogs. Give them the visual language 
 
 - **L1** (user, 2026-12-28): "necesito que pulas todas esas vistas viendo lo que hicimos en la preview que me distes
   del prototipo"
+- **L2** (T1 89449ac; T2 2180ae0, T3 f270944, T4 f8fc6bf, T5 27e4128; merged up to c690a63): all 9 area windows derive
+  from `AreaWindow` and use `AreaKit` (header with chip and header actions, capital sections in cards, captions,
+  primary/danger buttons, empty-state texts, status bar). Each worker added one structural test per window seen
+  failing first; no existing test changed except LanguageTests' same-in-both list ("Footswitches"). The T5 worker's
+  process ended before its tests finished (it backgrounded them), leaving the work uncommitted: the parent ran the
+  build/tests, fixed the missing translation and committed. Screenshots of all 9 windows taken in the running app
+  (S5). Mac.Tests 189/189, 0 warnings.
