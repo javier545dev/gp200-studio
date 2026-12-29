@@ -262,4 +262,25 @@ public sealed class FxLabAreaTests : IDisposable
         Assert.Equal("Available only", Named<CheckBox>(english, "FxLabAvailableOnly").Content);
         Assert.Equal("The active preset reserves its effects even in bypass.", Status(english));
     }
+
+    [AvaloniaFact]
+    public async Task Uses_the_area_window_look_and_says_what_to_do_when_the_list_is_empty()
+    {
+        var (window, _) = await Open();
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.Equal("Cargar FX Lab", window.Title);
+        var bar = Named<Grid>(window, "AreaStatusBar");
+        Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FxLabStatus");
+        Assert.Contains("primary", Named<Button>(window, "FxLabInstall").Classes);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
+        // Refresh lives in the header, next to the connection chip.
+        Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "FxLabRefresh");
+        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.False(Named<TextBlock>(window, "FxLabEmpty").IsVisible);
+
+        var (offline, _) = await Open(new Host { Connected = false });
+        var empty = Named<TextBlock>(offline, "FxLabEmpty");
+        Assert.True(empty.IsVisible);
+        Assert.Equal("Conecta la GP-200 y pulsa Actualizar para leer los destinos FX Lab.", empty.Text);
+    }
 }
