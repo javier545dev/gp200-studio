@@ -924,6 +924,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         LanguageButton.Click += (_, _) => SwitchLanguage(persist: true);
     }
 
+    internal void RenderDocumentForTests() => RenderDocument();
+
     void RenderDocument()
     {
         if (current is null || Content is not Grid root)

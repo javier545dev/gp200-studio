@@ -5,6 +5,8 @@ internal static partial class MacText
     // Block inspector and the scene/routing side panel (Mac/UI/EditorWorkspace.cs).
     static readonly Dictionary<string, string> CatalogInspector = new()
     {
+        ["Cambiar el alto del panel inferior"] = "Resize the lower panel",
+        ["Arrastra para cambiar el alto · doble clic: automático"] = "Drag to resize · double-click: automatic",
         ["Preefecto"] = "Pre-effect",
         ["Distorsión"] = "Distortion",
         ["Amplificador"] = "Amplifier",

@@ -1,3 +1,4 @@
+using Avalonia.Input;
 // Our own redesign (odd/tasks/ui-redesign.md T2-T5), built from the upstream EditorWorkspace @ b7c6615 parameter logic:
 // signal flow on top, compact block inspector below, side panel with scene changes and routing.
 using Avalonia;
@@ -42,18 +43,126 @@ internal sealed class EditorWorkspace : Grid
         this.flowActions = flowActions;
         this.setModel = setModel;
         Scenes = scenes;
-        RowDefinitions = new RowDefinitions("Auto,*");
+        // Artboard .main rows: flow · 9 px splitter · inspector (at least 176 px).
+        RowDefinitions = new RowDefinitions("Auto,9,*");
+        RowDefinitions[2].MinHeight = MinInspector;
         flowHost.Margin = new Thickness(0, 0, 0, 10);
         Children.Add(flowHost);
+        BuildSplitter();
         // Artboard .bottom: inspector | side panel (392 px, s1, line on the left), under a line.
         var lower = new Grid { ColumnDefinitions = new ColumnDefinitions("*,392") };
         lower.Children.Add(inspector);
         Grid.SetColumn(sidePanel, 1);
         lower.Children.Add(sidePanel);
-        var lowerBorder = new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = lower };
-        Grid.SetRow(lowerBorder, 1);
-        Children.Add(lowerBorder);
+        Grid.SetRow(lower, 2);
+        Children.Add(lower);
         Refresh(selectedModule);
+        ApplyRememberedFlowHeight();
+    }
+
+    // ---------- splitter between flow and inspector (artboard section 6) ----------
+    internal const double MinFlow = 132, MinInspector = 176, SplitterHeight = 9;
+    // Height chosen by the user, per routing (serial / dual), for the session; null = auto.
+    static readonly Dictionary<bool, double?> rememberedFlow = [];
+    internal static void ResetRememberedFlowHeights() => rememberedFlow.Clear();
+
+    readonly Border grip = new() { Width = 40, Height = 3, CornerRadius = new CornerRadius(2), Background = UiTheme.Line2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), IsHitTestVisible = false };
+    Border? splitter;
+    bool dragging;
+    double dragStartY, dragStartHeight;
+
+    bool Dual => flow?.DualSwitchOn == true;
+    internal bool FlowRowIsAuto => RowDefinitions[0].Height.IsAuto;
+    internal double FlowHeight => RowDefinitions[0].Height.IsAuto ? flowHost.Bounds.Height + flowHost.Margin.Bottom : RowDefinitions[0].Height.Value;
+    double MaxFlow => Math.Max(MinFlow, Bounds.Height - SplitterHeight - MinInspector);
+
+    void BuildSplitter()
+    {
+        splitter = new Border
+        {
+            Name = "FlowSplitter", Height = SplitterHeight, Background = UiTheme.Surface1, BorderBrush = UiTheme.Line,
+            BorderThickness = new Thickness(0, 1), Focusable = true, Cursor = new Cursor(StandardCursorType.SizeNorthSouth), Child = grip,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(splitter, MacText.T("Cambiar el alto del panel inferior"));
+        ToolTip.SetTip(splitter, MacText.T("Arrastra para cambiar el alto · doble clic: automático"));
+        Grid.SetRow(splitter, 1);
+        Children.Add(splitter);
+        // Hit area 32 px tall (15 above the bar, 8 below), above the flow and the inspector.
+        var hit = new Border { Background = Brushes.Transparent, Height = 32, Margin = new Thickness(0, -15, 0, -8), Cursor = new Cursor(StandardCursorType.SizeNorthSouth), ZIndex = 10 };
+        Grid.SetRow(hit, 1);
+        Children.Add(hit);
+        foreach (var target in new Control[] { splitter, hit })
+        {
+            target.PointerEntered += (_, _) => PaintGrip();
+            target.PointerExited += (_, _) => PaintGrip();
+            target.PointerPressed += (_, e) =>
+            {
+                if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+                if (e.ClickCount >= 2) { ResetFlowHeight(); e.Handled = true; return; }
+                dragging = true;
+                dragStartY = e.GetPosition(this).Y;
+                dragStartHeight = FlowHeight;
+                e.Pointer.Capture(target);
+                splitter.Focus();
+                PaintGrip();
+                e.Handled = true;
+            };
+            target.PointerMoved += (_, e) =>
+            {
+                if (!dragging) return;
+                SetFlowHeight(dragStartHeight + e.GetPosition(this).Y - dragStartY);
+            };
+            target.PointerReleased += (_, e) =>
+            {
+                if (!dragging) return;
+                dragging = false;
+                e.Pointer.Capture(null);
+                PaintGrip();
+            };
+        }
+        splitter.GotFocus += (_, _) => PaintGrip();
+        splitter.LostFocus += (_, _) => PaintGrip();
+        splitter.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            double step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 48 : 16;
+            switch (e.Key)
+            {
+                case Key.Down: SetFlowHeight(FlowHeight + step); break;
+                case Key.Up: SetFlowHeight(FlowHeight - step); break;
+                case Key.Home: SetFlowHeight(MinFlow); break;
+                case Key.End: SetFlowHeight(MaxFlow); break;
+                case Key.Enter: ResetFlowHeight(); break;
+                default: return;
+            }
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        // The window got smaller: keep the inspector at its minimum.
+        SizeChanged += (_, _) => { if (!FlowRowIsAuto && FlowHeight > MaxFlow) SetFlowHeight(MaxFlow); };
+    }
+
+    void PaintGrip() => grip.Background = dragging || splitter?.IsPointerOver == true || splitter?.IsFocused == true ? UiTheme.Text : UiTheme.Line2;
+
+    void SetFlowHeight(double height)
+    {
+        double h = Math.Clamp(height, MinFlow, MaxFlow);
+        RowDefinitions[0].Height = new GridLength(h, GridUnitType.Pixel);
+        rememberedFlow[Dual] = h;
+    }
+
+    /// <summary>Double-click or Enter: the flow goes back to its content height.</summary>
+    internal void ResetFlowHeight()
+    {
+        RowDefinitions[0].Height = GridLength.Auto;
+        rememberedFlow[Dual] = null;
+    }
+
+    /// <summary>Moves the grip by <paramref name="delta"/> px, as a drag does.</summary>
+    internal void DragSplitter(double delta) => SetFlowHeight(FlowHeight + delta);
+
+    void ApplyRememberedFlowHeight()
+    {
+        if (rememberedFlow.TryGetValue(Dual, out var h) && h is { } height)
+            RowDefinitions[0].Height = new GridLength(height, GridUnitType.Pixel);
     }
 
     internal int ChainBlockCount => flow?.Tiles.Count ?? 0;
