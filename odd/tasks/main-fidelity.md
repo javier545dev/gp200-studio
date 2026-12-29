@@ -69,3 +69,7 @@ not part of the app.
   Merged; Mac 265/265, Ai 61/61, Core 12/12, 0 warnings. Not seen on screen: the app could not start (Avalonia
   RenderTimer -6661 = display off). Known gaps from the flow report: branch pan not read yet (shows "RAMA A"), input
   meter stays "—" (one USB stereo pair, shown on Salida), flow dots static.
+- **L6** (user, 2026-12-29): "el selector de escenas como podemos ubicarlo de modo que salgan los nombres ? y el
+  listado de presets deberia poder permitir el resize". Decision (parent): every scene button with a stored scene
+  shows letter + name ("A Ritmo seco") as in the artboard screenshot the user sent; names trim with an ellipsis and a
+  tooltip when the bar is narrow, the explanation text trims first; the library column gets a vertical splitter.
