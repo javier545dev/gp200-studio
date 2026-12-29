@@ -26,7 +26,7 @@ internal sealed class ChainBlock : Button
     bool pointerClick;
     bool enabled;
 
-    // Artboard 04 serial tile at 100 %: 128 px tall, the cable (port line) at 87 px; the width is computed by the flow.
+    // Artboard 04 serial tile at 100 %: 128 px tall, the cable (port line) at 87 px; the flow sets its stage width (112, 100 in dual).
     internal const double TileWidth = 92;
     internal const double TileHeight = 128;
     internal const double ThruY = 87;
