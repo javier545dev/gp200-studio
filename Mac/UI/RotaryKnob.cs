@@ -12,6 +12,8 @@ internal sealed class RotaryKnob : Slider
     internal int? PeqWord { get; init; }
     /// <summary>Colour of the value arc: the block's category colour, amber when a scene changes the value.</summary>
     internal IBrush ArcBrush { get; set; } = Accent;
+    /// <summary>Artboard .btk: a tick outside the arc at another value of the same parameter (the one the shown scene sets); null = no tick.</summary>
+    internal double? MarkValue { get; set; }
     Point origin;
     double initial;
     bool dragging;
@@ -144,6 +146,11 @@ internal sealed class RotaryKnob : Slider
             context.DrawGeometry(null, new Pen(IsEnabled ? ArcBrush : Ring, 5 * scale, lineCap: PenLineCap.Round), Arc(23 * scale, 135, angleAtValue));
         context.DrawEllipse(UiTheme.Surface3, new Pen(UiTheme.Line2, 1), center, 15 * scale, 15 * scale);
         context.DrawLine(new Pen(UiTheme.Text, 2.5 * scale, lineCap: PenLineCap.Round), At(6 * scale, angleAtValue), At(13 * scale, angleAtValue));
+        if (MarkValue is { } mark && Maximum > Minimum)
+        {
+            var markAngle = 135 + Math.Clamp((mark - Minimum) / (Maximum - Minimum), 0, 1) * 270;
+            context.DrawLine(new Pen(UiTheme.Text, 2 * scale, lineCap: PenLineCap.Round), At(26.5 * scale, markAngle), At(30 * scale, markAngle));
+        }
         if (IsKeyboardFocusWithin)
             context.DrawEllipse(null, new Pen(UiTheme.Text2, 1), center, 29.5 * scale, 29.5 * scale);
 

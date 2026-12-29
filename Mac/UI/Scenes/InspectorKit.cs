@@ -38,6 +38,9 @@ internal static class InspectorKit
     internal static readonly string[] Families =
         ["Preefecto", "Wah", "Distorsión", "Amplificador", "Puerta de ruido", "Gabinete", "Ecualizador", "Modulación", "Delay", "Reverb", "Volumen"];
 
+    /// <summary>font-variant-numeric: tabular-nums, for values that change in place and for table cells.</summary>
+    internal static FontFeatureCollection Tabular => [FontFeature.Parse("tnum")];
+
     internal static readonly IBrush Hover = new SolidColorBrush(Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF));
     internal static readonly IBrush AmberEdge = new SolidColorBrush(Color.FromArgb(0x8C, 0xF5, 0xB9, 0x42));
     internal static readonly IBrush ChangedCard = new LinearGradientBrush
