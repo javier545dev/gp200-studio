@@ -184,6 +184,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     ContentControl? workspaceHost;
     Grid? body;
     bool libraryHooked;
+    LibrarySplitter? librarySplitter;
+    // Width chosen with the library splitter (main-fidelity L6); kept for the session (shell rebuilds, toggle, areas).
+    double libraryWidth = LibrarySplitter.DefaultWidth;
+
+    /// <summary>The library column's chosen width (240-480 px).</summary>
+    internal double LibraryWidth => libraryWidth;
 
     Control BuildModernShell()
     {
@@ -191,13 +197,22 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         var root = new Grid { RowDefinitions = new RowDefinitions($"{UiTheme.HeaderHeight},*,{UiTheme.StatusHeight}") };
         root.Children.Add(BuildHeader());
 
-        body = new Grid { ColumnDefinitions = new ColumnDefinitions($"{UiTheme.RailWidth},{UiTheme.LibraryWidth},*") };
+        body = new Grid { ColumnDefinitions = new ColumnDefinitions($"{UiTheme.RailWidth},{libraryWidth},*") };
         Grid.SetRow(body, 1);
         body.Children.Add(BuildRail());
         libraryColumn = (Border)BuildLibrarySidebar();
         libraryColumn.Name ??= "LibraryColumn";
         Grid.SetColumn(libraryColumn, 1);
         body.Children.Add(libraryColumn);
+        // L6: the splitter bar closes the library column (its width includes the bar), so the content keeps its room.
+        libraryColumn.Margin = new Thickness(0, 0, LibrarySplitter.BarWidth, 0);
+        librarySplitter = new LibrarySplitter(() => libraryWidth, ResizeLibrary);
+        foreach (var part in new Control[] { librarySplitter.Bar, librarySplitter.Hit })
+        {
+            part.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(part, 1);
+            body.Children.Add(part);
+        }
 
         var main = new Grid { Name = "MainArea", RowDefinitions = new RowDefinitions($"{UiTheme.SceneBarHeight},*") };
         mainArea = main;
@@ -256,7 +271,14 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (body is null || libraryColumn is null) return;
         bool open = LibraryToggle.IsChecked == true && activeArea is null;
         libraryColumn.IsVisible = open;
-        body.ColumnDefinitions[1].Width = open ? new GridLength(UiTheme.LibraryWidth) : new GridLength(0);
+        body.ColumnDefinitions[1].Width = open ? new GridLength(libraryWidth) : new GridLength(0);
+        if (librarySplitter is not null) librarySplitter.IsVisible = open;
+    }
+
+    void ResizeLibrary(double width)
+    {
+        libraryWidth = LibrarySplitter.Clamp(width);
+        ApplyLibraryVisibility();
     }
 
     // Fable review R6: the artboard's order, all stacked from the top; a rule follows Editor, FX Lab and Batería.
@@ -573,7 +595,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     // Main window fidelity T1 (S3): artboard 04 .scenes: caption, BASE / A-H, then the one-line explanation.
     // Fable review G1: compact size set when the content area (window - rail - docked library) is under 1168 px.
     bool compact;
-    Grid? sceneBarRow;
+    DockPanel? sceneBarRow;
     readonly ContentControl sceneSummary = new() { Name = "SceneSummary", VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
 
     void ApplyCompact(double contentWidth)
@@ -591,19 +613,22 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     // (flex 1, single line), padding 0 --pad, gap 10, 46 px including the 1 px bottom border.
     Control BuildSceneBar()
     {
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(UiTheme.Pad(compact), 0) };
+        // L6: docked left to right, so the buttons get the room left by the caption (their names trim in it) and the
+        // explanation only what the buttons leave: it trims first and never pushes them.
+        var bar = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(UiTheme.Pad(compact), 0) };
         sceneBarRow = bar;
-        bar.Children.Add(new TextBlock { Text = MacText.T("ESCENAS"), Foreground = UiTheme.Text2, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, VerticalAlignment = VerticalAlignment.Center });
+        var caption = new TextBlock { Text = MacText.T("ESCENAS"), Foreground = UiTheme.Text2, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(caption, Dock.Left);
+        bar.Children.Add(caption);
         Detached(sceneToolbar);
         sceneToolbar.Execute = ExecuteToolbarSceneAsync;
         sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
         sceneToolbar.Preview = id => workspace?.PreviewScene(id);
         sceneToolbar.ShownChanged = _ => UpdateSceneSummary();
         sceneToolbar.Margin = new Thickness(10, 0, 0, 0);
-        Grid.SetColumn(sceneToolbar, 1);
+        DockPanel.SetDock(sceneToolbar, Dock.Left);
         bar.Children.Add(sceneToolbar);
         Detached(sceneSummary).Margin = new Thickness(10, 0, 0, 0);
-        Grid.SetColumn(sceneSummary, 2);
         bar.Children.Add(sceneSummary);
         UpdateSceneSummary();
         return new Border { Name = "SceneBar", BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = bar, ClipToBounds = true };

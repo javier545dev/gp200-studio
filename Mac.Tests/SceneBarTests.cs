@@ -15,7 +15,13 @@ public sealed class SceneBarTests
     static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     /// <summary>The label of a factory button (REVIEW.md section 10: a centred TextBlock, never a bare string).</summary>
-    internal static string? TextOf(Button button) => button.Content as string ?? (button.Content as TextBlock)?.Text;
+    /// A named scene is a row of two TextBlocks (letter, name): its letter is the first one.
+    internal static string? TextOf(Button button) => button.Content as string ?? (button.Content as TextBlock)?.Text
+        ?? (button.Content as Panel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
+
+    /// <summary>The name shown next to a scene letter, or null when the button shows the letter alone.</summary>
+    internal static TextBlock? NameBlock(Button button) =>
+        (button.Content as Panel)?.Children.OfType<TextBlock>().SingleOrDefault(t => Equals(t.Tag, "scene-name") && t.IsVisible);
 
     [AvaloniaFact]
     public void The_scene_bar_shows_base_and_the_letters_a_to_h_with_base_active()
@@ -159,41 +165,75 @@ public sealed class SceneBarTests
         Assert.Same(UiTheme.Accent, toolbar.Buttons[0].Background);
     }
 
-    // Artboard 04 .sc: the pressed scene shows <b>letter</b><span>name</span> (gap 6, name 11.5 px / 600 in the button's ink);
-    // the other letters stay a bare letter.
+    // Artboard 04 .sc (L6): every stored scene shows <b>letter</b> 6 px <span>name</span> (name 11.5 px / 600 in the
+    // button's ink), pressed or not; letters the song does not store or name stay a bare letter.
     [AvaloniaFact]
-    public void The_pressed_scene_shows_its_name_from_the_song_next_to_its_letter()
+    public void Every_stored_scene_shows_its_name_from_the_song_next_to_its_letter()
     {
         MacText.SetLanguage("es", persist: false);
         var toolbar = new SceneToolbar();
-        toolbar.SetStored(["A", "B"], new Dictionary<string, string> { ["A"] = "Ritmo seco", ["B"] = "Línea principal" });
+        toolbar.SetStored(["A", "B", "C"], new Dictionary<string, string> { ["A"] = "Ritmo seco", ["B"] = "Línea principal", ["D"] = "Sin guardar" });
         Assert.Equal(["A", "B", "C", "D", "E", "F", "G", "H"], toolbar.Buttons.Select(TextOf));
+        Assert.Equal(["Ritmo seco", "Línea principal", null, null, null, null, null, null], toolbar.Buttons.Select(b => NameBlock(b)?.Text));
 
-        Click(toolbar.Buttons[0]);
-        var label = Assert.IsType<TextBlock>(toolbar.Buttons[0].Content);
-        var runs = label.Inlines!.OfType<Avalonia.Controls.Documents.Run>().ToList();
-        Assert.Equal(["A", "Ritmo seco"], runs.Select(r => r.Text));
-        Assert.Equal(Avalonia.Media.FontWeight.ExtraBold, runs[0].FontWeight);
-        Assert.Equal(11.5, runs[1].FontSize);
-        Assert.Equal(Avalonia.Media.FontWeight.SemiBold, runs[1].FontWeight);
-        var gap = Assert.IsAssignableFrom<Control>(label.Inlines.OfType<Avalonia.Controls.Documents.InlineUIContainer>().Single().Child);
-        Assert.Equal(6, gap.Width);
-        Assert.Same(UiTheme.AccentInk, toolbar.Buttons[0].Foreground);
+        var row = Assert.IsAssignableFrom<StackPanel>(toolbar.Buttons[0].Content);
+        Assert.Equal(6, row.Spacing);
+        Assert.Equal(Avalonia.Layout.VerticalAlignment.Center, row.VerticalAlignment);
+        var letter = row.Children.OfType<TextBlock>().First();
+        Assert.Equal(Avalonia.Media.FontWeight.ExtraBold, letter.FontWeight);
+        var name = NameBlock(toolbar.Buttons[0])!;
+        Assert.Equal(11.5, name.FontSize);
+        Assert.Equal(Avalonia.Media.FontWeight.SemiBold, name.FontWeight);
+        Assert.Equal(Avalonia.Media.TextTrimming.CharacterEllipsis, name.TextTrimming);
+        Assert.Equal(150, name.MaxWidth);
+        Assert.Contains("Ritmo seco", ToolTip.GetTip(toolbar.Buttons[0]) as string);
         Assert.Equal("Escena A Ritmo seco", Avalonia.Automation.AutomationProperties.GetName(toolbar.Buttons[0]));
-        Assert.Equal("B", TextOf(toolbar.Buttons[1]));
-        Assert.Equal(10, toolbar.Buttons[0].Padding.Left);
+        // Unstored and unnamed letters: the factory's centred TextBlock, as before.
+        Assert.IsType<TextBlock>(toolbar.Buttons[2].Content);
+        Assert.IsType<TextBlock>(toolbar.Buttons[3].Content);
+        Assert.Equal("Escena D", Avalonia.Automation.AutomationProperties.GetName(toolbar.Buttons[3]));
 
-        // Another scene: the name moves with the pressed letter; BASE: bare letters again.
+        // Pressing a scene keeps every name; only the pressed one turns amber.
         Click(toolbar.Buttons[1]);
-        Assert.Equal("A", TextOf(toolbar.Buttons[0]));
-        Assert.Empty(((TextBlock)toolbar.Buttons[0].Content!).Inlines!);
-        Assert.Equal(["B", "Línea principal"], ((TextBlock)toolbar.Buttons[1].Content!).Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
+        Assert.Equal("Ritmo seco", NameBlock(toolbar.Buttons[0])?.Text);
+        Assert.Equal("Línea principal", NameBlock(toolbar.Buttons[1])?.Text);
+        Assert.Same(UiTheme.AccentInk, toolbar.Buttons[1].Foreground);
+        Assert.Same(UiTheme.Text, toolbar.Buttons[0].Foreground);
         Click(toolbar.BaseButton);
-        Assert.Equal(["A", "B", "C", "D", "E", "F", "G", "H"], toolbar.Buttons.Select(TextOf));
+        Assert.Equal("Ritmo seco", NameBlock(toolbar.Buttons[0])?.Text);
 
-        // A scene the song does not name (or does not store) keeps the bare letter when pressed.
-        Click(toolbar.Buttons[4]);
-        Assert.Equal("E", TextOf(toolbar.Buttons[4]));
+        // Pedal-only scenes (no song spec): letters only.
+        toolbar.SetStored(["A", "B"]);
+        Assert.All(toolbar.Buttons, b => Assert.Null(NameBlock(b)));
+        Assert.All(toolbar.Buttons, b => Assert.IsType<TextBlock>(b.Content));
+    }
+
+    // L6: when the bar is too narrow the names shrink with an ellipsis down to a minimum, then the letters show alone.
+    [AvaloniaFact]
+    public void Names_shrink_with_an_ellipsis_and_give_way_to_the_letters_alone()
+    {
+        var toolbar = new SceneToolbar();
+        var labels = Enumerable.Range(0, 8).ToDictionary(i => ((char)('A' + i)).ToString(), i => $"Escena número {i} con nombre largo");
+        toolbar.SetStored(labels.Keys, labels);
+        var host = new Window { Width = 2400, Height = 200, Content = toolbar };
+        host.Show();
+        host.UpdateLayout();
+        toolbar.Measure(Size.Infinity);
+        var names = toolbar.Buttons.Select(b => NameBlock(b)!).ToList();
+        Assert.All(names, n => Assert.Equal(150, n.MaxWidth));
+        double roomy = toolbar.DesiredSize.Width;
+
+        toolbar.Measure(new Size(roomy - 400, 40));
+        Assert.True(toolbar.DesiredSize.Width <= roomy - 400 + 0.5, $"desired {toolbar.DesiredSize.Width}, available {roomy - 400}");
+        Assert.All(names, n => Assert.True(n.IsVisible && n.MaxWidth < 150 && n.MaxWidth >= SceneToolbar.NameMinWidth, $"name max {n.MaxWidth}"));
+
+        toolbar.Measure(new Size(300, 40));
+        Assert.All(toolbar.Buttons, b => Assert.Null(NameBlock(b)));
+        Assert.Contains(labels["A"], ToolTip.GetTip(toolbar.Buttons[0]) as string);
+
+        toolbar.Measure(Size.Infinity);
+        Assert.All(names, n => Assert.True(n.IsVisible && n.MaxWidth == 150));
+        host.Close();
     }
 
     // Artboard .scenes: caption, 10 px, the selector (4 px between buttons), 10 px, the summary; the picked scene's name
@@ -217,7 +257,8 @@ public sealed class SceneBarTests
         Click(toolbar.Buttons[0]);
         window.UpdateLayout();
 
-        Assert.Equal(["A", "Ritmo seco"], ((TextBlock)toolbar.Buttons[0].Content!).Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
+        Assert.Equal("A", TextOf(toolbar.Buttons[0]));
+        Assert.Equal("Ritmo seco", NameBlock(toolbar.Buttons[0])?.Text);
         Assert.Contains(Texts(bar), t => t == "Escena A · 2 cambios sobre BASE:");
         Assert.Equal(2, bar.GetLogicalDescendants().OfType<Border>().Count(b => b.Classes.Contains("dchip")));
 
@@ -289,5 +330,64 @@ public sealed class SceneBarTests
         Assert.Equal(padding, ((Control)bar.Child!).Margin.Left);
         Assert.Equal(padding, ((Control)bar.Child!).Margin.Right);
         window.Close();
+    }
+
+    // L6: in the window the explanation trims first; only then do the names shrink, and the letters are never pushed.
+    [AvaloniaFact]
+    public void The_explanation_trims_before_the_names_and_never_pushes_the_buttons()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var scenes = string.Join(",", Enumerable.Range(0, 8).Select(i => $"\"{(char)('A' + i)}\": {{ \"label\": \"Parte {i} con un nombre largo\", \"changes\": {{ }} }}"));
+        (EditorWindow Window, SceneToolbar Toolbar, Border Bar, ContentControl Summary, List<TextBlock> Names) Open(double width)
+        {
+            var window = new EditorWindow([], autoConnect: false) { Width = width, Height = 900 };
+            var song = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(
+                $"{{ \"blocks\": {{ \"DST\": {{ \"on\": false }} }}, \"scenes\": {{ {scenes} }} }}")!;
+            window.AddImportedSong(window.ExportCurrentBytes(), "ocho-escenas.prst", song);
+            window.RenderDocumentForTests();
+            window.Show();
+            window.LibraryToggle.IsChecked = false;
+            window.UpdateLayout();
+            var bar = (Border)window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "SceneBar");
+            var summary = bar.GetVisualDescendants().OfType<ContentControl>().Single(c => c.Name == "SceneSummary");
+            var names = window.SceneToolbar.Buttons.Select(b => NameBlock(b)!).ToList();
+            Assert.All(names, n => Assert.NotNull(n));
+            return (window, window.SceneToolbar, bar, summary, names);
+        }
+        double Natural(TextBlock t)
+        {
+            var probe = new TextBlock { Text = t.Text, FontSize = t.FontSize, FontWeight = t.FontWeight, FontFamily = t.FontFamily };
+            probe.Measure(Size.Infinity);
+            return Math.Min(150, probe.DesiredSize.Width);
+        }
+        double X(Control c, Control bar) => c.TranslatePoint(default, bar)!.Value.X;
+
+        var wide = Open(2600);
+        Assert.All(wide.Names, n => Assert.Equal(Natural(n), n.Bounds.Width, 1));
+        double toolbarRight = X(wide.Toolbar, wide.Bar) + wide.Toolbar.Bounds.Width;
+        Assert.True(wide.Summary.Bounds.Width > 100, $"summary {wide.Summary.Bounds.Width}");
+        double pad = ((Control)wide.Bar.Child!).Margin.Right;
+        double outside = wide.Window.Bounds.Width - wide.Bar.Bounds.Width; // rail and anything else beside the bar
+        wide.Window.Close();
+
+        // Room for the buttons and 40 px of explanation: the explanation trims, the names keep their width.
+        var roomy = Open(outside + toolbarRight + 10 + 40 + pad);
+        Assert.All(roomy.Names, n => Assert.Equal(Natural(n), n.Bounds.Width, 1));
+        Assert.True(roomy.Summary.Bounds.Width is > 30 and < 50, $"summary {roomy.Summary.Bounds.Width} at x {X(roomy.Summary, roomy.Bar)}, toolbar right {X(roomy.Toolbar, roomy.Bar) + roomy.Toolbar.Bounds.Width} (wide {toolbarRight}), bar {roomy.Bar.Bounds.Width}, pad {((Control)roomy.Bar.Child!).Margin.Right} (wide {pad}), window {roomy.Window.Bounds.Width}");
+        var lead = roomy.Summary.GetVisualDescendants().OfType<TextBlock>().First();
+        Assert.Equal(Avalonia.Media.TextTrimming.CharacterEllipsis, lead.TextTrimming);
+        roomy.Window.Close();
+
+        // 260 px less: no explanation left, the names shrink and every letter stays inside the bar.
+        var narrow = Open(outside + toolbarRight + 10 + 40 + pad - 260);
+        var names = narrow.Names;
+        Assert.True(narrow.Summary.Bounds.Width <= 1, $"summary {narrow.Summary.Bounds.Width} at {X(narrow.Summary, narrow.Bar)}, toolbar {X(narrow.Toolbar, narrow.Bar)}+{narrow.Toolbar.Bounds.Width} desired {narrow.Toolbar.DesiredSize.Width}, bar {narrow.Bar.Bounds.Width}, names {string.Join(",", names.Select(n => $"{n.Bounds.Width:0.#}/{n.MaxWidth}/{Natural(n):0.#}"))}");
+        Assert.True(names.Sum(n => n.Bounds.Width) < names.Sum(Natural) - 150, "names did not shrink");
+        Assert.All(names, n => Assert.True(n.IsVisible && n.MaxWidth < 150 && n.TextTrimming == Avalonia.Media.TextTrimming.CharacterEllipsis));
+        var last = narrow.Toolbar.Buttons[7];
+        pad = ((Control)narrow.Bar.Child!).Margin.Right;
+        Assert.True(X(last, narrow.Bar) + last.Bounds.Width <= narrow.Bar.Bounds.Width - pad + 0.5, $"H ends at {X(last, narrow.Bar) + last.Bounds.Width}, bar {narrow.Bar.Bounds.Width}");
+        Assert.Contains("Parte 7 con un nombre largo", ToolTip.GetTip(last) as string);
+        narrow.Window.Close();
     }
 }

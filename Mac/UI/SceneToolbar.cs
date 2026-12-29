@@ -54,7 +54,7 @@ internal sealed class SceneToolbar : StackPanel
             var scene = index;
             var button = SceneButton(((char)('A' + index)).ToString());
             button.Tag = $"scene-{index}";
-            ToolTip.SetTip(button, MacText.T("Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar. Guarda para conservar las escenas."));
+            ToolTip.SetTip(button, SceneTip);
             button.Click += async (_, _) => await Pick(scene);
             var captureGesture = false;
             button.AddHandler(PointerPressedEvent, (_, eventArgs) =>
@@ -104,6 +104,10 @@ internal sealed class SceneToolbar : StackPanel
     // BASE is status 5 (SceneMailbox.StatusFor(255)), so recall stays enabled from BASE.
     internal const int ScenesOff = 4;
 
+    /// <summary>Widest a scene name gets (L6); below <see cref="NameMinWidth"/> the letters show alone.</summary>
+    internal const double NameMaxWidth = 150, NameMinWidth = 36;
+    const double NameGap = 6;
+
     internal static int RecallCommandFor(int scene) => scene is >= 0 and < 4 ? 3 + scene : scene is >= 4 and < 8 ? 7 + scene : throw new ArgumentOutOfRangeException(nameof(scene));
     internal static int CaptureCommandFor(int scene) => scene is >= 0 and < 4 ? 7 + scene : scene is >= 4 and < 8 ? 11 + scene : throw new ArgumentOutOfRangeException(nameof(scene));
 
@@ -130,7 +134,7 @@ internal sealed class SceneToolbar : StackPanel
 
     /// <summary>
     /// The scene letters the song spec stores (the others are shown dimmed) and the name it gives each one, shown next
-    /// to the letter of the pressed scene (artboard 04 .sc: "A Ritmo seco").
+    /// to the letter of every stored scene (artboard 04 .sc: "A Ritmo seco").
     /// </summary>
     internal void SetStored(IEnumerable<string> ids, IReadOnlyDictionary<string, string>? labels = null)
     {
@@ -139,29 +143,118 @@ internal sealed class SceneToolbar : StackPanel
         foreach (var (id, label) in labels ?? new Dictionary<string, string>())
             if (!string.IsNullOrWhiteSpace(label)) names[id] = label.Trim();
         Refresh();
+        InvalidateMeasure();
     }
 
+    // Named content of each letter: a row with the letter and its name (built on first use).
+    readonly StackPanel?[] namedRows = new StackPanel?[8];
+    readonly TextBlock?[] plainLabels = new TextBlock?[8];
+    readonly Dictionary<string, double> naturalWidths = [];
+    double nameCap = NameMaxWidth;
+    bool namesShown = true;
+
+    static string SceneTip => MacText.T("Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar. Guarda para conservar las escenas.");
+
     /// <summary>
-    /// .sc content: the bare letter, or for the pressed scene <b>letter</b>, 6 px, <span>name</span> (11.5 px / 600) in
-    /// the button's own ink. One TextBlock either way, so the label stays centred like every factory button.
+    /// .sc content: the bare letter (the factory's centred TextBlock), or for a stored, named scene a row of
+    /// <b>letter</b>, 6 px, name (11.5 px / 600, ellipsis, at most 150 px) in the button's own ink. The full name is in
+    /// the tooltip, so it stays readable when the bar trims it.
     /// </summary>
     void Label(int index, string? name)
     {
         var button = Buttons[index];
         string letter = ((char)('A' + index)).ToString();
         Avalonia.Automation.AutomationProperties.SetName(button, name is null ? $"{MacText.T("Escena")} {letter}" : $"{MacText.T("Escena")} {letter} {name}");
-        if (shownNames[index] == name || button.Content is not TextBlock label) return;
+        if (shownNames[index] == name && button.Content is Control) return;
+        plainLabels[index] ??= button.Content as TextBlock;
         shownNames[index] = name;
-        label.Inlines!.Clear();
         if (name is null)
         {
-            label.Text = letter;
+            if (plainLabels[index] is { } plain) button.Content = plain;
+            ToolTip.SetTip(button, SceneTip);
             return;
         }
-        label.Text = null;
-        label.Inlines.Add(new Avalonia.Controls.Documents.Run(letter) { FontWeight = FontWeight.ExtraBold });
-        label.Inlines.Add(new Avalonia.Controls.Documents.InlineUIContainer(new Border { Width = 6, Height = 1 }));
-        label.Inlines.Add(new Avalonia.Controls.Documents.Run(name) { FontSize = 11.5, FontWeight = FontWeight.SemiBold });
+        var row = namedRows[index] ??= new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = NameGap, VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = letter, FontWeight = FontWeight.ExtraBold, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock
+                {
+                    Tag = "scene-name", FontSize = 11.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,
+                },
+            },
+        };
+        var block = (TextBlock)row.Children[1];
+        block.Text = name;
+        Fit(block);
+        button.Content = row;
+        ToolTip.SetTip(button, $"{MacText.T("Escena")} {letter}: {name}\n{SceneTip}");
+    }
+
+    IEnumerable<TextBlock> NameBlocks() => Enumerable.Range(0, Buttons.Length)
+        .Where(i => shownNames[i] is not null && namedRows[i] is not null).Select(i => (TextBlock)namedRows[i]!.Children[1]);
+
+    double NaturalWidth(TextBlock block)
+    {
+        string text = block.Text ?? "";
+        if (naturalWidths.TryGetValue(text, out var width)) return width;
+        using var layout = new Avalonia.Media.TextFormatting.TextLayout(text, new Typeface(block.FontFamily, block.FontStyle, block.FontWeight), block.FontSize, null);
+        return naturalWidths[text] = Math.Ceiling(layout.WidthIncludingTrailingWhitespace);
+    }
+
+    void ApplyNames(double cap, bool shown)
+    {
+        nameCap = cap;
+        namesShown = shown;
+        foreach (var block in NameBlocks()) Fit(block);
+    }
+
+    // A trimmed name takes the whole cap (an ellipsis ends at a glyph and would leave the gap to the explanation).
+    void Fit(TextBlock block)
+    {
+        double width = NaturalWidth(block) > nameCap ? nameCap : double.NaN;
+        if (block.MaxWidth != nameCap) block.MaxWidth = nameCap;
+        if (!block.Width.Equals(width)) block.Width = width;
+        if (block.IsVisible != namesShown) block.IsVisible = namesShown;
+    }
+
+    /// <summary>
+    /// L6: when the bar gives less room than the names need, they shrink together (the shortest keep their width) down
+    /// to <see cref="NameMinWidth"/>; below that the letters show alone. Computed from the text widths, so the same
+    /// room always gives the same names and the layout settles in one pass.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var blocks = NameBlocks().ToList();
+        var size = base.MeasureOverride(availableSize);
+        if (blocks.Count == 0) return size;
+        double cap = NameMaxWidth;
+        bool shown = true;
+        if (!double.IsInfinity(availableSize.Width))
+        {
+            double current = blocks.Where(b => b.IsVisible).Sum(b => b.DesiredSize.Width + NameGap);
+            double room = availableSize.Width - (size.Width - current) - blocks.Count * NameGap;
+            var widths = blocks.Select(b => Math.Min(NaturalWidth(b), NameMaxWidth)).OrderBy(w => w).ToList();
+            if (widths.Sum() > room)
+            {
+                cap = 0;
+                double left = room;
+                for (int i = 0; i < widths.Count; i++)
+                {
+                    int rest = widths.Count - i;
+                    if (widths[i] * rest > left) { cap = Math.Floor(left / rest); break; }
+                    left -= widths[i];
+                }
+                shown = cap >= NameMinWidth;
+                if (!shown) cap = NameMaxWidth;
+            }
+        }
+        if (cap == nameCap && shown == namesShown) return size;
+        ApplyNames(cap, shown);
+        return base.MeasureOverride(availableSize);
     }
 
     /// <summary>Back to BASE without notifying (the chain was rebuilt for another preset).</summary>
@@ -271,7 +364,8 @@ internal sealed class SceneToolbar : StackPanel
             var empty = !device && !stored.Contains(((char)('A' + index)).ToString());
             var edited = editing && active == index;
             Paint(Buttons[index], active == index, empty, edited);
-            Label(index, active == index ? names.GetValueOrDefault(((char)('A' + index)).ToString()) : null);
+            var letter = ((char)('A' + index)).ToString();
+            Label(index, stored.Contains(letter) ? names.GetValueOrDefault(letter) : null);
             EditingFrames[index].IsVisible = edited;
             Buttons[index].IsEnabled = !device || (enabled && Toggle.IsEnabled && available);
         }
