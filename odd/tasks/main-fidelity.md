@@ -73,3 +73,8 @@ not part of the app.
   listado de presets deberia poder permitir el resize". Decision (parent): every scene button with a stored scene
   shows letter + name ("A Ritmo seco") as in the artboard screenshot the user sent; names trim with an ellipsis and a
   tooltip when the bar is narrow, the explanation text trims first; the library column gets a vertical splitter.
+- **L7** (user, 2026-12-29): "no vi un selector de efectos cuando toque un banco vacio abra ese selector de efectos
+  segun su tipo"; clarified: "Un bloque de la cadena (cualquiera)". Decision (parent; the artboard has no picker):
+  clicking a block tile (not dragging) opens a popup anchored to it with the models of that block's type, grouped by
+  sub-category when the catalog has it, a search box, the current model marked; picking one changes the model like the
+  inspector selector, which opens the same picker.
