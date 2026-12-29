@@ -20,12 +20,17 @@ notify when a new Custom firmware or a new editor version is published. New code
   upstream version this port is built on (0.8.4).
 - **S6** Checks run at launch at most once every 24 h (plus "Buscar ahora"), never block the UI, and fail silently
   except for a status line. A new version shows a status-bar button and one macOS notification per version.
+- **S8** (L5) "debería haber una opción para desactivar y activar esa función": the Firmware window has a switch
+  "Buscar versiones nuevas automáticamente (firmware y app)", on by default and remembered; off = no launch request
+  and the status-bar button hidden; on = checks right away. "Buscar ahora" always works.
 - **S7** All visible text goes through `MacText.T` (ES/EN).
 
 ## Tasks
 
 - T1 S4-S6: feed parsing, version comparison, checker with state, throttle and notifications. Route: inline. Commit 847b9f2.
 - T2 S1-S3, S7: Firmware assistant window and rail entry, status-bar banner. Route: inline. Commit 146f8a7.
+
+- T3 S8: automatic-check switch. Route: inline.
 
 ## Log
 
@@ -51,3 +56,4 @@ notify when a new Custom firmware or a new editor version is published. New code
   today; the 8.8 MB patcher downloads and is HTML. Not verified: the window on screen (the display was off:
   Avalonia RenderTimer -6661 at launch, unrelated to this change), the Valeton app detection on a machine with it,
   and the whole install on hardware.
+- **L5** (user, 2026-12-28): "Ok ahora también debería haber una opción para desactivar y activar esa función"

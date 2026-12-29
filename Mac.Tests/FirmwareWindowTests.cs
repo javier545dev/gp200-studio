@@ -120,4 +120,21 @@ public sealed class FirmwareWindowTests : IDisposable
         Assert.Equal("Custom 0.8.5", host.Updates.MarkedFirmware!.Label);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task The_automatic_check_switch_is_saved_and_reported()
+    {
+        var (window, host) = await Open(folder);
+        var toggle = Named<CheckBox>(window, "AutoCheck");
+        Assert.True(toggle.IsChecked);
+        bool? reported = null;
+        window.AutoCheckChanged += on => reported = on;
+        toggle.IsChecked = false;
+        Assert.False(host.Updates.AutoCheck);
+        Assert.False(reported);
+        toggle.IsChecked = true;
+        Assert.True(host.Updates.AutoCheck);
+        Assert.True(reported);
+        window.Close();
+    }
 }

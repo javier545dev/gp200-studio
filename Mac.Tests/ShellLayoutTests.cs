@@ -118,4 +118,15 @@ public sealed class ShellLayoutTests
         Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Firmware");
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Turning_automatic_checks_off_hides_the_update_button()
+    {
+        var window = Open(1440, 900);
+        window.ShowUpdateNotice(new UpdateNotice(UpdateFeed.FirmwareFrom("GP200_Custom_0.9.0.html"), null, false, false));
+        Assert.True(window.UpdateBanner.IsVisible);
+        window.ApplyAutoCheck(false);
+        Assert.False(window.UpdateBanner.IsVisible);
+        window.Close();
+    }
 }

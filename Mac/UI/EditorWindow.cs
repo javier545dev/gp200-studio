@@ -456,12 +456,28 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     UpdateNotice? notice;
     UpdateChecker Updates => updates ??= new UpdateChecker();
 
-    void OpenFirmware() => new FirmwareWindow(new FirmwareHost(this)).Show(this);
+    void OpenFirmware()
+    {
+        var window = new FirmwareWindow(new FirmwareHost(this));
+        window.AutoCheckChanged += ApplyAutoCheck;
+        window.Show(this);
+    }
+
+    /// <summary>Off hides the update button; on checks again right away.</summary>
+    internal void ApplyAutoCheck(bool on)
+    {
+        if (!on)
+        {
+            notice = null;
+            UpdateBanner.IsVisible = false;
+        }
+        else _ = CheckForUpdatesAsync(force: true);
+    }
 
     /// <summary>Checks Goaltoday's firmware and editor releases at launch (at most once a day), off the UI thread.</summary>
-    async Task CheckForUpdatesAsync()
+    async Task CheckForUpdatesAsync(bool force = false)
     {
-        var found = await Task.Run(() => Updates.CheckAsync(force: false));
+        var found = await Task.Run(() => Updates.CheckAsync(force));
         if (found is not null) ShowUpdateNotice(found);
     }
 

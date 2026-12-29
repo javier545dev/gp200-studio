@@ -50,6 +50,7 @@ internal static class MacText
         ["paralelo"] = "parallel",
         ["Rama A vacía"] = "Lane A empty",
         ["Bloque"] = "Block",
+        ["Buscar versiones nuevas automáticamente (firmware y app)"] = "Check for new versions automatically (firmware and app)",
         ["Instalar firmware Custom"] = "Install Custom firmware",
         ["Ya tengo un respaldo completo"] = "I already have a full backup",
         ["Descargar y abrir el generador"] = "Download and open the generator",

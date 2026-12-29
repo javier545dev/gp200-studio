@@ -36,6 +36,10 @@ internal sealed class FirmwareWindow : Window
     readonly Button download = new() { Name = "DownloadPatcher" };
     readonly Button valeton = new() { Name = "OpenValeton" };
     readonly Button mark = new() { Name = "MarkInstalled" };
+    readonly CheckBox autoCheck = new() { Name = "AutoCheck" };
+
+    /// <summary>Raised when the user turns automatic checks on (true) or off (false).</summary>
+    internal event Action<bool>? AutoCheckChanged;
     bool backedUp;
     Task pending = Task.CompletedTask;
 
@@ -58,6 +62,14 @@ internal sealed class FirmwareWindow : Window
         valeton.Content = host.ValetonApp is null ? MacText.T("Descargar el software oficial de Valeton") : MacText.T("Abrir el software oficial de Valeton");
         mark.Content = MacText.T("Ya lo instalé: marcar esta versión");
         var check = new Button { Content = MacText.T("Buscar ahora") };
+        autoCheck.Content = MacText.T("Buscar versiones nuevas automáticamente (firmware y app)");
+        autoCheck.IsChecked = host.Updates.AutoCheck;
+        autoCheck.IsCheckedChanged += (_, _) =>
+        {
+            bool on = autoCheck.IsChecked == true;
+            host.Updates.AutoCheck = on;
+            AutoCheckChanged?.Invoke(on);
+        };
         var valetonPage = new Button { Content = MacText.T("Abrir la página de descargas de Valeton") };
         var guide = new Button { Content = MacText.T("Ver la guía de Goaltoday") };
 
@@ -80,7 +92,7 @@ internal sealed class FirmwareWindow : Window
             Row(MacText.T("Pedalera:"), new TextBlock { Text = host.PedalState }),
             Row(MacText.T("Instalado:"), installed),
             Row(MacText.T("Última versión Custom:"), latest),
-            check));
+            check, autoCheck));
         steps.Children.Add(Step("2", MacText.T("Respaldo"),
             Text(MacText.T("Guarda los 256 presets antes de actualizar. Necesita la GP-200 conectada.")), backup, haveBackup));
         steps.Children.Add(Step("3", MacText.T("Firmware base de Valeton"),

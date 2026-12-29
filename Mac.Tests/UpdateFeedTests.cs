@@ -121,4 +121,22 @@ public sealed class UpdateFeedTests : IDisposable
         var notice = await Checker(web, DateTime.UtcNow).CheckAsync(force: true);
         Assert.Null(notice!.Firmware);
     }
+
+    [Fact]
+    public async Task Automatic_checks_can_be_turned_off_and_on_but_check_now_always_works()
+    {
+        var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
+        var web = Feeds();
+        var checker = Checker(web, now);
+        Assert.True(checker.AutoCheck); // on by default
+        checker.AutoCheck = false;
+        Assert.False(Checker(web, now).AutoCheck); // remembered
+        Assert.Null(await Checker(web, now).CheckAsync(force: false));
+        Assert.Empty(web.Requests); // nothing goes to the network while off
+        Assert.NotNull(await Checker(web, now).CheckAsync(force: true)); // "Buscar ahora"
+        Assert.Equal(2, web.Requests.Count);
+        Checker(web, now).AutoCheck = true;
+        Assert.NotNull(await Checker(web, now.AddDays(2)).CheckAsync(force: false));
+        Assert.Equal(4, web.Requests.Count);
+    }
 }

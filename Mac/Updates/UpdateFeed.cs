@@ -110,6 +110,8 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
         public string? InstalledFirmware { get; init; }
         public string? NotifiedFirmware { get; init; }
         public string? NotifiedEditor { get; init; }
+        /// <summary>Automatic launch checks; on unless the user turns them off.</summary>
+        public bool AutoCheck { get; init; } = true;
     }
 
     State Load()
@@ -125,6 +127,13 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
     }
 
     internal string? LastError { get; private set; }
+
+    /// <summary>When off, launch checks never touch the network; "Buscar ahora" (force) still works.</summary>
+    internal bool AutoCheck
+    {
+        get => Load().AutoCheck;
+        set => Save(Load() with { AutoCheck = value });
+    }
 
     /// <summary>The version the user marked as installed, or null when never marked.</summary>
     internal FirmwareRelease? MarkedFirmware => UpdateFeed.FirmwareFrom(Load().InstalledFirmware ?? "");
@@ -142,6 +151,7 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
     {
         var state = Load();
         var now = utcNow();
+        if (!force && !state.AutoCheck) return null;
         if (!force && state.LastCheckUtc is { } last && now - last < Interval) return null;
         FirmwareRelease? firmware;
         EditorRelease? editor;
