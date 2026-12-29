@@ -24,3 +24,4 @@ Branch `feat/macos-port`.
 
 - **L1** (user, 2026-12-29): "tambien tenemos alguna seccion para listar todos los efectos de todo tipo"
 - **L2** (user, after the proposal): "si"
+- **L3** (ef18d06, merged): Efectos area (rail above Firmware). Mac 433/433, Ai 61/61, Core 12/12.
