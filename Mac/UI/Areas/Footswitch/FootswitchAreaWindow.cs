@@ -4,6 +4,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -34,13 +35,13 @@ internal interface IFootswitchHost
     Task<SceneTable> SetSceneAsync(int slot, int action);
 }
 
-internal sealed class FootswitchAreaWindow : Window
+internal sealed class FootswitchAreaWindow : AreaWindow
 {
     static readonly string[] SceneActions = [.. DeviceSettings.Actions, "Scene A", "Scene B", "Scene C", "Scene D", "Capture"];
     static readonly string[] Combinations = ["FS1 + FS5", "FS5 + FS6", "FS6 + FS7", "FS7 + FS8"];
 
     readonly IFootswitchHost host;
-    readonly StackPanel body = new() { Margin = new Thickness(16, 8, 16, 16) };
+    readonly StackPanel body = new() { Spacing = 14 };
     readonly TextBlock status = AreaControls.Status("FootswitchStatus");
     readonly Button read = AreaControls.Action("ReadFootswitch", "", primary: true);
     DeviceSettings? state;
@@ -60,19 +61,14 @@ internal sealed class FootswitchAreaWindow : Window
         sceneStatus is >= 0 and <= 3 or 5 or >= 6 and <= 9 ? 3 : stock is >= 0 and <= 2 ? stock : -1;
 
     internal FootswitchAreaWindow(IFootswitchHost host)
+        : base("Footswitch", MacText.T("Qué hace cada footswitch de la GP-200 al pulsar (TAP) y al mantener (HOLD)."), 880, 700)
     {
         this.host = host;
-        AreaControls.Style(this, 820, 640);
-        read.Margin = new Thickness(16, 12, 16, 4);
-        var layout = new DockPanel();
-        DockPanel.SetDock(read, Dock.Top);
-        layout.Children.Add(read);
-        var footer = new Border { Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = status };
-        DockPanel.SetDock(footer, Dock.Bottom);
-        layout.Children.Add(footer);
-        layout.Children.Add(new ScrollViewer { Content = body });
-        Content = layout;
-        Title = MacText.T("GP-200 · Asignación de footswitch");
+        Title = MacText.T("GP-200 · Asignación de footswitch"); // window list name; the header shows the short title
+        AddHeaderAction(read);
+        Body = new ScrollViewer { Content = body, Padding = new Thickness(0, 0, 4, 0) };
+        UseStatus(status);
+        ShowConnection();
         read.Content = MacText.T("Leer GP-200");
         status.Text = MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.");
         Render();
@@ -123,7 +119,18 @@ internal sealed class FootswitchAreaWindow : Window
         {
             busy = false;
             read.IsEnabled = body.IsEnabled = true;
+            ShowConnection();
         }
+    }
+
+    void ShowConnection() => SetChip(host.Connected ? MacText.T("Conectada") : MacText.T("No conectada"), host.Connected);
+
+    /// <summary>A capital-titled card added to the page; returns its content stack.</summary>
+    StackPanel Group(string title)
+    {
+        var rows = new StackPanel { Spacing = 10 };
+        body.Children.Add(AreaKit.Section(title, rows));
+        return rows;
     }
 
     /// <summary>Common gate of every write: not busy, connected, no live edit, and confirmed by the user.</summary>
@@ -200,29 +207,34 @@ internal sealed class FootswitchAreaWindow : Window
 
     static StackPanel Card(string title)
     {
-        var card = new StackPanel { Width = 176, Margin = new Thickness(0, 0, 8, 8) };
-        card.Children.Add(new TextBlock { Text = title, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, Margin = new Thickness(0, 0, 0, 4) });
+        var card = new StackPanel { Spacing = 2 };
+        card.Children.Add(new TextBlock { Text = title, FontSize = 12.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, Margin = new Thickness(0, 0, 0, 6) });
         return card;
     }
 
+    /// <summary>One footswitch inside a section: a bg tile with the line border (radius 8) on the s1 card.</summary>
     static Border Framed(Control card) => new()
     {
-        Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), CornerRadius = UiTheme.RadiusSmall,
-        Padding = new Thickness(8), Margin = new Thickness(0, 0, 8, 8), Child = card,
+        Background = UiTheme.Bg, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+        Padding = new Thickness(10), Margin = new Thickness(0, 0, 8, 8), Child = card,
     };
+
+    /// <summary>Tiles in even columns so the TAP/HOLD pickers line up.</summary>
+    static UniformGrid Tiles() => new() { Columns = 4, Margin = new Thickness(0, 0, -8, -8) };
 
     void Render()
     {
         body.Children.Clear();
         if (state is not { } s)
         {
-            body.Children.Add(AreaControls.Note(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales.")));
+            body.Children.Add(AreaKit.Panel(AreaKit.Hint(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales."))));
             return;
         }
-        var controls = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-        controls.Children.Add(AreaControls.Choice("Global35", "FS Mode", ["Wait", "Initial"], s.Global(35), 0, v => Request(() => DeviceSettings.SetGlobal(35, v)), 70, 110));
+        var mode = Group(MacText.T("Plantilla"));
+        var controls = new WrapPanel { Orientation = Orientation.Horizontal };
+        controls.Children.Add(AreaControls.Choice("Global35", "FS Mode", ["Wait", "Initial"], s.Global(35), 0, v => Request(() => DeviceSettings.SetGlobal(35, v)), 70, 120));
         var labels = TemplateLabels();
-        var template = AreaControls.Combo("FootswitchTemplate", labels, Math.Min(editingTemplate, labels.Length - 1), 150);
+        var template = AreaControls.Combo("FootswitchTemplate", labels, Math.Min(editingTemplate, labels.Length - 1), 160);
         int shown = editingTemplate;
         template.SelectionChanged += (_, _) =>
         {
@@ -230,52 +242,42 @@ internal sealed class FootswitchAreaWindow : Window
             if (selected >= 0 && selected != shown) pending = ChangeTemplate(selected);
         };
         var templateRow = AreaControls.Row(MacText.T("Plantilla"), template, 70);
-        templateRow.Margin = new Thickness(16, 3, 0, 3);
+        templateRow.Margin = new Thickness(24, 2, 0, 2);
         controls.Children.Add(templateRow);
         if (editingTemplate is >= 0 and <= 2)
         {
-            var reset = AreaControls.Action("ResetTemplate", MacText.T("Restablecer plantilla…"));
-            reset.Margin = new Thickness(12, 0, 0, 0);
+            var row = new DockPanel();
+            var reset = AreaKit.Danger(AreaControls.Action("ResetTemplate", MacText.T("Restablecer plantilla…")));
             int current = editingTemplate;
             string label = labels[current];
             reset.Click += (_, _) => pending = ResetTemplate(current, label);
-            controls.Children.Add(reset);
+            var actions = AreaKit.Actions(right: true, reset);
+            DockPanel.SetDock(actions, Dock.Right);
+            row.Children.Add(actions);
+            row.Children.Add(controls);
+            mode.Children.Add(row);
         }
-        body.Children.Add(controls);
+        else mode.Children.Add(controls);
 
         if (editingTemplate < 0)
         {
-            body.Children.Add(AreaControls.Note(MacText.T("Modo Footswitch desconocido conservado. Relee el equipo antes de editar asignaciones.")));
+            mode.Children.Add(AreaKit.Hint(MacText.T("Modo Footswitch desconocido conservado. Relee el equipo antes de editar asignaciones.")));
             return;
         }
         if (editingTemplate == 3)
-            body.Children.Add(AreaControls.Note(table?.Status == 0
+            mode.Children.Add(AreaKit.Hint(table?.Status == 0
                 ? MacText.T("Scene FS · Asignaciones leídas de GP-200. Se usa su persistencia de ajustes globales. Capture: mantén pulsado mientras eliges una escena.")
                 : MacText.T("Las asignaciones requieren firmware con soporte USB Scene FS. Pulsa Leer GP-200 después de instalarlo. ") + sceneError));
 
-        bool wide = table?.Actions.Count == 22;
-        if (editingTemplate == 3 && wide)
-        {
-            string[] names = [.. Combinations, "EXT 1", "EXT 2"];
-            var extra = new WrapPanel();
-            for (int j = 0; j < 6; j++)
-            {
-                var card = Card(names[j]);
-                card.Children.Add(ScenePicker(16 + j, "TAP", $"SceneExtra{j}", wide));
-                extra.Children.Add(Framed(card));
-            }
-            body.Children.Add(extra);
-        }
-
-        var switches = new WrapPanel();
+        var switches = Tiles();
         for (int i = 0; i < 8; i++)
         {
             int slot = i * 2;
             var card = Card($"FS {i + 1}");
             if (editingTemplate == 3)
             {
-                card.Children.Add(ScenePicker(slot, "TAP", $"Scene{i}Tap", wide));
-                card.Children.Add(ScenePicker(slot + 1, "HOLD", $"Scene{i}Hold", wide));
+                card.Children.Add(ScenePicker(slot, "TAP", $"Scene{i}Tap", table?.Actions.Count == 22));
+                card.Children.Add(ScenePicker(slot + 1, "HOLD", $"Scene{i}Hold", table?.Actions.Count == 22));
             }
             else
             {
@@ -284,18 +286,32 @@ internal sealed class FootswitchAreaWindow : Window
             }
             switches.Children.Add(Framed(card));
         }
-        body.Children.Add(switches);
+        Group(MacText.T("Footswitches")).Children.Add(switches);
+
+        bool wide = table?.Actions.Count == 22;
+        if (editingTemplate == 3 && wide)
+        {
+            string[] names = [.. Combinations, "EXT 1", "EXT 2"];
+            var extra = Tiles();
+            for (int j = 0; j < 6; j++)
+            {
+                var card = Card(names[j]);
+                card.Children.Add(ScenePicker(16 + j, "TAP", $"SceneExtra{j}", wide));
+                extra.Children.Add(Framed(card));
+            }
+            Group(MacText.T("Combinaciones y EXT")).Children.Add(extra);
+        }
 
         if (editingTemplate != 3)
         {
-            var combinations = new WrapPanel();
+            var combinations = Tiles();
             for (int j = 0; j < 4; j++)
             {
                 var card = Card(Combinations[j]);
                 card.Children.Add(Assignment(s, 16 + j, "TAP", $"Combo{j}"));
                 combinations.Children.Add(Framed(card));
             }
-            body.Children.Add(combinations);
+            Group(MacText.T("Combinaciones")).Children.Add(combinations);
         }
     }
 

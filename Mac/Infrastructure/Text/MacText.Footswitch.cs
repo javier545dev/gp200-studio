@@ -5,10 +5,17 @@ internal static partial class MacText
     // Footswitch area (Mac/UI/Areas/Footswitch).
     static readonly Dictionary<string, string> CatalogFootswitch = new()
     {
+        ["Footswitches"] = "Footswitches",
         ["GP-200 · Asignación de footswitch"] = "GP-200 · Footswitch assignments",
         ["Asignaciones leídas de GP-200."] = "Assignments read from GP-200.",
         ["Asignación comprobada."] = "Assignment verified.",
         ["Plantilla"] = "Template",
+        ["Qué hace cada footswitch de la GP-200 al pulsar (TAP) y al mantener (HOLD)."] = "What each GP-200 footswitch does when pressed (TAP) and held (HOLD).",
+        ["Footswitches"] = "Footswitches",
+        ["Combinaciones"] = "Combinations",
+        ["Combinaciones y EXT"] = "Combinations and EXT",
+        ["Conectada"] = "Connected",
+        ["No conectada"] = "Not connected",
         ["Modo Patch"] = "Patch Mode",
         ["Modo Stomp"] = "Stomp Mode",
         ["Modo User"] = "User Mode",
