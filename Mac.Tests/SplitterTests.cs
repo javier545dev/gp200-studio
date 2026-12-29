@@ -108,4 +108,19 @@ public sealed class SplitterTests
         Assert.True(Math.Abs(above - below) <= 2, $"not centred: {above:0} px above, {below:0} px below");
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_preset_opens_with_the_whole_chain_fitted()
+    {
+        SignalFlowView.FitOnFirstView = true;
+        try
+        {
+            var (window, workspace) = Open();
+            var flow = workspace.Flow!;
+            Assert.True(flow.FitPressed);
+            Assert.InRange(flow.ZoomPercent, 50, 100);
+            window.Close();
+        }
+        finally { SignalFlowView.FitOnFirstView = false; }
+    }
 }

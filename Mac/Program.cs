@@ -19,6 +19,7 @@ internal static class Program
             UiText.Language = args.Contains("--spanish") ? "es" : args.Contains("--english") ? "en" : AppPreferences.Load().Language;
             App.InstallGlobalExceptionHandlers();
             App.LaunchPaths = args.Where(path => path.EndsWith(".prst", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".gpscene", StringComparison.OrdinalIgnoreCase)).ToArray();
+            SignalFlowView.FitOnFirstView = true; // open the chain fitted
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
             return 0;
         }

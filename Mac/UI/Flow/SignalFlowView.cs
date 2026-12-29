@@ -533,10 +533,21 @@ internal sealed class SignalFlowView : Grid
         return base.MeasureOverride(availableSize);
     }
 
+    /// <summary>The app opens the first preset of a window fitted; off by default so tests start at 100 %.</summary>
+    internal static bool FitOnFirstView { get; set; }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is not { } top || !sessions.TryGetValue(top, out var kept)) return;
+        if (TopLevel.GetTopLevel(this) is not { } top) return;
+        if (!sessions.TryGetValue(top, out var kept))
+        {
+            if (!FitOnFirstView) return;
+            // First view in this window: the whole chain, fitted and centred (the 100 % stage is wider than most windows).
+            fitted = true;
+            refit = true;
+            return;
+        }
         // The pan waits for the first layout (the scroll extent must exist); a fitted stage is fitted again to this area.
         pendingOffset = kept.Offset;
         fitted = kept.Fitted;
