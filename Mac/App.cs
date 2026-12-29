@@ -44,6 +44,15 @@ public sealed class App : Application
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
+        // Fluent's accent (check boxes, toggles, tab indicators, sliders) follows the redesign's amber, not macOS blue.
+        var amber = Avalonia.Media.Color.Parse("#F5B942");
+        Resources["SystemAccentColor"] = amber;
+        Resources["SystemAccentColorLight1"] = Avalonia.Media.Color.Parse("#F7C661");
+        Resources["SystemAccentColorLight2"] = Avalonia.Media.Color.Parse("#F9D384");
+        Resources["SystemAccentColorLight3"] = Avalonia.Media.Color.Parse("#FBE1A8");
+        Resources["SystemAccentColorDark1"] = Avalonia.Media.Color.Parse("#D99E2B");
+        Resources["SystemAccentColorDark2"] = Avalonia.Media.Color.Parse("#B8821C");
+        Resources["SystemAccentColorDark3"] = Avalonia.Media.Color.Parse("#946710");
         // Lists select in the amber accent of the redesign instead of Fluent's blue.
         foreach (var state in new[] { ":selected", ":selected:pointerover", ":selected:pressed", ":selected:focus" })
         {

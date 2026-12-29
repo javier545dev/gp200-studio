@@ -67,6 +67,8 @@ internal sealed class IrAreaWindow : Window
         });
         actions.Children.Add(status);
 
+        if (!host.Connected) status.Text = MacText.T("Conecta la GP-200 para usar el banco IR.");
+
         var grid = new Grid { Margin = new Thickness(18), ColumnDefinitions = new ColumnDefinitions("280,*") };
         grid.Children.Add(list);
         var side = new Border

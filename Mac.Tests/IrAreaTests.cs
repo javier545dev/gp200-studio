@@ -142,6 +142,7 @@ public sealed class IrAreaTests : IDisposable
     {
         var host = new Host { Connected = false };
         var window = Open(host);
+        Assert.Equal("Conecta la GP-200 para usar el banco IR.", Status(window)); // said on opening, not only after a click
         foreach (var button in new[] { "IrRead", "IrRename", "IrImport", "IrDelete" })
         {
             await Click(window, button);

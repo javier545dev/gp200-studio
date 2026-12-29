@@ -161,4 +161,16 @@ public sealed class ShellLayoutTests
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         Assert.All(areas, area => Assert.NotNull(typeof(EditorWindow).GetMethod($"Open{area}Area", flags)));
     }
+
+    [AvaloniaFact]
+    public void Fluent_accent_controls_use_the_amber_accent()
+    {
+        var resources = Avalonia.Application.Current!.Resources;
+        foreach (var key in new[] { "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorDark1" })
+        {
+            Assert.True(resources.TryGetResource(key, Avalonia.Styling.ThemeVariant.Dark, out var value), key);
+            var color = Assert.IsType<Avalonia.Media.Color>(value);
+            Assert.True(color.R > color.B + 80, $"{key} is not amber: {color}"); // amber: strong red/green, little blue
+        }
+    }
 }
