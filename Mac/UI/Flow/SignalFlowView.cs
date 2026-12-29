@@ -136,9 +136,9 @@ internal sealed class SignalFlowView : Grid
         internal readonly List<(Point From, Point To)> LoopWires = [];
     }
 
-    readonly Canvas stage = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+    readonly Canvas stage = new() { Name = "FlowStage", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     readonly CableLayer cables;
-    readonly ScrollViewer viewport = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    readonly ScrollViewer viewport = new() { Name = "FlowViewport", HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     readonly TextBlock zoomLabel = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 42, TextAlignment = TextAlignment.Center, FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, FontFeatures = [new FontFeature { Tag = "tnum", Value = 1 }] };
     readonly Dictionary<byte, TextBlock> summaries = [];
     readonly Dictionary<byte, StackPanel> columns = [];
@@ -210,7 +210,18 @@ internal sealed class SignalFlowView : Grid
         fitButton.Click += (_, _) => ZoomToFit();
 
         Children.Add(Header());
-        viewport.Content = stage;
+        // The chain is centred in the visible area: when the splitter makes the flow taller (or the window wider),
+        // the stage host fills the viewport and centres the stage; it only scrolls when the chain is bigger.
+        var stageHost = new Grid { Name = "FlowStageHost" };
+        stageHost.Children.Add(stage);
+        stage.VerticalAlignment = VerticalAlignment.Center;
+        viewport.Content = stageHost;
+        viewport.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != ScrollViewer.ViewportProperty) return;
+            stageHost.MinWidth = viewport.Viewport.Width;
+            stageHost.MinHeight = viewport.Viewport.Height;
+        };
         Grid.SetRow(viewport, 1);
         Children.Add(viewport);
         var footer = Legend();

@@ -93,4 +93,19 @@ public sealed class SplitterTests
         Assert.Equal(chosen, redrawn.FlowHeight, 1);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_taller_flow_area_keeps_the_chain_vertically_centred()
+    {
+        var (window, workspace) = Open();
+        workspace.DragSplitter(220);
+        window.UpdateLayout();
+        var viewport = workspace.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.Name == "FlowViewport");
+        var stage = workspace.GetVisualDescendants().OfType<Canvas>().First(c => c.Name == "FlowStage");
+        var top = Avalonia.VisualExtensions.TranslatePoint(stage, new Avalonia.Point(0, 0), viewport)!.Value.Y;
+        double above = top, below = viewport.Bounds.Height - (top + stage.Bounds.Height);
+        Assert.True(above > 20, $"the chain sits at the top ({above:0} px above)");
+        Assert.True(Math.Abs(above - below) <= 2, $"not centred: {above:0} px above, {below:0} px below");
+        window.Close();
+    }
 }
