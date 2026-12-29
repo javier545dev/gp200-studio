@@ -17,32 +17,36 @@ internal interface IProfileHost
     string? Warning { get; }
 }
 
-internal sealed class ProfileAreaWindow : Window
+internal sealed class ProfileAreaWindow : AreaWindow
 {
     readonly IProfileHost host;
     readonly ComboBox mode;
     readonly TextBlock status = AreaControls.Status("ProfileStatus");
 
     internal ProfileAreaWindow(IProfileHost host)
+        : base(MacText.T("Perfil del dispositivo"), MacText.T("Qué firmware tiene tu GP-200. No se envía nada a la pedalera."), 560, 380)
     {
         this.host = host;
-        AreaControls.Style(this, 520, 360);
-        Title = MacText.T("GP-200 · Perfil del dispositivo");
-        status.Margin = new Thickness(0, 8, 0, 0);
+        Title = MacText.T("GP-200 · Perfil del dispositivo"); // window list name; the header shows the short title
         var preferences = host.Load();
-        mode = AreaControls.Combo("ProfileMode", [MacText.T("Stock (firmware de fábrica)"), "Custom (MX42)"], preferences.DeviceProfile == "MX42" ? 1 : 0, 240);
-        var save = AreaControls.Action("SaveProfile", MacText.T("Guardar perfil"), primary: true);
-        save.Margin = new Thickness(0, 12, 0, 0);
+        mode = AreaControls.Combo("ProfileMode", [MacText.T("Stock (firmware de fábrica)"), "Custom (MX42)"], preferences.DeviceProfile == "MX42" ? 1 : 0, 260);
+        mode.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+        mode.Width = 320;
+        mode.Margin = new Thickness(0);
+        var save = AreaKit.Primary(AreaControls.Action("SaveProfile", MacText.T("Guardar perfil"), primary: true));
         save.Click += (_, _) => Save();
 
-        var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(AreaControls.Heading(MacText.T("Perfil del dispositivo")));
-        panel.Children.Add(AreaControls.Row(MacText.T("Firmware instalado"), mode, 140));
-        panel.Children.Add(AreaControls.Note(MacText.T("Selecciona el firmware instalado y reinicia tras cambiar de perfil.")));
-        panel.Children.Add(new TextBlock { Name = "ProfileState", Text = MacText.T("Estado de la pedalera: ") + host.PedalState, FontSize = 12, Foreground = UiTheme.Text3 });
-        panel.Children.Add(save);
-        panel.Children.Add(status);
-        Content = panel;
+        var card = new StackPanel { Spacing = 12 };
+        card.Children.Add(AreaKit.Field(MacText.T("Firmware instalado"), mode));
+        card.Children.Add(AreaKit.Hint(MacText.T("Selecciona el firmware instalado y reinicia tras cambiar de perfil.")));
+        card.Children.Add(new TextBlock { Name = "ProfileState", Text = MacText.T("Estado de la pedalera: ") + host.PedalState, FontSize = 12, Foreground = UiTheme.Text3 });
+        card.Children.Add(AreaKit.Actions(right: true, save));
+
+        var page = new StackPanel { Spacing = 14 };
+        page.Children.Add(AreaKit.Section(MacText.T("Perfil"), card));
+        Body = page;
+        UseStatus(status);
+        SetChip(host.PedalState, live: false);
         if (host.Warning is { } warning) status.Text = warning;
     }
 
