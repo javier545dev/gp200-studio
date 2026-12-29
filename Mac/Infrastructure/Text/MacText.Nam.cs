@@ -7,16 +7,9 @@ internal static partial class MacText
     {
         ["Este firmware no tiene el cargador NAM con protección de recuperación: no se escribió nada."] = "This firmware has no NAM loader with the recovery guard: nothing was written.",
         ["Cargar NAM"] = "Load NAM",
-        ["Cargar NAM · 32 posiciones"] = "Load NAM · 32 slots",
-        ["A2 Lite nativo · 48 kHz. Conserva Input/Output y el motor de audio original. Sin conversión CLO."] =
-            "Native A2 Lite · 48 kHz. Original Input/Output controls and audio engine are retained. No CLO conversion.",
         ["Examinar…"] = "Browse…",
         ["Cargar"] = "Load",
         ["Renombrar NAM instalado"] = "Rename installed NAM",
-        ["Posición NAM destino"] = "Destination NAM slot",
-        ["Nombre · 1–16 letras, números, espacios, _ o -"] = "Name · 1–16 letters, numbers, spaces, _ or -",
-        ["Máximo un bloque NAM seleccionado por preset, también apagado. Puedes elegir entre 32 modelos almacenados. No se puede reemplazar el modelo seleccionado."] =
-            "Maximum one selected NAM block per preset, including bypassed blocks. Choose among 32 stored models. A selected model cannot be replaced.",
         ["Conecta la GP-200 para leer y cargar modelos NAM."] = "Connect the GP-200 to read and load NAM models.",
         ["Este firmware no tiene cargador NAM32 directo. Los nombres se leen del equipo. No se usa NH04; instala la ampliación de firmware correspondiente para cargar modelos."] =
             "This firmware has no direct NAM32 loader. Installed names are read from the device. NH04 is not used; install the matching firmware extension to load models.",
@@ -54,13 +47,20 @@ internal static partial class MacText
         ["Modelo NAM"] = "NAM model",
         ["Elegir modelo NAM"] = "Choose NAM model",
         // Area window layout (header, sections, empty states).
-        ["Carga o renombra uno de los 32 modelos NAM guardados en la pedalera."] = "Loads or renames one of the 32 NAM models stored in the pedal.",
         ["Ningún archivo elegido. Pulsa Examinar… para elegir un .nam."] = "No file chosen. Press Browse… to choose a .nam.",
-        ["Sin posiciones leídas. Conecta la GP-200."] = "No slots read. Connect the GP-200.",
         ["Modelo"] = "Model",
         ["Archivo"] = "File",
         ["Destino"] = "Destination",
         ["GP-200 conectada"] = "GP-200 connected",
         ["GP-200 desconectada"] = "GP-200 disconnected",
+        // Layout of odd/tasks/fable-review-areas.md 2.1.
+        ["32 posiciones de modelo en la pedalera"] = "32 model slots on the pedal",
+        ["Conecta la GP-200 para leer las 32 posiciones"] = "Connect the GP-200 to read the 32 slots",
+        ["Leyendo las 32 posiciones…"] = "Reading the 32 slots…",
+        ["Posición"] = "Slot",
+        ["Nombre"] = "Name",
+        ["1–16 caracteres: letras, números, espacios, _ o -"] = "1–16 characters: letters, numbers, spaces, _ or -",
+        ["A2 Lite nativo · 48 kHz · sin conversión CLO."] = "Native A2 Lite · 48 kHz · no CLO conversion.",
+        ["Un bloque NAM por preset. No se puede reemplazar un modelo en uso."] = "One NAM block per preset. A model in use cannot be replaced.",
     };
 }

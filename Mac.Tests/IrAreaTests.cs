@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -117,9 +119,9 @@ public sealed class IrAreaTests : IDisposable
         var window = Open(new Host());
         Assert.Equal("GP-200 · Banco User IR", window.Title);
         Assert.Equal(16, Named<TextBox>(window, "IrName").MaxLength);
-        Assert.Equal("Leer banco IR", Named<Button>(window, "IrRead").Content);
-        Assert.Equal("Renombrar slot", Named<Button>(window, "IrRename").Content);
-        Assert.Equal("Importar WAV al slot…", Named<Button>(window, "IrImport").Content);
+        Assert.Equal("Leer banco", Label(Named<Button>(window, "IrRead")));
+        Assert.Equal("Renombrar", Named<Button>(window, "IrRename").Content);
+        Assert.Equal("Importar WAV…", Named<Button>(window, "IrImport").Content);
         Assert.Equal("Eliminar contenido del slot…", Named<Button>(window, "IrDelete").Content);
         Assert.NotNull(Named<ListBox>(window, "IrSlots"));
         window.Close();
@@ -296,9 +298,9 @@ public sealed class IrAreaTests : IDisposable
     {
         var window = Open(new Host(), "en");
         Assert.Equal("GP-200 · User IR bank", window.Title);
-        Assert.Equal("Read IR bank", Named<Button>(window, "IrRead").Content);
-        Assert.Equal("Rename slot", Named<Button>(window, "IrRename").Content);
-        Assert.Equal("Import WAV to slot…", Named<Button>(window, "IrImport").Content);
+        Assert.Equal("Read bank", Label(Named<Button>(window, "IrRead")));
+        Assert.Equal("Rename", Named<Button>(window, "IrRename").Content);
+        Assert.Equal("Import WAV…", Named<Button>(window, "IrImport").Content);
         Assert.Equal("Clear slot contents…", Named<Button>(window, "IrDelete").Content);
         window.Close();
     }
@@ -311,8 +313,75 @@ public sealed class IrAreaTests : IDisposable
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "IrStatus");
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "IrRead");
         Assert.Contains("primary", Named<Button>(window, "IrImport").Classes);
-        Assert.Contains("danger", Named<Button>(window, "IrDelete").Classes);
+        Assert.Contains("danger-text", Named<Button>(window, "IrDelete").Classes);
         Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        window.Close();
+    }
+    static string Label(Button button) => AutomationProperties.GetName(button) is { Length: > 0 } name ? name : button.Content as string ?? "";
+
+    // Fable 2.2 I1-I8: "IR" with its icon, full-bleed library pane (288, s1, right line) with the cap and count row,
+    // the kit's empty state before reading, slot cards hidden and every write button disabled until a slot is
+    // selected, name and Rename on one row with the rule as a note, Clear alone as danger-text under the cards.
+    [AvaloniaFact]
+    public async Task Follows_the_review_composition_with_the_library_pane_and_the_slot_detail()
+    {
+        var host = new Host();
+        var window = Open(host);
+        Assert.Equal("IR", Named<TextBlock>(window, "AreaTitle").Text);
+        Assert.Equal("20 slots de usuario · 1024 muestras", Named<TextBlock>(window, "AreaSubtitle").Text);
+        Assert.Equal(20, Named<Viewbox>(window, "AreaIcon").Width);
+        var read = Named<Button>(window, "IrRead");
+        Assert.DoesNotContain("primary", read.Classes);
+        Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);
+
+        var pane = Named<Border>(window, "IrLibrary");
+        Assert.Same(UiTheme.Surface1, pane.Background);
+        Assert.Equal(new Thickness(0, 0, 1, 0), pane.BorderThickness);
+        Assert.Equal(288, pane.Width);
+        Assert.Equal("0 de 20", Named<TextBlock>(window, "IrCount").Text);
+        var empty = Named<Border>(window, "IrEmpty");
+        Assert.True(empty.IsVisible);
+        var emptyTexts = empty.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Banco no leído", emptyTexts);
+        Assert.Contains("Lee el banco para ver los 20 slots.", emptyTexts);
+        Assert.Equal("Leer banco", Label(Assert.Single(empty.GetLogicalDescendants().OfType<Button>())));
+        Assert.True(Named<TextBlock>(window, "IrNoSelection").IsVisible);
+        Assert.False(Named<Control>(window, "IrDetail").IsVisible);
+        foreach (var button in new[] { "IrRename", "IrImport", "IrDelete" }) Assert.False(Named<Button>(window, button).IsEnabled);
+
+        await Click(window, "IrRead");
+        Assert.False(empty.IsVisible);
+        Assert.Equal("20 de 20", Named<TextBlock>(window, "IrCount").Text);
+        // Reading keeps the previous behaviour of selecting a slot (the first one); pick slot 3.
+        Named<ListBox>(window, "IrSlots").SelectedIndex = 2;
+        Assert.True(Named<Control>(window, "IrDetail").IsVisible);
+        Assert.False(Named<TextBlock>(window, "IrNoSelection").IsVisible);
+        foreach (var button in new[] { "IrRename", "IrImport", "IrDelete" }) Assert.True(Named<Button>(window, button).IsEnabled);
+        var detail = Named<Control>(window, "IrDetail");
+        var texts = detail.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("SLOT 03", texts);
+        Assert.Contains("Nombre", texts);
+        Assert.Contains("1–16 caracteres: letras, números, espacios, _ o -", texts);
+        // Name field and Rename share one row.
+        var row = Assert.IsType<Grid>(Named<TextBox>(window, "IrName").Parent);
+        Assert.Contains(row.Children, c => c.Name == "IrRename");
+        var delete = Named<Button>(window, "IrDelete");
+        Assert.Contains("danger-text", delete.Classes);
+        Assert.DoesNotContain("danger", delete.Classes);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Left, delete.HorizontalAlignment);
+        Assert.Same(UiTheme.Text2, Named<TextBlock>(window, "IrStatus").Foreground);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Offline_every_write_button_is_disabled_and_the_empty_action_too()
+    {
+        var window = Open(new Host { Connected = false });
+        foreach (var button in new[] { "IrRename", "IrImport", "IrDelete" }) Assert.False(Named<Button>(window, button).IsEnabled);
+        var action = Assert.Single(Named<Border>(window, "IrEmpty").GetLogicalDescendants().OfType<Button>());
+        Assert.Contains("primary", action.Classes);
+        Assert.False(action.IsEnabled);
+        Assert.Same(UiTheme.Text2, Named<TextBlock>(window, "IrStatus").Foreground);
         window.Close();
     }
 }
