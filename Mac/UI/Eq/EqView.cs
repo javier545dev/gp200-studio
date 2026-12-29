@@ -11,9 +11,9 @@ using Avalonia.Media;
 namespace Gp200.Replica;
 
 /// <summary>
-/// Graphic EQ: the response graph over one fader per band; Parametric EQ: the graph with a node per band and a
-/// strip with each band's frequency, gain and Q field. The model's other parameters (level, cuts) are compact knobs
-/// on the right. Every edit goes through <c>set(slot, value)</c> and <c>reset(slot)</c>, the knob cards' path.
+/// Graphic EQ: the response graph alone, one focusable labelled point per band (L2: no band faders); Parametric EQ:
+/// the graph with a node per band and a strip with each band's frequency, gain and Q field. The model's other
+/// parameters (Volume, level, cuts) are vertical faders as tall as the plot on the right (L3). Every edit goes through <c>set(slot, value)</c> and <c>reset(slot)</c>, the knob cards' path.
 /// </summary>
 internal sealed class EqView : Grid
 {
@@ -27,11 +27,11 @@ internal sealed class EqView : Grid
     readonly Action<int> reset;
     readonly IReadOnlySet<string> changed;
     readonly List<EqBand> bands = [];
-    readonly List<EqFader> faders = [];
     readonly Dictionary<int, Control> controls = [];
     readonly Dictionary<int, TextBlock> valueTexts = [];
     readonly Dictionary<int, TextBox> qFields = [];
-    readonly Grid faderRow = new();
+    readonly List<EqLevelFader> levelFaders = [];
+    Control? strip;
 
     internal EqView(AlgorithmInfo algorithm, Effect effect, IBrush brush, Action<int, float> set, Action<int> reset, IReadOnlySet<string>? changed = null)
     {
@@ -72,32 +72,49 @@ internal sealed class EqView : Grid
         }
 
         double range = bands.Count == 0 ? 12 : bands.Max(b => { var (lo, hi) = b.GainParameter.Bounds(effect); return Math.Max(Math.Abs(lo), Math.Abs(hi)); });
-        Graph = new EqGraphView(bands, Parametric, range, Parametric ? "dB" : "", brush) { Name = "EqGraph" };
+        var sceneChangedBands = new HashSet<int>();
+        for (int i = 0; i < bands.Count; i++)
+            if (!Parametric && this.changed.Contains(bands[i].GainParameter.Name)) sceneChangedBands.Add(i);
+        Graph = new EqGraphView(bands, Parametric, range, Parametric ? "dB" : "", brush, sceneChangedBands) { Name = "EqGraph" };
         Avalonia.Automation.AutomationProperties.SetName(Graph, MacText.T("Curva del ecualizador"));
-        Graph.GainRequested += (band, value) => Edit(band, bands[band].GainParameter, value, "graph");
-        Graph.HzRequested += (band, value) => Edit(band, bands[band].FrequencyParameter!, value, "graph");
-        Graph.QRequested += (band, value) => Edit(band, bands[band].QParameter!, value, "graph");
-        Graph.ResetRequested += band => ResetBand(band, "graph");
+        Graph.GainRequested += (band, value) => Edit(band, bands[band].GainParameter, value, FocusKey(band));
+        Graph.HzRequested += (band, value) => Edit(band, bands[band].FrequencyParameter!, value, FocusKey(band));
+        Graph.QRequested += (band, value) => Edit(band, bands[band].QParameter!, value, FocusKey(band));
+        Graph.ResetRequested += band => ResetBand(band, FocusKey(band));
         if (selectedAfterRebuild is { } selected && selected.Code == algorithm.Code) Graph.Select(selected.Band);
-        foreach (var band in bands) controls[band.GainParameter.Slot] = Graph;
+        for (int i = 0; i < bands.Count; i++)
+            controls[bands[i].GainParameter.Slot] = Parametric ? Graph : Graph.Handles[i];
 
-        var left = new Grid { RowDefinitions = new RowDefinitions("3*,Auto"), RowSpacing = 8 };
-        left.Children.Add(Graph);
-        Control strip = Parametric ? BandStrip(brush) : FaderRow(brush);
-        Grid.SetRow(strip, 1);
-        left.Children.Add(strip);
-        Children.Add(left);
+        // Row 0: the graph (the band points carry the values, so it takes the whole height) and the model's other
+        // parameters as vertical faders lined up with its plot; row 1 (parametric): the band boxes.
+        RowDefinitions = new RowDefinitions("*,Auto");
+        Children.Add(Graph);
+        if (Parametric)
+        {
+            strip = BandStrip(brush);
+            Grid.SetRow(strip, 1);
+            Grid.SetColumnSpan(strip, 2);
+            Children.Add(strip);
+            RowSpacing = 8;
+        }
 
-        var side = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var parameter in algorithm.Parameters.Where(p => !bandParameters.Contains(p.Slot)))
-            if (Compact(parameter, brush) is { } card) side.Children.Add(card);
+        var levels = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        foreach (var parameter in algorithm.Parameters.Where(p => !bandParameters.Contains(p.Slot)).OrderBy(p => p.Slot))
+            if (Level(parameter, brush) is { } group) levels.Children.Add(group);
+        var side = new Grid { RowDefinitions = new RowDefinitions($"{EqGraphView.Top},*,{EqGraphView.Bottom}") };
+        Grid.SetRow(levels, 1);
+        side.Children.Add(levels);
         Grid.SetColumn(side, 1);
         Children.Add(side);
-        if (side.Children.Count == 0) ColumnSpacing = 0;
+        if (levels.Children.Count == 0) ColumnSpacing = 0;
 
         SizeChanged += (_, e) => Fit(e.NewSize.Height);
-        Restore(Graph, "graph");
+        if (Parametric) Restore(Graph, "graph");
+        else
+            for (int i = 0; i < Graph.Handles.Count; i++) Restore(Graph.Handles[i], FocusKey(i));
     }
+
+    string FocusKey(int band) => Parametric ? "graph" : $"point-{band}";
 
     /// <summary>EQ blocks with an EQ view: the Parametric EQ, or a graphic model whose bands are named by frequency.</summary>
     internal static bool Handles(AlgorithmInfo? algorithm, int module)
@@ -116,8 +133,11 @@ internal sealed class EqView : Grid
     internal bool Parametric { get; }
     internal EqGraphView Graph { get; }
     internal IReadOnlyList<EqBand> Bands => bands;
-    internal IReadOnlyList<EqFader> Faders => faders;
-    /// <summary>The control that edits each parameter slot (fader, knob or the graph for parametric bands).</summary>
+    /// <summary>The graphic band points on the curve, left to right (empty on the parametric model).</summary>
+    internal IReadOnlyList<EqBandPoint> Points => Graph.Handles;
+    /// <summary>The model's other parameters (Volume, level, cuts), as vertical faders beside the graph.</summary>
+    internal IReadOnlyList<EqLevelFader> LevelFaders => levelFaders;
+    /// <summary>The control that edits each parameter slot (band point, knob, Q field or the graph for parametric bands).</summary>
     internal IReadOnlyDictionary<int, Control> Controls => controls;
     internal TextBox? QField(int band) => qFields.GetValueOrDefault(band);
 
@@ -165,7 +185,13 @@ internal sealed class EqView : Grid
     void Remember(int band, string focusKey)
     {
         selectedAfterRebuild = (algorithm.Code, band);
-        bool focused = focusKey == "graph" ? Graph.IsFocused : controls.Values.OfType<EqFader>().Any(f => f.IsFocused) || qFields.Values.Any(q => q.IsFocused);
+        RememberFocus(focusKey);
+    }
+
+    void RememberFocus(string focusKey)
+    {
+        bool focused = focusKey == "graph" ? Graph.IsFocused
+            : Graph.Handles.Any(h => h.IsFocused) || qFields.Values.Any(q => q.IsFocused) || levelFaders.Any(f => f.IsFocused);
         focusAfterRebuild = focused ? (algorithm.Code, focusKey) : null;
     }
 
@@ -180,12 +206,11 @@ internal sealed class EqView : Grid
         };
     }
 
-    /// <summary>Repaints the graph and the band's fader, value line and Q field.</summary>
+    /// <summary>Repaints the graph (points and their labels) and the band's value line and Q field.</summary>
     void Show(int index)
     {
         var band = bands[index];
-        Graph.InvalidateVisual();
-        if (index < faders.Count) faders[index].Value = band.Gain;
+        Graph.Refresh();
         if (valueTexts.TryGetValue(index, out var text)) text.Text = Parametric ? BandLine(band) : EqCurve.Signed(band.Gain);
         if (qFields.TryGetValue(index, out var q) && !q.IsFocused) q.Text = QText(band.Q);
     }
@@ -193,46 +218,6 @@ internal sealed class EqView : Grid
     static string Hz(double hz) => hz >= 1000 ? (hz / 1000).ToString("0.##", CultureInfo.InvariantCulture) + " kHz" : hz.ToString("0", CultureInfo.InvariantCulture) + " Hz";
     static string BandLine(EqBand band) => $"{Hz(band.Hz)} · {EqCurve.Signed(band.Gain, "dB")}";
     static string QText(double q) => q.ToString("0.##", CultureInfo.InvariantCulture);
-
-    // Graphic: one column per band (value, fader, frequency), evenly spaced under the graph.
-    Control FaderRow(IBrush brush)
-    {
-        faderRow.RowDefinitions = new RowDefinitions("Auto,*,Auto");
-        faderRow.MinHeight = 0;
-        for (int i = 0; i < bands.Count; i++)
-        {
-            int index = i;
-            var band = bands[i];
-            var (minimum, maximum) = band.GainParameter.Bounds(effect);
-            bool sceneChanged = changed.Contains(band.GainParameter.Name);
-            var fader = new EqFader(band.Label, minimum, maximum, band.GainStep, "", sceneChanged ? UiTheme.Accent : brush)
-            {
-                Value = band.Gain, Tag = $"parameter-{band.GainParameter.Slot}", HorizontalAlignment = HorizontalAlignment.Center,
-            };
-            Avalonia.Automation.AutomationProperties.SetName(fader, band.Label);
-            fader.Requested += value => Edit(index, band.GainParameter, value, $"fader-{index}");
-            fader.ResetRequested += () => ResetBand(index, $"fader-{index}");
-            fader.GotFocus += (_, _) => Graph.Select(index);
-            Restore(fader, $"fader-{index}");
-            faders.Add(fader);
-            controls[band.GainParameter.Slot] = fader;
-            var value = new TextBlock
-            {
-                Text = EqCurve.Signed(band.Gain), FontSize = 11.5, FontWeight = FontWeight.Bold, FontFeatures = InspectorKit.Tabular,
-                Foreground = sceneChanged ? UiTheme.Accent : UiTheme.Text, HorizontalAlignment = HorizontalAlignment.Center,
-            };
-            valueTexts[index] = value;
-            var label = new TextBlock { Text = band.Label, FontSize = 10.5, Foreground = UiTheme.Text2, HorizontalAlignment = HorizontalAlignment.Center };
-            faderRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            foreach (var (control, row) in new (Control, int)[] { (value, 0), (fader, 1), (label, 2) })
-            {
-                Grid.SetColumn(control, i);
-                Grid.SetRow(control, row);
-                faderRow.Children.Add(control);
-            }
-        }
-        return faderRow;
-    }
 
     // Parametric: one box per band under the graph: caption, "freq · gain", and the Q field.
     Control BandStrip(IBrush brush)
@@ -285,49 +270,57 @@ internal sealed class EqView : Grid
         return strip;
     }
 
-    // The model's other parameters: a small knob card each (the knob cards' control and behaviour, at 44 px).
-    Control? Compact(ParameterInfo parameter, IBrush brush)
+    // The model's other parameters: a vertical fader as tall as the plot, its name and value beside it.
+    Control? Level(ParameterInfo parameter, IBrush brush)
     {
         int slot = parameter.Slot;
         float raw = effect.Parameters[slot];
         var (minimum, maximum) = parameter.Bounds(effect);
         if (!float.IsFinite(raw) || !float.IsFinite(minimum) || !float.IsFinite(maximum) || maximum <= minimum) return null;
         bool sceneChanged = changed.Contains(parameter.Name);
-        var knob = new RotaryKnob
+        var fader = new EqLevelFader(parameter, minimum, maximum, StepOf(parameter), sceneChanged ? UiTheme.Accent : brush)
         {
-            Tag = $"parameter-{slot}", Minimum = minimum, Maximum = maximum, Value = Math.Clamp(raw, minimum, maximum), Width = 44, Height = 44,
-            TickFrequency = StepOf(parameter), PeqWord = parameter.IsPeq ? slot : null, ArcBrush = sceneChanged ? UiTheme.Accent : brush, VerticalAlignment = VerticalAlignment.Center,
+            Value = Math.Clamp(raw, minimum, maximum), Tag = $"parameter-{slot}",
         };
-        Avalonia.Automation.AutomationProperties.SetName(knob, parameter.Name);
-        var value = new TextBlock { Text = parameter.EditText((float)knob.Value), FontSize = 14, FontWeight = FontWeight.Bold, FontFeatures = InspectorKit.Tabular, Foreground = sceneChanged ? UiTheme.Accent : UiTheme.Text };
-        knob.ValueChanged += (_, e) =>
+        var value = new TextBlock { Text = fader.ValueText, FontSize = 14, FontWeight = FontWeight.Bold, FontFeatures = InspectorKit.Tabular, Foreground = sceneChanged ? UiTheme.Accent : UiTheme.Text };
+        string focusKey = $"level-{slot}";
+        fader.Requested += requested =>
         {
-            value.Text = parameter.EditText((float)e.NewValue);
-            set(slot, (float)e.NewValue);
+            float next = EqCurve.Snap(requested, minimum, maximum, StepOf(parameter));
+            if (next == (float)fader.Value) return;
+            fader.Value = next;
+            value.Text = fader.ValueText;
+            RememberFocus(focusKey);
+            set(slot, next);
         };
-        knob.DoubleTapped += (_, _) => reset(slot);
-        controls[slot] = knob;
+        fader.ResetRequested += () =>
+        {
+            fader.Value = Math.Clamp(Catalog.DefaultValue(parameter.Default), minimum, maximum);
+            value.Text = fader.ValueText;
+            RememberFocus(focusKey);
+            reset(slot);
+        };
+        Restore(fader, focusKey);
+        levelFaders.Add(fader);
+        controls[slot] = fader;
         var text = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
             Children = { new TextBlock { Text = parameter.Name, FontSize = 11, Foreground = UiTheme.Text2, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 90 }, value },
         };
-        var card = new Border
-        {
-            Padding = new Thickness(8, 6, 12, 6), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), MinWidth = 150,
-            BorderBrush = sceneChanged ? UiTheme.Accent : UiTheme.Line, Background = sceneChanged ? InspectorKit.ChangedCard : UiTheme.Surface1,
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { knob, text } },
-        };
-        card.Classes.Add("eq-side");
-        return card;
+        var group = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), ColumnSpacing = 6 };
+        group.Classes.Add("eq-side");
+        group.Children.Add(fader);
+        Grid.SetColumn(text, 1);
+        group.Children.Add(text);
+        return group;
     }
 
-    /// <summary>Short inspectors keep only the graph (its points still edit the bands); taller ones add the faders or band boxes.</summary>
+    /// <summary>Short inspectors keep only the parametric graph (its nodes still edit the bands); taller ones add the band boxes.</summary>
     void Fit(double height)
     {
-        if (Children[0] is not Grid left || left.Children.Count < 2) return;
-        left.Children[1].IsVisible = height <= 0 || height >= 150;
-        if (left.Children[1] is Grid row && row == faderRow)
-            left.RowDefinitions[1].Height = height <= 0 ? GridLength.Auto : new GridLength(Math.Clamp(height * .42, 70, 150));
+        if (strip is null) return;
+        strip.IsVisible = height <= 0 || height >= 150;
+        RowSpacing = strip.IsVisible ? 8 : 0;
     }
 }

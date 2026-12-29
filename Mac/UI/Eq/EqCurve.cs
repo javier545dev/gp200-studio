@@ -61,7 +61,7 @@ internal static partial class EqCurve
         return (float)Math.Round(value, 4) + 0f;
     }
 
-    /// <summary>A gain as shown on the faders and nodes: "+3", "-4.5 dB", "0".</summary>
+    /// <summary>A gain as shown on the band points and nodes: "+3", "-4.5 dB", "0".</summary>
     internal static string Signed(double value, string unit = "")
     {
         string number = value.ToString("0.##", CultureInfo.InvariantCulture);
