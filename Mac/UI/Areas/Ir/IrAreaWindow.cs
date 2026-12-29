@@ -28,13 +28,19 @@ internal interface IIrHost
 /// 44100 Hz and cut to 1024 samples by <see cref="IrService"/>) or clear a slot. Every write is confirmed and verified by
 /// reading the catalog back.
 /// </summary>
-internal sealed class IrAreaWindow : Window
+internal sealed class IrAreaWindow : AreaWindow
 {
     readonly IIrHost host;
-    readonly ListBox list = new() { Name = "IrSlots", Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), CornerRadius = UiTheme.RadiusSmall };
+    readonly ListBox list = new() { Name = "IrSlots" };
+    readonly TextBlock empty = new()
+    {
+        Name = "IrEmpty", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 12, Foreground = UiTheme.Text3,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18), IsHitTestVisible = false,
+    };
     readonly TextBox name = new() { Name = "IrName", MaxLength = 16 };
-    readonly TextBlock status = new() { Name = "IrStatus", TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Text2 };
-    readonly StackPanel actions = new() { Spacing = 8 };
+    readonly TextBlock status = new() { Name = "IrStatus" };
+    readonly StackPanel actions = new() { Spacing = 14 };
+    readonly Button read;
     bool busy;
     Task pending = Task.CompletedTask;
 
@@ -42,56 +48,59 @@ internal sealed class IrAreaWindow : Window
     internal Task Idle() => pending;
 
     internal IrAreaWindow(IIrHost host)
+        : base(MacText.T("Banco User IR"), MacText.T("20 slots User IR · 1024 muestras"), 760, 540)
     {
         this.host = host;
-        Title = MacText.T("GP-200 · Banco User IR");
-        Width = 720;
-        Height = 500;
-        MinWidth = 620;
-        MinHeight = 400;
-        Background = UiTheme.Surface1;
-        Foreground = UiTheme.Text;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = MacText.T("GP-200 · Banco User IR"); // window list name; the header shows the short title
+        MinWidth = 640;
+        MinHeight = 420;
 
-        actions.Children.Add(new TextBlock { Text = MacText.T("20 slots User IR · 1024 muestras"), FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text });
-        actions.Children.Add(Action("IrRead", MacText.T("Leer banco IR"), Refresh, write: false, primary: true));
-        actions.Children.Add(new TextBlock { Text = MacText.T("Nombre (ASCII, máximo 16)"), FontSize = 12, Foreground = UiTheme.Text3, Margin = new Thickness(0, 8, 0, 0) });
-        actions.Children.Add(name);
-        actions.Children.Add(Action("IrRename", MacText.T("Renombrar slot"), Rename, write: true));
-        actions.Children.Add(Action("IrImport", MacText.T("Importar WAV al slot…"), Import, write: true));
-        actions.Children.Add(Action("IrDelete", MacText.T("Eliminar contenido del slot…"), Delete, write: true));
-        actions.Children.Add(new TextBlock
-        {
-            Text = MacText.T("WAV mono o estéreo · PCM16/24/32 o float32. En estéreo se usa el canal izquierdo. Remuestreo a 44100 Hz y recorte a 1024 muestras. Las operaciones escriben el banco IR del equipo."),
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = UiTheme.Text3, Margin = new Thickness(0, 6, 0, 0),
-        });
-        actions.Children.Add(status);
+        read = Action("IrRead", MacText.T("Leer banco IR"), Refresh, write: false);
+        AddHeaderAction(read);
+        SetChip(host.Connected ? MacText.T("Conectada") : MacText.T("Sin conexión"), host.Connected);
+        var rename = Action("IrRename", MacText.T("Renombrar slot"), Rename, write: true);
+        var import = AreaKit.Primary(Action("IrImport", MacText.T("Importar WAV al slot…"), Import, write: true));
+        var delete = AreaKit.Danger(Action("IrDelete", MacText.T("Eliminar contenido del slot…"), Delete, write: true));
+
+        // Left: the bank (what you choose). Right: the selected slot and the WAV import (what you do with it).
+        empty.Text = MacText.T("Pulsa «Leer banco IR» para ver los 20 slots del equipo.");
+        var bank = new Grid();
+        bank.Children.Add(list);
+        bank.Children.Add(empty);
+
+        var slotCard = new StackPanel { Spacing = 12 };
+        slotCard.Children.Add(AreaKit.Field(MacText.T("Nombre (ASCII, máximo 16)"), name));
+        slotCard.Children.Add(AreaKit.Actions(right: true, delete, rename));
+        var wav = new StackPanel { Spacing = 12 };
+        wav.Children.Add(AreaKit.Hint(MacText.T("WAV mono o estéreo · PCM16/24/32 o float32. En estéreo se usa el canal izquierdo. Remuestreo a 44100 Hz y recorte a 1024 muestras. Las operaciones escriben el banco IR del equipo.")));
+        wav.Children.Add(AreaKit.Actions(right: true, import));
+        actions.Children.Add(AreaKit.Section(MacText.T("Slot seleccionado"), slotCard));
+        actions.Children.Add(AreaKit.Section(MacText.T("Importar WAV"), wav));
+
+        var bankSection = new DockPanel();
+        var bankLabel = AreaKit.SectionLabel(MacText.T("Slots IR"));
+        bankLabel.Margin = new Thickness(0, 0, 0, 8);
+        DockPanel.SetDock(bankLabel, Dock.Top);
+        bankSection.Children.Add(bankLabel);
+        bankSection.Children.Add(bank);
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("280,16,*") };
+        grid.Children.Add(bankSection);
+        var side = new ScrollViewer { Content = actions };
+        Grid.SetColumn(side, 2);
+        grid.Children.Add(side);
+        Body = grid;
+        UseStatus(status);
+        SetStatusHint(MacText.T("Cada escritura se verifica leyendo el banco."));
 
         if (!host.Connected) status.Text = MacText.T("Conecta la GP-200 para usar el banco IR.");
-
-        var grid = new Grid { Margin = new Thickness(18), ColumnDefinitions = new ColumnDefinitions("280,*") };
-        grid.Children.Add(list);
-        var side = new Border
-        {
-            Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), CornerRadius = UiTheme.Radius,
-            Padding = new Thickness(14), Margin = new Thickness(14, 0, 0, 0), Child = new ScrollViewer { Content = actions },
-        };
-        Grid.SetColumn(side, 1);
-        grid.Children.Add(side);
-        Content = grid;
-
         list.SelectionChanged += (_, _) => { if (list.SelectedItem is IrSlot slot) name.Text = slot.Name; };
         Closing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
-    Button Action(string id, string title, Func<Task> action, bool write, bool primary = false)
+    Button Action(string id, string title, Func<Task> action, bool write)
     {
-        var button = new Button
-        {
-            Name = id, Content = title, Padding = new Thickness(12, 6), HorizontalAlignment = HorizontalAlignment.Left,
-            Background = primary ? UiTheme.Accent : UiTheme.Surface3, Foreground = primary ? UiTheme.AccentInk : UiTheme.Text,
-            BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = UiTheme.RadiusSmall,
-        };
+        var button = new Button { Name = id, Content = title };
         button.Click += (_, _) => { if (!busy) pending = RunAsync(action, write); };
         return button;
     }
@@ -101,10 +110,10 @@ internal sealed class IrAreaWindow : Window
         if (!host.Connected) { status.Text = MacText.T("Conecta la GP-200 para usar el banco IR."); return; }
         if (write && host.LiveEditRunning) { status.Text = MacText.T("Espera a que termine la edición en vivo antes de escribir en la pedalera."); return; }
         busy = true;
-        actions.IsEnabled = list.IsEnabled = false;
+        actions.IsEnabled = list.IsEnabled = read.IsEnabled = false;
         try { await action(); }
         catch (Exception error) { status.Text = error.Message; }
-        finally { busy = false; actions.IsEnabled = list.IsEnabled = true; }
+        finally { busy = false; actions.IsEnabled = list.IsEnabled = read.IsEnabled = true; }
     }
 
     IrSlot Selected() => list.SelectedItem as IrSlot ?? throw new InvalidOperationException(MacText.T("Lee el banco y selecciona un slot IR."));
@@ -124,6 +133,7 @@ internal sealed class IrAreaWindow : Window
         int index = (list.SelectedItem as IrSlot)?.Index ?? 0;
         var slots = IrService.Catalog(await host.ReadCatalogAsync());
         list.ItemsSource = slots;
+        empty.IsVisible = slots.Count == 0;
         list.SelectedItem = slots.FirstOrDefault(s => s.Index == index);
         host.CatalogRead(slots);
         status.Text = string.Format(MacText.T("Recibidos {0}/20 slots. Estado leído del dispositivo."), slots.Count);

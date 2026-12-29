@@ -30,5 +30,14 @@ internal static partial class MacText
         ["Slot IR vacío confirmado mediante lectura del catálogo."] = "Empty IR slot confirmed by reading the catalog.",
         ["WAV mono o estéreo · PCM16/24/32 o float32. En estéreo se usa el canal izquierdo. Remuestreo a 44100 Hz y recorte a 1024 muestras. Las operaciones escriben el banco IR del equipo."] = "Mono or stereo WAV · PCM16/24/32 or float32. Stereo uses the left channel. Resampled to 44100 Hz and cut to 1024 samples. These operations write the unit's IR bank.",
         ["¿Renombrar USER IR {0} a «{1}»?"] = "Rename USER IR {0} to “{1}”?",
+        // Area kit layout (header, sections, empty state).
+        ["Banco User IR"] = "User IR bank",
+        ["Conectada"] = "Connected",
+        ["Sin conexión"] = "Offline",
+        ["Slots IR"] = "IR slots",
+        ["Slot seleccionado"] = "Selected slot",
+        ["Importar WAV"] = "Import WAV",
+        ["Pulsa «Leer banco IR» para ver los 20 slots del equipo."] = "Press “Read IR bank” to see the unit's 20 slots.",
+        ["Cada escritura se verifica leyendo el banco."] = "Every write is verified by reading the bank back.",
     };
 }

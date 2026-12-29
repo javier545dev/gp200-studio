@@ -299,4 +299,18 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.Equal("Cancel conversion", Named<Button>(window, "SnapToneCancel").Content);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task The_window_uses_the_area_kit_header_status_bar_and_action_roles()
+    {
+        var window = await Open(new Host(Library));
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "SnapToneStatus");
+        Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "SnapToneRead");
+        Assert.Contains("primary", Named<Button>(window, "SnapToneLoad").Classes);
+        // The loader has no destructive action: cancelling a conversion keeps every file.
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
+        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        window.Close();
+    }
 }
