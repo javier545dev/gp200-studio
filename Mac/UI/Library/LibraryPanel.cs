@@ -6,10 +6,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Ellipse = Avalonia.Controls.Shapes.Ellipse;
 using Rectangle = Avalonia.Controls.Shapes.Rectangle;
 
@@ -71,6 +71,12 @@ internal sealed class BankPedal : IPedalBank
     public Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets) => bank.ReplaceManyAsync(first, presets.Select(b => new PresetDocument(b)).ToList());
 }
 
+/// <summary>
+/// One preset on this Mac as the panel lists it: <paramref name="Id"/> is the window's own object, <paramref name="Kind"/>
+/// the label in the slot column (".prst", "IA"), <paramref name="Draft"/> puts it under "Borradores de IA".
+/// </summary>
+internal sealed record LocalPreset(object Id, string Kind, string Name, bool Draft, DateTime? Modified, bool Unsaved);
+
 internal sealed class LibraryPanel : DockPanel
 {
     static readonly Regex ValidName = new("^[\\x20-\\x7e]{1,16}$");
@@ -80,7 +86,16 @@ internal sealed class LibraryPanel : DockPanel
     readonly ScrollViewer pedalList;
     readonly Panel notice = new() { Name = "LibraryNotice", Margin = new Thickness(12, 0) };
     readonly Border pickBar;
-    readonly TextBlock pickCount = new() { FontSize = 11, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock pickCount = new() { FontSize = 12, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock pickNote = new() { Name = "LibrarySelNote", FontSize = 10.5, LineHeight = 13, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap };
+    readonly Button sendSelected, exportSelected;
+    // Artboard libList() for src=mac: group captions and one list per group, in the same scroll area.
+    readonly StackPanel localRows = new() { Margin = new Thickness(0, 0, 0, 6) };
+    readonly ScrollViewer localList;
+    readonly List<LocalPreset> local = [];
+    readonly HashSet<object> localSelected = [];
+    object? localCurrent;
+    bool syncingLocal;
     readonly TextBox search;
     readonly ToggleButton selectToggle;
     readonly ContentControl body = new();
@@ -90,7 +105,6 @@ internal sealed class LibraryPanel : DockPanel
     readonly Memory memory;
     int? currentSlot;
     bool unsaved;
-    Control? localView;
 
     /// <summary>
     /// What outlives one panel (the shell builds a new one on every rebuild): the source the user chose and the pedal
@@ -143,7 +157,7 @@ internal sealed class LibraryPanel : DockPanel
         tabs.Children.Add(localCell);
         top.Children.Add(new Border { Margin = new Thickness(12, 0), BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = tabs });
 
-        // .srcnote: last read and connection (pedal source only).
+        // .srcnote: last read and connection (pedal), or how many presets live on this Mac.
         top.Children.Add(notice);
 
         // .lib-tools: search + Seleccionar.
@@ -157,31 +171,51 @@ internal sealed class LibraryPanel : DockPanel
         selectToggle.Classes.Add("lib-toggle");
         selectToggle.IsCheckedChanged += (_, _) =>
         {
-            if (selectToggle.IsChecked != true) selected.Clear();
+            if (selectToggle.IsChecked != true) { selected.Clear(); localSelected.Clear(); }
             RebuildPedalRows();
+            RebuildLocal();
         };
         Grid.SetColumn(selectToggle, 1);
         tools.Children.Add(selectToggle);
         top.Children.Add(tools);
 
-        // .pickbar: what is selected and what can be done with it without writing to the pedal.
-        var export = UiButtons.Text(ButtonKind.Small, MacText.T("Exportar .prst"));
-        export.Click += (_, _) => Fire(async () => await ExportSelectedAsync());
-        var pickRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        pickRow.Children.Add(pickCount);
-        Grid.SetColumn(export, 1);
-        pickRow.Children.Add(export);
+        // .selbar, under the list: how many are selected + Listo, what can be done with them, and a note.
+        var done = UiButtons.Text(ButtonKind.Small, MacText.T("Listo"));
+        done.Name = "LibrarySelDone";
+        done.Margin = new Thickness(0, 0, 6, 0);
+        done.Click += (_, _) => selectToggle.IsChecked = false;
+        var pickHead = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        pickHead.Children.Add(pickCount);
+        Grid.SetColumn(done, 1);
+        pickHead.Children.Add(done);
+        sendSelected = UiButtons.Text(ButtonKind.Small, MacText.T("Enviar a slots consecutivos…"));
+        sendSelected.Name = "LibrarySelSend";
+        sendSelected.Click += (_, _) => Fire(SendSelectedLocalAsync);
+        exportSelected = UiButtons.Text(ButtonKind.Small, MacText.T("Exportar…"));
+        exportSelected.Name = "LibrarySelExport";
+        exportSelected.Click += (_, _) => Fire(async () => { if (pedalTab.IsChecked == true) await ExportSelectedAsync(); else await ExportSelectedLocalAsync(); });
+        // .sb-a: one line with a 6 px gap (268 px with the artboard's font); a wider font wraps instead of clipping.
+        sendSelected.Margin = new Thickness(0, 0, 6, 0);
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, LineSpacing = 5, Children = { sendSelected, exportSelected } };
         pickBar = new Border
         {
-            Name = "LibraryPickBar", Margin = new Thickness(12, 0), Padding = new Thickness(8, 5, 8, 6), CornerRadius = new CornerRadius(7),
-            BorderBrush = UiTheme.Text2, BorderThickness = new Thickness(1), Background = UiTheme.Surface3, Child = pickRow, IsVisible = false,
+            // The artboard's two actions are 268 px wide in a 288 px column: 12 px on the left, what is left on the right.
+            Name = "LibraryPickBar", Padding = new Thickness(12, 7, 6, 8), BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(0, 1, 0, 0),
+            Background = UiTheme.Surface2, IsVisible = false,
+            Child = new StackPanel
+            {
+                Spacing = 5,
+                Children = { pickHead, actions, pickNote },
+            },
         };
-        top.Children.Add(pickBar);
+        DockPanel.SetDock(pickBar, Dock.Bottom);
+        Children.Add(pickBar);
 
         DockPanel.SetDock(top, Dock.Top);
         Children.Add(top);
         Children.Add(body);
         pedalList = new ScrollViewer { Content = pedalRows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        localList = new ScrollViewer { Content = localRows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         // L3: open on the source chosen last (the GP-200 by default) and never switch it automatically; the pedal is
         // read here only if it never was (the window rereads it on connect).
         Show(memory.Pedal, refresh: memory.LastRead is null && host.Pedal is not null);
@@ -208,26 +242,29 @@ internal sealed class LibraryPanel : DockPanel
         set { if (unsaved == value) return; unsaved = value; RebuildPedalRows(); }
     }
 
-    /// <summary>How rows of the list on this Mac are matched by the search box (default: the list's display text).</summary>
-    internal Func<object, string>? LocalText { get; set; }
-
     internal List<PedalSlot> PedalSlots { get; } = [];
     internal bool PedalAvailable => host.Pedal is not null;
 
-    /// <summary>The existing list of presets on this Mac (the window's library ListBox).</summary>
-    internal void SetLocalView(Control view)
+    /// <summary>A row of the list on this Mac was clicked: the window opens that preset.</summary>
+    internal event Action<object>? LocalOpened;
+    /// <summary>The "⋯" menu of a preset on this Mac: the window's operations for it.</summary>
+    internal Func<object, IReadOnlyList<(string Header, Action Run)>>? LocalMenu { get; set; }
+    /// <summary>The .prst bytes of presets on this Mac, to send the selected ones to the pedal.</summary>
+    internal Func<IReadOnlyList<object>, IReadOnlyList<byte[]>>? LocalBytes { get; set; }
+    /// <summary>Exports the selected presets of this Mac (the window asks where).</summary>
+    internal Func<IReadOnlyList<object>, Task>? LocalExport { get; set; }
+
+    /// <summary>The presets on this Mac (files first, AI drafts after) and which one is open in the editor.</summary>
+    internal void SetLocal(IReadOnlyList<LocalPreset> presets, object? current)
     {
-        if (localView is ItemsControl old) old.ContainerPrepared -= LocalContainerPrepared;
-        localView = view;
-        // L5: the same row as the pedal list, edge to edge.
-        view.Margin = new Thickness(0, 0, 0, 6);
-        if (view is ItemsControl items)
-        {
-            items.ContainerPrepared += LocalContainerPrepared;
-            foreach (var container in items.GetRealizedContainers()) StyleLocalRow(container);
-        }
-        if (localTab.IsChecked == true) body.Content = view;
-        FilterLocal();
+        // Unchanged (the window redraws on every edit): keep the rows, their scroll position and any open menu.
+        if (Equals(current, localCurrent) && local.SequenceEqual(presets)) return;
+        local.Clear();
+        local.AddRange(presets);
+        localCurrent = current;
+        localSelected.RemoveWhere(id => local.All(p => !Equals(p.Id, id)));
+        RebuildLocal();
+        if (pedalTab.IsChecked != true) UpdateNotice();
     }
 
     /// <summary>The user picked a source (also from the window): kept for the next panel of this window.</summary>
@@ -235,28 +272,30 @@ internal sealed class LibraryPanel : DockPanel
 
     void Show(bool pedal, bool refresh = true)
     {
+        // The selection belongs to one source: changing it leaves select mode.
+        if (memory.Pedal != pedal) selectToggle.IsChecked = false;
         memory.Pedal = pedal;
         pedalTab.IsChecked = pedal;
         localTab.IsChecked = !pedal;
-        notice.IsVisible = pedal;
         UpdateSelectable();
+        UpdateNotice();
+        UpdatePickBar();
         if (!pedal)
         {
-            body.Content = localView;
+            body.Content = localList;
             return;
         }
         body.Content = pedalList;
-        UpdateNotice();
         RebuildPedalRows();
         if (refresh) Fire(RefreshPedalAsync);
     }
 
     bool Online => host.Pedal is not null;
 
-    /// <summary>Selecting exports from the pedal: only with the pedal source and the pedal connected (L3 greyed actions).</summary>
+    /// <summary>Selecting on the pedal reads from it (L3 greyed actions); on this Mac it needs no connection.</summary>
     void UpdateSelectable()
     {
-        bool enabled = pedalTab.IsChecked == true && Online;
+        bool enabled = pedalTab.IsChecked != true || Online;
         if (!enabled) selectToggle.IsChecked = false;
         selectToggle.IsEnabled = enabled;
     }
@@ -305,6 +344,17 @@ internal sealed class LibraryPanel : DockPanel
 
     void UpdateNotice()
     {
+        if (pedalTab.IsChecked != true)
+        {
+            // .srcnote for this Mac: "<b>7 en este Mac</b>: archivos .prst y borradores de IA. No necesitan conexión."
+            var text = new TextBlock { FontSize = 11, LineHeight = 14, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap };
+            text.Inlines!.Add(new Avalonia.Controls.Documents.Run($"{local.Count} {MacText.T("en este Mac")}") { Foreground = UiTheme.Text, FontWeight = FontWeight.SemiBold });
+            text.Inlines.Add(new Avalonia.Controls.Documents.Run(MacText.T(": archivos .prst y borradores de IA. No necesitan conexión.")));
+            notice.Children.Clear();
+            notice.Children.Add(new Rectangle { Fill = UiTheme.Bg, Stroke = UiTheme.Line, StrokeThickness = 1, RadiusX = 7, RadiusY = 7 });
+            notice.Children.Add(new Border { Padding = new Thickness(8, 5, 8, 6), Child = text });
+            return;
+        }
         bool online = Online;
         string when = memory.LastRead is not { } read ? MacText.T("nunca")
             : read.Date == DateTime.Today ? $"{MacText.T("hoy")} {read:HH:mm}"
@@ -343,7 +393,7 @@ internal sealed class LibraryPanel : DockPanel
     void SearchChangedNow()
     {
         RebuildPedalRows();
-        FilterLocal();
+        RebuildLocal();
         SearchChanged?.Invoke(search.Text ?? "");
     }
 
@@ -355,86 +405,156 @@ internal sealed class LibraryPanel : DockPanel
         return q.Length == 0 || slot.Position.Contains(q, StringComparison.OrdinalIgnoreCase) || (!slot.Empty && slot.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
     }
 
-    string LocalLabel(object item)
+    // ---------- the list on this Mac (artboard libList() / localRow() for src=mac) ----------
+
+    bool MatchesLocal(LocalPreset preset) => Query.Length == 0 || preset.Name.Contains(Query, StringComparison.OrdinalIgnoreCase) || preset.Kind.Contains(Query, StringComparison.OrdinalIgnoreCase);
+
+    static readonly string[] Months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+    /// <summary>.dt: "hoy", "ayer" or day and month ("28 dic").</summary>
+    internal static string DateLabel(DateTime? when, DateTime now)
     {
-        if (LocalText is { } text) return text(item);
-        if (localView is ItemsControl { DisplayMemberBinding: Avalonia.Data.Binding { Path: { Length: > 0 } path } }
-            && item.GetType().GetProperty(path)?.GetValue(item) is { } value)
-            return value.ToString() ?? "";
-        return item.ToString() ?? "";
+        if (when is not { } date) return "";
+        int days = (now.Date - date.Date).Days;
+        return days == 0 ? MacText.T("hoy") : days == 1 ? MacText.T("ayer") : $"{date.Day} {MacText.T(Months[date.Month - 1])}";
     }
 
-    bool MatchesLocal(object? item) => Query.Length == 0 || item is null || LocalLabel(item).Contains(Query, StringComparison.OrdinalIgnoreCase);
-
-    void LocalContainerPrepared(object? sender, ContainerPreparedEventArgs e)
+    void RebuildLocal()
     {
-        StyleLocalRow(e.Container);
-        if (sender is ItemsControl items) e.Container.IsVisible = MatchesLocal(items.ItemFromContainer(e.Container));
+        UpdatePickBar();
+        syncingLocal = true;
+        try
+        {
+            localRows.Children.Clear();
+            foreach (var (draft, name, title) in new[] { (false, "LocalGroupFiles", MacText.T("ARCHIVOS .PRST")), (true, "LocalGroupDrafts", MacText.T("BORRADORES DE IA")) })
+            {
+                var rows = local.Where(p => p.Draft == draft && MatchesLocal(p)).ToList();
+                if (rows.Count == 0) continue;
+                // .bank.grp-h.cap: 24 px, margin-top 3, padding 0 6 0 12.
+                localRows.Children.Add(new Border { Name = name, Height = 24, Margin = new Thickness(0, 3, 0, 0), Padding = new Thickness(12, 0, 6, 0), Child = LibraryLook.Cap($"{title} · {rows.Count}") });
+                localRows.Children.Add(LocalGroup(rows));
+            }
+            if (localRows.Children.Count == 0 && Query.Length > 0)
+                localRows.Children.Add(new TextBlock { Text = MacText.T("Nada coincide con la búsqueda."), FontSize = 10.5, LineHeight = 13, Foreground = UiTheme.Text2, Margin = new Thickness(12, 8), TextWrapping = TextWrapping.Wrap });
+        }
+        finally { syncingLocal = false; }
     }
 
-    // ---------- rows of the list on this Mac (Fable review L5-L6) ----------
-
-    static readonly Regex LocalLabelParts = new(@"^(\S+)\s{2,}(.*)$");
-
-    /// <summary>Splits the window's label ("01-A   Name  • …") into slot, name and the unsaved mark.</summary>
-    internal static (string Slot, string Name, bool Unsaved) SplitLocalLabel(string label)
+    /// <summary>The rows of one group: a list whose selected row is the preset open in the editor.</summary>
+    ListBox LocalGroup(List<LocalPreset> rows)
     {
-        var match = LocalLabelParts.Match(label);
-        string slot = match.Success ? match.Groups[1].Value : "";
-        string name = match.Success ? match.Groups[2].Value : label;
-        int mark = name.IndexOf("  •", StringComparison.Ordinal);
-        return mark >= 0 ? (slot, name[..mark], true) : (slot, name, false);
+        var list = new ListBox { ItemsSource = rows, ItemTemplate = LocalRowTemplate(), Classes = { "lib-group" }, SelectionMode = SelectionMode.Single };
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        list.ContainerPrepared += (_, e) =>
+        {
+            e.Container.Classes.Set("lib-local", true);
+            var preset = list.ItemFromContainer(e.Container) as LocalPreset;
+            e.Container.Classes.Set("sel", preset is not null && Selecting && localSelected.Contains(preset.Id));
+        };
+        list.SelectedItem = rows.FirstOrDefault(p => Equals(p.Id, localCurrent));
+        list.SelectionChanged += (_, _) =>
+        {
+            if (syncingLocal || list.SelectedItem is not LocalPreset picked) return;
+            localCurrent = picked.Id;
+            syncingLocal = true;
+            try
+            {
+                foreach (var other in localRows.Children.OfType<ListBox>())
+                    if (other != list) other.SelectedItem = null;
+            }
+            finally { syncingLocal = false; }
+            LocalOpened?.Invoke(picked.Id);
+        };
+        list.ContextRequested += (_, e) =>
+        {
+            if ((e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { } row || list.ItemFromContainer(row) is not LocalPreset preset || LocalMenuFor(preset) is not { } menu) return;
+            e.Handled = true;
+            menu.ShowAt(row, showAtPointer: true);
+        };
+        return list;
     }
 
-    void StyleLocalRow(Control container)
+    MenuFlyout? LocalMenuFor(LocalPreset preset)
     {
-        container.Classes.Set("lib-local", true);
-        if (container is ContentControl row) row.ContentTemplate = LocalRowTemplate();
+        if (LocalMenu?.Invoke(preset.Id) is not { Count: > 0 } actions) return null;
+        var menu = new MenuFlyout();
+        foreach (var (header, run) in actions) menu.Items.Add(Item(header, run));
+        return menu;
     }
 
-    /// <summary>.row: slot 11 px --tx3 in 30 px (left padding 9), gap 8, name 12.5 with ellipsis, amber dot when unsaved, right padding 6.</summary>
-    FuncDataTemplate<object?> LocalRowTemplate() => new((item, _) =>
+    /// <summary>
+    /// .row for this Mac: [check 14 after 9] kind 11 px --tx3 in 30 px (after 9), gap 8, name 12.5 with ellipsis, date 10.5
+    /// --tx3 at the right, the amber dot when unsaved, kebab; right padding 6.
+    /// </summary>
+    FuncDataTemplate<LocalPreset> LocalRowTemplate() => new((preset, _) =>
     {
-        var slot = new TextBlock { FontSize = 11, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) };
-        var name = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 4, 0), Classes = { "nm" } };
-        var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, VerticalAlignment = VerticalAlignment.Center };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto"), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent };
+        if (preset is null) return grid;
+        if (Selecting)
+        {
+            var check = new CheckBox { IsChecked = localSelected.Contains(preset.Id), Classes = { "lib-check" } };
+            Avalonia.Automation.AutomationProperties.SetName(check, $"{MacText.T("Seleccionar")} {preset.Name}");
+            check.IsCheckedChanged += (_, _) =>
+            {
+                if (check.IsChecked == true) localSelected.Add(preset.Id); else localSelected.Remove(preset.Id);
+                check.FindAncestorOfType<ListBoxItem>()?.Classes.Set("sel", check.IsChecked == true);
+                UpdatePickBar();
+            };
+            grid.Children.Add(check);
+        }
+        var kind = new TextBlock { Text = preset.Kind, FontSize = 11, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) };
+        var name = new TextBlock { Text = preset.Name, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(8, 0, 4, 0), Classes = { "nm" } };
+        var date = new TextBlock { Text = DateLabel(preset.Modified, DateTime.Now), FontSize = 10.5, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), Classes = { "dt" } };
+        var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = preset.Unsaved };
         ToolTip.SetTip(dot, MacText.T("Sin guardar"));
-        if (localView is ItemsControl { DisplayMemberBinding: Avalonia.Data.Binding { Path: { Length: > 0 } path } })
-        {
-            IValueConverter Part<T>(Func<(string Slot, string Name, bool Unsaved), T> pick) => new FuncValueConverter<object?, T>(v => pick(SplitLocalLabel(v?.ToString() ?? "")));
-            slot.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(path) { Converter = Part(p => p.Slot) });
-            name.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(path) { Converter = Part(p => p.Name) });
-            dot.Bind(IsVisibleProperty, new Avalonia.Data.Binding(path) { Converter = Part(p => p.Unsaved) });
-        }
-        else
-        {
-            var parts = SplitLocalLabel(item is null ? "" : LocalLabel(item));
-            slot.Text = parts.Slot;
-            name.Text = parts.Name;
-            dot.IsVisible = parts.Unsaved;
-        }
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("30,*,Auto"), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent };
-        Grid.SetColumn(name, 1);
-        Grid.SetColumn(dot, 2);
-        grid.Children.Add(slot);
+        var more = Kebab($"{MacText.T("Acciones de")} {preset.Name}", () => LocalMenuFor(preset) ?? new MenuFlyout(), enabled: LocalMenu is not null);
+        Grid.SetColumn(kind, 1);
+        Grid.SetColumn(name, 2);
+        Grid.SetColumn(date, 3);
+        Grid.SetColumn(dot, 4);
+        Grid.SetColumn(more, 5);
+        grid.Children.Add(kind);
         grid.Children.Add(name);
+        grid.Children.Add(date);
         grid.Children.Add(dot);
+        grid.Children.Add(more);
         return grid;
     });
 
-    void FilterLocal()
+    IReadOnlyList<object> SelectedLocal() => local.Where(p => localSelected.Contains(p.Id)).Select(p => p.Id).ToList();
+
+    /// <summary>Sends the presets checked on this Mac to consecutive pedal slots, from the one the user picks.</summary>
+    internal async Task SendSelectedLocalAsync()
     {
-        if (localView is not ItemsControl items) return;
-        foreach (var container in items.GetRealizedContainers())
-            container.IsVisible = MatchesLocal(items.ItemFromContainer(container));
+        var ids = SelectedLocal();
+        if (ids.Count == 0 || LocalBytes is null) return;
+        await SendToPedalAsync(LocalBytes(ids));
+    }
+
+    /// <summary>Exports the presets checked on this Mac; nothing is written to the pedal.</summary>
+    internal async Task ExportSelectedLocalAsync()
+    {
+        var ids = SelectedLocal();
+        if (ids.Count > 0 && LocalExport is not null) await LocalExport(ids);
     }
 
     bool Selecting => selectToggle.IsChecked == true;
 
+    /// <summary>.selbar: count, the actions of the shown source (greyed when they cannot run) and why.</summary>
     void UpdatePickBar()
     {
+        bool pedal = pedalTab.IsChecked == true, online = Online;
+        int count = pedal ? selected.Count : localSelected.Count;
         pickBar.IsVisible = Selecting;
-        pickCount.Text = $"{selected.Count} {MacText.T("seleccionados")}";
+        pickCount.Text = $"{count} {(count == 1 ? MacText.T("seleccionado") : MacText.T("seleccionados"))}";
+        sendSelected.IsVisible = !pedal;
+        sendSelected.IsEnabled = count > 0 && online;
+        ((TextBlock)exportSelected.Content!).Text = pedal ? MacText.T("Exportar .prst") : MacText.T("Exportar…");
+        exportSelected.IsEnabled = count > 0 && (!pedal || online);
+        pickNote.Text = count == 0 ? MacText.T("Marca los presets de la lista.")
+            : pedal ? (online ? MacText.T("Se guardan como archivos .prst en este Mac.") : MacText.T("Sin conexión: exportar desde la GP-200 no está disponible."))
+            : online ? MacText.T("Ocupan slots seguidos desde el que elijas.") : MacText.T("Sin conexión: enviar a la GP-200 no está disponible.");
     }
 
     /// <summary>Exports every selected pedal preset as a .prst file (reads only; nothing is written to the pedal).</summary>
@@ -515,12 +635,12 @@ internal sealed class LibraryPanel : DockPanel
     /// <summary>L9: three 3 px dots, 3 px apart, drawn (a text glyph sits high or low depending on the font).</summary>
     const string KebabDots = "M0 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M6 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0";
 
-    Button Kebab(string name, Func<MenuFlyout> menu)
+    Button Kebab(string name, Func<MenuFlyout> menu, bool? enabled = null)
     {
         var more = new Button
         {
             Content = Icons.Make(KebabDots, 15, 15, filled: true, viewHeight: 3, height: 3), Classes = { "lib-kebab" },
-            VerticalAlignment = VerticalAlignment.Center, IsEnabled = Online,
+            VerticalAlignment = VerticalAlignment.Center, IsEnabled = enabled ?? Online,
         };
         Avalonia.Automation.AutomationProperties.SetName(more, name);
         // Built on demand: 256 rows with their menus built up front would slow every refresh.
@@ -534,7 +654,7 @@ internal sealed class LibraryPanel : DockPanel
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto"), Tag = slot.Slot };
         if (Selecting)
         {
-            var check = new CheckBox { IsChecked = selected.Contains(slot.Slot), Margin = new Thickness(9, 0, 0, 0), MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+            var check = new CheckBox { IsChecked = selected.Contains(slot.Slot), Classes = { "lib-check" } };
             Avalonia.Automation.AutomationProperties.SetName(check, $"{MacText.T("Seleccionar")} {slot.Position}");
             check.IsCheckedChanged += (_, _) =>
             {

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -402,6 +403,10 @@ public sealed class LibraryPanelTests : IDisposable
         Named<Border>(window, "Slot3").GetLogicalDescendants().OfType<CheckBox>().Single().IsChecked = true;
         window.UpdateLayout();
         Assert.Contains("2 seleccionados", string.Concat(Texts(Named<Control>(window, "LibraryPickBar"))));
+        // Artboard .selbar for the pedal source: one action and its note.
+        Assert.Equal("Exportar .prst", Texts(Named<Button>(window, "LibrarySelExport")).Single());
+        Assert.False(Named<Button>(window, "LibrarySelSend").IsVisible);
+        Assert.Equal("Se guardan como archivos .prst en este Mac.", Named<TextBlock>(window, "LibrarySelNote").Text);
 
         var files = await panel.ExportSelectedAsync();
         foreach (var file in files) Track(Path.GetDirectoryName(file)!);
@@ -531,53 +536,231 @@ public sealed class LibraryPanelTests : IDisposable
         window.Close();
     }
 
-    public sealed record LocalItem(string DisplayLabel);
+    // ---------- "En este Mac" as artboard 04 (src=mac): notice, groups, rows with kind / name / date / menu, select bar ----------
+
+    static readonly DateTime Today = DateTime.Today;
+
+    static List<LocalPreset> LocalSeed() =>
+    [
+        new("f1", ".prst", "75 Chocolate", Draft: false, Today.AddDays(-40), Unsaved: false),
+        new("f2", ".prst", "75 The Sound", Draft: false, Today.AddDays(-40), Unsaved: true),
+        new("f3", ".prst", "Robbers ambient", Draft: false, Today.AddDays(-47), Unsaved: false),
+        new("f4", ".prst", "Sex directo", Draft: false, Today.AddDays(-54), Unsaved: false),
+        new("d1", "IA", "Somebody Else", Draft: true, Today.AddHours(9), Unsaved: false),
+        new("d2", "IA", "Funk limpio", Draft: true, Today.AddDays(-1).AddHours(9), Unsaved: false),
+        new("d3", "IA", "Girls brillante", Draft: true, Today.AddDays(-1).AddHours(8), Unsaved: false),
+    ];
+
+    static List<ListBoxItem> LocalRows(Window window) => window.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+
+    static List<string> RowTexts(Control row) => row.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text ?? "").ToList();
 
     [AvaloniaFact]
-    public void L5_L6_the_list_on_this_Mac_uses_the_row_template_and_the_current_row_style()
+    public void The_list_on_this_Mac_has_the_notice_the_two_groups_and_rows_with_kind_name_date_and_menu()
     {
         MacText.SetLanguage("es", persist: false);
         var (panel, window) = Shown(new Host(null));
-        var items = new[] { new LocalItem("01-A   Clean"), new LocalItem("01-B   Lead  •"), new LocalItem("01-C   Crunch") };
-        var list = new ListBox { ItemsSource = items, DisplayMemberBinding = new Avalonia.Data.Binding(nameof(LocalItem.DisplayLabel)), Margin = new Avalonia.Thickness(6, 0, 6, 8) };
-        panel.SetLocalView(list);
+        panel.SetLocal(LocalSeed(), current: "f2");
+        panel.LocalMenu = _ => [("Renombrar", () => { })];
         panel.ShowSource(pedal: false);
-        list.SelectedIndex = 1;
         window.UpdateLayout();
 
-        // No outer margin; rows 26 px with a 3 px left edge.
-        Assert.Equal(0, list.Margin.Left);
-        Assert.Equal(0, list.Margin.Right);
-        var rows = list.GetVisualDescendants().OfType<ListBoxItem>().ToList();
-        Assert.Equal(3, rows.Count);
+        // .srcnote (not dashed, no dot): "<b>7 en este Mac</b>: archivos .prst y borradores de IA. No necesitan conexión."
+        var notice = Named<Panel>(window, "LibraryNotice");
+        Assert.True(notice.IsVisible);
+        Assert.Null(notice.Children.OfType<Avalonia.Controls.Shapes.Rectangle>().Single().StrokeDashArray);
+        Assert.Empty(notice.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>());
+        var note = notice.GetLogicalDescendants().OfType<TextBlock>().Single();
+        var runs = note.Inlines!.OfType<Avalonia.Controls.Documents.Run>().ToList();
+        Assert.Equal("7 en este Mac", runs[0].Text);
+        Assert.Same(UiTheme.Text, runs[0].Foreground);
+        Assert.Equal(Avalonia.Media.FontWeight.SemiBold, runs[0].FontWeight);
+        Assert.Equal(": archivos .prst y borradores de IA. No necesitan conexión.", runs[1].Text);
+        Assert.Equal(11, note.FontSize);
+        Assert.Equal(Avalonia.Media.TextWrapping.Wrap, note.TextWrapping);
+
+        // Seleccionar works without the pedal on this source.
+        Assert.True(Named<Avalonia.Controls.Primitives.ToggleButton>(window, "LibrarySelect").IsEnabled);
+
+        // .bank.grp-h.cap: "ARCHIVOS .PRST · 4" and "BORRADORES DE IA · 3", 24 high, margin-top 3, text at 12 px from the left.
+        var files = Named<Border>(window, "LocalGroupFiles");
+        var drafts = Named<Border>(window, "LocalGroupDrafts");
+        Assert.Equal(["ARCHIVOS .PRST · 4"], Texts(files));
+        Assert.Equal(["BORRADORES DE IA · 3"], Texts(drafts));
+        Assert.Equal(24, files.Bounds.Height);
+        Assert.Equal(3, files.Margin.Top);
+        Assert.Equal(12, files.Padding.Left);
+        var cap = files.GetLogicalDescendants().OfType<TextBlock>().Single();
+        Assert.Equal(10.5, cap.FontSize);
+        Assert.Equal(Avalonia.Media.FontWeight.Bold, cap.FontWeight);
+        Assert.Equal(0.9, cap.LetterSpacing);
+
+        // .row: 26 px, 3 px left edge, edge to edge.
+        var rows = LocalRows(window);
+        Assert.Equal(7, rows.Count);
         Assert.All(rows, r => Assert.Equal(26, r.Bounds.Height));
         Assert.All(rows, r => Assert.Equal(new Avalonia.Thickness(3, 0, 0, 0), r.BorderThickness));
-        Assert.Equal(rows[0].Bounds.Width, list.Bounds.Width, 0);
+        Assert.Equal(288 - 1, rows[0].Bounds.Width, 1.5);
+        Assert.Equal([".prst", "75 Chocolate", LibraryPanel.DateLabel(Today.AddDays(-40), Today)], RowTexts(rows[0]));
+        Assert.Equal(["IA", "Somebody Else", "hoy"], RowTexts(rows[4]));
+        Assert.Equal(["IA", "Funk limpio", "ayer"], RowTexts(rows[5]));
 
-        // Slot 11 px --tx3, 30 wide; name 12.5 --tx2 with ellipsis.
+        // .sl 11 px --tx3 in 30 px after 9 px; .nm2 12.5 with ellipsis; .dt 10.5 --tx3 at the right; kebab 26x22, enabled offline.
         var texts = rows[0].GetVisualDescendants().OfType<TextBlock>().ToList();
-        var slot = texts.Single(t => t.Text == "01-A");
-        Assert.Equal(11, slot.FontSize);
-        Assert.Same(UiTheme.Text3, slot.Foreground);
-        Assert.Equal(new GridLength(30), ((Grid)slot.Parent!).ColumnDefinitions[0].Width);
-        Assert.Equal(9, slot.Margin.Left);
-        var name = texts.Single(t => t.Text == "Clean");
+        var kind = texts.Single(t => t.Text == ".prst");
+        Assert.Equal(11, kind.FontSize);
+        Assert.Same(UiTheme.Text3, kind.Foreground);
+        Assert.Equal(9, kind.Margin.Left);
+        Assert.Equal(new GridLength(30), ((Grid)kind.Parent!).ColumnDefinitions[Grid.GetColumn(kind)].Width);
+        var name = texts.Single(t => t.Text == "75 Chocolate");
         Assert.Equal(12.5, name.FontSize);
         Assert.Same(UiTheme.Text2, name.Foreground);
         Assert.Equal(Avalonia.Media.TextTrimming.CharacterEllipsis, name.TextTrimming);
+        Assert.Equal(8, name.Margin.Left);
+        var date = texts.Single(t => t.Classes.Contains("dt"));
+        Assert.Equal(10.5, date.FontSize);
+        Assert.Same(UiTheme.Text3, date.Foreground);
+        Assert.True(date.Bounds.X > name.Bounds.X);
+        var kebab = rows[0].GetVisualDescendants().OfType<Button>().Single();
+        Assert.Equal("Acciones de 75 Chocolate", Avalonia.Automation.AutomationProperties.GetName(kebab));
+        Assert.Equal(26, kebab.Bounds.Width);
+        Assert.Equal(22, kebab.Bounds.Height);
+        Assert.True(kebab.IsEnabled);
+        Assert.Single(kebab.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+        var kebabRight = kebab.TranslatePoint(new Avalonia.Point(kebab.Bounds.Width, 0), rows[0])!.Value.X;
+        Assert.Equal(rows[0].Bounds.Width - 6, kebabRight, 0.5);
+        Assert.Empty(window.GetLogicalDescendants().OfType<CheckBox>());
 
-        // L6: the current row is --s3 with a 3 px amber edge and a bold --tx name; unsaved shows the amber dot.
+        // The open preset: --s3 with the amber edge and a bold --tx name; the amber dot when it has unsaved edits.
         var presenter = rows[1].GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
         Assert.Same(UiTheme.Surface3, presenter.Background);
         Assert.Same(UiTheme.Accent, presenter.BorderBrush);
-        var current = rows[1].GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Lead");
+        var current = rows[1].GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "75 The Sound");
         Assert.Equal(Avalonia.Media.FontWeight.Bold, current.FontWeight);
         Assert.Same(UiTheme.Text, current.Foreground);
         var dot = rows[1].GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single(e => e.IsVisible);
         Assert.Equal(7, dot.Width);
         Assert.Same(UiTheme.Accent, dot.Fill);
         Assert.DoesNotContain(rows[0].GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>(), e => e.IsVisible);
+
+        // A click on a row opens it (also across the two groups) and only that row stays current.
+        var opened = new List<object>();
+        panel.LocalOpened += opened.Add;
+        var lists = window.GetVisualDescendants().OfType<ListBox>().ToList();
+        Assert.Equal(2, lists.Count);
+        lists[1].SelectedIndex = 1;
+        window.UpdateLayout();
+        Assert.Equal(["d2"], opened);
+        Assert.Null(lists[0].SelectedItem);
+
+        // Search filters by name; a group without matches disappears and the count follows.
+        Named<TextBox>(window, "LibrarySearch").Text = "funk";
+        window.UpdateLayout();
+        Assert.Single(LocalRows(window));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "LocalGroupFiles");
+        Assert.Equal(["BORRADORES DE IA · 1"], Texts(Named<Border>(window, "LocalGroupDrafts")));
+        Named<TextBox>(window, "LibrarySearch").Text = "zzz";
+        window.UpdateLayout();
+        Assert.Empty(LocalRows(window));
+        Assert.Contains("Nada coincide con la búsqueda.", Texts(window.Content as Control ?? throw new InvalidOperationException()));
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Select_mode_on_this_Mac_checks_rows_and_the_bottom_bar_sends_to_consecutive_slots_or_exports()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var host = new Host(null);
+        var (panel, window) = Shown(host);
+        var bytes = Bytes();
+        panel.SetLocal(LocalSeed(), current: "f1");
+        panel.LocalBytes = keys => keys.Select(_ => bytes).ToList();
+        var exported = new List<object>();
+        panel.LocalExport = keys => { exported.AddRange(keys); return Task.CompletedTask; };
+        panel.ShowSource(pedal: false);
+        window.UpdateLayout();
+        var bar = Named<Border>(window, "LibraryPickBar");
+        Assert.False(bar.IsVisible);
+
+        var select = Named<Avalonia.Controls.Primitives.ToggleButton>(window, "LibrarySelect");
+        select.IsChecked = true;
+        window.UpdateLayout();
+        var rows = LocalRows(window);
+        var checks = rows.Select(r => r.GetVisualDescendants().OfType<CheckBox>().Single()).ToList();
+        Assert.Equal(7, checks.Count);
+        // input[type=checkbox]: 14x14 at 9 px from the left.
+        var box = checks[0].GetVisualDescendants().OfType<Border>().First(b => b.Name == "NormalRectangle");
+        Assert.Equal(14, box.Bounds.Width);
+        Assert.Equal(14, box.Bounds.Height);
+        Assert.Equal(9, box.TranslatePoint(default, rows[0])!.Value.X - 3, 0.5);
+
+        // .selbar at the bottom: top border --line2 on --s2, "N seleccionados" + Listo, the two actions and the note.
+        Assert.True(bar.IsVisible);
+        Assert.Same(UiTheme.Surface2, bar.Background);
+        Assert.Equal(new Avalonia.Thickness(0, 1, 0, 0), bar.BorderThickness);
+        Assert.Equal(900, bar.TranslatePoint(new Avalonia.Point(0, bar.Bounds.Height), window)!.Value.Y, 0.5);
+        var send = Named<Button>(window, "LibrarySelSend");
+        var export = Named<Button>(window, "LibrarySelExport");
+        var noteText = Named<TextBlock>(window, "LibrarySelNote");
+        Assert.Equal("Enviar a slots consecutivos…", Texts(send).Single());
+        Assert.Equal("Exportar…", Texts(export).Single());
+        Assert.Equal(24, send.Bounds.Height);
+        // One line with a 6 px gap when they fit (268 px with the app font); they wrap, never clip, with a wider font.
+        Assert.IsType<WrapPanel>(send.Parent);
+        Assert.Same(send.Parent, export.Parent);
+        Assert.Equal(6, send.Margin.Right);
+        Assert.True(export.Bounds.Right <= bar.Bounds.Width - 18, $"Exportar… stays inside the bar: {export.Bounds}");
+        Assert.Contains("0 seleccionados", Texts(bar));
+        Assert.False(send.IsEnabled);
+        Assert.False(export.IsEnabled);
+
+        checks[0].IsChecked = true;
+        window.UpdateLayout();
+        Assert.Contains("1 seleccionado", Texts(bar));
+        checks[1].IsChecked = true;
+        checks[4].IsChecked = true;
+        window.UpdateLayout();
+        Assert.Contains("3 seleccionados", Texts(bar));
+        Assert.Contains("sel", rows[4].Classes);
+        Assert.DoesNotContain("sel", rows[2].Classes);
+        // Offline: exporting works, sending needs the pedal.
+        Assert.False(send.IsEnabled);
+        Assert.True(export.IsEnabled);
+        Assert.Equal("Sin conexión: enviar a la GP-200 no está disponible.", noteText.Text);
+
+        var pedal = new FakePedal();
+        host.Pedal = pedal;
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        Assert.True(send.IsEnabled);
+        Assert.Equal("Ocupan slots seguidos desde el que elijas.", noteText.Text);
+        await panel.SendSelectedLocalAsync();
+        Assert.Equal(["replace 10 x3"], pedal.Calls);
+        await panel.ExportSelectedLocalAsync();
+        Assert.Equal(["f1", "f2", "d1"], exported);
+
+        // Listo leaves select mode.
+        Named<Button>(window, "LibrarySelDone").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+        Assert.False(select.IsChecked);
+        Assert.False(bar.IsVisible);
+        Assert.Empty(window.GetVisualDescendants().OfType<CheckBox>());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Dates_of_the_list_on_this_Mac_read_hoy_ayer_or_day_and_month()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var today = new DateTime(2026, 1, 5, 12, 0, 0);
+        Assert.Equal("hoy", LibraryPanel.DateLabel(new DateTime(2026, 1, 5, 0, 10, 0), today));
+        Assert.Equal("ayer", LibraryPanel.DateLabel(new DateTime(2026, 1, 4, 23, 50, 0), today));
+        Assert.Equal("28 dic", LibraryPanel.DateLabel(new DateTime(2025, 12, 28), today));
+        Assert.Equal("", LibraryPanel.DateLabel(null, today));
+        MacText.SetLanguage("en", persist: false);
+        Assert.Equal("today", LibraryPanel.DateLabel(today, today));
+        Assert.Equal("28 Dec", LibraryPanel.DateLabel(new DateTime(2025, 12, 28), today));
+        MacText.SetLanguage("es", persist: false);
     }
 
     [AvaloniaFact]

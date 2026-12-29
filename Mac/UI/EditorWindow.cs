@@ -18,7 +18,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     static readonly IBrush TextBrush = UiTheme.Text;
     static readonly IBrush Muted = UiTheme.Text2; // G0: only artboard tokens
     readonly List<LibraryEntry> entries = [];
-    readonly ListBox library = new();
+    // Presets added from the AI panel ("Borradores de IA" in the library) and when each entry without a file was added.
+    readonly HashSet<LibraryEntry> aiDrafts = [];
+    readonly Dictionary<LibraryEntry, DateTime> addedAt = [];
     readonly TextBlock status = CreateStatus();
 
     /// <summary>The status line is a polite live region: screen readers announce each message without interrupting.</summary>
@@ -408,7 +410,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         connectButton.Name = "ConnectButton";
         actions.Children.Add(connectButton);
         actions.Children.Add(new Border { Name = "HeaderSeparator", Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center });
-        actions.Children.Add(HeaderButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddImportedBytes(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddImportedSong(bytes, name, song); RenderDocument(); } }.Show(this)));
+        actions.Children.Add(HeaderButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddAiDraft(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddAiDraft(bytes, name, song); RenderDocument(); } }.Show(this)));
         actions.Children.Add(HeaderButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
 
         // File and undo/redo leave the header (S2): same operations, in the More menu. H10: a 30x30 icon button with a
@@ -668,39 +670,14 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     Control BuildLibrarySidebar()
     {
-        (library.Parent as Panel)?.Children.Remove(library); // reused across shell rebuilds
-        if (library.Parent is ContentControl host) host.Content = null;
-        library.Margin = new Thickness(6, 0, 6, 8);
-        library.Background = Brushes.Transparent;
-        library.Foreground = UiTheme.Text;
-        library.SelectionMode = SelectionMode.Multiple;
-        if (!librarySelectionHooked)
-        {
-            librarySelectionHooked = true;
-            library.SelectionChanged += (_, _) =>
-            {
-                if (!rendering && library.SelectedItem is LibraryEntry entry && entry != current)
-                {
-                    current = entry;
-                    RenderDocument();
-                }
-            };
-            library.ContextMenu = new ContextMenu
-            {
-                Items =
-                {
-                    Menu(MacText.T("Renombrar"), () => _ = GuardAsync(RenameLocalAsync, MacText.T("Renombrar"))),
-                    Menu(MacText.T("Duplicar"), () => Guard(DuplicateLocal)),
-                    Menu(MacText.T("Enviar a la GP-200…"), () => _ = GuardAsync(SendSelectedToPedalAsync, MacText.T("Enviar a la GP-200…"))),
-                    Menu(MacText.T("Quitar de la lista"), () => Guard(RemoveLocal)),
-                    Menu(MacText.T("Mover el archivo a la papelera"), () => _ = GuardAsync(TrashLocalAsync, MacText.T("Mover el archivo a la papelera"))),
-                },
-            };
-        }
         libraryPanel = new LibraryPanel(this);
         libraryPanel.CollapseRequested += () => LibraryToggle.IsChecked = false;
         SyncLibraryMarks();
-        libraryPanel.SetLocalView(library);
+        libraryPanel.LocalOpened += opened => { if (!rendering && opened is LibraryEntry entry) OpenLocal(entry); };
+        libraryPanel.LocalMenu = item => item is LibraryEntry entry ? LocalActions(entry) : [];
+        libraryPanel.LocalBytes = items => items.OfType<LibraryEntry>().Select(entry => entry.Document.ToBytes()).ToList();
+        libraryPanel.LocalExport = items => ExportLocalAsync(items.OfType<LibraryEntry>().ToList());
+        SyncLocalList();
         return new Border { Name = "LibraryColumn", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = libraryPanel };
     }
 
@@ -945,14 +922,81 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         RemoveLocal();
     }
 
+    /// <summary>Sends the open preset; several at once go through the library's select mode.</summary>
     async Task SendSelectedToPedalAsync()
     {
-        var selected = library.SelectedItems?.OfType<LibraryEntry>().ToList() ?? [];
-        if (selected.Count == 0 && current is not null) selected.Add(current);
-        if (libraryPanel is not null) await libraryPanel.SendToPedalAsync(selected.Select(e => e.Document.ToBytes()).ToList());
+        if (current is not null && libraryPanel is not null) await libraryPanel.SendToPedalAsync([current.Document.ToBytes()]);
     }
 
-    bool librarySelectionHooked;
+    void OpenLocal(LibraryEntry entry)
+    {
+        if (entry == current || !entries.Contains(entry)) return;
+        current = entry;
+        RenderDocument();
+    }
+
+    /// <summary>The "⋯" menu of a preset on this Mac: each operation runs on that preset (it is opened first).</summary>
+    IReadOnlyList<(string Header, Action Run)> LocalActions(LibraryEntry entry)
+    {
+        (string, Action) On(string header, Action action) => (header, () => { OpenLocal(entry); action(); });
+        return
+        [
+            On(MacText.T("Renombrar"), () => _ = GuardAsync(RenameLocalAsync, MacText.T("Renombrar"))),
+            On(MacText.T("Duplicar"), () => Guard(DuplicateLocal)),
+            On(MacText.T("Enviar a la GP-200…"), () => _ = GuardAsync(SendSelectedToPedalAsync, MacText.T("Enviar a la GP-200…"))),
+            On(MacText.T("Quitar de la lista"), () => Guard(RemoveLocal)),
+            On(MacText.T("Mover el archivo a la papelera"), () => _ = GuardAsync(TrashLocalAsync, MacText.T("Mover el archivo a la papelera"))),
+        ];
+    }
+
+    /// <summary>Writes the chosen presets as .prst files into a folder the user picks.</summary>
+    async Task ExportLocalAsync(IReadOnlyList<LibraryEntry> chosen)
+    {
+        if (chosen.Count == 0) return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = MacText.T("Exportar presets"), AllowMultiple = false });
+        if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } folder) return;
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in chosen)
+        {
+            string name = System.Text.RegularExpressions.Regex.Replace(entry.LibraryName, "[^A-Za-z0-9 _-]", "_").Trim();
+            if (name.Length == 0) name = "preset";
+            string file = name;
+            for (int copy = 2; !used.Add(file); copy++) file = $"{name} {copy}";
+            await File.WriteAllBytesAsync(Path.Combine(folder, file + ".prst"), entry.Document.ToBytes());
+        }
+        status.Text = $"{chosen.Count} {MacText.T("exportados en")} {folder}";
+    }
+
+    /// <summary>
+    /// The library's list for this Mac (artboard 04 src=mac): files first, then the drafts added from the AI panel; a
+    /// preset read from the pedal shows its position instead of ".prst". The date is the file's, or when it was added.
+    /// </summary>
+    void SyncLocalList()
+    {
+        if (libraryPanel is null) return;
+        LocalPreset Row(LibraryEntry entry)
+        {
+            bool draft = aiDrafts.Contains(entry);
+            DateTime? modified = null;
+            try { if (File.Exists(entry.Path)) modified = File.GetLastWriteTime(entry.Path); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            if (modified is null)
+            {
+                if (!addedAt.TryGetValue(entry, out var added)) addedAt[entry] = added = DateTime.Now;
+                modified = added;
+            }
+            string kind = draft ? MacText.T("IA") : entry.DeviceSlot is int slot ? BankService.Position(slot) : ".prst";
+            return new LocalPreset(entry, kind, entry.LibraryName, draft, modified, entry.Dirty);
+        }
+        libraryPanel.SetLocal([.. entries.Select(Row).OrderBy(row => row.Draft)], current);
+    }
+
+    /// <summary>Adds a preset built in the AI panel: it is listed under "Borradores de IA", with its scenes when it has them.</summary>
+    internal void AddAiDraft(byte[] bytes, string name, System.Text.Json.Nodes.JsonObject? song = null)
+    {
+        if (song is null) AddImportedBytes(bytes, name); else AddImportedSong(bytes, name, song);
+        if (current is not null) aiDrafts.Add(current);
+    }
 
     Button ActionButton(string label, Action action)
     {
@@ -1062,11 +1106,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             subtitle.Text = songCaptions.GetValueOrDefault(current)
                 ?? $"{(current == liveEntry && live is not null ? MacText.T("EN VIVO") : MacText.T("LOCAL"))} · {slot} · {document.Tempo} BPM";
             PaintConnection(live is not null);
-            // Upstream EditorWindow.cs:251 refreshes each label before binding; DisplayLabel is empty until then.
-            foreach (var entry in entries) entry.RefreshDisplayLabel();
-            library.ItemsSource = entries;
-            library.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(LibraryEntry.DisplayLabel));
-            library.SelectedItem = current;
+            SyncLocalList();
             workspace = new EditorWorkspace(document, catalog, selectedModule,
                 module => Guard(() => SelectModule(module)),
                 (module, slot, value) => Guard(() => SetParameter(module, slot, value)),
@@ -1080,7 +1120,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             // The chain was rebuilt: show the scene the bar has selected again, or go back to BASE for another preset.
             if (sceneBarEntry != current) sceneToolbar.ResetPreview();
             sceneBarEntry = current;
-            sceneToolbar.SetStored(ScenesFor(current)?.Scenes.Select(scene => scene.Id) ?? []);
+            var songScenes = ScenesFor(current)?.Scenes ?? [];
+            sceneToolbar.SetStored(songScenes.Select(scene => scene.Id), songScenes.GroupBy(scene => scene.Id).ToDictionary(group => group.Key, group => group.First().Label));
             if (sceneToolbar.ShownScene is { } shownScene) workspace.PreviewScene(shownScene);
             UpdateSceneSummary();
             UpdateStatusRight();

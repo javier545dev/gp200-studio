@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -156,6 +157,82 @@ public sealed class SceneBarTests
         toolbar.MarkEdited();
         Assert.False(toolbar.EditingFrames[0].IsVisible);
         Assert.Same(UiTheme.Accent, toolbar.Buttons[0].Background);
+    }
+
+    // Artboard 04 .sc: the pressed scene shows <b>letter</b><span>name</span> (gap 6, name 11.5 px / 600 in the button's ink);
+    // the other letters stay a bare letter.
+    [AvaloniaFact]
+    public void The_pressed_scene_shows_its_name_from_the_song_next_to_its_letter()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var toolbar = new SceneToolbar();
+        toolbar.SetStored(["A", "B"], new Dictionary<string, string> { ["A"] = "Ritmo seco", ["B"] = "Línea principal" });
+        Assert.Equal(["A", "B", "C", "D", "E", "F", "G", "H"], toolbar.Buttons.Select(TextOf));
+
+        Click(toolbar.Buttons[0]);
+        var label = Assert.IsType<TextBlock>(toolbar.Buttons[0].Content);
+        var runs = label.Inlines!.OfType<Avalonia.Controls.Documents.Run>().ToList();
+        Assert.Equal(["A", "Ritmo seco"], runs.Select(r => r.Text));
+        Assert.Equal(Avalonia.Media.FontWeight.ExtraBold, runs[0].FontWeight);
+        Assert.Equal(11.5, runs[1].FontSize);
+        Assert.Equal(Avalonia.Media.FontWeight.SemiBold, runs[1].FontWeight);
+        var gap = Assert.IsAssignableFrom<Control>(label.Inlines.OfType<Avalonia.Controls.Documents.InlineUIContainer>().Single().Child);
+        Assert.Equal(6, gap.Width);
+        Assert.Same(UiTheme.AccentInk, toolbar.Buttons[0].Foreground);
+        Assert.Equal("Escena A Ritmo seco", Avalonia.Automation.AutomationProperties.GetName(toolbar.Buttons[0]));
+        Assert.Equal("B", TextOf(toolbar.Buttons[1]));
+        Assert.Equal(10, toolbar.Buttons[0].Padding.Left);
+
+        // Another scene: the name moves with the pressed letter; BASE: bare letters again.
+        Click(toolbar.Buttons[1]);
+        Assert.Equal("A", TextOf(toolbar.Buttons[0]));
+        Assert.Empty(((TextBlock)toolbar.Buttons[0].Content!).Inlines!);
+        Assert.Equal(["B", "Línea principal"], ((TextBlock)toolbar.Buttons[1].Content!).Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
+        Click(toolbar.BaseButton);
+        Assert.Equal(["A", "B", "C", "D", "E", "F", "G", "H"], toolbar.Buttons.Select(TextOf));
+
+        // A scene the song does not name (or does not store) keeps the bare letter when pressed.
+        Click(toolbar.Buttons[4]);
+        Assert.Equal("E", TextOf(toolbar.Buttons[4]));
+    }
+
+    // Artboard .scenes: caption, 10 px, the selector (4 px between buttons), 10 px, the summary; the picked scene's name
+    // comes from the song spec and the summary keeps "Escena A · N cambios sobre BASE:" with the chips.
+    [AvaloniaFact]
+    public void The_window_shows_the_picked_scene_name_and_keeps_the_selector_where_the_artboard_puts_it()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var window = new EditorWindow([], autoConnect: false) { Width = 1700, Height = 900 };
+        var song = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse("""
+            { "blocks": { "DST": { "on": false, "params": { "Gain": 40 } }, "DLY": { "on": true, "params": { "Mix": 20 } } },
+              "scenes": { "A": { "label": "Ritmo seco", "changes": { "DST": { "on": true }, "DLY": { "params": { "Mix": 8 } } } } } }
+            """)!;
+        window.AddImportedSong(window.ExportCurrentBytes(), "con-escenas.prst", song);
+        window.RenderDocumentForTests();
+        window.Show();
+        window.UpdateLayout();
+        var bar = window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "SceneBar");
+        var toolbar = window.SceneToolbar;
+        Assert.Same(UiTheme.Text3, toolbar.Buttons[1].Foreground); // B is not stored: dimmed
+        Click(toolbar.Buttons[0]);
+        window.UpdateLayout();
+
+        Assert.Equal(["A", "Ritmo seco"], ((TextBlock)toolbar.Buttons[0].Content!).Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
+        Assert.Contains(Texts(bar), t => t == "Escena A · 2 cambios sobre BASE:");
+        Assert.Equal(2, bar.GetLogicalDescendants().OfType<Border>().Count(b => b.Classes.Contains("dchip")));
+
+        double X(Control c) => c.TranslatePoint(default, bar)!.Value.X;
+        var caption = bar.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "ESCENAS");
+        Assert.Equal(16, X(caption), 0.5);
+        Assert.Equal(X(caption) + caption.Bounds.Width + 10, X(toolbar.BaseButton), 0.5);
+        Assert.Equal(X(toolbar.BaseButton) + toolbar.BaseButton.Bounds.Width + 4, X(toolbar.Buttons[0]), 0.5);
+        Assert.Equal(X(toolbar.Buttons[0]) + toolbar.Buttons[0].Bounds.Width + 4, X(toolbar.Buttons[1]), 0.5);
+        var summary = bar.GetVisualDescendants().OfType<ContentControl>().Single(c => c.Name == "SceneSummary");
+        Assert.Equal(X(toolbar.Buttons[7]) + toolbar.Buttons[7].Bounds.Width + 10, X(summary), 0.5);
+        // 28 px buttons centred in the 45 px row.
+        Assert.Equal(28, toolbar.Buttons[0].Bounds.Height);
+        Assert.Equal((bar.Bounds.Height - 1 - 28) / 2, toolbar.Buttons[0].TranslatePoint(default, bar)!.Value.Y, 0.75);
+        window.Close();
     }
 
     static SceneSet Song() => SceneSet.FromSong((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse("""
