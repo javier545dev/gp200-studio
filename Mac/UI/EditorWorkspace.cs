@@ -75,7 +75,7 @@ internal sealed class EditorWorkspace : Grid
             var summary = string.Join("\n", (algorithm?.Parameters ?? []).Take(3).Select(p => $"{p.Name} {p.EditText(effect.Parameters[p.Slot])}"));
             blocks.Add((block, summary));
         }
-        flow = new SignalFlowView(blocks, MacText.T("Cadena en serie") + $" · {blocks.Count} " + MacText.T("bloques"));
+        flow = new SignalFlowView(blocks, FlowRouting.From(document));
         if (previousZoom != 100 || flowWasShown) flow.KeepZoom();
         flowWasShown = true;
         while (flow.ZoomPercent < previousZoom) flow.ZoomIn();
