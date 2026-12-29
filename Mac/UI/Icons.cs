@@ -22,6 +22,7 @@ internal static class Icons
     internal const string Drums = "M4 8a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8";
     internal const string Settings = "M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
     internal const string Profile = "M5 7h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM7 11h4M7 14h2M14.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0";
+    internal const string Effects = "M6 4h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM15 4h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM6 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM13 15h7M13 18.5h5";
     internal const string Firmware = "M12 15V4M7.5 8.5L12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3";
 
     // Header and library, viewBox 16 (presets toggle 16 px; library/buttons 14 px; stroke 1.5)
