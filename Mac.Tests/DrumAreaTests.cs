@@ -239,6 +239,24 @@ public sealed class DrumAreaTests
     }
 
     [AvaloniaFact]
+    public async Task Uses_the_area_window_look_with_status_bar_primary_save_and_danger_delete()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (window, _) = await Open();
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        var bar = window.GetLogicalDescendants().OfType<Grid>().Single(g => g.Name == "AreaStatusBar");
+        Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "DrumStatus");
+        Assert.Contains("primary", Find<Button>(window, "DrumSave").Classes);
+        Assert.Contains("danger", Find<Button>(window, "DrumDeleteHit").Classes);
+        Assert.False(Find<TextBlock>(window, "DrumEmpty").IsVisible);
+        // Offline, the empty grid says what to do instead of showing a blank box.
+        var (offline, _) = await Open(h => h.Connected = false);
+        var empty = Find<TextBlock>(offline, "DrumEmpty");
+        Assert.True(empty.IsVisible);
+        Assert.False(string.IsNullOrWhiteSpace(empty.Text));
+    }
+
+    [AvaloniaFact]
     public async Task Text_follows_the_language()
     {
         MacText.SetLanguage("en", persist: false);
