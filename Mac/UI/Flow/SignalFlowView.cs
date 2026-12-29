@@ -74,6 +74,8 @@ internal sealed class SignalFlowView : Grid
     readonly List<Control> jacks = [];
     readonly Dictionary<string, Control> badges = [];
     readonly FlowRouting routing;
+    readonly TextBlock usbText = new() { FontSize = 12, Foreground = UiTheme.Text3 };
+    internal LevelMeter Meter { get; } = new();
     Border? mix;
     bool fittedOnce;
 
@@ -104,6 +106,7 @@ internal sealed class SignalFlowView : Grid
         heading.Children.Add(new TextBlock { Text = RoutingText, FontSize = 12, Foreground = UiTheme.Text2 });
         if (routing.Loop is { } loop)
             heading.Children.Add(new TextBlock { Text = LoopText, FontSize = 12, Foreground = UiTheme.Accent });
+        heading.Children.Add(usbText);
         bar.Children.Add(heading);
         var zoom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         zoom.Children.Add(ZoomButton("−", MacText.T("Alejar"), ZoomOut));
@@ -121,6 +124,7 @@ internal sealed class SignalFlowView : Grid
         viewport.Content = zoomHost;
         Grid.SetRow(viewport, 1);
         Children.Add(viewport);
+        SetUsbAudio(false);
         SetZoom(100);
         LayoutUpdated += (_, _) => cables.InvalidateVisual();
         viewport.SizeChanged += (_, e) =>
@@ -130,6 +134,9 @@ internal sealed class SignalFlowView : Grid
             if (ZoomPercent == 100 && ContentWidth > e.NewSize.Width) ZoomToFit();
         };
     }
+
+    /// <summary>Shows whether the GP-200 USB audio is being measured.</summary>
+    internal void SetUsbAudio(bool present) => usbText.Text = MacText.T(present ? "Audio USB: midiendo" : "Audio USB: sin señal");
 
     internal List<ChainBlock> Tiles { get; } = [];
     internal string RoutingText { get; }
@@ -169,6 +176,9 @@ internal sealed class SignalFlowView : Grid
             x = PlaceRow(routing.Out, x, midY);
         }
         jacks.Add(PlaceJack(MacText.T("Salida"), x, midY));
+        Canvas.SetLeft(Meter, x + JackWidth / 2 - Meter.Width / 2);
+        Canvas.SetTop(Meter, midY + ChainBlock.TileHeight / 2 - JackSize / 2 - Meter.Height - 6);
+        stage.Children.Add(Meter);
         x += JackWidth + Pad;
         stage.Width = x;
         stage.Height = (routing.Dual ? laneB : midY) + RowHeight;

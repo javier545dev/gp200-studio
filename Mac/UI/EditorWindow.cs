@@ -75,6 +75,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             LoadBundledPreset();
 
         HookLanguageButton();
+        HookUsbMeter();
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -368,6 +369,42 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         libraryPanel = new LibraryPanel(this);
         libraryPanel.SetLocalView(library);
         return new Border { Name = "LibraryColumn", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = libraryPanel };
+    }
+
+    // ---------- USB audio level (redesign T7) ----------
+    UsbAudioMeter? usbMeter;
+    SignalFlowView? meteredFlow;
+    bool usbHooked;
+
+    void HookUsbMeter()
+    {
+        if (usbHooked) return;
+        usbHooked = true;
+        EditorWorkspace.FlowCreated += flow =>
+        {
+            meteredFlow = flow;
+            flow.SetUsbAudio(usbMeter is not null);
+        };
+        Closed += (_, _) => usbMeter?.Dispose();
+    }
+
+    /// <summary>Starts measuring the GP-200 USB audio when the pedal is connected; stops when it disconnects.</summary>
+    void UpdateUsbMeter(bool connected)
+    {
+        if (connected && usbMeter is null)
+        {
+            var meter = new UsbAudioMeter();
+            if (meter.Start((l, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => meteredFlow?.Meter.SetLevels(l, r))))
+                usbMeter = meter;
+            else
+                meter.Dispose();
+        }
+        else if (!connected && usbMeter is not null)
+        {
+            usbMeter.Dispose();
+            usbMeter = null;
+        }
+        meteredFlow?.SetUsbAudio(usbMeter is not null);
     }
 
     // ---------- ILibraryHost ----------
@@ -698,6 +735,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             if (!automatic)
                 autoReconnect = true;
             OpenSnapshot(connected.Baseline);
+            UpdateUsbMeter(connected: true);
             // ConnectAsync performs the MX42 capability probe and records EightScenes in DeviceSession.
             status.Text = CatalogRuntime.Current.IsMx42
                 ? "MX42 conectado · edición en vivo y escenas detectadas."
@@ -1110,6 +1148,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     void SetDisconnected(string? error = null)
     {
+        UpdateUsbMeter(connected: false);
         Title = "GP200 Replica · Editor local";
         status.Text = error is null
             ? MacText.T("Sin dispositivo conectado. Conecta una GP-200 para edición en vivo.")
