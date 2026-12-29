@@ -77,12 +77,12 @@ public sealed class FxLabAreaTests : IDisposable
         return path;
     }
 
-    static T Named<T>(Window window, string name) where T : Control =>
+    static T Named<T>(Control window, string name) where T : Control =>
         window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
-    static void Click(Window window, string name) => Named<Button>(window, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static void Click(Control window, string name) => Named<Button>(window, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    static string Status(Window window) => Named<TextBlock>(window, "FxLabStatus").Text ?? "";
+    static string Status(Control window) => Named<TextBlock>(window, "FxLabStatus").Text ?? "";
 
     static async Task<(FxLabAreaWindow Window, Host Host)> Open(Host? host = null, string language = "es")
     {
@@ -271,7 +271,7 @@ public sealed class FxLabAreaTests : IDisposable
     public async Task Uses_the_area_window_look_and_says_what_to_do_when_the_list_is_empty()
     {
         var (window, _) = await Open();
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         Assert.Equal("Cargar FX Lab", window.Title);
         var bar = Named<Grid>(window, "AreaStatusBar");
         Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FxLabStatus");
@@ -305,8 +305,8 @@ public sealed class FxLabAreaTests : IDisposable
         Assert.Equal("FX Lab", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("Instala un paquete .fxlab en un destino de la pedalera", Named<TextBlock>(window, "AreaSubtitle").Text);
         Assert.Equal(20, Named<Viewbox>(window, "AreaIcon").Width);
-        Assert.Equal(780, window.Width);
-        Assert.Equal(640, window.Height);
+        Assert.Equal(780, window.DesignWidth);
+        Assert.Equal(640, window.DesignHeight);
 
         var refresh = Named<Button>(window, "FxLabRefresh");
         Assert.DoesNotContain("primary", refresh.Classes);

@@ -5,23 +5,11 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    Task snapToneArea = Task.CompletedTask;
-
-    partial void OpenSnapToneArea(ref bool opened)
+    partial void CreateSnapToneArea(ref AreaView? view)
     {
-        if (!snapToneArea.IsCompleted) { opened = true; return; }
-        snapToneArea = ShowSnapToneAreaAsync(new SnapToneAreaWindow(new SnapToneAreaHost(this)));
-        opened = true;
-    }
-
-    async Task ShowSnapToneAreaAsync(SnapToneAreaWindow window)
-    {
-        try
-        {
-            await window.ShowDialog(this);
-            RenderDocument();
-        }
-        catch (Exception error) { ReportError(error, MacText.T("Cargar SnapTone")); }
+        var area = new SnapToneAreaWindow(new SnapToneAreaHost(this));
+        area.Left += RenderDocument; // the slot names it changed show in the editor
+        view = area;
     }
 
     /// <summary>Production SnapTone host: Goaltoday's library, native converter and import service.</summary>

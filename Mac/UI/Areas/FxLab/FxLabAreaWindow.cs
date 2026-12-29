@@ -11,8 +11,10 @@ namespace Gp200.Replica;
 /// Port of Goaltoday's FxLabWindow: installs a .fxlab effect package into one FX Lab destination of the pedal.
 /// Same operations, checks and limits as upstream (FxLabService); the Mac adds the connection and live-edit guards.
 /// </summary>
-internal sealed class FxLabAreaWindow : AreaWindow
+internal sealed class FxLabAreaWindow : AreaView
 {
+    internal override bool IsBusy => busy;
+
     readonly IFxLabHost host;
     readonly ListBox list = new() { Name = "FxLabList", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0) };
     readonly TextBox filter = new() { Name = "FxLabFilter" };
@@ -116,7 +118,6 @@ internal sealed class FxLabAreaWindow : AreaWindow
         browse.Click += (_, _) => pending = ChooseAsync();
         load.Click += (_, _) => pending = InstallAsync();
         // Upstream: the window cannot close while it reads or writes the pedal.
-        Closing += (_, e) => { if (busy) e.Cancel = true; };
 
         Enable();
         Fill();
@@ -190,7 +191,7 @@ internal sealed class FxLabAreaWindow : AreaWindow
     {
         if (busy) return;
         string? path;
-        try { path = await host.PickPackageAsync(this); }
+        try { path = await host.PickPackageAsync(OwnerWindow); }
         catch (Exception error) { Message(error.Message, true); return; }
         if (path is null) return;
         package = null;
@@ -261,7 +262,7 @@ internal sealed class FxLabAreaWindow : AreaWindow
         busy = true;
         Enable();
         bool accepted;
-        try { accepted = await host.ConfirmAsync(this, effects + confirm); }
+        try { accepted = await host.ConfirmAsync(OwnerWindow, effects + confirm); }
         catch (Exception error) { Message(error.Message, true); accepted = false; }
         finally { busy = false; Enable(); }
         if (!accepted || Refused()) return;

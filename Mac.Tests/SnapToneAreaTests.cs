@@ -59,7 +59,7 @@ public sealed class SnapToneAreaTests : IDisposable
 
     string Library => Path.Combine(folder, "library");
 
-    static T Named<T>(Window window, string name) where T : Control =>
+    static T Named<T>(Control window, string name) where T : Control =>
         window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
     static async Task Click(SnapToneAreaWindow window, string button)
@@ -71,7 +71,7 @@ public sealed class SnapToneAreaTests : IDisposable
     /// <summary>The text of a plain button or of an icon button (icon + text).</summary>
     static string? Label(Button button) => button.Content as string ?? (button.Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
 
-    static string Status(Window window) => Named<TextBlock>(window, "SnapToneStatus").Text ?? "";
+    static string Status(Control window) => Named<TextBlock>(window, "SnapToneStatus").Text ?? "";
 
     async Task<SnapToneAreaWindow> Open(Host host, string language = "es")
     {
@@ -326,7 +326,7 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.DoesNotContain("primary", read.Classes);
         Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);
         // Size: 860x520, min 760x480, no max height.
-        Assert.Equal((860, 520, 760, 480), (window.Width, window.Height, window.MinWidth, window.MinHeight));
+        Assert.Equal((860, 520, 760, 480), (window.DesignWidth, window.DesignHeight, window.MinWidth, window.MinHeight));
         Assert.True(double.IsPositiveInfinity(window.MaxHeight));
         // S2 + S8: scroll body, two columns *,16,*.
         Assert.NotNull(Named<ScrollViewer>(window, "AreaScroll"));
@@ -428,7 +428,7 @@ public sealed class SnapToneAreaTests : IDisposable
     public async Task The_window_uses_the_area_kit_header_status_bar_and_action_roles()
     {
         var window = await Open(new Host(Library));
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "SnapToneStatus");
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "SnapToneRead");
         Assert.Contains("primary", Named<Button>(window, "SnapToneLoad").Classes);

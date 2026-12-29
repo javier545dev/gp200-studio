@@ -5,29 +5,16 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    FootswitchAreaWindow? footswitchArea;
-
-    partial void OpenFootswitchArea(ref bool opened)
-    {
-        opened = true;
-        if (footswitchArea is { } open) { open.Activate(); return; }
-        var host = new FootswitchAreaHost(this);
-        var window = new FootswitchAreaWindow(host);
-        host.Owner = window;
-        window.Closed += (_, _) => footswitchArea = null;
-        footswitchArea = window;
-        _ = window.ShowDialog(this); // modal like upstream's device panels
-    }
+    partial void CreateFootswitchArea(ref AreaView? view) => view = new FootswitchAreaWindow(new FootswitchAreaHost(this));
 
     /// <summary>Production host: upstream DeviceSettings, SceneFootswitchProtocol and SceneMailbox over the live session.</summary>
     sealed class FootswitchAreaHost(EditorWindow editor) : IFootswitchHost
     {
         SceneFsTable? lastTable;
-        public Window? Owner { get; set; }
         public bool Connected => editor.live is not null;
         public bool Busy => editor.liveBusy || editor.liveEdits.Running || editor.liveEdits.Pending is not null;
         public bool IsMx42 => CatalogRuntime.Current.IsMx42;
-        public Task<bool> ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(Owner ?? editor, message);
+        public Task<bool> ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(editor, message);
         public Task<DeviceSettings> ReadSettingsAsync() => DeviceSettings.ReadAsync();
 
         public async Task<SceneTable> ReadSceneTableAsync()

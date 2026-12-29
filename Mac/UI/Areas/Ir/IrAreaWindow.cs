@@ -29,8 +29,10 @@ internal interface IIrHost
 /// 44100 Hz and cut to 1024 samples by <see cref="IrService"/>) or clear a slot. Every write is confirmed and verified by
 /// reading the catalog back.
 /// </summary>
-internal sealed class IrAreaWindow : AreaWindow
+internal sealed class IrAreaWindow : AreaView
 {
+    internal override bool IsBusy => busy;
+
     readonly IIrHost host;
     readonly ListBox list = new()
     {
@@ -124,7 +126,6 @@ internal sealed class IrAreaWindow : AreaWindow
 
         if (!host.Connected) status.Text = MacText.T("Conecta la GP-200 para usar el banco IR.");
         list.SelectionChanged += (_, _) => { if (list.SelectedItem is IrSlot slot) name.Text = slot.Name; Enable(); };
-        Closing += (_, e) => { if (busy) e.Cancel = true; };
         ShowCount(0);
         Enable();
     }
@@ -203,7 +204,7 @@ internal sealed class IrAreaWindow : AreaWindow
     {
         var slot = Selected();
         string requested = RequestedName();
-        if (!await host.ConfirmAsync(this, string.Format(MacText.T("¿Renombrar USER IR {0} a «{1}»?"), slot.Index + 1, requested))) return;
+        if (!await host.ConfirmAsync(OwnerWindow, string.Format(MacText.T("¿Renombrar USER IR {0} a «{1}»?"), slot.Index + 1, requested))) return;
         await host.SendAsync(IrService.Rename(slot.Index, requested));
         await Refresh();
         if (list.SelectedItem is not IrSlot actual || IrService.CanonicalName(actual.Name) != requested)
@@ -214,7 +215,7 @@ internal sealed class IrAreaWindow : AreaWindow
     async Task Delete()
     {
         var slot = Selected();
-        if (!await host.ConfirmAsync(this, string.Format(MacText.T("Eliminar «{0}» de USER IR {1}?"), slot.Name, slot.Index + 1))) return;
+        if (!await host.ConfirmAsync(OwnerWindow, string.Format(MacText.T("Eliminar «{0}» de USER IR {1}?"), slot.Name, slot.Index + 1))) return;
         await host.SendAsync(IrService.Delete(slot.Index));
         await Refresh();
         if (list.SelectedItem is not IrSlot actual || actual.State != 1)
@@ -226,12 +227,12 @@ internal sealed class IrAreaWindow : AreaWindow
     {
         var slot = Selected();
         string requested = RequestedName();
-        if (await host.PickWavAsync(this) is not { } path) return;
+        if (await host.PickWavAsync(OwnerWindow) is not { } path) return;
         // Same product policy as upstream: stereo PCM24 uses the left channel instead of the native interleaving.
         var import = IrService.ReadWav(path, slot.Index, requested, useLeftChannelForStereo24: true);
         string question = string.Format(MacText.T("Importar «{0}» en USER IR {1}?\nSe conservarán {2} muestras y se descartarán {3}.\n{4}Se sobrescribirá el contenido del slot."),
             requested, slot.Index + 1, import.RetainedFrames, import.DiscardedFrames, import.SourceChannels == 2 ? MacText.T("Se usará el canal izquierdo.\n") : "");
-        if (!await host.ConfirmAsync(this, question)) return;
+        if (!await host.ConfirmAsync(OwnerWindow, question)) return;
         await host.SendAsync(import.Record);
         _ = await host.ConfirmImportAsync(slot.Index, requested);
         await Refresh();

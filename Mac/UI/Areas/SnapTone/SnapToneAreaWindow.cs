@@ -34,8 +34,11 @@ internal interface ISnapToneHost
 /// Port of Goaltoday's <c>SnapToneImportWindow</c>: archive a NAM or CLO in the SnapTone library, convert NAM to CLO with the
 /// native worker (Tone Match always on, optional corrective IR and reference WAV) and optionally upload it to a slot.
 /// </summary>
-internal sealed class SnapToneAreaWindow : AreaWindow
+internal sealed class SnapToneAreaWindow : AreaView
 {
+    internal override bool IsBusy => busy;
+    internal override string BusyMessage => uploading ? MacText.T("Espera a que termine la carga.") : MacText.T("Cancela la conversión antes de cerrar.");
+
     readonly ISnapToneHost host;
     readonly TextBox source = Field("SnapToneSource"), ir = Field("SnapToneIr"), reference = Field("SnapToneReference");
     // Layout: odd/tasks/fable-review-areas.md 2.3 (two columns, switches, library as one small row, footer actions).
@@ -90,14 +93,14 @@ internal sealed class SnapToneAreaWindow : AreaWindow
         conversion.Children.Add(useIr);
         var irRow = Row(ir, "SnapToneBrowseIr", MacText.T("Examinar…"), async () =>
         {
-            if (await host.PickFileAsync(this, MacText.T("IR correctivo"), "WAV", ["*.wav"]) is { } path) { ir.Text = path; useIr.IsChecked = true; job = null; }
+            if (await host.PickFileAsync(OwnerWindow, MacText.T("IR correctivo"), "WAV", ["*.wav"]) is { } path) { ir.Text = path; useIr.IsChecked = true; job = null; }
         });
         irRow.Name = "SnapToneIrRow";
         conversion.Children.Add(irRow);
         conversion.Children.Add(useReference);
         var referenceRow = Row(reference, "SnapToneBrowseReference", MacText.T("Examinar…"), async () =>
         {
-            if (await host.PickFileAsync(this, MacText.T("WAV de referencia para Tone Match"), "WAV", ["*.wav"]) is { } path) { reference.Text = path; useReference.IsChecked = true; job = null; }
+            if (await host.PickFileAsync(OwnerWindow, MacText.T("WAV de referencia para Tone Match"), "WAV", ["*.wav"]) is { } path) { reference.Text = path; useReference.IsChecked = true; job = null; }
         });
         referenceRow.Name = "SnapToneReferenceRow";
         conversion.Children.Add(referenceRow);
@@ -121,7 +124,7 @@ internal sealed class SnapToneAreaWindow : AreaWindow
         var choose = AreaKit.Small(new Button { Name = "SnapToneChooseLibrary", Content = MacText.T("Elegir…"), VerticalAlignment = VerticalAlignment.Center });
         Register(choose, async () =>
         {
-            if (await host.PickFolderAsync(this, Directory.Exists(library.Text) ? library.Text : null) is { } folder)
+            if (await host.PickFolderAsync(OwnerWindow, Directory.Exists(library.Text) ? library.Text : null) is { } folder)
             {
                 library.Text = folder;
                 host.SaveLibraryRoot(folder);
@@ -168,12 +171,6 @@ internal sealed class SnapToneAreaWindow : AreaWindow
         if (host.Connected) pending = Guarded(Refresh);
         else Say(MacText.T("GP-200 desconectada: solo está disponible «Solo convertir»."));
         if (!host.ConverterAvailable) Say(MacText.T("Falta el conversor NAM nativo (GP200ConversionWorker): solo se pueden cargar archivos CLO."), error: true);
-        Closing += (_, args) =>
-        {
-            if (!busy) return;
-            args.Cancel = true;
-            Say(uploading ? MacText.T("Espera a que termine la carga.") : MacText.T("Cancela la conversión antes de cerrar."));
-        };
     }
 
     static TextBox Field(string id) => new() { Name = id, IsReadOnly = true };
@@ -213,7 +210,7 @@ internal sealed class SnapToneAreaWindow : AreaWindow
 
     async Task ChooseSource()
     {
-        if (await host.PickFileAsync(this, MacText.T("Elige un archivo NAM o CLO."), "NAM / CLO", ["*.nam", "*.clo"]) is not { } path) return;
+        if (await host.PickFileAsync(OwnerWindow, MacText.T("Elige un archivo NAM o CLO."), "NAM / CLO", ["*.nam", "*.clo"]) is not { } path) return;
         source.Text = path;
         job = null;
         name.Text = new string(Path.GetFileNameWithoutExtension(path).Where(c => c >= 32 && c <= 126).Take(16).ToArray());
@@ -258,7 +255,7 @@ internal sealed class SnapToneAreaWindow : AreaWindow
             string question = slot!.State == 0
                 ? MacText.T("¿Sobrescribir el slot SnapTone?") + "\n" + slot
                 : string.Format(MacText.T("¿Cargar «{0}» en el slot SnapTone {1}?"), requested, slot);
-            if (!await host.ConfirmAsync(this, question)) return;
+            if (!await host.ConfirmAsync(OwnerWindow, question)) return;
         }
 
         busy = true;

@@ -23,8 +23,11 @@ internal interface ISettingsHost
     void SetLanguage(string language);
 }
 
-internal sealed class SettingsAreaWindow : AreaWindow
+internal sealed class SettingsAreaWindow : AreaView
 {
+    internal override bool IsBusy => busy;
+    internal override string BusyMessage => MacText.T("Espera a que termine la lectura o verificación en curso.");
+
     // Navigation rows (fable-review-areas.md 2.9): the device groups, the MIDI reference, a rule, then Language.
     const int DeviceGroups = 5, MidiList = 5, Rule = 6, Language = 7;
 
@@ -56,12 +59,6 @@ internal sealed class SettingsAreaWindow : AreaWindow
         Localize();
         Say(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales."));
         Opened += (_, _) => pending = Work(async () => { state = await host.ReadAsync(); Render(); return MacText.T("Ajustes leídos de GP-200."); });
-        Closing += (_, e) =>
-        {
-            if (!busy) return;
-            e.Cancel = true;
-            Say(MacText.T("Espera a que termine la lectura o verificación en curso."));
-        };
     }
 
     Task ReadAsync(string done) => Work(async () => { state = await host.ReadAsync(); Render(); return done; });

@@ -38,7 +38,7 @@ public sealed class ProfileAreaTests : IDisposable
         return (window, host);
     }
 
-    static string Status(Window window) => Named<TextBlock>(window, "ProfileStatus").Text ?? "";
+    static string Status(Control window) => Named<TextBlock>(window, "ProfileStatus").Text ?? "";
 
     [AvaloniaFact]
     public void Opens_with_the_saved_profile_selected()
@@ -137,9 +137,7 @@ public sealed class ProfileAreaTests : IDisposable
         window.Close();
         (window, _) = Open();
         Assert.Equal("No se envía nada a la pedalera.", Status(window));
-        Assert.Equal(520, window.Width);
-        Assert.Equal(270, window.Height);
-        Assert.False(window.CanResize);
+        Assert.Equal((520.0, 270.0), (window.DesignWidth, window.DesignHeight));
         window.Close();
     }
 

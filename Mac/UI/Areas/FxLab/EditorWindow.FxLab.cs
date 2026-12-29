@@ -5,14 +5,9 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    /// <summary>Rail area "FX Lab": opens the FX Lab installer as a dialog over the editor, like upstream.</summary>
-    partial void OpenFxLabArea(ref bool opened)
-    {
-        var window = new FxLabAreaWindow(new FxLabHost(this));
-        // Modal, as upstream: the editor cannot send live edits while an effect is being installed.
-        _ = window.ShowDialog(this);
-        opened = true;
-    }
+    /// <summary>Rail area "FX Lab": shows the FX Lab installer in the main window.</summary>
+    // The editor cannot send live edits while an effect is being installed (AreaView.IsBusy).
+    partial void CreateFxLabArea(ref AreaView? view) => view = new FxLabAreaWindow(new FxLabHost(this));
 
     /// <summary>Goaltoday's FxLabService behind <see cref="IFxLabHost"/>, guarded by the editor's live session.</summary>
     sealed class FxLabHost(EditorWindow window) : IFxLabHost

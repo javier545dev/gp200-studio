@@ -33,7 +33,7 @@ public sealed class FirmwareWindowTests : IDisposable
         public void Launch(string target, string? application = null) => Launched.Add(application is null ? target : $"{application}: {target}");
     }
 
-    static T Named<T>(Window window, string name) where T : Control =>
+    static T Named<T>(Control window, string name) where T : Control =>
         window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
     static async Task<(FirmwareWindow Window, Host Host)> Open(string folder, bool rateLimited = false)
@@ -150,7 +150,7 @@ public sealed class FirmwareWindowTests : IDisposable
     public async Task The_assistant_uses_the_area_window_chrome()
     {
         var (window, _) = await Open(folder);
-        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.IsAssignableFrom<AreaView>(window);
         Assert.Equal("Instalar firmware Custom", window.Title);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FirmwareStatus");
         // The amber button follows the current step (fable-review-areas.md U5); no destructive action.
@@ -171,8 +171,8 @@ public sealed class FirmwareWindowTests : IDisposable
         Assert.Equal("Guía para instalar el firmware Custom", Named<TextBlock>(window, "AreaSubtitle").Text);
         Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
         Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
-        Assert.Equal(660, window.Width);
-        Assert.Equal(720, window.Height);
+        Assert.Equal(660, window.DesignWidth);
+        Assert.Equal(720, window.DesignHeight);
 
         // Header: plain "Check now" with the read icon (14 px).
         var check = Named<Button>(window, "CheckFirmware");

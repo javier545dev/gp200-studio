@@ -92,7 +92,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         connectionPill.Text = MacText.T("GP-200 desconectada");
         connectionDot.Fill = UiTheme.Text3;
         // Cmd +/−/0 zoom the signal flow from anywhere in the window.
-        AddHandler(KeyDownEvent, (_, e) => { if (workspace?.Flow?.HandleZoomKey(e.Key, e.KeyModifiers) == true) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, (_, e) => { if (activeArea is null && workspace?.Flow?.HandleZoomKey(e.Key, e.KeyModifiers) == true) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // S5: Cmd+1 editor, Cmd+2.. the areas in rail order, Escape back to the editor.
+        AddHandler(KeyDownEvent, OnNavigationKey, Avalonia.Interactivity.RoutingStrategies.Bubble);
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -117,6 +119,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     internal RotaryKnob? FirstKnob => workspace?.FirstKnob;
     internal Control? ParameterControlForTest(int slot) => workspace?.ParameterControlForTest(slot);
     internal string StatusText => status.Text ?? string.Empty;
+    internal byte SelectedModuleForTest => selectedModule;
+    internal Func<string, AreaView?>? AreaFactoryForTest { get; set; }
     Catalog Catalog => current?.SceneFile?.Catalog ?? current?.PresetCatalog ?? CatalogRuntime.Current;
 
     internal bool UndoLastChange() => History(redo: false);
@@ -191,10 +195,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Grid.SetRow(body, 1);
         body.Children.Add(BuildRail());
         libraryColumn = (Border)BuildLibrarySidebar();
+        libraryColumn.Name ??= "LibraryColumn";
         Grid.SetColumn(libraryColumn, 1);
         body.Children.Add(libraryColumn);
 
         var main = new Grid { Name = "MainArea", RowDefinitions = new RowDefinitions($"{UiTheme.SceneBarHeight},*") };
+        mainArea = main;
         main.SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
         main.Children.Add(BuildSceneBar());
         workspaceHost = new ContentControl { Tag = "workspace-host", Margin = new Thickness(16, 10, 16, 8) };
@@ -202,6 +208,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         main.Children.Add(workspaceHost);
         Grid.SetColumn(main, 2);
         body.Children.Add(main);
+        // The current area view replaces the library column and the main area (odd/tasks/area-navigation.md S1).
+        areaContent = new ContentControl { Name = "AreaContent", Content = activeArea, IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+        Grid.SetColumn(areaContent, 1);
+        Grid.SetColumnSpan(areaContent, 2);
+        body.Children.Add(areaContent);
         root.Children.Add(body);
 
         var statusBar = new Grid { Name = "StatusBar", ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Background = UiTheme.Surface1 };
@@ -226,7 +237,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         root.Children.Add(statusBorder);
 
         HookLibraryToggle();
-        ApplyLibraryVisibility();
+        ApplyView();
         return root;
     }
 
@@ -243,7 +254,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     void ApplyLibraryVisibility()
     {
         if (body is null || libraryColumn is null) return;
-        bool open = LibraryToggle.IsChecked == true;
+        bool open = LibraryToggle.IsChecked == true && activeArea is null;
         libraryColumn.IsVisible = open;
         body.ColumnDefinitions[1].Width = open ? new GridLength(UiTheme.LibraryWidth) : new GridLength(0);
     }
@@ -263,17 +274,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         // Fable review section 1: .rail is one column, padding 6 0, gap 2, nothing docked at the bottom.
         var rail = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Top };
+        railEntries.Clear();
         foreach (var (label, icon, window) in Areas)
         {
-            bool selected = window is null; // the main window is the Editor area
+            bool selected = window == activeAreaKey; // null: the Editor
             var button = RailButton(label, icon, selected);
-            if (window == FirmwareArea) button.Click += (_, _) => OpenFirmware();
-            else if (window is not null) button.Click += async (_, _) =>
-            {
-                bool opened = false;
-                OpenArea(window, ref opened);
-                if (!opened) await ShowUnavailableWindowAsync(window);
-            };
+            button.Click += async (_, _) => await NavigateAsync(window);
             // R2: the selected item is marked by a 3 px amber bar on the rail's very left edge, 8 px inset.
             var bar = new Border
             {
@@ -281,6 +287,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 Background = UiTheme.Accent, IsVisible = selected, IsHitTestVisible = false,
             };
             bar.Classes.Add("rail-bar");
+            railEntries.Add((window, button, bar));
             rail.Children.Add(new Grid { Children = { button, bar } });
             if (RuleAfter.Contains(label))
             {
@@ -748,11 +755,13 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     UpdateNotice? notice;
     UpdateChecker Updates => updates ??= new UpdateChecker();
 
-    void OpenFirmware()
+    void OpenFirmware() => _ = NavigateAsync(FirmwareArea);
+
+    FirmwareWindow CreateFirmwareArea()
     {
-        var window = new FirmwareWindow(new FirmwareHost(this));
-        window.AutoCheckChanged += ApplyAutoCheck;
-        window.Show(this);
+        var view = new FirmwareWindow(new FirmwareHost(this));
+        view.AutoCheckChanged += ApplyAutoCheck;
+        return view;
     }
 
     /// <summary>Off hides the update button; on checks again right away.</summary>
@@ -847,7 +856,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     // ---------- ILibraryHost ----------
     IPedalBank? ILibraryHost.Pedal => live is null ? null : new BankPedal();
     string ILibraryHost.AutomaticBackupFolder => AppPaths.Backups;
-    bool ILibraryHost.Busy => liveBusy || liveEdits.Running || liveEdits.Pending is not null;
+    bool ILibraryHost.Busy => liveBusy || liveEdits.Running || liveEdits.Pending is not null || activeArea?.IsBusy == true;
     bool ILibraryHost.SupportsBankMove => CatalogRuntime.Current.IsMx42;
     async Task ILibraryHost.AfterPedalWriteAsync()
     {
@@ -1044,6 +1053,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         MacText.SetLanguage(UiText.Language == "en" ? "es" : "en", persist);
         var keepStatus = status.Text;
         // The shell reuses controls kept in fields (status, library, toolbar...): take the old tree apart first.
+        if (areaContent is not null) areaContent.Content = null; // the shown view survives the rebuild
         Dismantle(Content as Control);
         Content = BuildModernShell();
         if (current is not null) RenderDocument(); else RenderEmpty();
@@ -1352,6 +1362,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         if (liveBusy)
             return;
+        if (LiveEditRefusal() is { } refused)
+        {
+            status.Text = refused;
+            return;
+        }
         if (AppPreferences.ProfileSelectionRequired)
         {
             var error = new InvalidOperationException(AppPreferences.LoadWarning ?? "Select device profile before connecting.");
@@ -1453,6 +1468,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         if (liveBusy || liveEdits.Running)
             return;
+        if (LiveEditRefusal() is { } refused)
+        {
+            status.Text = refused; // the edit stays pending and is sent when the editor is shown again
+            return;
+        }
         liveBusy = true;
         try
         {
@@ -1493,6 +1513,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         if (live is null || liveBusy)
             return;
+        if (LiveEditRefusal() is { } refused)
+        {
+            status.Text = refused;
+            return;
+        }
         var session = live;
         liveBusy = true;
         try
@@ -1525,7 +1550,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             return;
         }
         await RefreshSceneToolbarAsync();
-        if (polling || liveBusy || !devicePollSchedule.Due(DateTime.UtcNow) || liveEntry is null)
+        if (polling || liveBusy || activeArea?.IsBusy == true || !devicePollSchedule.Due(DateTime.UtcNow) || liveEntry is null)
             return;
         polling = true;
         var session = live;
@@ -1620,6 +1645,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Mx42Policy.RequireScenes();
         if (live is null || liveEntry is null || current != liveEntry || liveBusy || liveEdits.Running || liveEdits.Pending is not null)
             throw new InvalidOperationException(UiText.T("Espera a que termine la edición pendiente."));
+        if (LiveEditRefusal() is { } refused)
+            throw new InvalidOperationException(refused);
         liveBusy = true;
         var session = live;
         var entry = liveEntry;
@@ -1803,32 +1830,139 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     /// <summary>
-    /// Each rail area is implemented in its own file (Mac/UI/Areas/<Area>/...) as the matching partial method, which sets
-    /// <paramref name="opened"/>; an area without one still shows the "not available" dialog.
+    /// Each rail area is implemented in its own file (Mac/UI/Areas/<Area>/...) as the matching partial method, which
+    /// creates a fresh view; an area without one returns null and still shows the "not available" dialog.
     /// </summary>
-    void OpenArea(string window, ref bool opened)
+    AreaView? CreateArea(string window)
     {
+        AreaView? view = null;
         switch (window)
         {
-            case "Mx42NamWindow": OpenNamArea(ref opened); break;
-            case "IrWindow": OpenIrArea(ref opened); break;
-            case "SnapToneImportWindow": OpenSnapToneArea(ref opened); break;
-            case "FxLabWindow": OpenFxLabArea(ref opened); break;
-            case "SceneFootswitchSettings": OpenFootswitchArea(ref opened); break;
-            case "DrumGridWindow": OpenDrumArea(ref opened); break;
-            case "SettingsWindow": OpenSettingsArea(ref opened); break;
-            case "DeviceProfilePanel": OpenProfileArea(ref opened); break;
+            case "Mx42NamWindow": CreateNamArea(ref view); break;
+            case "IrWindow": CreateIrArea(ref view); break;
+            case "SnapToneImportWindow": CreateSnapToneArea(ref view); break;
+            case "FxLabWindow": CreateFxLabArea(ref view); break;
+            case "SceneFootswitchSettings": CreateFootswitchArea(ref view); break;
+            case "DrumGridWindow": CreateDrumArea(ref view); break;
+            case "SettingsWindow": CreateSettingsArea(ref view); break;
+            case "DeviceProfilePanel": CreateProfileArea(ref view); break;
+            case FirmwareArea: view = CreateFirmwareArea(); break;
+        }
+        return view;
+    }
+
+    partial void CreateNamArea(ref AreaView? view);
+    partial void CreateIrArea(ref AreaView? view);
+    partial void CreateSnapToneArea(ref AreaView? view);
+    partial void CreateFxLabArea(ref AreaView? view);
+    partial void CreateFootswitchArea(ref AreaView? view);
+    partial void CreateDrumArea(ref AreaView? view);
+    partial void CreateSettingsArea(ref AreaView? view);
+    partial void CreateProfileArea(ref AreaView? view);
+
+    // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
+    AreaView? activeArea;
+    string? activeAreaKey;
+    ContentControl? areaContent;
+    Control? mainArea;
+    readonly List<(string? Key, Button Button, Border Bar)> railEntries = [];
+    bool navigating;
+
+    /// <summary>The area view shown in the content area, or null while the editor is shown.</summary>
+    internal AreaView? ActiveArea => activeArea;
+
+    /// <summary>
+    /// Shows the rail entry <paramref name="area"/> (null = the editor). Refused while the shown view is busy (S3) or
+    /// when its own guard keeps it; a view is created fresh on each visit and only once per area (S2).
+    /// </summary>
+    internal async Task<bool> NavigateAsync(string? area)
+    {
+        if (navigating) return false;
+        if (area == activeAreaKey) return true;
+        if (activeArea is { } shown)
+        {
+            if (RefuseBusy(shown)) return false;
+            navigating = true;
+            try
+            {
+                if (!await shown.CanLeaveAsync()) return false;
+            }
+            finally { navigating = false; }
+            if (shown != activeArea || RefuseBusy(shown)) return false;
+        }
+        AreaView? next = null;
+        if (area is not null)
+        {
+            next = AreaFactoryForTest is { } factory ? factory(area) : CreateArea(area);
+            if (next is null)
+            {
+                await ShowUnavailableWindowAsync(area);
+                return false;
+            }
+            next.BackRequested = () => _ = NavigateAsync(null);
+        }
+        var previous = activeArea;
+        activeArea = next;
+        activeAreaKey = area;
+        if (areaContent is not null) areaContent.Content = next;
+        ApplyView();
+        if (previous is not null)
+        {
+            previous.BackRequested = null;
+            previous.NotifyLeft();
+        }
+        if (next is null) PumpQueuedLive();
+        return true;
+    }
+
+    bool RefuseBusy(AreaView view)
+    {
+        if (!view.IsBusy) return false;
+        status.Text = view.BusyMessage;
+        view.SetStatus(view.BusyMessage);
+        return true;
+    }
+
+    /// <summary>Why the editor's live edits wait right now (an area view is reading or writing the pedal), or null.</summary>
+    internal string? LiveEditRefusal() => activeArea is { IsBusy: true } view ? view.BusyMessage : null;
+
+    /// <summary>Shows the editor or the area view, marks its rail entry and disables the Presets toggle outside the editor.</summary>
+    void ApplyView()
+    {
+        bool area = activeArea is not null;
+        if (mainArea is not null) mainArea.IsVisible = !area;
+        if (areaContent is not null) areaContent.IsVisible = area;
+        LibraryToggle.IsEnabled = !area;
+        ApplyLibraryVisibility();
+        foreach (var (key, button, bar) in railEntries)
+        {
+            bool selected = key == activeAreaKey;
+            bar.IsVisible = selected;
+            button.Foreground = selected ? UiTheme.Text : UiTheme.Text2;
         }
     }
 
-    partial void OpenNamArea(ref bool opened);
-    partial void OpenIrArea(ref bool opened);
-    partial void OpenSnapToneArea(ref bool opened);
-    partial void OpenFxLabArea(ref bool opened);
-    partial void OpenFootswitchArea(ref bool opened);
-    partial void OpenDrumArea(ref bool opened);
-    partial void OpenSettingsArea(ref bool opened);
-    partial void OpenProfileArea(ref bool opened);
+    void OnNavigationKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Handled) return;
+        if (e.KeyModifiers == Avalonia.Input.KeyModifiers.Meta && RailIndex(e.Key) is int index && index < Areas.Length)
+        {
+            e.Handled = true;
+            _ = NavigateAsync(Areas[index].Window);
+        }
+        else if (e.Key == Avalonia.Input.Key.Escape && e.KeyModifiers == Avalonia.Input.KeyModifiers.None && activeArea is not null)
+        {
+            e.Handled = true;
+            _ = NavigateAsync(null);
+        }
+    }
+
+    static int? RailIndex(Avalonia.Input.Key key) => key switch
+    {
+        >= Avalonia.Input.Key.D1 and <= Avalonia.Input.Key.D9 => key - Avalonia.Input.Key.D1,
+        >= Avalonia.Input.Key.NumPad1 and <= Avalonia.Input.Key.NumPad9 => key - Avalonia.Input.Key.NumPad1,
+        _ => null,
+    };
 
     internal Task ShowUnavailableWindowAsync(string windowName) => MacUnavailableDialog.ShowAsync(this, windowName);
 

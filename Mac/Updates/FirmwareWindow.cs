@@ -33,7 +33,7 @@ internal interface IFirmwareHost
 /// HTML patcher and flashed by Valeton's official software, the only one that knows the update protocol.
 /// Layout: odd/tasks/fable-review-areas.md 2.7 (notice, versions card, one list of four steps, guide in the footer).
 /// </summary>
-internal sealed class FirmwareWindow : AreaWindow
+internal sealed class FirmwareWindow : AreaView
 {
     // Same word in both languages; a constant keeps the catalog lookup without a same-in-both literal.
     const string AreaName = "Firmware";

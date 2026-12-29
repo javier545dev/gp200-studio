@@ -6,12 +6,8 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    partial void OpenDrumArea(ref bool opened)
-    {
-        // Modal: a second drum window with an older bank copy could overwrite newer patterns when saving.
-        _ = new DrumAreaWindow(new DrumHost(this)).ShowDialog(this);
-        opened = true;
-    }
+    // One view at a time by construction: a second drum view with an older bank copy could overwrite newer patterns.
+    partial void CreateDrumArea(ref AreaView? view) => view = new DrumAreaWindow(new DrumHost(this));
 
     sealed class DrumHost(EditorWindow window) : IDrumHost
     {
