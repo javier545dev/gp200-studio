@@ -12,20 +12,25 @@ namespace Gp200.Replica;
 /// Port of Goaltoday's FxLabWindow: installs a .fxlab effect package into one FX Lab destination of the pedal.
 /// Same operations, checks and limits as upstream (FxLabService); the Mac adds the connection and live-edit guards.
 /// </summary>
-internal sealed class FxLabAreaWindow : Window
+internal sealed class FxLabAreaWindow : AreaWindow
 {
     readonly IFxLabHost host;
-    readonly ListBox list = new() { Name = "FxLabList", MinHeight = 140, BorderThickness = new Thickness(0), Background = UiTheme.Bg };
-    readonly TextBox filter = new() { Name = "FxLabFilter", MinWidth = 180, VerticalContentAlignment = VerticalAlignment.Center };
-    readonly CheckBox compatible = new() { Name = "FxLabAvailableOnly", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+    readonly ListBox list = new() { Name = "FxLabList" };
+    readonly TextBox filter = new() { Name = "FxLabFilter" };
+    readonly CheckBox compatible = new() { Name = "FxLabAvailableOnly", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock file = new() { Name = "FxLabFile", FontSize = 14, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    readonly TextBlock details = new() { Name = "FxLabDetails", FontSize = 12, Margin = new Thickness(0, 4, 0, 0), Foreground = UiTheme.Text3 };
+    readonly TextBlock details = new() { Name = "FxLabDetails", FontSize = 12, Margin = new Thickness(0, 3, 0, 0), Foreground = UiTheme.Text3 };
     readonly TextBlock status = new() { Name = "FxLabStatus", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock count = new() { Name = "FxLabCount", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Foreground = UiTheme.Text3 };
-    readonly ProgressBar progress = new() { Name = "FxLabProgress", Height = 4, Margin = new Thickness(0, 10), IsVisible = false, Foreground = UiTheme.Accent, Minimum = 0 };
+    readonly TextBlock count = new() { Name = "FxLabCount", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Foreground = UiTheme.Text2 };
+    readonly TextBlock empty = new()
+    {
+        Name = "FxLabEmpty", FontSize = 12.5, Foreground = UiTheme.Text3, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), IsHitTestVisible = false,
+    };
+    readonly ProgressBar progress = new() { Name = "FxLabProgress", Margin = new Thickness(0, 0, 0, 10), IsVisible = false, Minimum = 0 };
     readonly Button browse = new() { Name = "FxLabBrowse" };
     readonly Button refresh = new() { Name = "FxLabRefresh" };
-    readonly Button load = new() { Name = "FxLabInstall" };
+    readonly Button load = AreaKit.Primary(new Button { Name = "FxLabInstall" });
     IReadOnlyList<FxLabSlot> targets = [];
     FxLabPackage? package;
     bool busy;
@@ -38,88 +43,77 @@ internal sealed class FxLabAreaWindow : Window
     internal Task Idle() => pending;
 
     internal FxLabAreaWindow(IFxLabHost host, bool readOnOpen = true)
+        : base("FX Lab", MacText.T("Instala un paquete .fxlab en uno de los destinos FX Lab de la pedalera."), 780, 646)
     {
         this.host = host;
-        Title = MacText.T("Cargar FX Lab");
-        Width = 780; MinWidth = 660; Height = 646; MinHeight = 520;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = UiTheme.Surface1;
-        Foreground = UiTheme.Text;
-        FontSize = 13;
+        Title = MacText.T("Cargar FX Lab"); // window list name; the header shows the short title
+        MinWidth = 660; MinHeight = 520;
 
         refresh.Content = MacText.T("Actualizar");
         browse.Content = MacText.T("Examinar…");
         load.Content = MacText.T("Instalar efecto");
         compatible.Content = MacText.T("Solo disponibles");
-        foreach (var button in new[] { refresh, browse })
-        {
-            button.Background = UiTheme.Surface3;
-            button.Foreground = UiTheme.Text;
-            button.BorderBrush = UiTheme.Line2;
-            button.BorderThickness = new Thickness(1);
-            button.CornerRadius = UiTheme.RadiusSmall;
-        }
-        load.Background = UiTheme.Accent;
-        load.Foreground = UiTheme.AccentInk;
-        load.FontWeight = FontWeight.SemiBold;
-        load.Padding = new Thickness(18, 8);
-        load.Margin = new Thickness(16, 0, 0, 0);
-        load.CornerRadius = UiTheme.RadiusSmall;
+        filter.Watermark = MacText.T("Buscar");
         // Selected destination in amber, like the rest of the editor.
         list.Styles.Add(new Style(x => x.OfType<ListBoxItem>().Class(":selected").Template().OfType<ContentPresenter>())
         {
             Setters = { new Setter(ContentPresenter.BackgroundProperty, UiTheme.AccentBg) },
         });
+        AddHeaderAction(refresh);
 
-        var panel = new DockPanel { Margin = new Thickness(18) };
-        Content = panel;
-        void Docked(Control child, Dock side) { DockPanel.SetDock(child, side); panel.Children.Add(child); }
-
-        var top = new StackPanel();
-        Docked(top, Dock.Top);
-        var title = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        DockPanel.SetDock(refresh, Dock.Right);
-        title.Children.Add(refresh);
-        title.Children.Add(new TextBlock { Text = "FX Lab", FontSize = 20, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center });
-        top.Children.Add(title);
-
+        // What you install: the package card.
         file.Text = MacText.T("Elige un archivo .fxlab");
         details.Text = MacText.T("Instala solo paquetes de fuentes de confianza.");
-        var packageRow = new DockPanel();
-        DockPanel.SetDock(browse, Dock.Right);
-        browse.VerticalAlignment = VerticalAlignment.Center;
-        packageRow.Children.Add(browse);
-        var labels = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+        var packageRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var labels = new StackPanel { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         labels.Children.Add(file);
         labels.Children.Add(details);
         packageRow.Children.Add(labels);
-        top.Children.Add(new Border
-        {
-            Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1),
-            Padding = new Thickness(14), CornerRadius = UiTheme.Radius, Child = packageRow,
-        });
+        browse.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(browse, 1);
+        packageRow.Children.Add(browse);
 
-        var tools = new DockPanel { Margin = new Thickness(0, 12, 0, 10) };
-        DockPanel.SetDock(count, Dock.Right);
-        tools.Children.Add(count);
-        DockPanel.SetDock(compatible, Dock.Right);
-        tools.Children.Add(compatible);
-        var search = new TextBlock { Text = MacText.T("Buscar"), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = UiTheme.Text2 };
-        DockPanel.SetDock(search, Dock.Left);
-        tools.Children.Add(search);
+        // Where it goes: search, filter, column titles and the destinations.
+        var tools = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 0, 0, 12) };
         tools.Children.Add(filter);
-        top.Children.Add(tools);
+        compatible.Margin = new Thickness(14, 0, 12, 0);
+        Grid.SetColumn(compatible, 1);
+        tools.Children.Add(compatible);
+        var countChip = AreaKit.ChipBorder(count);
+        Grid.SetColumn(countChip, 2);
+        tools.Children.Add(countChip);
         var header = Row(MacText.T("Destino"), MacText.T("Instalado"), MacText.T("Capacidad"), MacText.T("Estado"), UiTheme.Text3, header: true);
-        header.Margin = new Thickness(12, 0, 26, 6);
-        top.Children.Add(header);
+        header.Margin = new Thickness(15, 0, 26, 6); // list border 1 + padding 4 + item padding 10
+        var listArea = new Grid();
+        listArea.Children.Add(list);
+        listArea.Children.Add(empty);
+        var targetsCard = new DockPanel();
+        DockPanel.SetDock(tools, Dock.Top);
+        DockPanel.SetDock(header, Dock.Top);
+        targetsCard.Children.Add(tools);
+        targetsCard.Children.Add(header);
+        targetsCard.Children.Add(listArea);
 
-        var actions = new DockPanel();
-        DockPanel.SetDock(load, Dock.Right);
-        actions.Children.Add(load);
-        actions.Children.Add(status);
-        Docked(actions, Dock.Bottom);
-        Docked(progress, Dock.Bottom);
-        panel.Children.Add(new Border { Child = list, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), CornerRadius = UiTheme.Radius, ClipToBounds = true });
+        // The action, right-aligned at the end of the destinations card.
+        var footer = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        footer.Children.Add(progress);
+        footer.Children.Add(AreaKit.Actions(right: true, load));
+        DockPanel.SetDock(footer, Dock.Bottom);
+        targetsCard.Children.Insert(0, footer);
+
+        var page = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*") };
+        void Place(Control child, int row) { Grid.SetRow(child, row); page.Children.Add(child); }
+        Place(AreaKit.SectionLabel(MacText.T("Paquete")), 0);
+        var packagePanel = AreaKit.Panel(packageRow);
+        packagePanel.Margin = new Thickness(0, 8, 0, 16);
+        Place(packagePanel, 1);
+        Place(AreaKit.SectionLabel(MacText.T("Destinos")), 2);
+        var targetsPanel = AreaKit.Panel(targetsCard);
+        targetsPanel.Margin = new Thickness(0, 8, 0, 0);
+        Place(targetsPanel, 3);
+        Body = page;
+        UseStatus(status);
+        ShowConnection();
 
         // TextChanged is raised later by the dispatcher; the property change filters at once.
         filter.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Fill(); };
@@ -185,14 +179,22 @@ internal sealed class FxLabAreaWindow : Window
                 !fits ? MacText.T("Sin espacio") : t.CurrentId is not null ? MacText.T("Reemplazar") : MacText.T("Disponible");
             list.Items.Add(new ListBoxItem
             {
-                Tag = t, IsEnabled = available, Opacity = available ? 1 : 0.68, Padding = new Thickness(12, 4),
+                Tag = t, IsEnabled = available, Opacity = available ? 1 : 0.68,
                 Content = Row(t.Label, t.CurrentName ?? (t.Disabled ? "—" : "Stock"), $"{t.Capacity:N0} B", state,
                     available && t.CurrentId is null ? UiTheme.Live : UiTheme.Accent),
             });
         }
         count.Text = $"{list.Items.Count} / {targets.Count}";
+        empty.IsVisible = list.Items.Count == 0;
+        empty.Text = targets.Count > 0 ? MacText.T("Ningún destino coincide con la búsqueda. Borra el texto o desmarca Solo disponibles.")
+            : busy ? MacText.T("Leyendo la pedalera…")
+            : host.Connected ? MacText.T("Pulsa Actualizar para leer los destinos FX Lab.")
+            : MacText.T("Conecta la GP-200 y pulsa Actualizar para leer los destinos FX Lab.");
         Enable();
     }
+
+    void ShowConnection() =>
+        SetChip(host.Connected ? MacText.T("GP-200 conectada") : MacText.T("GP-200 desconectada"), host.Connected);
 
     async Task ChooseAsync()
     {
@@ -223,6 +225,7 @@ internal sealed class FxLabAreaWindow : Window
 
     async Task RefreshAsync(string? success = null)
     {
+        ShowConnection();
         if (!host.Connected)
         {
             targets = [];

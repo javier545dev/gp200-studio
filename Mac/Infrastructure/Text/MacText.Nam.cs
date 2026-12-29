@@ -53,5 +53,14 @@ internal static partial class MacText
         ["vacío"] = "empty",
         ["Modelo NAM"] = "NAM model",
         ["Elegir modelo NAM"] = "Choose NAM model",
+        // Area window layout (header, sections, empty states).
+        ["Carga o renombra uno de los 32 modelos NAM guardados en la pedalera."] = "Loads or renames one of the 32 NAM models stored in the pedal.",
+        ["Ningún archivo elegido. Pulsa Examinar… para elegir un .nam."] = "No file chosen. Press Browse… to choose a .nam.",
+        ["Sin posiciones leídas. Conecta la GP-200."] = "No slots read. Connect the GP-200.",
+        ["Modelo"] = "Model",
+        ["Archivo"] = "File",
+        ["Destino"] = "Destination",
+        ["GP-200 conectada"] = "GP-200 connected",
+        ["GP-200 desconectada"] = "GP-200 disconnected",
     };
 }

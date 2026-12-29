@@ -49,15 +49,15 @@ internal interface INamHost
 /// Loads or renames one of the 32 native A2 Lite NAM positions (port of Goaltoday's <c>Mx42NamWindow</c>). The device
 /// work is upstream <c>Mx42NamService</c>: it keeps a recovery copy of the previous record and verifies byte for byte.
 /// </summary>
-internal sealed class NamWindow : Window
+internal sealed class NamWindow : AreaWindow
 {
     readonly INamHost host;
     readonly TextBox file = new() { Name = "NamFile", IsReadOnly = true };
     readonly TextBox name = new() { Name = "NamName", MaxLength = 16 };
     readonly ComboBox destination = new() { Name = "NamDestination", HorizontalAlignment = HorizontalAlignment.Stretch };
-    readonly TextBlock status = new() { Name = "NamStatus", TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Text2 };
+    readonly TextBlock status = AreaControls.Status("NamStatus");
     readonly Button browse = new() { Name = "NamBrowse" };
-    readonly Button load = new() { Name = "NamLoad" };
+    readonly Button load = AreaKit.Primary(new Button { Name = "NamLoad" });
     readonly Button rename = new() { Name = "NamRename" };
     bool busy;
     Task pending = Task.CompletedTask;
@@ -67,56 +67,43 @@ internal sealed class NamWindow : Window
     internal Task Idle() => pending;
 
     internal NamWindow(INamHost host)
+        : base(MacText.T("Cargar NAM · 32 posiciones"), MacText.T("Carga o renombra uno de los 32 modelos NAM guardados en la pedalera."), 580, 600)
     {
         this.host = host;
-        Title = MacText.T("Cargar NAM");
-        Width = 560;
-        SizeToContent = SizeToContent.Height;
-        MaxHeight = 690;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = UiTheme.Surface1;
-        Foreground = UiTheme.Text;
+        Title = MacText.T("Cargar NAM"); // window list name; the header shows the short title
+        MinHeight = 520;
 
         browse.Content = MacText.T("Examinar…");
         load.Content = MacText.T("Cargar");
         rename.Content = MacText.T("Renombrar NAM instalado");
-        load.Background = UiTheme.Accent;
-        load.Foreground = UiTheme.AccentInk;
         browse.Click += (_, _) => pending = RunBusy(BrowseAsync);
         load.Click += (_, _) => pending = RunBusy(LoadAsync);
         rename.Click += (_, _) => pending = RunBusy(RenameAsync);
+        file.Watermark = MacText.T("Ningún archivo elegido. Pulsa Examinar… para elegir un .nam.");
+        destination.PlaceholderText = MacText.T("Sin posiciones leídas. Conecta la GP-200.");
 
-        var panel = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock { Text = MacText.T("Cargar NAM · 32 posiciones"), FontSize = 16, FontWeight = FontWeight.SemiBold });
-        panel.Children.Add(Muted(MacText.T("A2 Lite nativo · 48 kHz. Conserva Input/Output y el motor de audio original. Sin conversión CLO.")));
-
-        var fileRow = new DockPanel();
-        DockPanel.SetDock(browse, Dock.Right);
-        browse.Margin = new Thickness(6, 0, 0, 0);
-        fileRow.Children.Add(browse);
+        // What you choose: the model file.
+        var fileRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        Grid.SetColumn(browse, 1);
         fileRow.Children.Add(file);
+        fileRow.Children.Add(browse);
+        var model = new StackPanel { Spacing = 10 };
+        model.Children.Add(AreaKit.Field(MacText.T("Archivo"), fileRow));
+        model.Children.Add(AreaKit.Hint(MacText.T("A2 Lite nativo · 48 kHz. Conserva Input/Output y el motor de audio original. Sin conversión CLO.")));
 
-        var card = new StackPanel { Spacing = 6 };
-        card.Children.Add(fileRow);
-        card.Children.Add(Label(MacText.T("Posición NAM destino")));
-        card.Children.Add(destination);
-        card.Children.Add(Label(MacText.T("Nombre · 1–16 letras, números, espacios, _ o -")));
-        card.Children.Add(name);
-        var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        load.Margin = rename.Margin = new Thickness(0, 0, 6, 4);
-        actions.Children.Add(load);
-        actions.Children.Add(rename);
-        card.Children.Add(actions);
-        panel.Children.Add(new Border
-        {
-            Child = card, Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1),
-            CornerRadius = UiTheme.Radius, Padding = new Thickness(12),
-        });
-        panel.Children.Add(status);
-        var limit = Muted(MacText.T("Máximo un bloque NAM seleccionado por preset, también apagado. Puedes elegir entre 32 modelos almacenados. No se puede reemplazar el modelo seleccionado."));
-        limit.FontSize = 11;
-        panel.Children.Add(limit);
-        Content = new ScrollViewer { Content = panel };
+        // Where it goes and under which name, then the actions.
+        var target = new StackPanel { Spacing = 12 };
+        target.Children.Add(AreaKit.Field(MacText.T("Posición NAM destino"), destination));
+        target.Children.Add(AreaKit.Field(MacText.T("Nombre · 1–16 letras, números, espacios, _ o -"), name));
+        target.Children.Add(AreaKit.Hint(MacText.T("Máximo un bloque NAM seleccionado por preset, también apagado. Puedes elegir entre 32 modelos almacenados. No se puede reemplazar el modelo seleccionado.")));
+        target.Children.Add(AreaKit.Actions(right: true, rename, load));
+
+        var page = new StackPanel { Spacing = 16 };
+        page.Children.Add(AreaKit.Section(MacText.T("Modelo"), model));
+        page.Children.Add(AreaKit.Section(MacText.T("Destino"), target));
+        Body = new ScrollViewer { Content = page };
+        UseStatus(status);
+        SetChip(host.Connected ? MacText.T("GP-200 conectada") : MacText.T("GP-200 desconectada"), host.Connected);
 
         destination.ItemsSource = Unread();
         destination.SelectedIndex = 0;
@@ -139,9 +126,6 @@ internal sealed class NamWindow : Window
         }
         pending = Loaded;
     }
-
-    static TextBlock Muted(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Text2 };
-    static TextBlock Label(string text) => new() { Text = text, Foreground = UiTheme.Text3, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) };
 
     NamSlotInfo[] Unread() =>
         [.. host.StoredNames.Take(32).Select((label, i) => new NamSlotInfo(i, label.Split('·', 2).Last().Trim(), 0, Verified: false))];

@@ -35,5 +35,14 @@ internal static partial class MacText
         ["instalado y verificado en"] = "installed and verified at",
         ["Conecta la GP-200 para usar FX Lab."] = "Connect the GP-200 to use FX Lab.",
         ["Espera a que termine la edición en vivo."] = "Wait for the live edit to finish.",
+        // Area window layout (header, sections, empty states).
+        ["Instala un paquete .fxlab en uno de los destinos FX Lab de la pedalera."] = "Installs a .fxlab package into one of the pedal's FX Lab destinations.",
+        ["Paquete"] = "Package",
+        ["Destinos"] = "Destinations",
+        ["Ningún destino coincide con la búsqueda. Borra el texto o desmarca Solo disponibles."] = "No destination matches the search. Clear the text or untick Available only.",
+        ["Pulsa Actualizar para leer los destinos FX Lab."] = "Press Refresh to read the FX Lab destinations.",
+        ["Conecta la GP-200 y pulsa Actualizar para leer los destinos FX Lab."] = "Connect the GP-200 and press Refresh to read the FX Lab destinations.",
+        ["GP-200 conectada"] = "GP-200 connected",
+        ["GP-200 desconectada"] = "GP-200 disconnected",
     };
 }

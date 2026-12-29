@@ -302,4 +302,19 @@ public sealed class NamAreaTests : IDisposable
         Assert.Equal("El destino está en uso u ocupado.", Status(window));
         Assert.Empty(host.Calls);
     }
+
+    [AvaloniaFact]
+    public async Task Uses_the_area_window_look_with_the_status_in_the_status_bar()
+    {
+        var (window, _) = await Open();
+        Assert.IsAssignableFrom<AreaWindow>(window);
+        Assert.Equal("Cargar NAM", window.Title);
+        var bar = Named<Grid>(window, "AreaStatusBar");
+        Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "NamStatus");
+        Assert.Contains("primary", Named<Button>(window, "NamLoad").Classes);
+        Assert.DoesNotContain("primary", Named<Button>(window, "NamRename").Classes);
+        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        // No destructive action in this window: loading is the main action, guarded by its own confirmation.
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
+    }
 }
