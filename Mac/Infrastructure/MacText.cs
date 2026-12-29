@@ -50,6 +50,7 @@ internal static class MacText
         ["paralelo"] = "parallel",
         ["Rama A vacía"] = "Lane A empty",
         ["Bloque"] = "Block",
+        ["No se pudo buscar actualizaciones:"] = "Could not check for updates:",
         ["Elige una posición distinta de la de origen."] = "Choose a position different from the source.",
         ["Elige una posición"] = "Choose a position",
         ["Sin audio USB"] = "No USB audio",
