@@ -16,7 +16,7 @@ public sealed class LayoutTests
         window.UpdateLayout();
 
         var host = window.GetVisualDescendants().OfType<ContentControl>().Single(c => Equals(c.Tag, "workspace-host"));
-        var library = window.GetVisualDescendants().OfType<ListBox>().Single();
+        var library = window.GetVisualDescendants().OfType<ListBox>().First(l => l.IsVisible && l.ItemCount > 0);
         // Upstream ModernWorkspace: columns 4* | 12 | 1.3* -> the editing area is about three times the library.
         Assert.True(host.Bounds.Width > 2.5 * library.Bounds.Width, $"workspace {host.Bounds.Width}, library {library.Bounds.Width}");
 

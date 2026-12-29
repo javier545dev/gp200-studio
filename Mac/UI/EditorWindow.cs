@@ -10,7 +10,7 @@ using Avalonia.Threading;
 namespace Gp200.Replica;
 
 /// <summary>macOS composition root for the shared Core document and device services.</summary>
-public sealed partial class EditorWindow : Window, IFlowActions
+public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 {
     static readonly IBrush BackgroundBrush = Brush.Parse("#10151C");
     static readonly IBrush PanelBrush = Brush.Parse("#19212C");
@@ -332,18 +332,16 @@ public sealed partial class EditorWindow : Window, IFlowActions
         return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
     }
 
+    LibraryPanel? libraryPanel;
+
     Control BuildLibrarySidebar()
     {
-        var panel = new DockPanel { LastChildFill = true };
-        var top = new StackPanel { Margin = new Thickness(14, 12, 14, 6), Spacing = 4 };
-        top.Children.Add(new TextBlock { Text = MacText.T("PRESETS"), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text3 });
-        top.Children.Add(new TextBlock { Text = MacText.T("Biblioteca local"), Foreground = UiTheme.Text2, FontSize = 12 });
-        DockPanel.SetDock(top, Dock.Top);
-        panel.Children.Add(top);
         (library.Parent as Panel)?.Children.Remove(library); // reused across shell rebuilds
+        if (library.Parent is ContentControl host) host.Content = null;
         library.Margin = new Thickness(6, 0, 6, 8);
         library.Background = Brushes.Transparent;
         library.Foreground = UiTheme.Text;
+        library.SelectionMode = SelectionMode.Multiple;
         if (!librarySelectionHooked)
         {
             librarySelectionHooked = true;
@@ -355,9 +353,80 @@ public sealed partial class EditorWindow : Window, IFlowActions
                     RenderDocument();
                 }
             };
+            library.ContextMenu = new ContextMenu
+            {
+                Items =
+                {
+                    Menu(MacText.T("Renombrar"), () => _ = GuardAsync(RenameLocalAsync, MacText.T("Renombrar"))),
+                    Menu(MacText.T("Duplicar"), () => Guard(DuplicateLocal)),
+                    Menu(MacText.T("Enviar a la GP-200…"), () => _ = GuardAsync(SendSelectedToPedalAsync, MacText.T("Enviar a la GP-200…"))),
+                    Menu(MacText.T("Quitar de la lista"), () => Guard(RemoveLocal)),
+                    Menu(MacText.T("Mover el archivo a la papelera"), () => _ = GuardAsync(TrashLocalAsync, MacText.T("Mover el archivo a la papelera"))),
+                },
+            };
         }
-        panel.Children.Add(library);
-        return new Border { Name = "LibraryColumn", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = panel };
+        libraryPanel = new LibraryPanel(this);
+        libraryPanel.SetLocalView(library);
+        return new Border { Name = "LibraryColumn", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = libraryPanel };
+    }
+
+    // ---------- ILibraryHost ----------
+    IPedalBank? ILibraryHost.Pedal => live is null ? null : new BankPedal();
+    string ILibraryHost.BackupRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Respaldos");
+    Task<bool> ILibraryHost.ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(this, message);
+    Task<int?> ILibraryHost.AskSlotAsync(string title) => LibraryDialogs.AskSlotAsync(this, title);
+    Task<string?> ILibraryHost.AskNameAsync(string current) => LibraryDialogs.AskNameAsync(this, current);
+    void ILibraryHost.Announce(string message) => status.Text = message;
+
+    // ---------- presets on this Mac ----------
+    async Task RenameLocalAsync()
+    {
+        if (current is null || await LibraryDialogs.AskNameAsync(this, current.Document.Name) is not { } name) return;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[\\x20-\\x7e]{1,16}$"))
+        {
+            status.Text = MacText.T("El nombre debe tener de 1 a 16 caracteres ASCII imprimibles.");
+            return;
+        }
+        // Upstream BankService.RenamedCopy writes the 16-byte name field; the previous state goes to Undo.
+        current.Undo.Push(current.Document.ToBytes());
+        current.Redo.Clear();
+        current.Document = BankService.RenamedCopy(current.Document, name);
+        RenderDocument();
+    }
+
+    void DuplicateLocal()
+    {
+        if (current is null) return;
+        var bytes = current.Document.ToBytes();
+        AddImportedBytes(bytes, Path.GetFileNameWithoutExtension(current.Path) + " " + MacText.T("copia") + ".prst");
+        RenderDocument();
+    }
+
+    void RemoveLocal()
+    {
+        if (current is null || entries.Count <= 1) return;
+        int index = entries.IndexOf(current);
+        entries.Remove(current);
+        current = entries[Math.Clamp(index, 0, entries.Count - 1)];
+        RenderDocument();
+    }
+
+    async Task TrashLocalAsync()
+    {
+        if (current is null || !File.Exists(current.Path) || IsBundledPresetPath(current.Path)) return;
+        if (!await LibraryDialogs.ConfirmAsync(this, $"{MacText.T("Se moverá a la papelera el archivo")} {Path.GetFileName(current.Path)}.")) return;
+        string trash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".Trash");
+        string target = Path.Combine(trash, Path.GetFileName(current.Path));
+        if (File.Exists(target)) target = Path.Combine(trash, $"{Path.GetFileNameWithoutExtension(current.Path)} {DateTime.Now:HHmmss}.prst");
+        File.Move(current.Path, target);
+        RemoveLocal();
+    }
+
+    async Task SendSelectedToPedalAsync()
+    {
+        var selected = library.SelectedItems?.OfType<LibraryEntry>().ToList() ?? [];
+        if (selected.Count == 0 && current is not null) selected.Add(current);
+        if (libraryPanel is not null) await libraryPanel.SendToPedalAsync(selected.Select(e => e.Document.ToBytes()).ToList());
     }
 
     bool librarySelectionHooked;

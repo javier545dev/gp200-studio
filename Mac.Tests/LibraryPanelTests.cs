@@ -1,0 +1,120 @@
+using Avalonia.Headless.XUnit;
+using Xunit;
+
+namespace Gp200.Replica;
+
+/// <summary>Redesign T6 (odd/tasks/ui-redesign.md S8): preset management on the pedal and on this Mac, through fakes.</summary>
+[Collection("UiLanguage")]
+public sealed class LibraryPanelTests
+{
+    static byte[] Bytes() => new EditorWindow([], autoConnect: false).ExportCurrentBytes();
+
+    sealed class FakePedal : IPedalBank
+    {
+        public List<string> Calls { get; } = [];
+        public string[] Names { get; } = Enumerable.Range(0, 256).Select(i => i < 6 ? $"Preset {i}" : "").ToArray();
+        public Task<IReadOnlyList<PedalSlot>> ReadAllAsync() => Task.FromResult<IReadOnlyList<PedalSlot>>(Names.Select((n, i) => new PedalSlot(i, n, n.Length == 0)).ToList());
+        public Task<byte[]> ReadAsync(int slot) => Task.FromResult(Bytes());
+        public Task RenameAsync(int slot, string name) { Calls.Add($"rename {slot} {name}"); return Task.CompletedTask; }
+        public Task CopyAsync(int source, int destination, bool move) { Calls.Add($"{(move ? "move" : "copy")} {source}->{destination}"); return Task.CompletedTask; }
+        public Task SwapAsync(int first, int second) { Calls.Add($"swap {first}<->{second}"); return Task.CompletedTask; }
+        public Task ClearAsync(int slot) { Calls.Add($"clear {slot}"); return Task.CompletedTask; }
+        public Task CopyBankAsync(int source, int destination, bool move) { Calls.Add($"{(move ? "movebank" : "copybank")} {source}->{destination}"); return Task.CompletedTask; }
+        public Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets) { Calls.Add($"replace {first} x{presets.Count}"); return Task.CompletedTask; }
+    }
+
+    sealed class Host(IPedalBank? pedal) : ILibraryHost
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int? SlotAnswer { get; set; } = 10;
+        public string? NameAnswer { get; set; } = "Nuevo nombre";
+        public List<string> Confirmations { get; } = [];
+        public string? Announced { get; private set; }
+        public string BackupRoot { get; } = Directory.CreateTempSubdirectory("gp200-backup-").FullName;
+        public IPedalBank? Pedal => pedal;
+        public Task<bool> ConfirmAsync(string message) { Confirmations.Add(message); return Task.FromResult(ConfirmAnswer); }
+        public Task<int?> AskSlotAsync(string title) => Task.FromResult(SlotAnswer);
+        public Task<string?> AskNameAsync(string current) => Task.FromResult(NameAnswer);
+        public void Announce(string message) => Announced = message;
+    }
+
+    [AvaloniaFact]
+    public async Task Pedal_operations_call_the_bank_with_the_right_slots_after_confirmation()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var host = new Host(pedal);
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+        Assert.Equal(256, panel.PedalSlots.Count);
+        Assert.True(panel.PedalSlots[7].Empty);
+
+        await panel.RenamePedalAsync(2);
+        await panel.DuplicatePedalAsync(2);
+        await panel.MovePedalAsync(3);
+        await panel.SwapPedalAsync(0, 1);
+        await panel.ClearPedalAsync(4);
+        await panel.CopyBankAsync(0);
+        await panel.MoveBankAsync(1);
+
+        Assert.Equal(["rename 2 Nuevo nombre", "copy 2->10", "move 3->10", "swap 0<->1", "clear 4", "copybank 0->8", "movebank 4->8"], pedal.Calls);
+        // Destructive or overwriting operations ask first and say a backup is made.
+        Assert.All(host.Confirmations, c => Assert.Contains("respaldo", c));
+        Assert.True(host.Confirmations.Count >= 4);
+    }
+
+    [AvaloniaFact]
+    public async Task Declining_a_confirmation_writes_nothing()
+    {
+        var pedal = new FakePedal();
+        var host = new Host(pedal) { ConfirmAnswer = false };
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+        await panel.ClearPedalAsync(4);
+        await panel.MovePedalAsync(3);
+        Assert.Empty(pedal.Calls);
+    }
+
+    [AvaloniaFact]
+    public async Task Names_longer_than_16_or_not_ascii_are_rejected_before_writing()
+    {
+        var pedal = new FakePedal();
+        var host = new Host(pedal) { NameAnswer = "Nombre demasiado largo" };
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+        await panel.RenamePedalAsync(2);
+        host.NameAnswer = "Canción";
+        await panel.RenamePedalAsync(2);
+        Assert.Empty(pedal.Calls);
+        Assert.Equal("El nombre debe tener de 1 a 16 caracteres ASCII imprimibles.", host.Announced);
+    }
+
+    [AvaloniaFact]
+    public async Task Without_the_pedal_its_operations_are_disabled_and_explained()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var host = new Host(null);
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+        await panel.ClearPedalAsync(4);
+        Assert.False(panel.PedalAvailable);
+        Assert.Equal("Conecta la GP-200 para leer, reordenar, renombrar o borrar sus presets. Los presets de este Mac siguen disponibles.", host.Announced);
+    }
+
+    [AvaloniaFact]
+    public async Task Backup_saves_all_256_presets_and_sending_local_presets_fills_consecutive_slots()
+    {
+        var pedal = new FakePedal();
+        var host = new Host(pedal);
+        var panel = new LibraryPanel(host);
+        await panel.RefreshPedalAsync();
+
+        string folder = (await panel.BackupAsync())!;
+        Assert.Equal(256, Directory.GetFiles(folder, "*.prst").Length);
+        Assert.StartsWith(host.BackupRoot, folder);
+
+        var bytes = Bytes();
+        await panel.SendToPedalAsync([bytes, bytes, bytes]);
+        Assert.Contains("replace 10 x3", pedal.Calls);
+    }
+}
