@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace Gp200.Replica;
 
@@ -191,6 +192,35 @@ internal sealed class EditorWorkspace : Grid
     internal SignalFlowView? Flow => flow;
     internal RotaryKnob? FirstKnob { get; private set; }
     internal ComboBox? ModelSelector { get; private set; }
+    /// <summary>The effect picker opened last from a tile or the model selector (L7).</summary>
+    internal EffectPicker? Picker { get; private set; }
+
+    // Selecting rebuilds the window's workspace: the picker opens on the tile of the workspace that is shown now.
+    void OpenPickerOnTile(byte module, TopLevel? top)
+    {
+        var owner = this.GetVisualRoot() is not null ? this
+            : top?.GetVisualDescendants().OfType<EditorWorkspace>().FirstOrDefault(w => w.SelectedModule == module);
+        if (owner is null) return;
+        owner.UpdateLayout();
+        if (owner.Flow?.Tiles.FirstOrDefault(t => t.Module == module) is { } tile) owner.OpenPicker(module, tile);
+    }
+
+    /// <summary>Opens the effect picker for <paramref name="module"/> under <paramref name="anchor"/>; a pick goes through setModel, as the combo did.</summary>
+    internal void OpenPicker(byte module, Control anchor)
+    {
+        if (Picker is { } old)
+        {
+            old.Close();
+            Children.Remove(old.Popup);
+        }
+        var picker = new EffectPicker(anchor, module, catalog.ForModule(module), document.GetEffect(module).Code, choice =>
+        {
+            if (choice.Code != document.GetEffect(module).Code) setModel?.Invoke(module, choice);
+        });
+        Picker = picker;
+        Children.Add(picker.Popup);
+        picker.Open();
+    }
     internal byte SelectedModule { get; private set; }
     internal SceneSet? Scenes { get; }
     /// <summary>Raised each time the flow is rebuilt, so the window can attach the USB level meter.</summary>
@@ -226,7 +256,13 @@ internal sealed class EditorWorkspace : Grid
             var effect = document.GetEffect(module);
             var algorithm = catalog.Find(module, effect.Code);
             var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule, effect.Enabled);
-            block.Click += (_, _) => select(module);
+            block.Click += (_, _) =>
+            {
+                bool pick = block.TakePointerClick();
+                var top = TopLevel.GetTopLevel(this);
+                select(module);
+                if (pick) OpenPickerOnTile(module, top);
+            };
             block.BypassChanged += enabled => setBypass(module, enabled);
             block.MoveRequested += (source, target) => moveBlock(source, target);
             var summary = string.Join("\n", (algorithm?.Parameters ?? []).Take(3).Select(p => $"{p.Name} {p.EditText(effect.Parameters[p.Slot])}"));
@@ -301,6 +337,36 @@ internal sealed class EditorWorkspace : Grid
             Grid.SetColumn(chevron, Grid.GetColumn(glyph));
             panel.Children.Add(chevron);
         };
+        // The selector opens the effect picker under it instead of the plain drop-down list.
+        selector.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(selector).Properties.IsLeftButtonPressed) e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        selector.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            e.Handled = true;
+            OpenPicker(module, selector);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        selector.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != ComboBox.IsDropDownOpenProperty || !selector.IsDropDownOpen) return;
+            // Any other way the list opened: close it once the combo is done opening (closing it inside this event
+            // ping-pongs with the template binding) and show the picker instead.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                selector.IsDropDownOpen = false;
+                if (selector.GetVisualRoot() is not null) OpenPicker(module, selector);
+            });
+        };
+        // The keys that open a combo (Space, Enter, F4, Alt+Up/Down) open the picker directly.
+        selector.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            bool open = e.Key is Key.Space or Key.Enter or Key.F4 || e.Key is Key.Down or Key.Up && e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+            if (!open) return;
+            e.Handled = true;
+            OpenPicker(module, selector);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         selector.SelectionChanged += (_, _) =>
         {
             if (selector.SelectedItem is AlgorithmInfo choice && choice.Code != document.GetEffect(module).Code)
