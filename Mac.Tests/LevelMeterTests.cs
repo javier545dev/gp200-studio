@@ -49,8 +49,8 @@ public sealed class LevelMeterTests
         window.Show();
         window.UpdateLayout();
         var meters = window.GetVisualDescendants().OfType<LevelMeter>().ToList();
-        // The GP-200 gives one stereo pair over USB (its USB Rec Mode decides dry or wet): one L/R meter, at SALIDA.
-        Assert.Single(meters);
+        // Artboard: a meter over each jack. The GP-200 gives one stereo pair over USB, shown at SALIDA; ENTRADA stays empty.
+        Assert.Equal(2, meters.Count);
         Assert.All(meters, m => Assert.False(m.HasSignal));
         var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains("Niveles E/S: sin audio USB", texts);
