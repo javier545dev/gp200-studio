@@ -20,7 +20,7 @@ public sealed class AgentGrantTests : IDisposable
     AgentGrantServer? app;
 
     /// <summary>The test stands in for the app: the only accepted peer is this test process.</summary>
-    static string? ThisProcessIsTheApp(int pid) => pid == Environment.ProcessId ? null : "no es la app";
+    static string? ThisProcessIsTheApp(AuditToken peer) => peer.Pid == Environment.ProcessId ? null : "no es la app";
 
     public AgentGrantTests()
     {
@@ -195,6 +195,99 @@ public sealed class AgentGrantTests : IDisposable
         Assert.Equal(AgentGrantChannel.PrivateDirectory, File.GetUnixFileMode(Channel));
     }
 
+    // ---------- T4 re-verification R3: the peer is the audit token (pid + pid version), checked after the read ----------
+
+    [Fact]
+    public async Task The_kernel_audit_token_names_this_process_and_a_reused_pid_version_resolves_to_no_executable()
+    {
+        Grant();
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(app!.SocketPath));
+        var token = PeerCredentials.Token(socket);
+        Assert.NotNull(token);
+        Assert.Equal(Environment.ProcessId, token.Value.Pid);
+        Assert.Equal(PeerCredentials.EffectiveUid(), token.Value.Euid);
+        Assert.NotNull(AppHostIdentity.PathOf(token.Value)); // live process, same pid version
+        var reused = token.Value with { PidVersion = token.Value.PidVersion + 1 };
+        Assert.Null(AppHostIdentity.PathOf(reused)); // same pid, another process generation: rejected by the kernel
+        Assert.NotNull(AppHostIdentity.Problem(reused));
+    }
+
+    [Fact]
+    public async Task A_peer_whose_audit_token_changes_while_the_grant_is_read_never_skips_the_dialog()
+    {
+        Grant();
+        int calls = 0;
+        var verified = new List<AuditToken>();
+        h.Tools.Grants = new AgentGrantClient(Channel)
+        {
+            TokenOf = socket =>
+            {
+                var token = PeerCredentials.Token(socket)!.Value;
+                return ++calls % 2 == 1 ? token : token with { PidVersion = token.PidVersion + 1 }; // changes on every re-read
+            },
+            PeerProblem = peer => { verified.Add(peer); return ThisProcessIsTheApp(peer); },
+        };
+        var fetch = await h.Tools.Grants.FetchAsync();
+        Assert.Null(fetch.Grant);
+        Assert.Equal("la app del modo agente cambió durante la lectura", fetch.Refusal);
+        Assert.Equal(2, calls); // the token is read again after the grant bytes
+        Assert.Empty(verified);
+        h.Approver.Requests.Clear();
+        await AssertAskedAndNothingWritten();
+    }
+
+    [Fact]
+    public async Task The_peer_is_verified_with_the_token_taken_after_the_grant_was_read()
+    {
+        Grant();
+        var order = new List<string>();
+        h.Tools.Grants = new AgentGrantClient(Channel)
+        {
+            TokenOf = socket => { order.Add(socket.Available > 0 ? "token-before-read" : "token"); return PeerCredentials.Token(socket); },
+            PeerProblem = peer => { order.Add("verify"); return ThisProcessIsTheApp(peer); },
+        };
+        var fetch = await h.Tools.Grants.FetchAsync();
+        Assert.Null(fetch.Refusal);
+        Assert.Equal("verify", order[^1]);
+        Assert.Equal("token", order[^2]); // nothing left unread when the token is verified
+    }
+
+    // ---------- T4 re-verification R4: directory and socket owned by this user ----------
+
+    [Fact]
+    public void A_private_folder_or_socket_owned_by_another_user_is_refused()
+    {
+        Grant();
+        uint me = PeerCredentials.EffectiveUid();
+        Assert.Null(AgentGrantChannel.DirectoryProblem(Channel, me));
+        Assert.Equal("la carpeta del modo agente no pertenece a este usuario", AgentGrantChannel.DirectoryProblem(Channel, me + 1));
+        Assert.Null(AgentGrantChannel.SocketProblem(app!.SocketPath, me));
+        Assert.Equal("el socket del modo agente no pertenece a este usuario", AgentGrantChannel.SocketProblem(app.SocketPath, me + 1));
+        string plain = Path.Combine(root, "plain");
+        File.WriteAllText(plain, "{}");
+        Assert.Equal("el socket del modo agente no es válido", AgentGrantChannel.SocketProblem(plain, me));
+        Assert.Equal("no hay modo agente activo", AgentGrantChannel.SocketProblem(Path.Combine(root, "missing"), me));
+    }
+
+    // ---------- T4 re-verification R5: starting the server is serialized by a lock, not check-then-delete ----------
+
+    [Fact]
+    public void A_server_cannot_start_while_another_holds_the_channel_lock_and_leaves_its_socket_alone()
+    {
+        AgentGrantChannel.PrepareDirectory(Channel);
+        string socketPath = AgentGrantChannel.SocketIn(Channel);
+        File.WriteAllText(socketPath, ""); // stands for the other app's socket, not yet accepting
+        using (new FileStream(Path.Combine(Channel, "grant.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => AgentGrantServer.Start(Channel, () => NewGrant()));
+            Assert.Equal("otra app GP200 ya tiene el modo agente activo", error.Message);
+            Assert.True(File.Exists(socketPath)); // not deleted under the other app
+        }
+        using var server = AgentGrantServer.Start(Channel, () => NewGrant()); // lock free: the stale file is replaced
+        Assert.True(AgentGrantChannel.Serving(socketPath));
+    }
+
     [Fact]
     public void The_app_host_is_identified_by_name_neighbour_dll_and_known_location()
     {
@@ -212,7 +305,6 @@ public sealed class AgentGrantTests : IDisposable
         Assert.NotNull(AppHostIdentity.Problem(null, roots));
 
         Assert.NotNull(AppHostIdentity.PathOf(Environment.ProcessId)); // proc_pidpath works
-        Assert.NotNull(AppHostIdentity.Problem(Environment.ProcessId)); // the test host is never the app
         Assert.Contains(AppHostIdentity.AllowedRoots(), r => r.EndsWith("/Mac/bin/", StringComparison.Ordinal));
     }
 

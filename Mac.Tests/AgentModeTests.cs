@@ -31,7 +31,7 @@ public sealed class AgentModeTests : IDisposable
     /// <summary>What the gateway would get: the client trusting this process as the app.</summary>
     GrantFetch Fetch()
     {
-        var client = new AgentGrantClient(Channel) { PeerProblem = pid => pid == Environment.ProcessId ? null : "no es la app" };
+        var client = new AgentGrantClient(Channel) { PeerProblem = peer => peer.Pid == Environment.ProcessId ? null : "no es la app" };
         return Task.Run(() => client.FetchAsync()).GetAwaiter().GetResult(); // off the UI thread's context
     }
     string Journal => Path.Combine(folder, "diario");
@@ -300,6 +300,35 @@ public sealed class AgentModeTests : IDisposable
         var (window, _) = await OpenSettings("en");
         Assert.Equal("Agents", ((ListBoxItem)Named<ListBox>(window, "SettingsNav").Items[SettingsAreaWindow.AgentsRow]!).Content);
         Assert.Equal("Agent mode", Named<ToggleSwitch>(window, "AgentModeSwitch").Content);
+        Assert.Equal("Prevents writes by mistake; it does not protect against a malicious program on your Mac.", Named<TextBlock>(window, "AgentThreatModel").Text);
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_agents_page_says_what_agent_mode_does_not_protect_against()
+    {
+        var (window, _) = await OpenSettings();
+        Assert.Equal("Evita escrituras por error; no protege contra un programa malicioso en tu Mac.", Named<TextBlock>(window, "AgentThreatModel").Text);
+        window.Close();
+    }
+
+    // ---------- T4 re-verification R5 (translated refusal) and R6 (pedal kept when the mode cannot start) ----------
+
+    [AvaloniaFact]
+    public void A_refused_start_keeps_the_pedal_and_explains_it_in_the_ui_language()
+    {
+        var other = new AgentMode(LockPath);
+        other.Start(AgentActions.All, [new SlotRange(0, 255)]);
+        MacText.SetLanguage("en", persist: false);
+        var window = Window();
+        Assert.True(window.PedalLock.TryAcquire(PedalLock.App, out _));
+
+        string? refusal = window.StartAgentMode(AgentActions.All, [new SlotRange(0, 255)]);
+
+        Assert.Equal("Agent mode could not be turned on: another GP200 app already has agent mode on", refusal);
+        Assert.True(window.PedalLock.IsHeld); // R6: nothing released when the mode did not start
+        Assert.False(window.Agents.IsOn);
+        window.Close();
+        other.Stop();
     }
 }

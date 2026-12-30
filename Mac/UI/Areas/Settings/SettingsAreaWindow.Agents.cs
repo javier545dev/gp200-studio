@@ -29,6 +29,10 @@ internal sealed partial class SettingsAreaWindow
         var mode = card(panel, MacText.T("Modo agente"));
         mode.Children.Add(new DockPanel { Height = 44, Children = { agentSwitch } });
         panel.Children.Add(AreaKit.Hint(MacText.T("Mientras está activo, la app suelta la pedalera y un agente puede escribir sin el diálogo de cada escritura, solo con lo que permitas aquí. El permiso termina al apagar el modo o al cerrar la app.")));
+        // Threat model (odd/tasks/agent-gateway.md L18): a convenience guard, not a security boundary.
+        var threat = AreaKit.Hint(MacText.T("Evita escrituras por error; no protege contra un programa malicioso en tu Mac."));
+        threat.Name = "AgentThreatModel";
+        panel.Children.Add(threat);
 
         var allowed = card(panel, MacText.T("Acciones permitidas"));
         foreach (string group in AgentActions.All)

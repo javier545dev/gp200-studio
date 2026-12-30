@@ -25,6 +25,17 @@ internal static partial class MacText
         ["Modo agente activo: la app soltó la pedalera."] = "Agent mode on: the app released the pedal.",
         ["Espera a que termine la operación en curso con la pedalera."] = "Wait for the current pedal operation to finish.",
         ["No se pudo activar el modo agente: "] = "Agent mode could not be turned on: ",
+        ["Evita escrituras por error; no protege contra un programa malicioso en tu Mac."] =
+            "Prevents writes by mistake; it does not protect against a malicious program on your Mac.",
+        // Reasons thrown by the agent-mode channel (Mac/Device/AgentGrantChannel.cs, AgentMode.cs), shown after the prefix above.
+        ["otra app GP200 ya tiene el modo agente activo"] = "another GP200 app already has agent mode on",
+        ["el modo agente solo existe en macOS"] = "agent mode only exists on macOS",
+        ["la carpeta del modo agente es un enlace"] = "the agent mode folder is a link",
+        ["la carpeta del modo agente no es una carpeta"] = "the agent mode folder is not a folder",
+        ["la carpeta del modo agente no pertenece a este usuario"] = "the agent mode folder does not belong to this user",
+        ["la carpeta del modo agente no es privada (0700)"] = "the agent mode folder is not private (0700)",
+        ["elige al menos un grupo de acciones"] = "choose at least one group of actions",
+        ["posiciones no válidas"] = "invalid positions",
         ["Modo agente terminado; la app puede volver a conectar la pedalera."] = "Agent mode ended; the app can connect the pedal again.",
         ["Agente con permiso"] = "Agent with permission",
         ["Terminar modo agente"] = "End agent mode",

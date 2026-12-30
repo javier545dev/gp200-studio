@@ -64,7 +64,12 @@ internal sealed class AgentMode(string lockPath)
         try
         {
             if (File.Exists(LegacyGrantPath)) { File.Delete(LegacyGrantPath); deleted = true; }
-            if (!IsOn && Path.Exists(SocketPath) && !AgentGrantChannel.Serving(SocketPath)) { File.Delete(SocketPath); deleted = true; }
+            if (!IsOn && Path.Exists(SocketPath) && Directory.Exists(ChannelDirectory))
+            {
+                // Only under the channel lock (R5): a live app holds it, so its socket is never deleted here.
+                using var channelLock = AgentGrantChannel.TryLock(ChannelDirectory);
+                if (channelLock is not null && !AgentGrantChannel.Serving(SocketPath)) { File.Delete(SocketPath); deleted = true; }
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return deleted;

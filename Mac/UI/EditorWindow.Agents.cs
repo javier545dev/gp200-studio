@@ -35,11 +35,21 @@ public sealed partial class EditorWindow
         public void Stop() => editor.StopAgentMode();
     }
 
-    /// <summary>Releases the pedal and serves the grant; null when the mode is on, else why not.</summary>
+    /// <summary>
+    /// Serves the grant, then releases the pedal; null when the mode is on, else why not (in the UI language). When the
+    /// grant cannot be served the app keeps its connection and the pedal lock (T4 re-verification R6).
+    /// </summary>
     internal string? StartAgentMode(IReadOnlyList<string> actions, IReadOnlyList<SlotRange> slots)
     {
         if (liveBusy || liveEdits.Running || liveEdits.Pending is not null)
             return MacText.T("Espera a que termine la operación en curso con la pedalera.");
+        try { Agents.Start(actions, slots); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Net.Sockets.SocketException)
+        {
+            ConnectionLog.Write($"agent mode not started ({Agents.ChannelDirectory})", error);
+            // Known channel messages are Spanish and translated by the catalog (R5); OS messages are shown as they come.
+            return MacText.T("No se pudo activar el modo agente: ") + MacText.T(error.Message);
+        }
         if (live is not null)
         {
             DeviceSession.Current.Reset();
@@ -50,12 +60,6 @@ public sealed partial class EditorWindow
             RenderDocument();
         }
         PedalLock.Release();
-        try { Agents.Start(actions, slots); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Net.Sockets.SocketException)
-        {
-            ConnectionLog.Write("agent mode not started", error);
-            return MacText.T("No se pudo activar el modo agente: ") + error.Message;
-        }
         ConnectionLog.Write($"agent mode on: {string.Join(",", actions)} {AgentGrants.FormatRanges(slots)}", null);
         status.Text = MacText.T(PedalLock.BusyByAgent);
         agentTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => RefreshAgentActions());
