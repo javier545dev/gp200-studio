@@ -3,6 +3,8 @@
 // seeded like create_scenes (every Scene = BASE) and Scenes A-D filled from the spec's structured scenes with the same mapping
 // write_scene uses (PlanScene). It travels through the Scene import (preset and bank together), is read back and journaled
 // (before preset + before bank), so undo_last_write restores both. Every refusal happens before anything is sent.
+// T2, S2: load_setlist writes several songs to consecutive slots through the library's multi-slot guarded flow (BankOperationAsync):
+// ONE dialog, every overwritten slot (preset + bank) journaled first, every slot read back, undo restoring all of them.
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Gp200.Ai.Song;
@@ -16,6 +18,7 @@ internal sealed partial class GatewayTools
     const long MaxSongsBytes = 1024 * 1024;
 
     const string PresetOnlyHint = " Para cargar solo el preset, sin escenas, llama con scenes: false.";
+    const string PresetsOnlyHint = " Para cargar solo los presets, sin escenas, llama con scenes: false.";
 
     static IEnumerable<ToolDefinition> SongDefinitions() =>
     [
@@ -30,6 +33,18 @@ internal sealed partial class GatewayTools
                 ("song", "string", "La canción: su file (\"01-Chocolate\"), el nombre del preset (\"75 Chocolate\") o el título (\"Chocolate\"), como en la especificación.", true),
                 ("slot", "slot", SlotHelp, true),
                 ("scenes", "boolean", "true (por defecto): crea el banco y rellena las escenas A-D. false: escribe solo el preset (sin escenas; necesario si el firmware no ofrece escenas).", false))),
+        new("load_setlist", "Carga varias canciones de un archivo de canciones (presets/songs/*.json) en posiciones consecutivas (firstSlot, firstSlot + 1, …), una canción por posición y en el orden de la lista, " +
+            "en UNA operación protegida de varias posiciones con UNA sola aprobación: cada canción se escribe como load_song (preset generado por la especificación con las mismas validaciones que tools/build.mjs, banco de escenas y escenas A-D). " +
+            "El diálogo lista cada posición, la canción que va a ella y el nombre del preset que se sobrescribe; si alguna posición no está vacía, siempre se muestra ese aviso y se pide el diálogo aunque haya permiso del modo agente (grupo write). " +
+            "Antes de enviar nada el diario guarda copia completa de cada posición sobrescrita (preset y banco de escenas); después se relee y verifica cada posición, y undo_last_write restaura todas. " +
+            "Se niega, sin enviar nada, si alguna canción no existe, es ambigua o no es válida (con el texto exacto del error de build), si la lista está vacía o repite una canción, si el rango pasa de 64-D, " +
+            "si una canción no define escenas, si las escenas no caben (380 bytes) o la pedalera no las guarda, o si el firmware no ofrece escenas (entonces ofrece scenes: false). " +
+            "Si una posición falla a mitad, se detiene, informa qué posiciones se escribieron, el diario queda como verificacion-fallida y undo_last_write restaura todas.",
+            Schema(("songsFile", "string", "Ruta del archivo de canciones .json (por ejemplo presets/songs/the-1975.json).", true),
+                ("songs", new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = new JsonObject { ["type"] = "string" } },
+                    "Las canciones en el orden del setlist: file (\"01-Chocolate\"), nombre del preset o título, como en load_song. No se puede repetir una canción.", true),
+                ("firstSlot", "slot", "Primera posición del setlist: \"01-A\" … \"64-D\", o índice 0-255. Cada canción va a la siguiente posición; la última no puede pasar de 64-D.", true),
+                ("scenes", "boolean", "true (por defecto): crea el banco y rellena las escenas A-D de cada canción. false: escribe solo los presets (necesario si el firmware no ofrece escenas).", false))),
     ];
 
     /// <summary>The spec's change of one block as the write_scene-style changes: its on/off state, then each parameter.</summary>
@@ -51,6 +66,85 @@ internal sealed partial class GatewayTools
         };
     }
 
+    /// <summary>
+    /// Opens a songs file. Every refusal here (before the lock, before the pedal) ends with "No se escribió nada.": a path the OS rejects, a file
+    /// that is not a readable .json spec of a sane size, or content that is not a songs file (review R4-001).
+    /// </summary>
+    static SongsFile ReadSongsFile(string path)
+    {
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            throw new GatewayRefusal($"Ruta no válida para un archivo de canciones: {SongText.Clean(error.Message, 200).TrimEnd('.')}." + NothingSent);
+        }
+        if (!string.Equals(Path.GetExtension(full), ".json", StringComparison.OrdinalIgnoreCase))
+            throw new GatewayRefusal($"Solo se aceptan archivos .json: {full}." + NothingSent);
+        if (!File.Exists(full)) throw new GatewayRefusal($"No existe el archivo {full}." + NothingSent);
+        // Only a regular file of a sane size is opened: a FIFO or device (size 0) would block the read forever.
+        long length;
+        try { length = new FileInfo(full).Length; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new GatewayRefusal($"No se pudo leer {full}: {error.Message.TrimEnd('.')}." + NothingSent);
+        }
+        if (length is < 1 or > MaxSongsBytes)
+            throw new GatewayRefusal($"Tamaño no válido para un archivo de canciones: {full}, {length} bytes (máximo {MaxSongsBytes})." + NothingSent);
+
+        try { return SongsFile.Load(full); }
+        catch (SongException error) { throw new GatewayRefusal($"Archivo de canciones no válido: {error.Message.TrimEnd('.')}." + NothingSent); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new GatewayRefusal($"No se pudo leer {full}: {error.Message.TrimEnd('.')}." + NothingSent);
+        }
+    }
+
+    static SongEntry FindSong(SongsFile file, string key)
+    {
+        var found = file.Find(key);
+        if (found.Count == 0)
+            throw new GatewayRefusal($"No hay ninguna canción «{key}» en {file.Path}; las canciones son: {string.Join(", ", file.Songs.Select(s => s.File))}." + NothingSent);
+        if (found.Count > 1)
+            throw new GatewayRefusal($"«{key}» corresponde a varias canciones de {file.Path}: {string.Join(", ", found.Select(s => s.File))}; usa el nombre de archivo de la canción (file)." + NothingSent);
+        return found[0];
+    }
+
+    static SongBuild BuildSong(SongsFile file, SongEntry entry)
+    {
+        try { return SongBuilds.Build(file, entry); }
+        catch (SongException error) { throw new GatewayRefusal($"Canción no válida: {error.Message}." + NothingSent); }
+    }
+
+    /// <summary>The song's title as a dialog may show it (review R1-dialog-untrusted-text); the file name when the spec has no title.</summary>
+    static string ShownTitle(SongEntry entry) => SongText.Clean(string.IsNullOrEmpty(entry.Title) ? entry.File : entry.Title);
+
+    /// <summary>The song's Scene bank: seeded like create_scenes from the slot's own bank, then Scenes A-D filled from the spec; its estimated size.</summary>
+    sealed record SongScenesPlan(SceneBank Bank, int Count, List<string> Lines, List<string> Filled, int Size, int Limit);
+
+    /// <summary>
+    /// Builds a song's bank from <paramref name="old"/> (what the pedal holds in the slot) in the order load_song always used:
+    /// fresh bank, each scene through <see cref="PlanScene"/>, then the pedal's own size estimate. Refusals carry no slot context.
+    /// </summary>
+    static SongScenesPlan PlanSongScenes(IPedalScenes scenes, SceneBank old, SongBuild build, PresetDocument document, Catalog catalog, int sceneCount)
+    {
+        var current = scenes.CreateFresh(old, build.Preset, sceneCount).Bank;
+        int count = current.View.Count;
+        var lines = new List<string>();
+        var filled = new List<string>();
+        foreach (var scene in build.Scenes)
+        {
+            if (scene.Index >= count)
+                throw new GatewayRefusal($"Escena {scene.Id}: el preset tendrá {count} escenas: {SceneLetter(0)} … {SceneLetter(count - 1)}." + NothingSent);
+            var plan = PlanSceneOf(scene, current, document, catalog);
+            lines.Add($"Escena {scene.Id} ({SongText.Clean(scene.Label)})");
+            lines.AddRange(plan.Lines);
+            if (plan.Values.Count > 0 || plan.Switches.Count > 0) current = scenes.WithScene(current, scene.Index, plan.Values, plan.Switches);
+            filled.Add(scene.Id);
+        }
+        var (size, limit) = scenes.Size(current);
+        return new(current, count, lines, filled, size, limit);
+    }
+
     async Task<object> LoadSongAsync(JsonElement arguments, CancellationToken cancel)
     {
         int slot = Slot(arguments);
@@ -58,30 +152,9 @@ internal sealed partial class GatewayTools
         string key = RequiredString(arguments, "song").Trim();
         bool withScenes = OptionalBoolean(arguments, "scenes") ?? true;
 
-        string full = Path.GetFullPath(path);
-        if (!string.Equals(Path.GetExtension(full), ".json", StringComparison.OrdinalIgnoreCase))
-            throw new GatewayRefusal($"Solo se aceptan archivos .json: {full}." + NothingSent);
-        if (!File.Exists(full)) throw new GatewayRefusal($"No existe el archivo {full}." + NothingSent);
-        // Only a regular file of a sane size is opened: a FIFO or device (size 0) would block the read forever.
-        long length = new FileInfo(full).Length;
-        if (length is < 1 or > MaxSongsBytes)
-            throw new GatewayRefusal($"Tamaño no válido para un archivo de canciones: {full}, {length} bytes (máximo {MaxSongsBytes})." + NothingSent);
-
-        SongsFile file;
-        try { file = SongsFile.Load(full); }
-        catch (SongException error) { throw new GatewayRefusal($"Archivo de canciones no válido: {error.Message.TrimEnd('.')}." + NothingSent); }
-        catch (IOException error) { throw new GatewayRefusal($"No se pudo leer {full}: {error.Message}." + NothingSent); }
-
-        var found = file.Find(key);
-        if (found.Count == 0)
-            throw new GatewayRefusal($"No hay ninguna canción «{key}» en {full}; las canciones son: {string.Join(", ", file.Songs.Select(s => s.File))}." + NothingSent);
-        if (found.Count > 1)
-            throw new GatewayRefusal($"«{key}» corresponde a varias canciones de {full}: {string.Join(", ", found.Select(s => s.File))}; usa el nombre de archivo de la canción (file)." + NothingSent);
-        var entry = found[0];
-
-        SongBuild build;
-        try { build = SongBuilds.Build(file, entry); }
-        catch (SongException error) { throw new GatewayRefusal($"Canción no válida: {error.Message}." + NothingSent); }
+        var file = ReadSongsFile(path);
+        var entry = FindSong(file, key);
+        var build = BuildSong(file, entry);
         if (withScenes && build.Scenes.Count == 0)
             throw new GatewayRefusal($"La canción «{entry.File}» no define escenas; para cargar solo el preset llama con scenes: false." + NothingSent);
         var document = PresetValidator.Decode(build.Preset);
@@ -90,7 +163,8 @@ internal sealed partial class GatewayTools
         string? overwritten = null;
         int oldScenes = 0, size = 0, limit = 0;
         var filled = new List<string>();
-        var result = await Locked(() => GuardedWriteAsync("load_song", WriteJournal.Write, slot, $"load_song {entry.File}", null,
+        string title = ShownTitle(entry), artist = SongText.Clean(file.Artist), presetName = SongText.Clean(document.Name);
+        var result = await Locked(() => GuardedWriteAsync("load_song", WriteJournal.Write, slot, $"load_song {SongText.Clean(entry.File)}", null,
             session =>
             {
                 RequireFirmware(session);
@@ -101,42 +175,31 @@ internal sealed partial class GatewayTools
                 var catalog = session.Catalog;
                 PresetValidator.RequireModels(document, catalog);
                 // A non-empty slot is overwritten: its name goes into the dialog, and that always asks the human (a warning).
-                overwritten = await session.Bank.IsEmptyAsync(slot) ? null : new PresetDocument(before).Name;
+                overwritten = await session.Bank.IsEmptyAsync(slot) ? null : SongText.Clean(new PresetDocument(before).Name);
                 oldScenes = bank is { View.HasScenes: true } ? bank.View.Count : 0;
-                string title = string.IsNullOrEmpty(entry.Title) ? entry.File : entry.Title;
                 if (!withScenes)
-                    return Plan(build.Preset, [$"Cargar solo el preset «{document.Name}» de la canción «{title}»; sin escenas"], before, bank);
+                    return Plan(build.Preset, [$"Cargar solo el preset «{presetName}» de la canción «{title}»; sin escenas"], before, bank);
 
                 var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + PresetOnlyHint + NothingSent);
                 if (bank is null) throw new GatewayRefusal(NoScenes + PresetOnlyHint + NothingSent);
-                var first = scenes.CreateFresh(bank, build.Preset, session.Detected.Scenes);
-                var current = first.Bank;
-                int count = current.View.Count;
-                var lines = new List<string>
-                {
-                    $"Preset «{document.Name}» de la canción «{title}»",
-                    $"Crear {count} escenas ({SceneLetter(0)} … {SceneLetter(count - 1)}), cada una copia de BASE; después se rellenan las de la canción",
-                };
-                foreach (var scene in build.Scenes)
-                {
-                    if (scene.Index >= count)
-                        throw new GatewayRefusal($"Escena {scene.Id}: el preset tendrá {count} escenas: {SceneLetter(0)} … {SceneLetter(count - 1)}." + NothingSent);
-                    var plan = PlanSceneOf(scene, current, document, catalog);
-                    lines.Add($"Escena {scene.Id} ({scene.Label})");
-                    lines.AddRange(plan.Lines);
-                    if (plan.Values.Count > 0 || plan.Switches.Count > 0) current = scenes.WithScene(current, scene.Index, plan.Values, plan.Switches);
-                    filled.Add(scene.Id);
-                }
-                (size, limit) = scenes.Size(current);
+                var planned = PlanSongScenes(scenes, bank, build, document, catalog, session.Detected.Scenes);
+                filled.AddRange(planned.Filled);
+                (size, limit) = (planned.Size, planned.Limit);
                 if (size > limit)
                     throw new GatewayRefusal($"Las escenas no caben en la memoria de escenas de la pedalera: se estiman {size} bytes y el límite es {limit}." + NothingSent);
+                var lines = new List<string>
+                {
+                    $"Preset «{presetName}» de la canción «{title}»",
+                    $"Crear {planned.Count} escenas ({SceneLetter(0)} … {SceneLetter(planned.Count - 1)}), cada una copia de BASE; después se rellenan las de la canción",
+                };
+                lines.AddRange(planned.Lines);
                 lines.Add($"Memoria de escenas: {size} de {limit} bytes");
-                return new WritePlan(current.Stored, lines, SceneOnly: current);
+                return new WritePlan(planned.Bank.Stored, lines, SceneOnly: planned.Bank);
             },
             (where, before, after, folder) => new ApprovalRequest("GP-200 · Cargar canción del agente",
                 (withScenes
-                    ? $"Un agente quiere cargar la canción «{entry.Title}» ({file.Artist}) en la posición {where}: preset «{after}» y sus escenas ({string.Join(", ", build.Scenes.Select(s => s.Id))})."
-                    : $"Un agente quiere cargar solo el preset de la canción «{entry.Title}» ({file.Artist}) en la posición {where}: «{before}» -> «{after}», sin escenas.") +
+                    ? $"Un agente quiere cargar la canción «{title}» ({artist}) en la posición {where}: preset «{SongText.Clean(after)}» y sus escenas ({string.Join(", ", build.Scenes.Select(s => s.Id))})."
+                    : $"Un agente quiere cargar solo el preset de la canción «{title}» ({artist}) en la posición {where}: «{SongText.Clean(before)}» -> «{SongText.Clean(after)}», sin escenas.") +
                 $"\n\nCopia previa de la posición y de sus escenas en:\n{folder}\n\n{Apply}"),
             (session, before, bank) => overwritten is null ? null
                 : $"Atención: se sobrescribe «{overwritten}» en {position}." +
@@ -157,5 +220,172 @@ internal sealed partial class GatewayTools
     {
         try { return PlanScene(bank, scene.Index, document, catalog, [.. scene.Changes.SelectMany(SongChanges)]); }
         catch (GatewayRefusal refusal) { throw new GatewayRefusal($"Escena {scene.Id}: {refusal.Message}"); }
+    }
+
+    // ---------- load_setlist (T2, S2) ----------
+
+    /// <summary>The "songs" list: one non-blank text per song, at least one.</summary>
+    static List<string> SetlistKeys(JsonElement arguments)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object || !arguments.TryGetProperty("songs", out var songs) || songs.ValueKind == JsonValueKind.Null)
+            throw new GatewayRefusal("Falta el argumento «songs»." + NothingSent);
+        if (songs.ValueKind != JsonValueKind.Array) throw new GatewayRefusal("«songs» debe ser una lista de canciones." + NothingSent);
+        var keys = new List<string>();
+        foreach (var item in songs.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
+                throw new GatewayRefusal($"«songs» debe tener solo nombres de canción (texto); el elemento {keys.Count + 1} no lo es." + NothingSent);
+            keys.Add(item.GetString()!.Trim());
+        }
+        if (keys.Count == 0) throw new GatewayRefusal("«songs» necesita al menos una canción." + NothingSent);
+        return keys;
+    }
+
+    async Task<object> LoadSetlistAsync(JsonElement arguments, CancellationToken cancel)
+    {
+        string path = RequiredString(arguments, "songsFile");
+        var keys = SetlistKeys(arguments);
+        int first = Slot(arguments, "firstSlot");
+        bool withScenes = OptionalBoolean(arguments, "scenes") ?? true;
+        if (first + keys.Count > 256)
+            throw new GatewayRefusal($"No caben {keys.Count} canciones desde {BankService.Position(first)}: el setlist llegaría más allá de 64-D (desde esa posición caben {256 - first})." + NothingSent);
+
+        // Everything that can be decided from the file alone is decided here: any bad song refuses the whole setlist before the pedal is opened.
+        var file = ReadSongsFile(path);
+        var entries = new List<SongEntry>();
+        var builds = new List<SongBuild>();
+        foreach (string key in keys)
+        {
+            var entry = FindSong(file, key);
+            int earlier = entries.FindIndex(e => e.File == entry.File);
+            if (earlier >= 0)
+                throw new GatewayRefusal($"«{key}» repite la canción «{entry.File}» (ya es la número {earlier + 1} de la lista); cada canción se escribe una sola vez." + NothingSent);
+            var build = BuildSong(file, entry);
+            if (withScenes && build.Scenes.Count == 0)
+                throw new GatewayRefusal($"La canción «{entry.File}» no define escenas; para cargar solo los presets llama con scenes: false." + NothingSent);
+            entries.Add(entry);
+            builds.Add(build);
+        }
+        var documents = builds.Select(b => PresetValidator.Decode(b.Preset)).ToList();
+
+        int[] slots = [.. Enumerable.Range(first, entries.Count)];
+        string Pos(int slot) => BankService.Position(slot);
+        string range = slots.Length == 1 ? Pos(first) : $"{Pos(first)}..{Pos(slots[^1])}";
+        string artist = SongText.Clean(file.Artist);
+        var empty = new HashSet<int>();
+        var outgoing = new Dictionary<int, SceneBank>();
+        var expected = new Dictionary<int, SlotExpectation>();
+        var summary = new List<JsonObject>();
+        var written = new List<int>();
+        string? stopped = null;
+
+        Task RequireScenes(IPedalSession session)
+        {
+            if (withScenes && (session.Scenes is null || session.Detected.Scenes == 0)) throw new GatewayRefusal(NoScenes + PresetsOnlyHint + NothingSent);
+            return Task.CompletedTask;
+        }
+
+        var result = await Locked(() => BankOperationAsync("load_setlist", WriteJournal.Write, null, slots,
+            (session, state) =>
+            {
+                var catalog = session.Catalog;
+                var lines = new List<string>();
+                expected.Clear();
+                outgoing.Clear();
+                summary.Clear();
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    int slot = slots[i];
+                    var (entry, build, document) = (entries[i], builds[i], documents[i]);
+                    string shown = ShownTitle(entry), name = SongText.Clean(document.Name);
+                    string old = empty.Contains(slot) ? "(vacía)" : $"«{SongText.Clean(Name(state.Presets[slot]))}»";
+                    var item = new JsonObject
+                    {
+                        ["song"] = entry.File, ["songTitle"] = entry.Title, ["slot"] = slot, ["position"] = Pos(slot),
+                        ["before"] = Name(state.Presets[slot]), ["after"] = document.Name,
+                        ["scenesFilled"] = new JsonArray(),
+                    };
+                    if (!withScenes)
+                    {
+                        PresetValidator.RequireModels(document, catalog);
+                        expected[slot] = new SlotExpectation(build.Preset, null);
+                        lines.Add($"{Pos(slot)}: {old} -> «{name}» ({shown})");
+                        summary.Add(item);
+                        continue;
+                    }
+                    SongScenesPlan planned;
+                    try
+                    {
+                        PresetValidator.RequireModels(document, catalog);
+                        planned = PlanSongScenes(session.Scenes!, state.Read![slot], build, document, catalog, session.Detected.Scenes);
+                    }
+                    catch (GatewayRefusal refusal) { throw new GatewayRefusal($"«{entry.File}» ({Pos(slot)}): {refusal.Message}"); }
+                    if (planned.Size > planned.Limit)
+                        throw new GatewayRefusal($"Las escenas de «{entry.File}» ({Pos(slot)}) no caben en la memoria de escenas de la pedalera: se estiman {planned.Size} bytes y el límite es {planned.Limit}." + NothingSent);
+                    outgoing[slot] = planned.Bank;
+                    expected[slot] = new SlotExpectation(planned.Bank.Stored, planned.Bank);
+                    lines.Add($"{Pos(slot)}: {old} -> «{name}» ({shown}; escenas {string.Join(", ", planned.Filled)})");
+                    foreach (string id in planned.Filled) item["scenesFilled"]!.AsArray().Add(id);
+                    item["sceneMemory"] = new JsonObject { ["bytes"] = planned.Size, ["limit"] = planned.Limit };
+                    summary.Add(item);
+                }
+                string count = $"{entries.Count} {(entries.Count == 1 ? "canción" : "canciones")}";
+                string what = withScenes
+                    ? $"Un agente quiere cargar un setlist de {count} ({artist}) en {range}, cada una con sus escenas."
+                    : $"Un agente quiere cargar un setlist de {count} ({artist}) en {range}: solo los presets, sin escenas.";
+                return (lines, expected, what);
+            },
+            async session =>
+            {
+                written.Clear();
+                stopped = null;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    int slot = slots[i];
+                    try
+                    {
+                        if (withScenes) await session.Scenes!.WriteAsync(slot, outgoing[slot]);
+                        else await session.Bank.ReplaceManyAsync(slot, [builds[i].Preset]);
+                    }
+                    catch (Exception error) when (error is not OutOfMemoryException)
+                    {
+                        ConnectionLog.Write($"gateway load_setlist {Pos(slot)}: {WriteJournal.Failed}", error);
+                        stopped = $"se detuvo en {Pos(slot)}: {SongText.Clean(error.Message, 200)}; escritas: " +
+                            (written.Count == 0 ? "ninguna" : string.Join(", ", written.Select(Pos))) + "; sin escribir: " + string.Join(", ", slots[i..].Select(Pos));
+                        // The readback compares only what was written; the rest is reported by `stopped`, and undo restores every slot.
+                        foreach (int rest in slots[i..]) expected.Remove(rest);
+                        return;
+                    }
+                    written.Add(slot);
+                }
+            }, cancel,
+            before: async session =>
+            {
+                empty.Clear();
+                foreach (int slot in slots)
+                    if (await session.Bank.IsEmptyAsync(slot)) empty.Add(slot);
+            },
+            warn: (session, state) =>
+            {
+                var over = slots.Where(s => !empty.Contains(s)).ToList();
+                if (over.Count == 0) return null;
+                string text = $"Atención: se sobrescribe{(over.Count == 1 ? "" : "n")} {over.Count} preset{(over.Count == 1 ? "" : "s")}: " +
+                    string.Join(", ", over.Select(s => $"{Pos(s)} «{SongText.Clean(Name(state.Presets[s]))}»")) + ".";
+                var banks = over.Where(state.Scenes.ContainsKey).ToList();
+                if (banks.Count > 0)
+                    text += $" Sus {string.Join(" y sus ", banks.Select(s => $"{state.Scenes[s].View.Count} escenas de {Pos(s)}"))} " +
+                        (withScenes ? "se reemplazan" : "se borran") + " (copias en el diario).";
+                return text;
+            },
+            check: RequireScenes,
+            source: $"load_setlist {SongText.Clean(string.Join(" ", entries.Select(e => e.File)), 200)}",
+            title: "Cargar setlist del agente",
+            precheck: RequireScenes,
+            incomplete: () => stopped));
+
+        var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
+        node["songs"] = new JsonArray([.. summary.Select(item => (JsonNode)item.DeepClone())]);
+        node["slots"] = new JsonArray([.. slots.Select(s => (JsonNode)Pos(s))]);
+        return node;
     }
 }

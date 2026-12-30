@@ -136,6 +136,8 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public Dictionary<int, SceneBank> Banks { get; } = [];
     public List<string> Calls { get; } = [];
     public Exception? FailWrite { get; set; }
+    /// <summary>Thrown by the bank write of one slot only (roadmap-songs-live T2: a setlist that fails half way).</summary>
+    public Func<int, Exception?>? FailWriteAt { get; set; }
     /// <summary>Thrown by every bank read (the export transaction failed, possibly away from the active preset).</summary>
     public Exception? FailRead { get; set; }
     /// <summary>What the pedal persists instead of the bank it was sent (a readback that differs).</summary>
@@ -228,6 +230,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     {
         Calls.Add($"write {slot}");
         if (FailWrite is { } error) throw error;
+        if (FailWriteAt?.Invoke(slot) is { } slotError) throw slotError;
         Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View)) : bank;
         link.Bank.Slots[slot] = (byte[])bank.Stored.Clone();
         return Task.CompletedTask;

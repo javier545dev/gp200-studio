@@ -33,7 +33,7 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 | worker (MCP tool + app action) | core + MCP tool done, app action pending | |
-| T2 | S2 | worker, after T1 | pending | |
+| T2 | S2 | worker, after T1 | MCP tool `load_setlist` done (uncommitted); app action pending | |
 | T3 | S3 | worker | done | fe86bab |
 | T4 | S4 | needs real-pedal evidence first | blocked | |
 | T5 | S5 | worker | pending | |
@@ -70,3 +70,29 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   (no fixture touched). Not verified on the real pedal: the stripped-bank seeding for a slot that already has Scenes (`WithoutScenes` then
   `FirstBank`, tested only on the 4144-byte layout), the Scene import of a different preset into an occupied slot, and the pedal's own
   `WideSize` of a filled bank; do the first run with `backup_full` and an empty slot.
+- **L4** (T2 + T1 review fix, 2026-12-30, uncommitted): **Review fix review-a5a254eadbfc9040.** R1-dialog-untrusted-text: new `SongText.Clean`
+  (`Studio/Songs/SongLibrary.cs`): control, format (bidi override, zero-width) and line/paragraph separator characters become spaces, whitespace runs
+  collapse, length capped at 60 with `…` (never splitting a surrogate pair). `load_song` and `load_setlist` run every songs-file text that reaches a dialog through it
+  (title, artist, scene labels, preset name) plus the overwritten name read from the pedal. R4-001: the songs-file reader is now one helper (`ReadSongsFile`)
+  whose every refusal ends with `No se escribió nada.`: it also catches `UnauthorizedAccessException` (unreadable file; before it escaped as an unhandled error without the closing),
+  OS-rejected paths (`ArgumentException`, NUL) and `FileInfo` failures, and trims a trailing `.` of the OS message (no `..`).
+  **S2 `load_setlist { songsFile, songs, firstSlot, scenes? }`** (34th gateway tool; the argument is `firstSlot`, a position or index, not a bank number):
+  song *i* goes to slot `firstSlot + i`, each built exactly as `load_song` (the Scene-bank planning is now the shared `PlanSongScenes`, same call order). It runs through
+  the library's multi-slot flow (`BankOperationAsync` -> `GuardedActionAsync`): ONE dialog (`GP-200 · Cargar setlist del agente`) listing every slot, the song and the name overwritten;
+  `antes-<pos>.prst` + `antes-<pos>.gpscene` for every touched slot in the journal before anything is sent; per-slot readback (preset content and Scene content, `despues-<pos>.*`);
+  `undo_last_write` through `UndoBankAsync` restores all slots (old banks back, created banks removed and checked). Changes to the shared flow: `BankOperationAsync` gets
+  `title`, `precheck` (runs before the generic Custom-catalog refusal so the Scenes refusal offers `scenes: false`) and `incomplete` (a run that stopped half way becomes a
+  `verificacion-fallida` readback problem); `BankState.Read` keeps every bank read, empty ones too (the fresh bank is built from the pedal's own empty one); a run of 3+ consecutive
+  slots is named `01-A..15-D` in the journal folder (60 positions overflow the 255-byte folder name). Refusals send nothing (no journal, no dialog): empty/non-list/non-text `songs`,
+  repeated song, unknown/ambiguous song (the `load_song` texts), invalid song (`Canción no válida: 02-The-Sound: AMP J-120 CL: Gain=150 outside 0..100.`), range past 64-D
+  (`No caben 2 canciones desde 64-D: …`), song without scenes, scene memory over the pedal limit or an unowned scene word (both prefixed `«<file>» (<pos>): `), no Scenes firmware (`scenes: false` offered).
+  Half-way failure: the run stops, `se detuvo en 02-C: <error>; escritas: 02-B; sin escribir: 02-C, 02-D`, journal `verificacion-fallida`, undo restores every slot of the range.
+  **Agent mode: group `write`** (not `bank`): the tool creates content from a spec like `load_song`/`write_preset`; the `bank` group is for rearranging presets that already exist (swap/move), and the grant's
+  slot ranges already have to cover every slot of the run (`ApproveAsync` gets all touched slots); any non-empty slot adds `Atención: se sobrescriben N presets: <pos> «<name>», …`, a warning, so it always shows the dialog.
+  Docs: `app/Gateway/README.md`, `docs/mcp.md` (33 -> 34 tools), McpServerTests list.
+  RED: `Studio.Tests/SongLibraryTests` (`SongText`) and the new `Gateway.Tests/LoadSetlistTests` (37) + 7 R1/R4 tests in `LoadSongTests` were written before the code; the implementation went in the same session, so RED was observed afterwards by
+  mutation, each reverted: `load_setlist` unregistered -> 36 of 37 `LoadSetlistTests` failing; `SongText.Clean` returning the raw text -> 11 of 31 `SongLibraryTests` failing and 5 `LoadSongTests`/`LoadSetlistTests`;
+  songs-file reader catching only `IOException` (the old code) -> 2 failing (unreadable file, invalid path); no overwrite warning -> 3 failing; `incomplete` ignored -> 2 failing (half-way failure); no range name -> 1 failing (60-song setlist).
+  GREEN: Gateway.Tests 434/434 (exit 0; 37 new `LoadSetlistTests`, 7 new in `LoadSongTests`), `dotnet build Gateway -c Release` 0 warnings 0 errors, Studio.Tests 755/756: the one failure is `HistoryAreaTests.Journal_entries_are_parsed_from_entrada_json_newest_first_by_sequence`
+  (another worker's untracked S6 work, not touched here); `SongLibraryTests` 31/31. Not verified on the real pedal: a multi-slot Scene import run (each slot is a separate Scene import transaction, the pedal switches presets while it reads/writes), the
+  scene memory the pedal accepts across many presets, and the undo of a run that wrote Scenes into slots with old banks; do the first run with `backup_full` and 2-3 empty slots.

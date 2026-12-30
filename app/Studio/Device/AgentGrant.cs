@@ -35,6 +35,10 @@ internal static class AgentActions
         // load_song (odd/tasks/roadmap-songs-live.md T1): it writes a preset (and its Scenes), so it is a write; overwriting a non-empty slot
         // carries a warning with the overwritten name, so that case always shows the dialog.
         ["load_song"] = Write,
+        // load_setlist (roadmap-songs-live T2): load_song for consecutive slots. It writes presets from song files (it creates content, it does not
+        // reorder existing presets as the bank group does) and the grant's slot ranges already bound every slot it touches. Overwriting any
+        // non-empty slot carries a warning naming each overwritten preset, so that case always shows the dialog.
+        ["load_setlist"] = Write,
         ["swap_presets"] = Bank, ["move_preset"] = Bank, ["save_drum_pattern"] = Bank,
         // upload_ir only into an empty slot: an overwrite cannot be undone, so it always keeps the dialog.
         // upload_nam is in the group too (S6), but no NAM upload can be undone (the editor cannot read or delete a NAM), so the "cannot be

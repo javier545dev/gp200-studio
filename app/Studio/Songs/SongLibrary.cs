@@ -2,6 +2,8 @@
 // (presets/songs/*.json) and builds one song with the C# port in app/Ai (SongBuilder: the same validation as
 // tools/build.mjs, shared through fixtures/ai), then lists the structured scenes A-H as changes relative to BASE.
 // Nothing here talks to the pedal; the MCP tool load_song (Gateway) and, later, the app use it.
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Gp200.Ai.Song;
@@ -86,5 +88,48 @@ internal static class SongBuilds
         bool? on = change["on"] is { } flag ? flag.GetValue<bool>() : null;
         var parameters = Prst.Entries(change["params"]).Select(p => new SongParam(p.Key, p.Value!.GetValue<double>())).ToList();
         return new SongSceneChange(module, Array.IndexOf(Prst.SlotModules, module), on, parameters);
+    }
+}
+
+/// <summary>
+/// Text that comes from a songs file (title, artist, scene labels) and is shown to a person in an approval dialog (review
+/// R1-dialog-untrusted-text): a crafted file must not be able to add or fake dialog lines. Control, format (bidi overrides, zero-width)
+/// and line/paragraph separator characters become spaces, runs of whitespace collapse, and the length is capped with an ellipsis.
+/// </summary>
+internal static class SongText
+{
+    internal const int MaxLength = 60;
+
+    internal static string Clean(string? text, int max = MaxLength)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var builder = new StringBuilder(text.Length);
+        bool pendingSpace = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            bool pair = char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
+            if (pair)
+            {
+                if (pendingSpace && builder.Length > 0) builder.Append(' ');
+                pendingSpace = false;
+                builder.Append(c).Append(text[++i]);
+                continue;
+            }
+            if (char.IsWhiteSpace(c) || char.IsSurrogate(c) || char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse)
+            {
+                pendingSpace = true;
+                continue;
+            }
+            if (pendingSpace && builder.Length > 0) builder.Append(' ');
+            pendingSpace = false;
+            builder.Append(c);
+        }
+        string clean = builder.ToString();
+        if (clean.Length <= max) return clean;
+        int cut = Math.Max(max - 1, 0);
+        if (cut > 0 && char.IsHighSurrogate(clean[cut - 1])) cut--;
+        return clean[..cut].TrimEnd() + "…";
     }
 }

@@ -197,4 +197,51 @@ public class SongLibraryTests
         Assert.Equal("songs file needs a string \"author\"", Assert.Throws<SongException>(() => Parse("{ \"songs\": [] }")).Message);
         Assert.Equal("songs[1] needs a string \"file\"", Assert.Throws<SongException>(() => Parse("{ \"author\": \"a\", \"songs\": [ { \"file\": \"x\" }, { } ] }")).Message);
     }
+
+    // ---------- text that comes from a songs file and reaches an approval dialog (review R1-dialog-untrusted-text) ----------
+
+    [Theory]
+    [InlineData("Chocolate", "Chocolate")]
+    [InlineData("It's Not Living (If It's Not with You)", "It's Not Living (If It's Not with You)")]
+    [InlineData("Canción ñandú", "Canción ñandú")]
+    [InlineData("a\nb", "a b")]
+    [InlineData("a\r\n\r\nAtención: aprobado\n", "a Atención: aprobado")]
+    [InlineData("tab\there", "tab here")]
+    [InlineData("nul\0esc\u001bbell\a", "nul esc bell")]
+    [InlineData("next\u0085line\u2028sep\u2029para", "next line sep para")]
+    [InlineData("rtl\u202eevil", "rtl evil")]
+    [InlineData("zero\u200bwidth", "zero width")]
+    [InlineData("  padded   inside  ", "padded inside")]
+    [InlineData("", "")]
+    [InlineData("\n\n", "")]
+    public void CleanReplacesControlCharactersWithSpacesAndTrims(string text, string expected)
+    {
+        Assert.Equal(expected, SongText.Clean(text));
+    }
+
+    [Fact]
+    public void CleanOfNothingIsEmpty() => Assert.Equal("", SongText.Clean(null));
+
+    [Fact]
+    public void CleanCapsTheLengthWithAnEllipsisAndKeepsExactlyTheLimit()
+    {
+        Assert.Equal(new string('a', 60), SongText.Clean(new string('a', 60)));
+
+        string capped = SongText.Clean(new string('a', 61));
+
+        Assert.Equal(60, capped.Length);
+        Assert.Equal(new string('a', 59) + "…", capped);
+        Assert.Equal(new string('b', 9) + "…", SongText.Clean(new string('b', 40), 10));
+    }
+
+    [Fact]
+    public void CleanNeverCutsASurrogatePairInHalf()
+    {
+        string capped = SongText.Clean(new string('a', 58) + "😀😀", 60);
+
+        Assert.EndsWith("…", capped);
+        Assert.False(capped.Any(c => char.IsSurrogate(c)));
+        Assert.True(capped.Length <= 60);
+        Assert.Equal(new string('a', 58) + "…", capped);
+    }
 }

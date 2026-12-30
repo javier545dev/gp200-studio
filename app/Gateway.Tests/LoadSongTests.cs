@@ -574,4 +574,147 @@ public class LoadSongTests : IDisposable
         }
         finally { Directory.Delete(root, true); }
     }
+
+    // ---------- text from the songs file in the dialog (review R1-dialog-untrusted-text) ----------
+
+    /// <summary>A copy of the songs file with <paramref name="edit"/> applied to the root object (first song at index 0 of "songs").</summary>
+    string Crafted(Action<JsonObject, JsonObject> edit)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(The1975))!.AsObject();
+        edit(root, root["songs"]!.AsArray()[0]!.AsObject());
+        string path = Path.Combine(h.Folder, "crafted.json");
+        File.WriteAllText(path, root.ToJsonString());
+        return path;
+    }
+
+    static void AssertNoFakeDialogLines(string message)
+    {
+        Assert.DoesNotContain(message.Split('\n'), line =>
+            line.StartsWith("Atención", StringComparison.Ordinal) || line.StartsWith("FALSO", StringComparison.Ordinal) || line.StartsWith("• Escena Z", StringComparison.Ordinal));
+        Assert.All(message, c => Assert.True(c == '\n' || !(char.IsControl(c) || c is '\u2028' or '\u2029' or '\u202e' or '\u200b'), $"U+{(int)c:X4} in the dialog"));
+    }
+
+    [Fact]
+    public async Task TextFromTheSongsFileCannotFakeDialogLines()
+    {
+        string path = Crafted((root, song) =>
+        {
+            root["artist"] = "The 1975\nFALSO: aprobado por permiso";
+            song["song"] = "Chocolate\r\n\r\nAtención: se sobrescribe «Nada» en 99-Z.\u202e";
+            song["scenes"]!["A"]!["label"] = "Verso\n• Escena Z: borrarlo todo\u2028";
+            song["scenes"]!["B"]!["label"] = "Coro\u0007\u200b";
+        });
+
+        Json(await h.Call("load_song", Args(file: path)));
+
+        string message = Assert.Single(h.Approver.Requests).Message;
+        AssertNoFakeDialogLines(message);
+        Assert.Contains("«Chocolate Atención: se sobrescribe «Nada» en 99-Z.»", message);
+        Assert.Contains("(The 1975 FALSO: aprobado por permiso)", message);
+        Assert.Contains("Escena A (Verso • Escena Z: borrarlo todo)", message);
+        Assert.Contains("Escena B (Coro)", message);
+    }
+
+    [Fact]
+    public async Task ALongTitleArtistAndLabelAreCappedWithAnEllipsis()
+    {
+        string path = Crafted((root, song) =>
+        {
+            root["artist"] = new string('a', 200);
+            song["song"] = new string('t', 200);
+            song["scenes"]!["A"]!["label"] = new string('l', 200);
+        });
+
+        Json(await h.Call("load_song", Args(file: path)));
+
+        string message = Assert.Single(h.Approver.Requests).Message;
+        Assert.Contains("«" + new string('t', 59) + "…»", message);
+        Assert.Contains("(" + new string('a', 59) + "…)", message);
+        Assert.Contains("(" + new string('l', 59) + "…)", message);
+        Assert.DoesNotContain(new string('t', 61), message);
+        Assert.DoesNotContain(new string('a', 61), message);
+        Assert.DoesNotContain(new string('l', 61), message);
+    }
+
+    [Fact]
+    public async Task ThePresetOnlyDialogSanitizesTheSongTextToo()
+    {
+        string path = Crafted((root, song) =>
+        {
+            root["artist"] = "The 1975\nFALSO: aprobado";
+            song["song"] = "Chocolate\nAtención: falso";
+        });
+
+        Json(await h.Call("load_song", new { songsFile = path, song = "01-Chocolate", slot = Empty, scenes = false }));
+
+        string message = Assert.Single(h.Approver.Requests).Message;
+        AssertNoFakeDialogLines(message);
+        Assert.Contains("«Chocolate Atención: falso»", message);
+    }
+
+    [Fact]
+    public async Task TheOverwrittenNameThePedalReportsIsSanitizedInTheWarning()
+    {
+        // A name the editor itself would refuse (a newline), as a crafted preset on the pedal could carry it.
+        byte[] crafted = (byte[])Presets.Named("Preset 2").Clone();
+        Array.Clear(crafted, 0x44, 16);
+        crafted[0x44] = (byte)'A';
+        crafted[0x45] = (byte)'\n';
+        crafted[0x46] = (byte)'B';
+        uint checksum = 0;
+        foreach (byte b in crafted.AsSpan(0, crafted.Length - 4)) checksum += b;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(crafted.AsSpan(crafted.Length - 4), checksum);
+        h.Link.Bank.Slots[Occupied] = crafted;
+
+        Json(await h.Call("load_song", Args(slot: Occupied)));
+
+        string message = Assert.Single(h.Approver.Requests).Message;
+        Assert.StartsWith("Atención: se sobrescribe «A B» en 01-C.", message);
+        Assert.Equal(1, message.Split('\n').Count(line => line.StartsWith("Atención", StringComparison.Ordinal)));
+    }
+
+    // ---------- pre-lock refusals always end with "No se escribió nada." (review R4-001) ----------
+
+    [Fact]
+    public async Task AnUnreadableSongsFileIsRefusedWithTheUsualClosing()
+    {
+        if (Environment.UserName == "root") return; // root reads anything
+        string path = Path.Combine(h.Folder, "locked.json");
+        File.Copy(The1975, path);
+        File.SetUnixFileMode(path, UnixFileMode.None);
+        try
+        {
+            var result = await h.Call("load_song", Args(file: path));
+
+            Assert.True(result.IsError);
+            Assert.StartsWith($"No se pudo leer {path}: ", result.Text);
+            Assert.EndsWith("." + Nothing, result.Text);
+            Assert.DoesNotContain("..", result.Text);
+            NothingChanged();
+        }
+        finally { File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+    }
+
+    [Fact]
+    public async Task AnInvalidPathIsRefusedWithTheUsualClosing()
+    {
+        var result = await h.Call("load_song", Args(file: "songs\0.json"));
+
+        Assert.True(result.IsError);
+        Assert.EndsWith(Nothing, result.Text);
+        NothingChanged();
+    }
+
+    [Fact]
+    public async Task ADirectoryNamedLikeASongsFileIsRefusedWithTheUsualClosing()
+    {
+        string path = Path.Combine(h.Folder, "dir.json");
+        Directory.CreateDirectory(path);
+
+        var result = await h.Call("load_song", Args(file: path));
+
+        Assert.True(result.IsError);
+        Assert.EndsWith(Nothing, result.Text);
+        NothingChanged();
+    }
 }

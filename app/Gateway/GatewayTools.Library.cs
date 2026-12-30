@@ -13,7 +13,8 @@ internal sealed partial class GatewayTools
     /// <summary>What a touched slot must hold after the operation: a preset (and its Scene bank), or nothing.</summary>
     sealed record SlotExpectation(byte[]? Preset, SceneBank? Scenes, bool Empty = false);
 
-    sealed record BankState(Dictionary<int, byte[]> Presets, Dictionary<int, SceneBank> Scenes);
+    /// <summary><see cref="Scenes"/> holds the banks that have Scenes; <see cref="Read"/> every bank read, empty ones too (a plan that builds a bank needs the pedal's own empty one).</summary>
+    sealed record BankState(Dictionary<int, byte[]> Presets, Dictionary<int, SceneBank> Scenes, Dictionary<int, SceneBank>? Read = null);
 
     static string BeforeFile(int slot) => $"antes-{BankService.Position(slot)}.prst";
     static string BeforeScenes(int slot) => $"antes-{BankService.Position(slot)}.gpscene";
@@ -91,7 +92,8 @@ internal sealed partial class GatewayTools
     Task<object> BankOperationAsync(string tool, string kind, string? undoOf, int[] slots,
         Func<IPedalSession, BankState, (List<string> Lines, Dictionary<int, SlotExpectation> Expected, string What)> plan,
         Func<IPedalSession, Task> operation, CancellationToken cancel, Func<IPedalSession, Task>? before = null,
-        Func<IPedalSession, BankState, string?>? warn = null, Func<IPedalSession, Task>? check = null, string? source = null)
+        Func<IPedalSession, BankState, string?>? warn = null, Func<IPedalSession, Task>? check = null, string? source = null,
+        string title = "Biblioteca del agente", Func<IPedalSession, Task>? precheck = null, Func<string?>? incomplete = null)
     {
         BankState? state = null;
         Dictionary<int, SlotExpectation>? expected = null;
@@ -99,6 +101,8 @@ internal sealed partial class GatewayTools
             async session =>
             {
                 RequireFirmware(session);
+                // A tool's own capability refusal (load_setlist: no Scenes firmware) goes before the library's generic one.
+                if (precheck is not null) await precheck(session);
                 // Upstream Mx42Policy.RequireSceneBankAccess: on the Custom catalog the bank transactions need the full
                 // Scene service (snapshot, restore, admission), exactly when this session offers Scenes.
                 if (session.Catalog.IsMx42 && session.Scenes is null)
@@ -117,10 +121,12 @@ internal sealed partial class GatewayTools
                 string? warning = warn?.Invoke(session, state);
                 if (session.Detected.Scenes > 0 && session.Scenes is null)
                     warning = (warning is null ? "" : warning + "\n") + "Atención: el firmware tiene escenas pero no se pueden leer para comprobarlas; si estos presets tienen escenas, revisa la pedalera después.";
-                string position = string.Join(" ", slots.Select(BankService.Position));
+                // A long run of consecutive slots (a setlist) is named by its ends: 64 positions would overflow a folder name.
+                bool run = slots.Length > 2 && slots.Zip(slots.Skip(1), (a, b) => b == a + 1).All(x => x);
+                string position = run ? $"{BankService.Position(slots[0])}..{BankService.Position(slots[^1])}" : string.Join(" ", slots.Select(BankService.Position));
                 return new ActionPlan(BankTarget, slots[0], position, string.Join(" / ", slots.Select(s => Name(state.Presets[s]))),
                     string.Join(" / ", slots.Select(s => expect[s].Preset is { } p ? Name(p) : "(vacía)")), lines, files,
-                    folder => Ask("Biblioteca del agente", what, folder), Slots: slots, Warning: warning);
+                    folder => Ask(title, what, folder), Slots: slots, Warning: warning);
             },
             async session =>
             {
@@ -168,6 +174,8 @@ internal sealed partial class GatewayTools
                         else if (stored.View.HasScenes) problems.Add($"{position} no debía tener escenas y tiene");
                     }
                 }
+                // A run that stopped half way (load_setlist) says so first; the slots it never wrote were taken out of `expected`.
+                if (incomplete?.Invoke() is { } stopped) problems.Insert(0, stopped);
                 return new ActionCheck(problems.Count == 0, string.Join("; ", problems), files);
             },
             null, cancel);
@@ -188,12 +196,16 @@ internal sealed partial class GatewayTools
     {
         var presets = new Dictionary<int, byte[]>();
         var scenes = new Dictionary<int, SceneBank>();
+        var read = new Dictionary<int, SceneBank>();
         foreach (int slot in slots)
         {
             presets[slot] = await session.Bank.ReadAsync(slot);
-            if (session.Scenes is { } service && await ReadScenes(session, service, slot) is { View.HasScenes: true } bank) scenes[slot] = bank;
+            if (session.Scenes is not { } service) continue;
+            var bank = await ReadScenes(session, service, slot);
+            read[slot] = bank;
+            if (bank.View.HasScenes) scenes[slot] = bank;
         }
-        return new(presets, scenes);
+        return new(presets, scenes, read);
     }
 
     /// <summary>Same Scenes A-H, ignoring which Scene is active (a bank transaction returns the pedal to BASE).</summary>
