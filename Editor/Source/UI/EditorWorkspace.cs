@@ -148,6 +148,7 @@ public sealed partial class EditorWindow
             {
                 var answer=UiDialogs.Show(this,UiText.T($"Guardar los cambios de {BankService.Position(previous.Document.Index)} antes de cambiar de preset?\nSí: guardar · No: descartar · Cancelar: permanecer."),UiText.T("Cambios sin guardar"),MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
                 if(answer==MessageBoxResult.Cancel){current=previous;RefreshLibrary();return;}
+                if(answer==MessageBoxResult.Yes&&!ConfirmFxReplacement(previous)){current=previous;RefreshLibrary();return;}
                 if(answer==MessageBoxResult.Yes){var saved=await service.SaveActiveAsync(previous.Document.Index,previous.DeviceSlot,previous.LoopDraft);previous.ConfirmSceneStore();previous.Original=saved.ToBytes();}
             }
             var actual=await service.SelectAsync(requestedSlot);
@@ -170,12 +171,14 @@ public sealed partial class EditorWindow
     async Task ImportWorkspace()
     {
         if(liveBusy||livePump||loadingLibrary)return;
-        if(current?.DeviceSlot is not int destination){Open();return;}
+        if(librarySource.SelectedIndex==0||live==null||current?.DeviceSlot is not int destination){Open();return;}
         var dialog=new OpenFileDialog{Filter=CatalogRuntime.Current.IsMx42?"GP-200 presets and Scenes|*.prst;*.gpscene":UiText.Filter("Presets GP-200|*.prst"),Multiselect=true};if(dialog.ShowDialog(this)!=true)return;
         try
         {
             var bundles=dialog.FileNames.Select(p=>Path.GetExtension(p).Equals(".gpscene",StringComparison.OrdinalIgnoreCase)?ScenePresetBundle.Load(p):null).ToArray();
             var docs=dialog.FileNames.Select((p,i)=>new PresetDocument(bundles[i]?.Preset??File.ReadAllBytes(p))).ToArray();
+            if(CatalogRuntime.Current.IsMx42)
+                for(int i=0;i<docs.Length;i++)if(bundles[i]==null)CatalogRuntime.Current.PrepareDelayInputs(docs[i]);
             if(destination+docs.Length>256)throw new InvalidOperationException(UiText.T("Los presets no caben desde el destino seleccionado."));
             if(UiDialogs.Show(this,UiText.T($"Importar {docs.Length} preset(s) desde {BankService.Position(destination)}? Se reemplazarán esas posiciones. Se conservará copia previa."),UiText.T("Importar presets"),MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
             liveBusy=true;IsEnabled=false;var service=new BankService();
@@ -201,7 +204,7 @@ public sealed partial class EditorWindow
         var quickTitle=Text("Quick Access",12,FontWeights.SemiBold);quickTitle.Margin=new Thickness(0,16,0,10);patchOverview.Children.Add(quickTitle);
         foreach(var assignment in doc.Quick)
         {
-            string target=assignment.Module==12?UiText.T("Patch Tempo"):assignment.Module==11?UiText.T("Patch Volume"):assignment.Module==255?"OFF":assignment.Module<11?EffectLabel(doc,assignment.Module)+" · "+(catalog.Find(assignment.Module,doc.GetEffect(assignment.Module).Code)?.Parameters.FirstOrDefault(p=>p.Slot==assignment.Parameter)?.Name??assignment.Parameter.ToString()):"OFF";
+            string target=assignment.Module==12?UiText.T("Patch Tempo"):assignment.Module==11?UiText.T("Patch Volume"):assignment.Module==255?"OFF":assignment.Module<11?EffectLabel(doc,assignment.Module)+" · "+(catalog.Find(assignment.Module,doc.GetEffect(assignment.Module).Code)?.Assignment(assignment.Parameter)?.Name??assignment.Parameter.ToString()):"OFF";
             var line=Text($"{assignment.Slot+1}  {target}",11);line.Margin=new Thickness(0,0,0,8);patchOverview.Children.Add(line);
         }
         ScrollViewer? ListScroll(DependencyObject node)
@@ -216,8 +219,10 @@ public sealed partial class EditorWindow
         algorithmHost.Children.Clear();AddMx42FamilySelector(doc);
         var filter=new TextBox{Text=algorithmFilter,Margin=new Thickness(0,10,0,8),ToolTip=UiText.T("Buscar algoritmo")};algorithmHost.Children.Add(filter);
         foreach(UIElement header in algorithmHost.Children)DockPanel.SetDock(header,Dock.Top);
-        var list=new ListBox{Tag=$"algorithm-list-{selectedModule}",DisplayMemberPath="Name",Background=PanelBrush,Foreground=TextBrush,BorderThickness=new Thickness(0),MaxHeight=490,VerticalAlignment=VerticalAlignment.Top,FontSize=12};
-        void Fill(){list.ItemsSource=InspectorAlgorithms(doc).Where(a=>a.Name.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).ToList();list.SelectedItem=catalog.Find(selectedModule,doc.GetEffect(selectedModule).Code);}
+        var list=new ListBox{Tag=$"algorithm-list-{selectedModule}",SelectedValuePath=nameof(AlgorithmInfo.Code),ItemTemplate=(DataTemplate)FindResource("AlgorithmChoice"),Background=PanelBrush,Foreground=TextBrush,BorderThickness=new Thickness(0),MaxHeight=490,VerticalAlignment=VerticalAlignment.Top,FontSize=12};
+        TextSearch.SetTextPath(list,nameof(AlgorithmInfo.Name));
+        ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
+        void Fill(){list.ItemsSource=InspectorAlgorithms(doc).Where(a=>a.Name.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).ToList();list.SelectedValue=doc.GetEffect(selectedModule).Code;}
         int inspectorModule=selectedModule;Fill();filter.TextChanged+=(_,_)=>{algorithmFilter=filter.Text;Fill();};list.SelectionChanged+=(_,_)=>{if(ReferenceEquals(list.Parent,algorithmHost)&&selectedModule==inspectorModule&&list.SelectedItem is AlgorithmInfo choice&&current!=null){var editable=current==liveEntry&&desiredLive!=null?desiredLive:current.Document;if(choice.Code!=editable.GetEffect(inspectorModule).Code)Guard(()=>Edit(d=>d.SetAlgorithm(inspectorModule,choice)));}};algorithmHost.Children.Add(list);
         bool sameChoices=previousList!=null&&previousList.Items.Cast<AlgorithmInfo>().Select(a=>a.Code).SequenceEqual(list.Items.Cast<AlgorithmInfo>().Select(a=>a.Code));
         list.Loaded+=(_,_)=>list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>
@@ -232,21 +237,26 @@ public sealed partial class EditorWindow
         if(current==null)return;
         var entry=current;
         var session=live;
-        var window=new PatchSettingsWindow(()=>desiredLive??entry.Document,action=>{if(current==entry)Edit(action);},catalog,()=>liveBusy||livePump,
+        var window=new PatchSettingsWindow(()=>desiredLive??(entry.LoopDraft.HasValue?entry.WorkingCopy():entry.Document),action=>{if(current==entry)Edit(action);},catalog,()=>liveBusy||livePump,
             ()=>live==session?session?.ExpressionState:null,
             async()=>live==session&&session!=null?await session.RefreshExpressionStateAsync():null,
             ()=>status.Text){Owner=this,CanConfigureChainFx=()=>current==entry&&(entry.DeviceSlot==null||session!=null&&live==session&&entry==liveEntry),
             BasicChainAvailable=(entry.DeviceSlot==null&&entry!=liveEntry)||
                 (session!=null&&entry==liveEntry&&Mx42ChainUsb.Available),
-            // MXE1 v1 has no firmware build ID or CHAIN+FX capability. Only interpret
-            // an existing tag as file format evidence for an offline document.
-            LocalChainFx=entry.DeviceSlot==null&&entry!=liveEntry&&ChainFx.Mode(entry.DisplayLoopWord)!=0};
+            ChainFxAvailable=ChainFx.Available(entry.Document.RoutingWord(1),
+                session!=null&&entry==liveEntry&&session.Session.ChainFxObserved)};
         window.ShowDialog();
-        if(window.RequestedLoopMode is uint mode&&window.LocalChainFx&&current==entry){
-            Edit(p=>{
-                uint word=p.RoutingWord(1);
-                p.SetRoutingWord(1,mode==0?0:mode|(ChainFx.Mode(word)==0?0x2020u:word&65535));
-            });
+        if(window.RequestedLoopMode is uint mode&&window.ChainFxAvailable&&current==entry&&live==session){
+            uint word=entry.DisplayLoopWord;
+            uint desired=mode==0?0:mode|(ChainFx.Mode(word)==0?0x2020u:word&65535);
+            if(entry==liveEntry&&session!=null){
+                entry.StageEndpoint(desired);
+                RefreshLibrary();
+                status.Text=entry.LoopDraft.HasValue
+                    ?ChainText("FX Loop changed. Save to apply to the GP-200.","FX Loop modificado. Pulsa Guardar para aplicarlo a la GP-200.")
+                    :ChainText("Routing matches the preset.","El enrutado coincide con el preset.");
+            }
+            else if(entry.DeviceSlot==null)Edit(p=>p.SetRoutingWord(1,desired));
         }
         Render();
     }

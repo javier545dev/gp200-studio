@@ -399,10 +399,10 @@ private:
 	 * "align" bytes will be added to the pointer value.
 	 */
 
-	template< class T >
-	inline T alignptr( const T ptr, const uintptr_t align )
+	template< class Tp > // macOS port: renamed, clang rejects shadowing T
+	inline Tp alignptr( const Tp ptr, const uintptr_t align )
 	{
-		return( (T) ( (uintptr_t) ptr + align -
+		return( (Tp) ( (uintptr_t) ptr + align -
 			( (uintptr_t) ptr & ( align - 1 ))) );
 	}
 };

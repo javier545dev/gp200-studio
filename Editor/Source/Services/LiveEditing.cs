@@ -28,10 +28,12 @@ public sealed class LiveEditing
         var identity=await session.Read(ReadQuery.Identity);Check(identity);
         var state=await session.Read(ReadQuery.State);Check(state);
         ushort format=BinaryPrimitives.ReadUInt16LittleEndian(state.Records.Single(r=>r.Type==0x1007).Value);
-        if(discoverIntegration&&SharedCatalog.IsMx42){await Mx42Integration.Probe();await Mx42Integration.ReadNamNames(SharedCatalog);}
+        if(discoverIntegration&&SharedCatalog.IsMx42){await Mx42Integration.Probe();await Mx42Integration.ReadNamNames(SharedCatalog);await SharedCatalog.DiscoverFx();}
         var active=await session.Read(ReadQuery.ActivePreset);Check(active);
         var settings=new DeviceSettings(state.Records);
         var document=PresetDocument.FromSnapshot(active.Records,format);if(Mx42ChainUsb.Available)Mx42ChainUsb.Normalize(document,await Mx42ChainUsb.Read());
+        await session.ObserveActive(document);
+        if(discoverIntegration)await SharedCatalog.DiscoverEq(plan=>Mx42Integration.Request(4,0,payload:plan));
         session.Format=format;session.Connected=true;
         return new(document,format,session){AutoCabinetMatch=settings.Global(36)!=0,operatingSettings=settings};
         }
@@ -46,6 +48,25 @@ public sealed class LiveEditing
         var amp=catalog.Find(3,requested.GetEffect(3).Code);
         if(amp?.CabinetCode is not uint cab||catalog.Find(5,cab)==null)return requested;
         var expected=new PresetDocument(requested.ToBytes());expected.SetMatchedCabinet(catalog.Find(5,cab)!,before.GetEffect(5));return expected;
+    }
+    // The existing selection probe can report one CAB model change, or none.
+    // Only its declared controls become expected. The final comparison still
+    // checks the rest of the preset, including bypass, bindings and routing.
+    internal static PresetDocument WithCabReadback(PresetDocument requested,PresetDocument selected,Catalog catalog)
+    {
+        PresetDocument? adjusted=null;
+        for(int slot=0;slot<11;slot++)
+        {
+            var old=requested.GetEffect(slot);var current=selected.GetEffect(slot);
+            if(old.Code==current.Code)continue;
+            if(adjusted!=null||old.Enabled!=current.Enabled||
+               catalog.Identity(slot,old.Code) is not {Known:true,EffectiveFamily:5,IsNone:false}||
+               catalog.Find(slot,current.Code) is not {FamilyId:5,IsNone:false,ParametersKnown:true} cabinet)
+                throw new IOException("Unexpected block change after AMP selection. Edits stopped. Reconnect to read the GP-200.");
+            adjusted=new PresetDocument(requested.ToBytes());
+            adjusted.SetMatchedCabinet(cabinet,old,current);
+        }
+        return adjusted??requested;
     }
     static void Check(DeviceResponse response){if(response.CleanupErrors.Count!=0)throw new IOException(UiText.T("El driver no liberó correctamente los puertos MIDI."));}
     static bool Same(PresetDocument a,PresetDocument b)
@@ -75,15 +96,20 @@ public sealed class LiveEditing
             if(!IsConnected||!Mx42Integration.Supports(Mx42Capability.BranchPan))throw new IOException("Pan A/B unavailable.");
             var ack=BranchPan.Decode(await Mx42Integration.Request(1,3,payload:[(byte)slot,(byte)branch,unchecked((byte)value),0]));
             var actual=BranchPan.Decode(await Mx42Integration.Request(1,2));
-            if(ack.Slot!=slot||actual.Slot!=slot||(branch==0?ack.A:ack.B)!=value||(branch==0?actual.A:actual.B)!=value)
+            if(ack!=actual||actual.Slot!=slot||(branch==0?actual.A:actual.B)!=value)
                 throw new IOException("Pan A/B could not be confirmed.");
             return actual;
         }finally{DeviceMidi.OperationGate.Release();}
     }
     async Task<PresetDocument> Normalize(DeviceResponse response)
-    {var p=PresetDocument.FromSnapshot(response.Records,format);if(Mx42ChainUsb.Available)Mx42ChainUsb.Normalize(p,await Mx42ChainUsb.Read());return p;}
+    {
+        var p=PresetDocument.FromSnapshot(response.Records,format);
+        if(Mx42ChainUsb.Available)Mx42ChainUsb.Normalize(p,await Mx42ChainUsb.Read());
+        await session.ObserveActive(p);
+        return p;
+    }
     public void AcceptSnapshot(PresetDocument document)=>Baseline=document;
-    internal static List<byte[]> Build(PresetDocument before,PresetDocument after,Catalog? catalog=null)
+    internal static List<byte[]> Build(PresetDocument before,PresetDocument after,Catalog? catalog=null,bool interactive=false)
     {
         catalog??=SharedCatalog;
         if(catalog.IsMx42)
@@ -108,9 +134,9 @@ public sealed class LiveEditing
                 var ordered=BuildCore(before,released,catalog);ordered.AddRange(BuildCore(released,after,catalog));return ordered;
             }
         }
-        return BuildCore(before,after,catalog);
+        return BuildCore(before,after,catalog,interactive);
     }
-    static List<byte[]> BuildCore(PresetDocument before,PresetDocument after,Catalog catalog)
+    static List<byte[]> BuildCore(PresetDocument before,PresetDocument after,Catalog catalog,bool interactive=false)
     {
         if(before.Index!=after.Index)throw new InvalidOperationException(UiText.T("Usa la biblioteca para seleccionar otra posición."));
         var edits=new List<byte[]>();var left=before.SnapshotRecords();var right=after.SnapshotRecords();
@@ -140,7 +166,14 @@ public sealed class LiveEditing
             var a=before.GetEffect(module);var b=after.GetEffect(module);
             var algorithm=catalog.Find(module,b.Code);
             if(a.Code!=b.Code||!a.Parameters.Select(BitConverter.SingleToInt32Bits).SequenceEqual(b.Parameters.Select(BitConverter.SingleToInt32Bits)))catalog.RequireParameters(module,b.Code);
-            void Select(uint code){byte[] value=new byte[8];value[0]=(byte)module;BinaryPrimitives.WriteUInt32LittleEndian(value.AsSpan(4),code);edits.Add(Frame(0x16,value));}
+            void Select(uint code)
+            {
+                byte[] value=new byte[8];value[0]=(byte)module;
+                if(interactive&&Mx42Policy.SupportsAutoCab&&algorithm is {FamilyId:3,IsNone:false}&&
+                   before.Chain.SequenceEqual(after.Chain)&&IsSingleSelection(before,after,catalog,module))
+                    Mx42Policy.AutoCabTag.CopyTo(value.AsSpan(1));
+                BinaryPrimitives.WriteUInt32LittleEndian(value.AsSpan(4),code);edits.Add(Frame(0x16,value));
+            }
             if(a.Code!=b.Code)
             {
                 if(catalog.IsMx42)
@@ -172,7 +205,7 @@ public sealed class LiveEditing
                 {
                     if(!float.IsFinite(b.Parameters[slot]))throw new InvalidDataException(UiText.T("No se puede enviar un parámetro no finito."));
                     byte[] value=new byte[12];value[0]=(byte)module;value[1]=(byte)slot;
-                    // Native 0x5675b0 leaves the two reserved bytes unassigned. We use zero.
+                    // Set the two reserved bytes to zero.
                     BinaryPrimitives.WriteUInt32LittleEndian(value.AsSpan(4),b.Code);
                     BinaryPrimitives.WriteSingleLittleEndian(value.AsSpan(8),b.Parameters[slot]);edits.Add(Frame(5,value));
                 }
@@ -218,6 +251,19 @@ public sealed class LiveEditing
         return edits;
     }
     static byte[] Scalar(ushort selector,ushort value){byte[] b=new byte[4];BinaryPrimitives.WriteUInt16LittleEndian(b,selector);BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(2),value);return b;}
+    // Keep multi-model edits and explicit CAB edits literal.
+    static bool IsSingleSelection(PresetDocument before,PresetDocument after,Catalog catalog,int module)
+    {
+        for(int slot=0;slot<11;slot++)
+        {
+            if(slot==module)continue;
+            var old=before.GetEffect(slot);var next=after.GetEffect(slot);
+            if(old.Code!=next.Code)return false;
+            if((old.Enabled!=next.Enabled||!old.Parameters.AsSpan().SequenceEqual(next.Parameters))&&
+               catalog.Identity(slot,old.Code).EffectiveFamily==5)return false;
+        }
+        return true;
+    }
     internal static byte[] Frame(ushort type,byte[] value)
     {
         byte[] payload=new byte[12+value.Length];payload[2]=4;
@@ -225,16 +271,24 @@ public sealed class LiveEditing
         var frame=new List<byte>{0xf0,0x21,0x25,0x7e,0x47,0x50,0x2d,0x32,0x12,(byte)payload.Length,0,0,0};
         foreach(byte b in payload){frame.Add((byte)(b>>4));frame.Add((byte)(b&15));}frame.Add(0xf7);return frame.ToArray();
     }
-    public async Task<PresetDocument> ApplyAsync(PresetDocument candidate)
+    public Task<PresetDocument> ApplyAsync(PresetDocument candidate)=>ApplyAsync(candidate,false);
+    internal async Task<PresetDocument> ApplyAsync(PresetDocument candidate,bool interactive)
     {
-        using var context=session.Enter();await DeviceMidi.OperationGate.WaitAsync();try{return await ApplyCore(candidate);}finally{DeviceMidi.OperationGate.Release();}
+        using var context=session.Enter();await DeviceMidi.OperationGate.WaitAsync();try{return await ApplyCore(candidate,interactive);}finally{DeviceMidi.OperationGate.Release();}
     }
-    internal async Task<PresetDocument> ApplyCore(PresetDocument candidate)
+    internal async Task<PresetDocument> ApplyCore(PresetDocument candidate,bool interactive=false)
     {
         using var context=session.Enter();
         if(!IsConnected)throw new IOException(UiText.T("La sesión se ha interrumpido. Vuelve a conectar para leer el estado real; no se reenviarán cambios pendientes."));
         Mx42Policy.RequireTransition(Baseline,candidate);
-        var edits=Build(Baseline,candidate);bool chainEdit=Mx42ChainUsb.Available&&Mx42ChainUsb.Requires(Baseline,candidate);if(edits.Count==0&&!chainEdit)return Baseline;
+        bool chainEdit=Mx42ChainUsb.Available&&Mx42ChainUsb.Requires(Baseline,candidate);
+        if(SharedCatalog.IsMx42&&!Mx42Policy.SupportsAutoCab&&Enumerable.Range(0,11).Any(m=>Baseline.GetEffect(m).Code!=candidate.GetEffect(m).Code))
+        {
+            var fresh=await session.Read(ReadQuery.State);Check(fresh);operatingSettings=new DeviceSettings(fresh.Records);AutoCabinetMatch=operatingSettings.Global(36)!=0;
+            if(AutoCabinetMatch)
+                throw new NotSupportedException("This firmware lacks device-managed Auto CAB Match. Install AutoCab R2 or disable Auto CAB Match in Settings. No edit was sent.");
+        }
+        var edits=Build(Baseline,candidate,SharedCatalog,interactive&&!chainEdit);if(edits.Count==0&&!chainEdit)return Baseline;
         var expected=ExpectedAfterAutoCab(Baseline,candidate,AutoCabinetMatch);
         var before=Baseline.SnapshotRecords();var sent=new List<DeviceResponse>();DeviceResponse? pre=null,post=null;string? error=null;
         string path=await EditorAuditLog.PrepareAsync("live",new{utc=DateTime.UtcNow,state="prepared",before,requested=candidate.SnapshotRecords(),expected=expected.SnapshotRecords(),planned=edits.Select(Convert.ToHexString)});
@@ -242,11 +296,7 @@ public sealed class LiveEditing
         {
             pre=await session.Read(ReadQuery.ActivePreset);Check(pre);
             if(!Same(Baseline,await Normalize(pre)))throw new IOException(UiText.T("El preset de la pedalera ha cambiado. Vuelve a conectar para leer su estado actual; no se ha enviado la edición."));
-            if(SharedCatalog.IsMx42&&Enumerable.Range(0,11).Any(m=>Baseline.GetEffect(m).Code!=candidate.GetEffect(m).Code))
-            {
-                var fresh=await session.Read(ReadQuery.State);Check(fresh);operatingSettings=new DeviceSettings(fresh.Records);AutoCabinetMatch=operatingSettings.Global(36)!=0;
-                if(AutoCabinetMatch)throw new NotSupportedException("Disable Auto CAB Match in Settings before changing MX42 algorithms. Universal slots cannot assume a fixed AMP/CAB pair. No edit was sent.");
-            }
+            await SharedCatalog.CheckFx(candidate,Baseline);
             // Separate edits: firmware does not retain every repeated partial
             // type-5 TLV when algorithm+parameters share one logical message.
             using var activeOperation=Mx42Policy.ActiveOperation(Baseline.Index);
@@ -266,13 +316,28 @@ public sealed class LiveEditing
                         uint wanted=selection!=null?BinaryPrimitives.ReadUInt32LittleEndian(selection.Value.AsSpan(4)):SharedCatalog.WireCode(module,(int)BinaryPrimitives.ReadSingleLittleEndian(family!.Value.AsSpan(8)),0);
                         var probe=await session.Read(ReadQuery.ActivePreset);Check(probe);var selected=PresetDocument.FromSnapshot(probe.Records,format);
                         if(selected.Index!=Baseline.Index||selected.GetEffect(module).Code!=wanted)throw new IOException("MX42 did not confirm the selected family/algorithm. Parameter writes stopped; no command repeated. Reconnect to read the actual state.");
+                        if(selection!=null&&selection.Value.AsSpan(1,3).SequenceEqual(Mx42Policy.AutoCabTag))
+                            expected=WithCabReadback(candidate,selected,SharedCatalog);
                     }
                 }
             }
             if(SharedCatalog.IsMx42&&Mx42Integration.Supports(Mx42Capability.SceneSnapshot)){if(edits.Count>0)await Mx42Integration.WaitForIdle();}
             else await Task.Delay(25);
             post=await session.Read(ReadQuery.ActivePreset);Check(post);
+            // The first selection can reveal additional firmware defaults.
+            // Only initialize words the previous catalog could not send.
+            var changed=Enumerable.Range(0,11).Where(m=>SharedCatalog.IsMx42&&Baseline.GetEffect(m).Code!=expected.GetEffect(m).Code)
+                .Select(m=>(Module:m,Mask:SharedCatalog.SceneMask(m,expected.GetEffect(m).Code))).ToArray();
             var actual=await Normalize(post);
+            foreach(var (module,mask) in changed)
+            {
+                var algorithm=SharedCatalog.Find(module,expected.GetEffect(module).Code)!;
+                foreach(var parameter in algorithm.Parameters.Where(p=>(mask&(1<<p.Slot))==0))
+                {
+                    if(ReferenceEquals(expected,candidate))expected=new PresetDocument(expected.ToBytes());
+                    expected.SetParameter(module,parameter.Slot,Catalog.DefaultValue(parameter.Default),SharedCatalog);
+                }
+            }
             if(!Same(expected,actual))throw new IOException(UiText.T("La lectura posterior no coincide con la edición solicitada. Se ha desconectado la edición en vivo. Vuelve a conectar para cargar el estado real."));
             Baseline=actual;return actual;
         }

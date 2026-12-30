@@ -30,3 +30,5 @@ Native NAM/
 *.pfx
 *.pem
 *.key
+!Protocol/*.zip
+.artifacts/

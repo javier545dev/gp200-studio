@@ -88,9 +88,17 @@ public static class ReadOnlyMidi
         if(query==ReadQuery.Identity)return records.Count==1&&records[0].Type==0x2001&&records[0].Value.Length==4;
         if(query==ReadQuery.State)return records.Any(r=>r.Type==0x1007&&r.Value.Length==72)&&records.Any(r=>r.Type==0x1004&&r.Value.Length==124);
         var context=records.SingleOrDefault(r=>r.Type==0&&r.Value.Length==4);var general=records.SingleOrDefault(r=>r.Type==2&&r.Value.Length==88);
-        if(context==null||general==null||records.Count(r=>r.Type==20&&r.Value.Length==68)!=11)return false;
+        var routing=records.SingleOrDefault(r=>r.Type==8&&r.Value.Length==16);
+        if(context==null||general==null||routing==null)return false;
+        int owners=0;
+        foreach(var block in records.Where(r=>r.Type==20)){
+            if(block.Value.Length!=68||block.Value[0]>=11||(owners&(1<<block.Value[0]))!=0)return false;
+            owners|=1<<block.Value[0];
+        }
+        if(owners!=0x7ff)return false;
         return System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(context.Value)==(query==ReadQuery.ActivePreset?0:1)&&
-            (query!=ReadQuery.SavedPreset||System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(general.Value)==slot);
+            (query!=ReadQuery.SavedPreset||(BitConverter.ToUInt16(context.Value,2)==slot&&
+                BitConverter.ToUInt16(general.Value)==slot&&BitConverter.ToUInt16(routing.Value)==slot));
     }
     internal static async Task<DeviceResponse> ExchangeInternalAsync(byte command,IReadOnlyList<WireRecord> records,Func<IReadOnlyList<WireRecord>,bool>? match,int timeoutMs)
     {
@@ -106,17 +114,36 @@ public static class ReadOnlyMidi
     static readonly Lazy<AppPreferences> portPreferences=new(AppPreferences.Load);
     public static IReadOnlyList<(uint Id,string Name)> InputPorts()
     {
+        if(OperatingSystem.IsMacOS())return CoreMidiBackend.InputPorts();
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("MIDI is supported on Windows and macOS only.");
         var devices=new List<(uint Id,string Name)>();
         for(uint i=0;i<midiInGetNumDevs();i++){Check(midiInGetDevCapsW((UIntPtr)i,out var caps,(uint)Marshal.SizeOf<InCaps>()),UiText.T("Enumerar entrada"));devices.Add((i,caps.Name));}
         return devices;
     }
     public static IReadOnlyList<(uint Id,string Name)> OutputPorts()
     {
+        if(OperatingSystem.IsMacOS())return CoreMidiBackend.OutputPorts();
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("MIDI is supported on Windows and macOS only.");
         var devices=new List<(uint Id,string Name)>();
         for(uint i=0;i<midiOutGetNumDevs();i++){Check(midiOutGetDevCapsW((UIntPtr)i,out var caps,(uint)Marshal.SizeOf<OutCaps>()),UiText.T("Enumerar salida"));devices.Add((i,caps.Name));}
         return devices;
     }
     static uint FindInput()=>SelectConfiguredPort(InputPorts(),portPreferences.Value.MidiInputName,"input");
+    [DllImport(Library)]static extern uint midiOutShortMsg(IntPtr handle,uint message);
+    internal static async Task SelectSceneAsync(int scene,int channel)
+    {
+        if(!Mx42SceneUsb.Universal||channel is <1 or >16||scene!=255&&scene is <0 or >7)throw new ArgumentOutOfRangeException();
+        int value=scene==255?5:scene<4?scene+1:scene+2;
+        await Gate.WaitAsync();
+        try
+        {
+            if(OperatingSystem.IsMacOS()){CoreMidiBackend.SendMessage(FindOutput(),[(byte)(0xb0+channel-1),80,(byte)value]);return;}
+            Check(midiOutOpen(out var output,FindOutput(),UIntPtr.Zero,UIntPtr.Zero,0),"Open GP-200 MIDI");
+            try{Check(midiOutShortMsg(output,(uint)((0xb0+channel-1)|(80<<8)|(value<<16))),"Scene CC80");}
+            finally{Check(midiOutClose(output),"Close GP-200 MIDI");}
+        }
+        finally{Gate.Release();}
+    }
     static uint FindOutput()=>SelectConfiguredPort(OutputPorts(),portPreferences.Value.MidiOutputName,"output");
     internal static uint SelectConfiguredPort(IEnumerable<(uint Id,string Name)> devices,string? selected,string direction)
     {
@@ -140,6 +167,8 @@ public static class ReadOnlyMidi
     }
     static DeviceResponse Query(ReadQuery query,int slot,byte[] request,bool edit=false,IReadOnlyList<byte[]>? fragments=null,Func<IReadOnlyList<WireRecord>,bool>? match=null,bool generic=false,int timeoutMs=3000,bool integrationPacing=false)
     {
+        if(OperatingSystem.IsMacOS())return QueryCoreMidi(query,slot,request,edit,fragments,match,generic,timeoutMs,integrationPacing);
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("MIDI is supported on Windows and macOS only.");
         var received=new ConcurrentQueue<byte[]>();var callbackErrors=new ConcurrentQueue<string>();
         Callback callback=(handle,message,instance,parameter,time)=>
         {
@@ -217,6 +246,32 @@ public static class ReadOnlyMidi
         }
         return new(query,slot,Convert.ToHexString(request),frames.Select(Convert.ToHexString).ToArray(),records,payload.Length,cleanup);
     }
+    static DeviceResponse QueryCoreMidi(ReadQuery query,int slot,byte[] request,bool edit,IReadOnlyList<byte[]>? fragments,Func<IReadOnlyList<WireRecord>,bool>? match,bool generic,int timeoutMs,bool integrationPacing)
+    {
+        var sent=fragments??new[]{request};
+        var result=CoreMidiBackend.Exchange(FindInput(),FindOutput(),sent,frames=>
+            CompletedMessages(frames).Any(message=>match==null||match(Protocol.Records(Protocol.Reassemble(message)))),edit,timeoutMs,integrationPacing);
+        if(result.Error is not null)throw new IOException(result.Error);
+        byte[][] frames=result.Frames;
+        string transmitted=string.Join(UiText.T(" "),sent.Select(Convert.ToHexString));
+        if(edit)return new(query,slot,transmitted,frames.Select(Convert.ToHexString).ToArray(),[],0,result.CleanupErrors);
+        var selected=CompletedMessages(frames).LastOrDefault(message=>match==null||match(Protocol.Records(Protocol.Reassemble(message))))??throw new IOException(UiText.T("No llegó la respuesta esperada de GP-200."));
+        byte[] payload=Protocol.Reassemble(selected);
+        var records=Protocol.Records(payload);
+        if(generic)return new(query,slot,transmitted,frames.Select(Convert.ToHexString).ToArray(),records,payload.Length,result.CleanupErrors);
+        if(query==ReadQuery.Identity&&(records.Count!=1||records[0].Type!=0x2001||records[0].Value.Length!=4))throw new InvalidDataException(UiText.T("La respuesta no corresponde a identidad."));
+        if(query==ReadQuery.State&&!records.Any(r=>r.Type==0x1007))throw new InvalidDataException(UiText.T("La respuesta no contiene estado global."));
+        if(query is ReadQuery.ActivePreset or ReadQuery.SavedPreset)
+        {
+            var context=records.Where(r=>r.Type==0&&r.Value.Length==4).ToArray();
+            var general=records.Where(r=>r.Type==2&&r.Value.Length>=88).ToArray();
+            if(context.Length!=1||general.Length!=1)throw new InvalidDataException(UiText.T("Respuesta de preset ambigua."));
+            ushort mode=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(context[0].Value);
+            if(mode!=(query==ReadQuery.ActivePreset?0:1))throw new InvalidDataException(UiText.T("Contexto de preset distinto del solicitado."));
+            if(query==ReadQuery.SavedPreset&&System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(general[0].Value)!=slot)throw new InvalidDataException(UiText.T("La respuesta pertenece a otro preset guardado."));
+        }
+        return new(query,slot,Convert.ToHexString(request),frames.Select(Convert.ToHexString).ToArray(),records,payload.Length,result.CleanupErrors);
+    }
     internal static List<byte[][]> CompletedMessages(IEnumerable<byte[]> chunks)
     {
         var completed=new List<byte[][]>();var frame=new List<byte>();var pending=new List<byte[]>();int expected=0;bool inside=false;
@@ -224,11 +279,14 @@ public static class ReadOnlyMidi
         {
             if(value>=0xf8)continue; // MIDI realtime may be interleaved inside SysEx.
             if(value==0xf0){frame.Clear();frame.Add(value);inside=true;continue;}
-            if(!inside)continue;frame.Add(value);if(value!=0xf7)continue;inside=false;
+            if(!inside)continue;
+            if(frame.Count>=14+2*16383){inside=false;pending.Clear();expected=0;continue;}
+            frame.Add(value);if(value!=0xf7)continue;inside=false;
             try
             {
-                byte[] bytes=frame.ToArray();var part=Protocol.Decode(bytes);
-                if(part.Offset==0){pending.Clear();expected=0;}
+                byte[] bytes=frame.ToArray();
+                if(!Protocol.IsGpFrame(bytes)||bytes[8]!=0x12)continue;
+                var part=Protocol.Decode(bytes);
                 if(part.Offset!=expected){pending.Clear();expected=0;continue;}
                 pending.Add(bytes);expected+=part.Payload.Length;
                 if(expected==part.Total){_=Protocol.Reassemble(pending);completed.Add(pending.ToArray());pending.Clear();expected=0;}

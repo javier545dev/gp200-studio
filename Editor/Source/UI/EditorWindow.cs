@@ -7,54 +7,11 @@ using Microsoft.Win32;
 
 namespace Gp200.Replica;
 
-public sealed class LibraryEntry:System.ComponentModel.INotifyPropertyChanged
-{
-    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
-    string displayLabel="";
-    public string DisplayLabel=>displayLabel;
-    internal void RefreshDisplayLabel(){string next=ToString();if(next==displayLabel)return;displayLabel=next;PropertyChanged?.Invoke(this,new(nameof(DisplayLabel)));}
-    public required string Path {get;init;}
-    public required byte[] Original {get;set;}
-    public required PresetDocument Document {get;set;}
-    public byte[]? EditingBaseline {get;set;}
-    public Stack<byte[]> Undo {get;}=new();
-    public Stack<byte[]> Redo {get;}=new();
-    internal bool AcceptStoredSnapshot(PresetDocument stored,Catalog catalog)
-    {
-        if(LoopDraft.HasValue||PanDirty||ScenesDirty||DeviceSlot!=stored.Index||!PresetComparison.EquivalentFunctional(Document,stored,catalog))return false;
-        Original=stored.ToBytes();EditingBaseline=stored.ToBytes();return true;
-    }
-    public bool DeviceSnapshot {get;init;}
-    public int? DeviceSlot {get;init;}
-    public bool ScenesDirty {get;private set;}
-    public void MarkSceneCaptured()=>ScenesDirty=true;
-    internal (uint Original,uint Desired)? LoopDraft {get;private set;}
-    internal uint DisplayLoopWord=>LoopDraft?.Desired??Document.RoutingWord(1);
-    internal void StageEndpoint(uint desired){
-        uint original=LoopDraft?.Original??Document.RoutingWord(1);
-        LoopDraft=desired==original?null:(original,desired);
-    }
-    internal PresetDocument WorkingCopy(){
-        var copy=new PresetDocument(Document.ToBytes());
-        if(LoopDraft is {} draft)copy.SetRoutingWord(1,draft.Desired);
-        return copy;
-    }
-    internal bool PanDirty {get;set;}
-    public void ConfirmSceneStore(){ScenesDirty=false;PanDirty=false;LoopDraft=null;}
-    public void DiscardSceneChanges(){ScenesDirty=false;PanDirty=false;LoopDraft=null;}
-    public bool Dirty=>LoopDraft.HasValue||PanDirty||ScenesDirty||PresetDirty;
-    bool PresetDirty=>Undo.Count==0&&Document.ToBytes().AsSpan().SequenceEqual(DeviceSlot.HasValue?EditingBaseline??Original:Original)?false:DeviceSlot.HasValue?
-        !PresetComparison.EquivalentStoredSettings(Document,new PresetDocument(EditingBaseline??Original),SharedCatalog)||Undo.Count>0&&!PresetComparison.EquivalentFunctional(Document,new PresetDocument(EditingBaseline??Original),SharedCatalog):
-        !Document.ToBytes().SequenceEqual(Original);
-    static Catalog SharedCatalog=>CatalogRuntime.Current;
-    public string LibraryName=>DeviceSlot.HasValue?new PresetDocument(Original).Name:Document.Name;
-    public override string ToString()=>$"{BankService.Position(DeviceSlot??Document.Index)}   {LibraryName}{(Dirty?DeviceSlot.HasValue?UiText.T("  • en edición"):"  •":"")}";
-}
 
 public sealed partial class EditorWindow:Window
 {
     static readonly Brush BackgroundBrush=Brush("#10151C"),PanelBrush=Brush("#19212C"),TextBrush=Brush("#EAF0F7"),Muted=Brush("#91A1B4"),Accent=Brush("#70E0BA");
-    readonly Catalog catalog=CatalogRuntime.Current;
+    Catalog catalog=>current?.SceneFile?.Catalog??current?.PresetCatalog??CatalogRuntime.Current;
     readonly List<LibraryEntry> entries=[];
     readonly ListBox library=new();
     readonly TextBox search=new();
@@ -144,7 +101,7 @@ public sealed partial class EditorWindow:Window
     }
     void Open()
     {
-        var dialog=new OpenFileDialog{Filter=UiText.Filter("GP-200 preset (*.prst)|*.prst"),Multiselect=true};
+        var dialog=new OpenFileDialog{Filter=catalog.IsMx42?"GP-200 presets and Scenes|*.prst;*.gpscene":UiText.Filter("GP-200 preset (*.prst)|*.prst"),Multiselect=true};
         if(dialog.ShowDialog(this)!=true)return;
         var failures=new List<string>();
         foreach(string path in dialog.FileNames){try{Load(path);}catch(Exception e){failures.Add($"{Path.GetFileName(path)}: {e.Message}");}}
@@ -154,7 +111,15 @@ public sealed partial class EditorWindow:Window
     void Load(string path)
     {
         path=Path.GetFullPath(path);if(entries.Any(e=>StringComparer.OrdinalIgnoreCase.Equals(e.Path,path)))return;
-        byte[] data=File.ReadAllBytes(path);entries.Add(new(){Path=path,Original=data,Document=new(data)});
+        if(Path.GetExtension(path).Equals(".gpscene",StringComparison.OrdinalIgnoreCase))
+        {
+            var file=new LocalSceneFile(path);
+            var document=file.Document;
+            entries.Add(new(){Path=path,Original=document.ToBytes(),Document=document,SceneFile=file});
+            return;
+        }
+        byte[] data=File.ReadAllBytes(path);var preset=new PresetDocument(data);
+        entries.Add(new(){Path=path,Original=data,Document=preset,PresetCatalog=Catalog.LocalInputCatalog(preset)});
     }
     void OpenSnapshot(PresetDocument document)
     {
@@ -171,6 +136,26 @@ public sealed partial class EditorWindow:Window
         devicePanelOpen=true;try{var window=create();if(window is SettingsWindow settings){settings.PatchSettingsRequested+=()=>patchRequested=true;}if(window is SnapToneImportWindow snap)snap.CatalogRead+=catalog.UpdateSnapToneNames;window.Owner=this;window.ShowDialog();}finally{devicePanelOpen=false;}Render();
         if(patchRequested)_=OpenPatchAfterSettings();else if(autoConnect)_=TryAutoConnect();
     }
+    internal static string MissingFx(LibraryEntry entry,Catalog catalog)
+    {
+        if(entry.DeviceSlot==null||!catalog.IsMx42)return "";
+        var stored=new PresetDocument(entry.Original);
+        var missing=Enumerable.Range(0,11).Where(i=>
+        {
+            uint code=stored.GetEffect(i).Code;
+            return code>>24==0xeb&&code!=entry.Document.GetEffect(i).Code&&catalog.Fx.ByCode(code)==null;
+        });
+        return string.Join(", ",missing.Select(i=>(i+1).ToString("00")));
+    }
+    bool ConfirmFxReplacement(LibraryEntry entry)
+    {
+        string slots=MissingFx(entry,CatalogRuntime.Current);
+        if(slots.Length==0)return true;
+        string message=UiText.Language=="es"?
+            $"Falta el efecto FX Lab guardado en el bloque {slots}. Guardar ahora sustituirá su referencia por el contenido actual y puede perder las escenas anteriores. ¿Continuar?":
+            $"The saved FX Lab effect is unavailable in block {slots}. Saving now replaces its reference with the current block and may discard previous Scenes. Continue?";
+        return MessageBox.Show(this,message,"FX Lab",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+    }
     async Task SaveDevice(int? destination=null)
     {
         var entry=current;
@@ -180,6 +165,8 @@ public sealed partial class EditorWindow:Window
         try
         {
             int target=destination??entry.Document.Index;
+            if(target==entry.DeviceSlot&&!ConfirmFxReplacement(entry))return;
+            bool nativeStore=catalog.IsMx42&&target==entry.DeviceSlot&&entry.LoopDraft==null;
             var service=new BankService();var saved=await service.SaveActiveAsync(target,entry.DeviceSlot,entry.LoopDraft);
             if(target==entry.Document.Index)
             {entry.ConfirmSceneStore();entry.Original=saved.ToBytes();entry.EditingBaseline=saved.ToBytes();entry.Document=saved;live?.AcceptSnapshot(saved);}
@@ -189,7 +176,11 @@ public sealed partial class EditorWindow:Window
                 if(stored==null){stored=new LibraryEntry{Path=$"GP-200 · {BankService.Position(target)}",Original=saved.ToBytes(),Document=saved,DeviceSnapshot=true,DeviceSlot=target};entries.Add(stored);}
                 stored.Original=saved.ToBytes();stored.EditingBaseline=saved.ToBytes();stored.Document=saved;stored.Undo.Clear();stored.Redo.Clear();stored.ConfirmSceneStore();
             }
-            RefreshLibrary();Render();status.Text=UiText.T("Guardado y verificado en GP-200. ")+BankService.Position(target)+UiText.T(". Copia anterior: ")+service.LastBackupDirectory;
+            RefreshLibrary();Render();
+            string result=nativeStore
+                ?(UiText.Language=="es"?"PRST verificado. Persistencia de Scenes sin verificar hasta recargar. ":"PRST verified. Scene persistence unverified without reload. ")
+                :UiText.T("Guardado y verificado en GP-200. ");
+            status.Text=result+BankService.Position(target)+UiText.T(". Copia anterior: ")+service.LastBackupDirectory;
         }
         catch(Exception error){status.Text=error.Message;UiDialogs.Show(this,error.Message,UiText.T("Guardar GP-200"));}
         finally{liveBusy=false;IsEnabled=true;}
@@ -238,7 +229,7 @@ public sealed partial class EditorWindow:Window
                 try{stored=await new BankService().ReadAsync(entry.Document.Index);}
                 finally{DeviceMidi.OperationGate.Release();}
                 if(live==session&&liveEntry==entry&&!liveBusy&&!livePump&&pendingLive==null&&
-                    entry.AcceptStoredSnapshot(stored,catalog))
+                    entry.AcceptStoredSnapshot(stored,CatalogRuntime.Current))
                 {
                     RefreshLibrary();if(current==entry)Render();
                     status.Text=UiText.T("Guardado y verificado en GP-200.");
@@ -273,6 +264,8 @@ public sealed partial class EditorWindow:Window
         if(current==null)return;renderQueued=false;
         int tab=tabs.SelectedIndex;var doc=current.Document;title.Text=doc.Name+(current.Dirty?"  •":"");
         subtitle.Text=UiText.T($"{(current==liveEntry&&live!=null?UiText.T("EN VIVO · "):"LOCAL · ")}{doc.Index/4+1:00}-{(char)('A'+doc.Index%4)}    ·    {doc.Tempo} BPM    ·    {Path.GetFileName(current.Path)}");
+        if(current==liveEntry&&live!=null&&MissingFx(current,catalog) is {Length:>0} slots)
+            subtitle.Text+=UiText.Language=="es"?$"  ·  Falta FX Lab en {slots}":$"  ·  Missing FX Lab in {slots}";
         chain.Children.Clear();
         double available=details.ActualWidth>0?details.ActualWidth:Width-410;
         double blockWidth=Math.Max(66,(available-12*22-20)/11);
@@ -308,7 +301,7 @@ public sealed partial class EditorWindow:Window
             var modelText=new FrameworkElementFactory(typeof(TextBlock));
             modelText.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding("Name"));
             modelText.SetValue(TextBlock.TextWrappingProperty,TextWrapping.Wrap);
-            var choices=new ComboBox{Tag=$"chain-model-{module}",ItemsSource=catalog.ForEffect(module,effect.Code),ItemTemplate=new DataTemplate{VisualTree=modelText},SelectedItem=algorithm,Width=blockWidth,MinHeight=43,Margin=new Thickness(0,5,0,0),ToolTip=algorithm?.Name};
+            var choices=new ComboBox{Tag=$"chain-model-{module}",ItemsSource=catalog.ForEffect(module,effect.Code),ItemTemplate=new DataTemplate{VisualTree=modelText},SelectedValuePath=nameof(AlgorithmInfo.Code),SelectedValue=effect.Code,Width=blockWidth,MinHeight=43,Margin=new Thickness(0,5,0,0),ToolTip=algorithm?.Name};
             choices.SelectionChanged+=(_,_)=>{if(ReferenceEquals(block.Parent,chain)&&choices.SelectedItem is AlgorithmInfo choice&&current!=null){selectedModule=module;algorithmFilter="";var editable=current==liveEntry&&desiredLive!=null?desiredLive:current.Document;if(editable.GetEffect(module).Code!=choice.Code)Guard(()=>Edit(d=>d.SetAlgorithm(module,choice)));if(!sliderGesture)Render();else renderQueued=true;}};block.Children.Add(choices);chain.Children.Add(block);
         }
         if(!parallel)AddGap(chainPosition);
@@ -386,8 +379,20 @@ public sealed partial class EditorWindow:Window
     UIElement EffectPanel()
     {
         var effect=current!.Document.GetEffect(selectedModule);var algorithm=catalog.Find(selectedModule,effect.Code);
-        var p=new StackPanel();p.Children.Add(Text($"{EffectLabel(current.Document,selectedModule)} / {algorithm?.Name??UiText.T("Algoritmo desconocido")}",21,FontWeights.SemiBold));
-        if(catalog.IsMx42&&algorithm?.ParametersKnown!=true)p.Children.Add(Text("Custom: import matching parameter metadata in Settings > Device profile.",12,FontWeights.Normal,Muted));
+        var p=new StackPanel();
+        var heading=Text($"{EffectLabel(current.Document,selectedModule)} / {algorithm?.Name??UiText.T("Algoritmo desconocido")}",21,FontWeights.SemiBold);
+        if(algorithm?.IsFxLab==true)
+        {
+            var titleRow=new DockPanel();
+            var badge=Text("FX LAB",10,FontWeights.SemiBold,Accent);
+            badge.VerticalAlignment=VerticalAlignment.Center;badge.Margin=new Thickness(8,0,0,0);
+            DockPanel.SetDock(badge,Dock.Right);titleRow.Children.Add(badge);
+            heading.TextWrapping=TextWrapping.Wrap;titleRow.Children.Add(heading);p.Children.Add(titleRow);
+        }
+        else p.Children.Add(heading);
+        if(catalog.IsMx42&&algorithm?.ParametersKnown!=true)p.Children.Add(Text(effect.Code>>24==0xeb?
+            (UiText.Language=="es"?"FX Lab · Conecta la pedalera con la misma versión del efecto instalada para editarlo.":"FX Lab · Connect the pedal with the matching effect installed to edit this block."):
+            "Custom: import matching parameter metadata in Settings > Device profile.",12,FontWeights.Normal,Muted));
         if(algorithm?.IsNone==true)
         {
             var empty=ChainVisual(current.Document,selectedModule,120);empty.Margin=new Thickness(0,18,0,18);p.Children.Add(empty);
@@ -400,12 +405,15 @@ public sealed partial class EditorWindow:Window
         int module=selectedModule;
         var inputs=new TextBox[15];var visible=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};
         visible.SizeChanged+=(_,e)=>visible.Columns=e.NewSize.Width<240?1:e.NewSize.Width<360?2:3;
-        for(int i=0;i<15;i++)
+        // Render in display order while indexing values and edits by physical word.
+        foreach(int i in algorithm is {FamilyId:11,Parameters.Count:5} or {IsPeq:true} or {FamilyId:8,Ordinal:8,IsNone:false}
+            ? algorithm.Parameters.Select(p=>p.Slot).Union(Enumerable.Range(0,15))
+            : Enumerable.Range(0,15))
         {
             var parameter=algorithm?.Parameters.FirstOrDefault(x=>x.Slot==i);
-            inputs[i]=new TextBox{Text=effect.Parameters[i].ToString("R",CultureInfo.InvariantCulture),Tag=$"parameter-{i}",ToolTip=parameter==null?UiText.T("Parámetro conservado sin etiqueta"):UiText.T($"{parameter.Kind} · rango visual: {parameter.Range} {parameter.Unit}")};
+            inputs[i]=new TextBox{Text=parameter?.EditText(effect.Parameters[i])??effect.Parameters[i].ToString("R",CultureInfo.InvariantCulture),Tag=$"parameter-{i}",ToolTip=parameter==null?UiText.T("Parámetro conservado sin etiqueta"):UiText.T($"{parameter.Kind} · rango visual: {parameter.Range} {parameter.Unit}")};
             if(parameter==null)continue; // Preserve unknown values in the document without exposing internal controls.
-            var card=new StackPanel{Margin=new Thickness(4,0,4,9),IsEnabled=!(catalog.IsMx42&&current==liveEntry&&live!=null&&module==10&&i==12)};
+            var card=new StackPanel{Margin=new Thickness(4,0,4,9),IsEnabled=!(catalog.IsMx42&&current==liveEntry&&live!=null&&module==10&&i==12&&!Mx42Integration.Supports(Mx42Capability.SlotElevenParameter12))};
             var label=Text(parameter.Name,12);label.TextAlignment=TextAlignment.Center;label.Margin=new Thickness(0,0,0,2);card.Children.Add(label);
             int slot=i;
             card.ToolTip=card.IsEnabled?"Double-click to restore the default value.":"MX42 legacy USB receiver reserves this word in slot 11. Read-only control.";
@@ -429,6 +437,14 @@ public sealed partial class EditorWindow:Window
             {
                 var menu=new ComboBox{ItemsSource=parameter.Menus,DisplayMemberPath="Name",SelectedItem=parameter.Menus.FirstOrDefault(m=>m.Value==effect.Parameters[slot]),Margin=new Thickness(0,4,0,8)};
                 menu.SelectionChanged+=(_,_)=>{if(menu.SelectedItem is ParameterMenu choice)Guard(()=>Edit(d=>d.SetParameter(module,slot,choice.Value,catalog)));};card.Children.Add(menu);
+                if(algorithm is {FamilyId:8}&&algorithm.StereoSlot==slot)
+                {
+                    menu.ToolTip=UiText.Language=="es"?
+                        "L usa la entrada izquierda. L+R usa la media de ambas entradas para generar las repeticiones.":
+                        "L uses the left input. L+R averages both inputs to feed the repeats.";
+                    visible.Children.Add(card);
+                    continue;
+                }
             }
             else
             {
@@ -436,13 +452,21 @@ public sealed partial class EditorWindow:Window
                 if(float.IsFinite(effect.Parameters[i])&&high>low&&effect.Parameters[i]>=low&&effect.Parameters[i]<=high)
                 {
                     double step=parameter.Bind>=0&&parameter.Bind<15&&effect.Parameters[parameter.Bind]>0?1:Math.Max(parameter.Number("step",1),.0001f);
-                    var slider=new RotaryKnob{Tag=$"knob-{module}-{slot}",Minimum=low,Maximum=high,Value=effect.Parameters[i],TickFrequency=step,IsSnapToTickEnabled=true,Margin=new Thickness(0,0,0,1),HorizontalAlignment=HorizontalAlignment.Center,ToolTip=parameter.Name+" · "+UiText.T("Arrastra verticalmente o usa la rueda; también puedes escribir el valor.")};
-                    slider.ValueChanged+=(_,args)=>inputs[slot].Text=((float)args.NewValue).ToString("R",CultureInfo.InvariantCulture);
+                    var slider=new RotaryKnob{Tag=$"knob-{module}-{slot}",Minimum=low,Maximum=high,Value=effect.Parameters[i],TickFrequency=step,PeqWord=parameter.IsPeq?slot:null,IsSnapToTickEnabled=true,Margin=new Thickness(0,0,0,1),HorizontalAlignment=HorizontalAlignment.Center,ToolTip=parameter.Name+" · "+UiText.T("Arrastra verticalmente o usa la rueda; también puedes escribir el valor.")};
+                    slider.ValueChanged+=(_,args)=>inputs[slot].Text=parameter.EditText((float)args.NewValue);
                     AddDelayedSlider(slider,value=>Edit(d=>d.SetParameter(module,slot,(float)value,catalog)));card.Children.Add(slider);
                 }
             }
             inputs[i].Width=56;inputs[i].Height=25;inputs[i].Padding=new Thickness(4,2,4,2);inputs[i].FontSize=11;inputs[i].VerticalContentAlignment=VerticalAlignment.Center;inputs[i].HorizontalAlignment=HorizontalAlignment.Center;inputs[i].TextAlignment=TextAlignment.Center;
-            AutoText(inputs[i],()=>Edit(d=>d.SetParameter(module,slot,ParseNumber(inputs[slot].Text),catalog)));card.Children.Add(inputs[i]);inputs[i].KeyDown+=(_,args)=>{if(args.Key==System.Windows.Input.Key.Enter)Guard(()=>Edit(d=>d.SetParameter(module,slot,ParseNumber(inputs[slot].Text),catalog)));};visible.Children.Add(card);
+            AutoText(inputs[i],()=>Edit(d=>{
+                string text=inputs[slot].Text.Trim();
+                if(parameter.IsPeq&&text==parameter.EditText(effect.Parameters[slot]))return;
+                float value=parameter.IsPeq&&slot is 0 or 13&&text.Equals("OFF",StringComparison.OrdinalIgnoreCase)
+                    ?(slot==0?19:20001):ParseNumber(text);
+                d.SetParameter(module,slot,value,catalog);
+            }));card.Children.Add(inputs[i]);
+            if(!parameter.IsPeq)inputs[i].KeyDown+=(_,args)=>{if(args.Key==System.Windows.Input.Key.Enter)Guard(()=>Edit(d=>d.SetParameter(module,slot,ParseNumber(inputs[slot].Text),catalog)));};
+            visible.Children.Add(card);
         }
         p.Children.Add(visible);
         var applyParameters=Button(UiText.T("Aplicar parámetros"),()=>{var values=inputs.Select(x=>ParseNumber(x.Text)).ToArray();Edit(d=>d.SetEffect(selectedModule,d.GetEffect(selectedModule).Enabled,values));});applyParameters.Tag="apply-parameters";applyParameters.Visibility=Visibility.Collapsed;p.Children.Add(applyParameters);
@@ -515,7 +539,7 @@ public sealed partial class EditorWindow:Window
         void RefreshParameters(ushort selected)
         {
             var algorithm=module.SelectedIndex is >=0 and <11?catalog.Find(module.SelectedIndex,current!.Document.GetEffect(module.SelectedIndex).Code):null;
-            parameter.ItemsSource=(catalog.IsMx42?(algorithm?.Parameters.Select(p=>p.Slot)??Enumerable.Empty<int>()):Enumerable.Range(0,15)).Select(i=>new ComboBoxItem{Tag=(ushort)i,Content=UiText.T($"{i} · {algorithm?.Parameters.FirstOrDefault(p=>p.Slot==i)?.Name??UiText.T("Parámetro interno")}")}).ToArray();parameter.SelectedValue=selected;
+            parameter.ItemsSource=(catalog.IsMx42?(algorithm?.Parameters.Select(algorithm.AssignmentIndex)??Enumerable.Empty<int>()):Enumerable.Range(0,15)).Select(i=>new ComboBoxItem{Tag=(ushort)i,Content=UiText.T($"{i} · {algorithm?.Assignment(i)?.Name??UiText.T("Parámetro interno")}")}).ToArray();parameter.SelectedValue=selected;
         }
         RefreshParameters(assignment.Parameter);
         bool refreshing=false;
@@ -656,11 +680,24 @@ public sealed partial class EditorWindow:Window
             finally{liveBusy=false;IsEnabled=true;}return;
         }
         string baseName=current.DeviceSnapshot?string.Concat(current.Document.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c)):Path.GetFileNameWithoutExtension(current.Path);
-        var dialog=new SaveFileDialog{Filter=UiText.Filter("GP-200 preset (*.prst)|*.prst"),FileName=baseName+"-replica.prst",OverwritePrompt=true,AddExtension=true};
+        var entry=current;
+        var dialog=new SaveFileDialog{Filter=entry.SceneFile!=null?"Custom preset with Scenes|*.gpscene|PRST (without Scenes)|*.prst":UiText.Filter("GP-200 preset (*.prst)|*.prst"),FileName=baseName+"-replica",OverwritePrompt=true,AddExtension=true};
         if(dialog.ShowDialog(this)!=true)return;
-        if(File.Exists(dialog.FileName))throw new IOException(UiText.T("Elige un nombre nuevo para conservar los archivos existentes."));
-        byte[] bytes=current.Document.ToBytes();using(var stream=new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None))stream.Write(bytes);
-        status.Text=catalog.IsMx42?"MX42 current snapshot exported WITHOUT SC10/Scenes/BASE bank: "+dialog.FileName:UiText.T($"Copia exportada: {dialog.FileName}");
+        try
+        {
+            if(File.Exists(dialog.FileName))throw new IOException(UiText.T("Elige un nombre nuevo para conservar los archivos existentes."));
+            if(entry.SceneFile!=null&&dialog.FilterIndex==1)
+            {
+                if(!dialog.FileName.EndsWith(".gpscene",StringComparison.OrdinalIgnoreCase))throw new IOException("Use .gpscene for a preset with Scenes.");
+                entry.SceneFile.Export(entry.Document,dialog.FileName);
+                status.Text="Preset and Scenes exported: "+dialog.FileName;
+                return;
+            }
+            if(!dialog.FileName.EndsWith(".prst",StringComparison.OrdinalIgnoreCase))throw new IOException("Use .prst for a preset without Scenes.");
+            byte[] bytes=entry.Document.ToBytes();using(var stream=new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None))stream.Write(bytes);
+            status.Text=catalog.IsMx42?"MX42 current snapshot exported WITHOUT SC10/Scenes/BASE bank: "+dialog.FileName:UiText.T($"Copia exportada: {dialog.FileName}");
+        }
+        catch(Exception e){status.Text=e.Message;UiDialogs.Show(this,e.Message,"Export");}
     }
 }
 
