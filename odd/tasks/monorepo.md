@@ -22,3 +22,13 @@
 ## Log
 
 - **L1** user quotes above (2026-12-30).
+- **L2** T1-T2 done (2026-12-30, branch `w-mono`). `d0bc079` refactor: `songs/` -> `presets/songs/`, `test/` ->
+  `tools/test/` (git mv), package.json scripts, tool defaults (`presets/songs/ai/`), test paths. `0866081`
+  refactor(app): `app/Mac` -> `app/Studio`, `Mac.Tests` -> `Studio.Tests`, `Gp200.Studio(.Tests).csproj`, executable
+  "GP200 Studio", title `MacText.T("GP200 Studio")`, AppHostIdentity (name, `GP200 Studio.app`, `Studio/bin`) and its
+  test, InternalsVisibleTo, Gateway reference; CA1416 guard on `UnixCreateMode` (0 warnings). Namespaces and data
+  folders (GP200 Replica, GP200 Editor, GP200 Respaldos) unchanged on purpose. `f97fa28` docs (AGENTS.md x2,
+  README, Gateway README, fixtures, docs, design.json). Checks: npm test 109/109; build Studio and Gateway 0 warnings
+  0 errors; Studio.Tests 503/503, Core.Tests 26/26 (needs `app/artifacts/native-macos/libr8brain-gp200.dylib`,
+  git-ignored: copied from the old checkout, else NativeResampler fails), Ai.Tests 61/61, Gateway.Tests 206/206.
+  Remaining `editor-macos` mentions are historical (Logs, done task rows, reports, user quotes). T3 is manual.
