@@ -22,7 +22,7 @@ Branch `feat/studio-ai-area`.
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S4 | gentle-ai-worker after the header-connection worker | pending | |
+| T1 | S1-S4 | gentle-ai-worker | in progress | |
 
 ## Log
 
