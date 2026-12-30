@@ -45,13 +45,20 @@ approval or agent-mode grant, readback, undo).
   stable ids and `apply_analysis(slot, ids, overrides?)` applies only the chosen ones (same guarded flow, one dialog
   listing them).
 
+- **S7 Ask only for what you need** (user: "de esa forma si necesitamos algo puntual como el ritmo de la bateria se
+  solicita y no arroja un monton de output inncesarios"): `analyze_song(source, want?, sections?)` takes the aspects
+  to analyze (`tempo`, `key`, `sections`, `gain`, `eq`, `delay`, `reverb`, `modulation`, `width`, `drums`); the model is
+  asked only for those and the tool returns only those proposals, compact (no raw transcript, no repeated context).
+  Example: `want: ["drums"]` returns the tempo and one drum-pattern proposal only. Omitting `want` returns all. The
+  app panel offers the same filter as chips before analyzing.
+
 ## Tasks
 
 - T1 S4 (history) — smallest, uses the journal that already exists.
 - T2 S2 (setlists + rehearsal).
 - T3 S1 (song builder) — depends on scenes/drums tools.
 - T4 S3 (USB listening) — needs CoreAudio capture; verify on hardware.
-- T5 S5-S6 (song analysis + choose what to apply) — JS + C# contract, then the gateway tool.
+- T5 S5-S7 (song analysis, choose what to apply, ask only for what you need) — JS + C# contract, then the gateway tool.
 
 ## Log
 
@@ -60,3 +67,4 @@ approval or agent-mode grant, readback, undo).
 - **L3** (user, 2026-12-30): asked to expand the in-app AI integration; answer: "nada de eso es necesario teniendo el mcp" and no API key for now. Decision: AI capabilities come from the agent driving the gateway; the in-app AI panel and tools/suggest.mjs stay as they are (no new AI specs, real-API test not planned).
 - **L4** (user, 2026-12-30): "cuando hablaba de la integracion con AI era con respecto al analisis de una cancion enviada para sacar los parametros" / "usando un modelo para audio no es necesario instalaciones adicionales porque ya lo usan".
 - **L5** (user, 2026-12-30): "claro agregamos todos los parametros para que el usuario pueda elegir lo que quiera".
+- **L6** (user, 2026-12-30): "perfecto de esa forma si necesitamos algo puntual como el ritmo de la bateria se solicita y no arroja un monton de output inncesarios".
