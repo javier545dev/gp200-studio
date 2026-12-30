@@ -34,12 +34,12 @@ public sealed class McpServerTests : IDisposable
     }
 
     [Fact]
-    public async Task Tools_list_offers_exactly_the_seven_guarded_tools_and_nothing_raw()
+    public async Task Tools_list_offers_exactly_the_guarded_tools_and_nothing_raw()
     {
         var response = await Server.HandleAsync(Request(2, "tools/list"));
         var tools = response!["result"]!["tools"]!.AsArray();
         var names = tools.Select(t => (string)t!["name"]!).Order().ToArray();
-        Assert.Equal(["backup_full", "inventory", "list_slots", "pedal_status", "read_slot", "undo_last_write", "write_preset"], names);
+        Assert.Equal(["backup_full", "edit_preset", "inventory", "list_slots", "live_revert", "live_set", "pedal_status", "read_scenes", "read_slot", "reorder_chain", "undo_last_write", "write_preset", "write_scene"], names);
         foreach (var tool in tools)
         {
             Assert.Equal("object", (string?)tool!["inputSchema"]!["type"]);

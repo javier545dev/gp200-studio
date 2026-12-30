@@ -9,11 +9,16 @@ namespace Gp200.Replica.Gateway;
 
 internal sealed record JournalEntry(
     string Id, string Kind, int Slot, string Position, string BeforeName, string NewName, string Source,
-    string Status, DateTime Created, DateTime? Finished = null, string? Error = null, string? UndoOf = null, bool Undone = false);
+    string Status, DateTime Created, DateTime? Finished = null, string? Error = null, string? UndoOf = null, bool Undone = false,
+    string? Tool = null, IReadOnlyList<string>? Changes = null);
 
 internal sealed class WriteJournal(string root)
 {
     internal const string BeforeFile = "antes.prst", NewFile = "nuevo.prst", AfterFile = "despues.prst", EntryFile = "entrada.json";
+    /// <summary>The slot's Scene bank before the write (S10), and the bank the gateway wrote / read back.</summary>
+    internal const string BeforeScenesFile = "antes.gpscene", NewScenesFile = "nuevo.gpscene", AfterScenesFile = "despues.gpscene";
+    /// <summary>The preset was written and verified, but its Scene bank could not be put back (S10).</summary>
+    internal const string ScenesLost = "escenas-no-restauradas";
     internal const string Pending = "pendiente", Applied = "aplicado", Cancelled = "cancelado", Failed = "fallo", Mismatch = "verificacion-fallida";
     /// <summary>Written, but the readback itself failed: the slot may or may not hold the new preset.</summary>
     internal const string Unverified = "sin-verificar";
@@ -27,7 +32,8 @@ internal sealed class WriteJournal(string root)
     internal string Root => root;
 
     /// <summary>Creates the entry folder with the slot's current content and the incoming preset (status pendiente).</summary>
-    internal string Begin(string kind, int slot, byte[] before, byte[] incoming, string source, DateTime now, string? undoOf = null)
+    internal string Begin(string kind, int slot, byte[] before, byte[] incoming, string source, DateTime now, string? undoOf = null,
+        string? tool = null, IReadOnlyList<string>? changes = null)
     {
         string position = BankService.Position(slot);
         // A sequence number orders the entries (the local clock can go back at the DST change); the local time only
@@ -42,7 +48,8 @@ internal sealed class WriteJournal(string root)
         }
         File.WriteAllBytes(Path.Combine(folder, BeforeFile), before);
         File.WriteAllBytes(Path.Combine(folder, NewFile), incoming);
-        Save(folder, new JournalEntry(Path.GetFileName(folder), kind, slot, position, new PresetDocument(before).Name, new PresetDocument(incoming).Name, source, Pending, now, UndoOf: undoOf));
+        Save(folder, new JournalEntry(Path.GetFileName(folder), kind, slot, position, new PresetDocument(before).Name, new PresetDocument(incoming).Name, source, Pending, now, UndoOf: undoOf,
+            Tool: tool, Changes: changes is { Count: > 0 } ? changes : null));
         return folder;
     }
 
@@ -64,7 +71,7 @@ internal sealed class WriteJournal(string root)
     internal void MarkUndone(string folder) => Save(folder, Read(folder) with { Undone = true });
 
     /// <summary>Statuses whose write may have reached the pedal (cancelled, refused or pending ones never did).</summary>
-    static readonly string[] MayHaveWritten = [Applied, Writing, Unverified, Mismatch, Failed];
+    static readonly string[] MayHaveWritten = [Applied, Writing, Unverified, Mismatch, Failed, ScenesLost];
 
     /// <summary>The entry's sequence number (the 6 leading digits of its folder name), or 0 for any other name.</summary>
     static int Sequence(string folder)
