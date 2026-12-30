@@ -24,6 +24,8 @@ public sealed class ProfileAreaTests : IDisposable
         public DeviceProfileMode Mode { get; set; } = DeviceProfileMode.Auto;
         public List<DeviceProfileMode> SavedModes { get; } = [];
         public DetectedFirmware? Detected { get; set; }
+        public bool SuggestStock => false;
+        public Task SwitchToStockAsync() => Task.CompletedTask;
         public DeviceProfileMode LoadMode() => Mode;
         public void SaveMode(DeviceProfileMode mode)
         {

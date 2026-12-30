@@ -44,6 +44,7 @@ public sealed partial class EditorWindow
             ToolTip.SetTip(restartButton, Firmware.RestartMessage);
         }
         if (workspace is not null) workspace.Firmware = Firmware;
+        libraryPanel?.UpdateStockBanner();
         UpdateStatusRight();
     }
 

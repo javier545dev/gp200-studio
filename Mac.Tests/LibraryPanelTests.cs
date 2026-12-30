@@ -42,6 +42,7 @@ public sealed class LibraryPanelTests : IDisposable
         public Task ClearAsync(int slot) { if (FailWith is not null) throw FailWith; Calls.Add($"clear {slot}"); return Task.CompletedTask; }
         public Task CopyBankAsync(int source, int destination, bool move) { Calls.Add($"{(move ? "movebank" : "copybank")} {source}->{destination}"); return Task.CompletedTask; }
         public Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets) { Calls.Add($"replace {first} x{presets.Count}"); return Task.CompletedTask; }
+        public Task<PedalSlot> ReadSlotAsync(int slot) => Task.FromResult(new PedalSlot(slot, Names[slot], Names[slot].Length == 0));
     }
 
     sealed class Host(IPedalBank? pedal) : ILibraryHost
@@ -60,6 +61,10 @@ public sealed class LibraryPanelTests : IDisposable
         public Task<bool> ConfirmAsync(string message) { Confirmations.Add(message); return Task.FromResult(ConfirmAnswer); }
         public Task<int?> AskSlotAsync(string title) => Task.FromResult(SlotAnswer);
         public void Announce(string message) => Announced = message;
+        public bool SuggestStock => false;
+        public Task SwitchToStockAsync() => Task.CompletedTask;
+        public Task<DeviceBackupParts> ReadDevicePartsAsync() => Task.FromResult(new DeviceBackupParts(null, null, "fake"));
+        public Task<string?> ChooseBackupAsync(IReadOnlyList<BackupChoice> choices) => Task.FromResult<string?>(choices.Count > 0 ? choices[0].Folder : null);
     }
 
     [AvaloniaFact]

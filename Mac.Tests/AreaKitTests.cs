@@ -29,6 +29,8 @@ public sealed class AreaKitTests
         public DeviceProfileMode LoadMode() => mode;
         public void SaveMode(DeviceProfileMode value) => mode = value;
         public DetectedFirmware? Detected => null;
+        public bool SuggestStock => false;
+        public Task SwitchToStockAsync() => Task.CompletedTask;
     }
 
     static T Named<T>(Control root, string name) where T : Control =>

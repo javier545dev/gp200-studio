@@ -15,5 +15,7 @@ public sealed partial class EditorWindow
         public DeviceProfileMode LoadMode() => editor.Firmware.Store.Load();
         public void SaveMode(DeviceProfileMode mode) => editor.Firmware.Store.Save(mode);
         public DetectedFirmware? Detected => editor.live is null ? null : editor.Firmware.Detected;
+        public bool SuggestStock => editor.live is not null && editor.Firmware.SuggestStock;
+        public Task SwitchToStockAsync() => editor.SwitchToStockAsync();
     }
 }
