@@ -13,7 +13,9 @@ public sealed partial class EditorWindow
     internal void ReleasePedalLockForTest() => PedalLock.Release();
 
     /// <summary>The status text when another live process holds the pedal; null when it is free (nothing taken).</summary>
-    string? PedalBusy() => PedalLock.ForeignHolder() is { } holder ? MacText.T(PedalLock.BusyText(holder)) : null;
+    /// <summary>S16: while agent mode is on the app leaves the pedal to the agent, the same as when the gateway holds it.</summary>
+    string? PedalBusy() => agentMode is { IsOn: true } ? MacText.T(PedalLock.BusyByAgent)
+        : PedalLock.ForeignHolder() is { } holder ? MacText.T(PedalLock.BusyText(holder)) : null;
 
     /// <summary>Takes the pedal before connecting; the status text when another process holds it.</summary>
     string? AcquirePedal()

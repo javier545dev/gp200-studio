@@ -16,5 +16,7 @@ static class TestLogIsolation
         ConnectionLog.Path = LogPath;
         // agent-gateway S5: never read or delete the user's real pedal lock.
         PedalLock.DefaultPath = Path.Combine(Path.GetDirectoryName(LogPath)!, "pedal.lock");
+        // agent-gateway S16: never list the user's real agent journal.
+        AgentMode.DefaultJournal = Path.Combine(Path.GetDirectoryName(LogPath)!, "diario");
     }
 }

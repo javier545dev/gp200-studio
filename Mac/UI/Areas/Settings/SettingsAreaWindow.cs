@@ -23,20 +23,22 @@ internal interface ISettingsHost
     void SetLanguage(string language);
 }
 
-internal sealed class SettingsAreaWindow : AreaView
+internal sealed partial class SettingsAreaWindow : AreaView
 {
     internal override bool IsBusy => busy;
     internal override string BusyMessage => MacText.T("Espera a que termine la lectura o verificación en curso.");
 
     // Navigation rows (fable-review-areas.md 2.9): the device groups, the MIDI reference, a rule, then Language.
     const int DeviceGroups = 5, MidiList = 5, Rule = 6, Language = 7;
+    /// <summary>S16: Ajustes -> Agentes, after Language (only when the app offers agent mode).</summary>
+    internal const int AgentsRow = Language + 1;
 
     readonly ISettingsHost host;
     readonly ListBox nav = new() { Name = "SettingsNav" };
     readonly Grid pages = new() { Name = "SettingsPages" };
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
     readonly Button read = AreaKit.IconButton(AreaKit.ReadIcon, "", "ReadSettings");
-    readonly Control?[] page = new Control?[Language + 1];
+    readonly Control?[] page = new Control?[AgentsRow + 1];
     Control? empty;
     Button? readEmpty;
     DeviceSettings? state;
@@ -46,10 +48,11 @@ internal sealed class SettingsAreaWindow : AreaView
     /// <summary>Completes when the operation started by the last user action has finished (tests await it).</summary>
     internal Task Idle() => pending;
 
-    internal SettingsAreaWindow(ISettingsHost host)
+    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null)
         : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640, Icons.Settings)
     {
         this.host = host;
+        this.agents = agents;
         AddHeaderAction(read);
         FullBleed();
         Body = Layout();
@@ -101,6 +104,7 @@ internal sealed class SettingsAreaWindow : AreaView
             IsEnabled = false, Focusable = false, Height = 13, Padding = new Thickness(0), BorderThickness = new Thickness(0),
         });
         nav.Items.Add(new ListBoxItem { Content = MacText.T("Idioma") });
+        if (agents is not null) nav.Items.Add(new ListBoxItem { Content = MacText.T("Agentes") });
         ShowConnection();
         Render();
         nav.SelectedIndex = selected == Rule ? 0 : selected;
@@ -252,6 +256,7 @@ internal sealed class SettingsAreaWindow : AreaView
         if (state is not null) { empty = null; readEmpty = null; }
         MidiReference(Page(MidiList));
         LanguagePage(Page(Language), Card);
+        if (agents is not null) AgentsPage(Page(AgentsRow), Card);
         foreach (var rows in cards) AreaControls.Divide(rows);
         ShowConnection();
         ShowPage();
