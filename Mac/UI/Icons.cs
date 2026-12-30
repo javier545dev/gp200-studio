@@ -34,6 +34,22 @@ internal static class Icons
     internal const string Laptop = "M4 3.5h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM1.5 12.5h13";
     internal const string More = "M2.5 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M6.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M10.9 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0";
 
+    // App logo (design/app-logo/01-cable-onda.html, chosen): viewBox 24, fill only; shape in Text, accent in amber.
+    internal const string LogoShape = "M3 12A5.25 5.25 0 0 1 13.5 12L10.5 12A2.25 2.25 0 0 0 6 12Z M10.5 12A5.25 5.25 0 0 0 21 12L18 12A2.25 2.25 0 0 1 13.5 12Z M2 12.5a2.5 2.5 0 1 1 5 0a2.5 2.5 0 1 1 -5 0Z";
+    internal const string LogoAccent = "M17 11.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0Z";
+
+    /// <summary>The app logo: two filled paths (shape + amber output dot) at <paramref name="size"/> px.</summary>
+    internal static Control Logo(double size)
+    {
+        var shape = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(LogoShape), Fill = UiTheme.Text };
+        var accent = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(LogoAccent), Fill = UiTheme.Accent };
+        return new Viewbox
+        {
+            Name = "AppLogo", Width = size, Height = size, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center,
+            Child = new Canvas { Width = 24, Height = 24, Children = { shape, accent } },
+        };
+    }
+
     // Other
     internal const string SelectChevron = "M1 1l4 4 4-4";         // viewBox 10x6
     internal const string BankChevron = "M6 4l4 4-4 4";          // viewBox 16, rendered 10

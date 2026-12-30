@@ -443,4 +443,18 @@ public sealed class ShellLayoutTests
         Assert.Equal(22, window.LanguageButton.MinHeight);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void The_header_shows_the_cable_logo_right_before_the_presets_button()
+    {
+        var window = Open(1440, 900);
+        var header = Named<Control>(window, "HeaderBar");
+        var logo = Named<Control>(window, "AppLogo");
+        double Left(Control c) => c.TranslatePoint(new Point(0, 0), header)!.Value.X;
+        Assert.Equal(22, logo.Bounds.Height, 1);
+        Assert.Equal(Left(window.LibraryToggle) - 10, Left(logo) + logo.Bounds.Width, 1);
+        Assert.True(Left(logo) >= UiTheme.TrafficLightsWidth - 1, "the logo must not sit under the window buttons");
+        Assert.Equal("GP-200 Editor", Avalonia.Automation.AutomationProperties.GetName(logo));
+        window.Close();
+    }
 }

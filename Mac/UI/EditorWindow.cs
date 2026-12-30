@@ -408,6 +408,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
         var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), ClipToBounds = true };
         StyleLibraryToggle();
+        var logo = Icons.Logo(22);
+        logo.Margin = new Thickness(0, 0, 10 - preset.Spacing, 0); // 10 px to the Presets button
+        Avalonia.Automation.AutomationProperties.SetName(logo, "GP-200 Editor");
+        ToolTip.SetTip(logo, "GP-200 Editor");
+        preset.Children.Add(logo);
         preset.Children.Add(Detached(LibraryToggle));
         preset.Children.Add(new Border
         {
