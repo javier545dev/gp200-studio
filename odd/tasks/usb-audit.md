@@ -292,3 +292,4 @@ para probar la ruta nativa hay que elegir **Stock** en Perfil y reiniciar la app
     (`EditorWindow.cs:793`); la serialización depende de `DeviceMidi.OperationGate` y no se verificó en esta auditoría **[inferido]**.
 
 - **Data point (user, 2026-12-29):** pedal About shows Firmware **1.7.4**; identity reply `01 00 02 00`. The identity bytes do not encode the version literally.
+- **1.7.4 -> 1.8.2 comparison (2026-12-29, backups 22-59-59 vs 23-14-20):** 256 presets decode identical (blocks, params, names; raw diffs only in padding bytes 67/159, the 0x0f/0x08 tail records and the file checksum); IR, SnapTone, footswitch and identity identical; identity stays `01 00 02 00` on 1.8.2, so it does not encode the version. Global settings differ in 0x1007 bytes 54-56, 0x1002 bytes 6-7 and the twenty 0x000a records (not interpreted by the app; look like volatile state/uninitialized fill).
