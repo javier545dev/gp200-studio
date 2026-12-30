@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const build = fileURLToPath(new URL('../tools/build.mjs', import.meta.url));
-const importer = fileURLToPath(new URL('../tools/import.mjs', import.meta.url));
-const spec = fileURLToPath(new URL('../songs/the-1975.json', import.meta.url));
+const build = fileURLToPath(new URL('../build.mjs', import.meta.url));
+const importer = fileURLToPath(new URL('../import.mjs', import.meta.url));
+const spec = fileURLToPath(new URL('../../presets/songs/the-1975.json', import.meta.url));
 const USAGE = 'Usage: node tools/import.mjs <file.prst>... [--artist <name>]';
 
 const node = (...args) => spawnSync(process.execPath, args, { encoding: 'utf8' });

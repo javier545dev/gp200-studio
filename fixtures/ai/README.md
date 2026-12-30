@@ -7,6 +7,6 @@ Golden vectors that both implementations must satisfy:
 - `audio.json`: ffmpeg test tones -> measured features, within `tolerance`.
 - `prompts.json`: the exact prompt texts (plain, measured, YouTube section, repair, refine) and the JSON schemas sent to the models.
 
-JS: `test/contract.test.mjs` (`node --test`). C#: `editor-macos/Ai.Tests` (`dotnet test`).
+JS: `tools/test/contract.test.mjs` (`node --test`). C#: `editor-macos/Ai.Tests` (`dotnet test`).
 Regenerate only when a rule changes on purpose: `node tools/dev/make-contract.mjs`, then make
 both implementations pass again.

@@ -12,7 +12,7 @@ import { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, to
 
 const root = new URL('../../', import.meta.url);
 const template = readFileSync(new URL('tools/data/template.prst', root));
-const songs = JSON.parse(readFileSync(new URL('songs/the-1975.json', root), 'utf8')).songs;
+const songs = JSON.parse(readFileSync(new URL('presets/songs/the-1975.json', root), 'utf8')).songs;
 const base = songs[0];
 const clone = (v) => structuredClone(v);
 const outcome = (fn) => {

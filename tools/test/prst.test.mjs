@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildPreset, decodePreset, SLOT_MODULES } from '../tools/lib/prst.mjs';
+import { buildPreset, decodePreset, SLOT_MODULES } from '../lib/prst.mjs';
 
-const template = readFileSync(new URL('../tools/data/template.prst', import.meta.url));
+const template = readFileSync(new URL('../data/template.prst', import.meta.url));
 
 /** Minimal valid spec: every slot present, only AMP/CAB/VOL active. */
 function baseBlocks() {

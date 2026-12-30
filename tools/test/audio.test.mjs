@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tone } from './helpers/tone.mjs';
-import { decodeAudio, measureAudio, parseSection } from '../tools/lib/audio.mjs';
+import { decodeAudio, measureAudio, parseSection } from '../lib/audio.mjs';
 
 test('a section is parsed from m:ss-m:ss or seconds', () => {
   assert.deepEqual(parseSection('1:30-2:10'), { start: 90, end: 130 });

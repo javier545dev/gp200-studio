@@ -5,7 +5,7 @@
   "license": "GPL-3.0-or-later",
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "node tools/build.mjs songs/the-1975.json",
-    "test": "node --test \"test/*.test.mjs\""
+    "build": "node tools/build.mjs presets/songs/the-1975.json",
+    "test": "node --test \"tools/test/*.test.mjs\""
   }
 }

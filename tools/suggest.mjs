@@ -229,7 +229,7 @@ async function main() {
     if (!song) throw new Error(`AI draft still invalid after ${MAX_ATTEMPTS} attempts: ${lastError}`);
   }
 
-  const out = fixedOut ?? `songs/ai/${song.file}.json`;
+  const out = fixedOut ?? `presets/songs/ai/${song.file}.json`;
   const { notes, ...rest } = song;
   rest.source = { ...(original?.song.source ?? {}), type: 'ai-draft', provider: args.provider, model: args.model, request };
   if (original) Object.assign(rest.source, { refinedFrom: args.refine, feedback: args.request });

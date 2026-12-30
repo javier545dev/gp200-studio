@@ -12,7 +12,7 @@ Two separate git repositories live here:
 
 | Folder | Repository | What |
 |---|---|---|
-| `./` | this repo (`develop`, `main`, feature branches) | presets, `tools/`, `test/`, `docs/`, `research/`, `design/` |
+| `./` | this repo (`develop`, `main`, feature branches) | presets, `tools/` (with `tools/test/`), `docs/`, `research/`, `design/` |
 | `editor-macos/` | its own repo (ignored here), upstream Goaltoday/GP200_Custom_Editor | macOS editor app and the MCP gateway for agents (`Gateway/`) |
 
 Start with `AGENTS.md` in each repo. Feature specs and logs live in `editor-macos/odd/tasks/` and `odd/tasks/`.
@@ -30,7 +30,7 @@ adjust gain, EQ and the VOL level to your guitar and monitoring.
 Requires Node.js 22 or newer, no dependencies.
 
 ```sh
-npm run build   # node tools/build.mjs songs/the-1975.json -> presets/the-1975/
+npm run build   # node tools/build.mjs presets/songs/the-1975.json -> presets/the-1975/
 npm test        # node --test
 ```
 
@@ -55,13 +55,13 @@ ANTHROPIC_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider cla
 OPENAI_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider openai
 node tools/suggest.mjs "Robbers - The 1975" --provider prompt > prompt.txt   # paste into any chat
 node tools/suggest.mjs "Robbers - The 1975" --provider prompt --response answer.json
-node tools/suggest.mjs --refine songs/ai/robbers.json "darker, less chorus" --provider claude
-node tools/build.mjs songs/ai/<file>.json
+node tools/suggest.mjs --refine presets/songs/ai/robbers.json "darker, less chorus" --provider claude
+node tools/build.mjs presets/songs/ai/<file>.json
 ```
 
 `node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>]
 [--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]` asks a model for a
-preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never overwritten).
+preset draft and writes a one-song spec (default `presets/songs/ai/<file>.json`, never overwritten).
 
 - The prompt carries the whole effect catalog (about 41 KB, roughly 10k tokens), and the answer
   must match a JSON schema. Every draft goes through the same checks as the build (effects,
@@ -83,7 +83,7 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
   printed. `GP200_AI_ENDPOINT` replaces the provider URL for the tests and is accepted only on
   localhost. Each call is billed by the provider and times out after 3 minutes.
 - AI drafts use scenes A-D only; `on` must be `true` or `false`; an explicit `--out` that already exists is
-  refused before any request; the default `songs/ai/<file>.json` is only known after the answer,
+  refused before any request; the default `presets/songs/ai/<file>.json` is only known after the answer,
   so a clash there is refused at write time (the call is already billed).
 - Default models follow the providers' docs as of 2026-12 (`gemini-helium`, `claude-opus-5-6`,
   `gpt-6.3-astra`); use `--model` to change them.
@@ -98,7 +98,7 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
 ## Import
 
 ```sh
-node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > songs/imported.json
+node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > presets/songs/imported.json
 ```
 
 `node tools/import.mjs <file.prst>... [--artist <name>]` turns `.prst` files (for example ones

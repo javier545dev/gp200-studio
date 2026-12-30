@@ -13,11 +13,11 @@ Entry point for coding agents. Two things live here:
 |---|---|---|
 | `/` | this repo; working branch `feat/song-integration` (stacked on `feat/the-1975-presets`; `develop`, `main` exist) | presets, tools, docs, research, design |
 | `editor-macos/` | own git repo, branch `feat/macos-port`, remote `upstream` = Goaltoday/GP200_Custom_Editor; ignored here (`.gitignore: /editor-macos/`) | macOS editor + MCP gateway |
-| `songs/the-1975.json` | | song spec source for the 12 The 1975 presets |
-| `songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
+| `presets/songs/the-1975.json` | | song spec source for the 12 The 1975 presets |
+| `presets/songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
 | `presets/the-1975/` | | generated `.prst` (12 songs + `13-Dual-Chain-Demo.prst`) and `README.md` guide (block settings, scene plan) |
 | `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`); `data/effects.json`, `data/template.prst`; `dev/make-contract.mjs` |
-| `test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `suggest`, `audio`, `contract`; `helpers/tone.mjs` |
+| `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `suggest`, `audio`, `contract`; `helpers/tone.mjs` |
 | `fixtures/ai/` | | golden vectors shared by the JS tools and the C# port (`editor-macos/Ai`) |
 | `docs/` | | firmware and tone research (below) |
 | `research/` | | song tone notes, community presets; `research/raw/` is git-ignored |
@@ -30,13 +30,13 @@ Entry point for coding agents. Two things live here:
 Node.js >= 22, no dependencies.
 
 ```sh
-npm run build    # node tools/build.mjs songs/the-1975.json -> presets/the-1975/
-npm test         # node --test "test/*.test.mjs"
+npm run build    # node tools/build.mjs presets/songs/the-1975.json -> presets/the-1975/
+npm test         # node --test "tools/test/*.test.mjs"
 node tools/build.mjs <spec.json> [--out <dir>]
-node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > songs/imported.json
+node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > presets/songs/imported.json
 node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] \
   [--youtube <url>] [--audio <file>] [--section mm:ss-mm:ss] [--response <file>] [--out <spec.json>]
-node tools/suggest.mjs --refine songs/ai/<file>.json "<feedback>" --provider <p>
+node tools/suggest.mjs --refine presets/songs/ai/<file>.json "<feedback>" --provider <p>
 node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a rule changes on purpose
 ```
 
@@ -52,7 +52,7 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   is refused; `--refine` writes `<name>-rN.json`). Keys only from `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` /
   `OPENAI_API_KEY`, never written or printed. `GP200_AI_ENDPOINT` is for tests, localhost only.
   `--provider prompt` makes no network call. Drafts are `source.type: "ai-draft"`: unverified, check by ear.
-- Contract: `fixtures/ai/*.json` must stay green in both `test/contract.test.mjs` and `editor-macos/Ai.Tests`.
+- Contract: `fixtures/ai/*.json` must stay green in both `tools/test/contract.test.mjs` and `editor-macos/Ai.Tests`.
 
 ### `.prst` format notes (`tools/lib/prst.mjs`)
 

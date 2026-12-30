@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tone } from './helpers/tone.mjs';
 
-const suggest = fileURLToPath(new URL('../tools/suggest.mjs', import.meta.url));
-const build = fileURLToPath(new URL('../tools/build.mjs', import.meta.url));
-const spec = JSON.parse(readFileSync(new URL('../songs/the-1975.json', import.meta.url), 'utf8'));
+const suggest = fileURLToPath(new URL('../suggest.mjs', import.meta.url));
+const build = fileURLToPath(new URL('../build.mjs', import.meta.url));
+const spec = JSON.parse(readFileSync(new URL('../../presets/songs/the-1975.json', import.meta.url), 'utf8'));
 const KEY = 'sk-test-secret-123';
 
 /** The provider-neutral draft shape the model must return (arrays instead of free-form maps). */
@@ -350,7 +350,7 @@ test('--refine sends the current draft plus the feedback and writes a new number
 });
 
 test('--refine needs a spec with exactly one song and no new recording', async () => {
-  const many = fileURLToPath(new URL('../songs/the-1975.json', import.meta.url));
+  const many = fileURLToPath(new URL('../../presets/songs/the-1975.json', import.meta.url));
   const a = await runWith('claude', [valid], ['--refine', many, 'darker', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
   assert.equal(a.code, 1);
   assert.equal(a.requests.length, 0);

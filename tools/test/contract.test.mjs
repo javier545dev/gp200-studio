@@ -5,12 +5,12 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildSong } from '../tools/lib/song.mjs';
-import { check } from '../tools/lib/draft.mjs';
-import { decodeAudio, measureAudio, parseSection } from '../tools/lib/audio.mjs';
+import { buildSong } from '../lib/song.mjs';
+import { check } from '../lib/draft.mjs';
+import { decodeAudio, measureAudio, parseSection } from '../lib/audio.mjs';
 
-const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/ai/${name}`, import.meta.url), 'utf8'));
-const template = readFileSync(new URL('../tools/data/template.prst', import.meta.url));
+const fixture = (name) => JSON.parse(readFileSync(new URL(`../../fixtures/ai/${name}`, import.meta.url), 'utf8'));
+const template = readFileSync(new URL('../data/template.prst', import.meta.url));
 const outcome = (fn) => {
   try {
     return { ok: true, ...fn() };
@@ -54,10 +54,10 @@ for (const v of audio.cases) {
 }
 
 test('contract prompts and schemas match the JS prompt builders', async () => {
-  const { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } = await import('../tools/lib/prompt.mjs');
-  const { describeFeatures } = await import('../tools/lib/audio.mjs');
+  const { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } = await import('../lib/prompt.mjs');
+  const { describeFeatures } = await import('../lib/audio.mjs');
   const p = fixture('prompts.json');
-  const song = JSON.parse(readFileSync(new URL('../songs/the-1975.json', import.meta.url), 'utf8')).songs[0];
+  const song = JSON.parse(readFileSync(new URL('../../presets/songs/the-1975.json', import.meta.url), 'utf8')).songs[0];
   assert.equal(basePrompt(p.request, false, null), p.basePlain);
   assert.equal(basePrompt(p.request, true, describeFeatures(p.features, '0:01-0:02')), p.baseMeasured);
   assert.equal(basePrompt(p.request, true, 'Focus on 1:00-1:30 of the video.'), p.baseYoutubeSection);

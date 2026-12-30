@@ -5,10 +5,10 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodePreset } from '../tools/lib/prst.mjs';
+import { decodePreset } from '../lib/prst.mjs';
 
-const cli = fileURLToPath(new URL('../tools/build.mjs', import.meta.url));
-const spec = fileURLToPath(new URL('../songs/the-1975.json', import.meta.url));
+const cli = fileURLToPath(new URL('../build.mjs', import.meta.url));
+const spec = fileURLToPath(new URL('../../presets/songs/the-1975.json', import.meta.url));
 
 function run(...args) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
@@ -110,7 +110,7 @@ test('the guide shows each scene label verbatim', () => {
 });
 
 test('scenes that exceed the estimated SC10 memory fail and write nothing', () => {
-  const catalog = JSON.parse(readFileSync(new URL('../tools/data/effects.json', import.meta.url), 'utf8'));
+  const catalog = JSON.parse(readFileSync(new URL('../data/effects.json', import.meta.url), 'utf8'));
   const knob = (module, blockSpec, name) =>
     Object.values(catalog).find((e) => e.name === blockSpec.effect && e.modules.includes(module))?.params.find((p) => p.name.trim() === name && p.type === 'knob');
   const { res, out } = runBadScene((scenes) => {}, (song) => {
