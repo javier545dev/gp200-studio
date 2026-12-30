@@ -290,3 +290,5 @@ para probar la ruta nativa hay que elegir **Stock** en Perfil y reiniciar la app
 10. **Baja — primera consulta con timeout** tras arrancar el servidor MIDI (L5; log 20:27:06) **[hardware]**; el reintento lo cubre.
 11. **Por confirmar — lecturas concurrentes**: la lista de 256 se lee al conectar a la vez que el sondeo del activo
     (`EditorWindow.cs:793`); la serialización depende de `DeviceMidi.OperationGate` y no se verificó en esta auditoría **[inferido]**.
+
+- **Data point (user, 2026-12-29):** pedal About shows Firmware **1.7.4**; identity reply `01 00 02 00`. The identity bytes do not encode the version literally.
