@@ -79,7 +79,11 @@ sealed class FakeBank : IPedalBank
         Calls.Add($"write {first}");
         OnWrite?.Invoke();
         if (FailWrite is { } error) throw error;
-        for (int i = 0; i < presets.Count; i++) Slots[first + i] = (byte[])presets[i].Clone();
+        for (int i = 0; i < presets.Count; i++)
+        {
+            Slots[first + i] = (byte[])presets[i].Clone();
+            Stored?.Invoke(first + i);
+        }
         return Task.CompletedTask;
     }
     public Task RenameAsync(int slot, string name) => throw new InvalidOperationException("not used by the gateway");
@@ -88,15 +92,117 @@ sealed class FakeBank : IPedalBank
     public Task ClearAsync(int slot) => throw new InvalidOperationException("not used by the gateway");
     public Task CopyBankAsync(int source, int destination, bool move) => throw new InvalidOperationException("not used by the gateway");
     public bool Wrote => Calls.Any(c => c.StartsWith("write", StringComparison.Ordinal));
+    /// <summary>Runs after a slot was stored (the upstream plain write clears its Scene bank).</summary>
+    public Action<int>? Stored { get; set; }
+}
+
+/// <summary>
+/// Scene banks in memory. A plain bank write clears the slot's bank (as upstream WritePlain does); an import stores the
+/// bank and its BASE preset. Files are opaque ids, so Parse returns the bank a file was made for.
+/// </summary>
+sealed class FakeScenes(FakeLink link) : IPedalScenes
+{
+    public Dictionary<int, SceneBank> Banks { get; } = [];
+    public List<string> Calls { get; } = [];
+    public Exception? FailWrite { get; set; }
+    /// <summary>Thrown by every bank read (the export transaction failed, possibly away from the active preset).</summary>
+    public Exception? FailRead { get; set; }
+    /// <summary>What the pedal persists instead of the bank it was sent (a readback that differs).</summary>
+    public Func<SceneBankView, SceneBankView>? StoreDifferent { get; set; }
+    /// <summary>Registers a bank for <paramref name="slot"/> with this view (the human edited the Scenes on the pedal).</summary>
+    public SceneBank Replace(int slot, SceneBankView view) => Banks[slot] = Register(link.Bank.Slots[slot], view);
+    /// <summary>Runs on every bank read with the read count.</summary>
+    public Action<int>? OnRead { get; set; }
+    readonly Dictionary<string, SceneBank> files = [];
+    int reads;
+
+    internal static SceneBlockState[] State(byte[] preset)
+    {
+        var document = new PresetDocument(preset);
+        return [.. Enumerable.Range(0, 11).Select(m => document.GetEffect(m)).Select(e => new SceneBlockState(e.Enabled, (float[])e.Parameters.Clone()))];
+    }
+
+    SceneBank Register(byte[] stored, SceneBankView view)
+    {
+        var bank = new SceneBank(System.Text.Encoding.UTF8.GetBytes(Guid.NewGuid().ToString("N")), (byte[])stored.Clone(), view);
+        files[System.Text.Encoding.UTF8.GetString(bank.File)] = bank;
+        return bank;
+    }
+
+    /// <summary>A bank with <paramref name="count"/> Scenes owning <paramref name="owned"/> words, each Scene a copy of the preset.</summary>
+    public SceneBank Bank(int slot, int count, ushort[] owned)
+    {
+        byte[] stored = link.Bank.Slots[slot];
+        var bank = Register(stored, new SceneBankView(count > 0, true, 255, owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]));
+        Banks[slot] = bank;
+        return bank;
+    }
+
+    public Task<SceneBank> ReadAsync(int slot)
+    {
+        Calls.Add($"read {slot}");
+        OnRead?.Invoke(++reads);
+        if (FailRead is { } failure) throw failure;
+        return Task.FromResult(Banks.TryGetValue(slot, out var bank) ? bank : Register(link.Bank.Slots[slot], new SceneBankView(false, false, 255, new ushort[11], null, [])));
+    }
+
+    public SceneBank Parse(byte[] file) => files[System.Text.Encoding.UTF8.GetString(file)];
+
+    public SceneBank Rebase(SceneBank bank, byte[] stored)
+    {
+        Calls.Add("rebase");
+        return Register(stored, bank.View with { Active = 255, Base = State(stored) });
+    }
+
+    public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches)
+    {
+        var scenes = bank.View.Scenes.Select(s => s.Select(b => new SceneBlockState(b.Enabled, (float[])b.Values.Clone())).ToArray()).ToArray();
+        foreach (var (module, slot, value) in values) scenes[scene][module].Values[slot] = value;
+        foreach (var (module, enabled) in switches) scenes[scene][module] = scenes[scene][module] with { Enabled = enabled };
+        return Register(bank.Stored, bank.View with { Scenes = scenes });
+    }
+
+    public bool Same(SceneBank a, SceneBank b) => a.File.AsSpan().SequenceEqual(b.File);
+
+    public Task WriteAsync(int slot, SceneBank bank)
+    {
+        Calls.Add($"write {slot}");
+        if (FailWrite is { } error) throw error;
+        Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View)) : bank;
+        link.Bank.Slots[slot] = (byte[])bank.Stored.Clone();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The active preset in the pedal's memory; live edits change it, nothing is stored.</summary>
+sealed class FakeLive(FakeLink link) : IPedalLive
+{
+    byte[]? active;
+    public List<byte[]> Applied { get; } = [];
+    public Exception? Fail { get; set; }
+    /// <summary>What the pedal plays after an apply, when it differs from what was sent (a partial apply).</summary>
+    public Func<byte[], byte[]>? Readback { get; set; }
+    public byte[] Current => (byte[])(active ??= (byte[])link.Bank.Slots[link.ActiveSlot].Clone()).Clone();
+    /// <summary>The pedal loaded another preset: its memory holds the stored one again.</summary>
+    public void Reset() => active = null;
+    public Task<byte[]> ApplyAsync(byte[] candidate)
+    {
+        if (Fail is { } error) throw error;
+        Applied.Add((byte[])candidate.Clone());
+        active = Readback is { } partial ? partial((byte[])candidate.Clone()) : (byte[])candidate.Clone();
+        return Task.FromResult((byte[])active.Clone());
+    }
 }
 
 sealed class FakeSession(FakeLink link) : IPedalSession
 {
     public DetectedFirmware Detected => link.Detected;
     public Catalog Catalog => link.Catalog;
-    public int ActiveSlot => 1;
-    public string ActiveName => new PresetDocument(link.Bank.Slots[1]).Name;
+    public int ActiveSlot => link.ActiveSlot;
+    public string ActiveName => new PresetDocument(link.Bank.Slots[link.ActiveSlot]).Name;
     public IPedalBank Bank => link.Bank;
+    public IPedalScenes? Scenes => link.Scenes;
+    public IPedalLive Live => link.Live;
     public Task<DeviceBackupParts> ReadPartsAsync() => Task.FromResult(link.Parts);
     public ValueTask DisposeAsync() { link.Closed++; return ValueTask.CompletedTask; }
 }
@@ -105,6 +211,16 @@ sealed class FakeLink : IPedalLink
 {
     public bool Available { get; set; } = true;
     public FakeBank Bank { get; } = new();
+    public FakeScenes? Scenes { get; set; }
+    public FakeLive Live { get; }
+    public int ActiveSlot { get; set; } = 1;
+
+    public FakeLink()
+    {
+        Scenes = new FakeScenes(this);
+        Live = new FakeLive(this);
+        Bank.Stored = slot => Scenes?.Banks.Remove(slot);
+    }
     public DetectedFirmware Detected { get; set; } =
         DetectedFirmware.Custom(FirmwareFlags.SceneSnapshot | FirmwareFlags.PresetAdmission, 1024, true, true, 7, [1, 2, 3, 4]);
     public Catalog Catalog { get; set; } = Presets.Mx42();

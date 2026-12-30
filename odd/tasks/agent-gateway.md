@@ -74,3 +74,15 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
 - **L4** re-verification defects N1-N11 fixed (worker left them uncommitted; parent ran build + tests: Mac 481, Core 16, Ai 61, Gateway 74, then committed).
 - **L5** (user, 2026-12-30): "es posible usando el mcp modificar parametros de un preset y reordenarlo a nivel de efectos o escenas?" / "de ser posible agregamos eso como requerimiento y empezamos"
 - **L7** (user, 2026-12-30): "desde el mcp seria bueno tambien construir ritmos de drum y demas acciones que ya tenemos"
+- **L6** (worker `.worktrees/w-gwedit`, 2026-12-30): S8-S11 implemented in 3fea705 `feat(gateway): ...` (one slice,
+- **L8** T2 verification defects D1-D10 fixed (`odd/tasks/agent-gateway-t2-verify.md`) in b5c460a
+  `fix(gateway): close T2 verification defects D1-D10`: D1 `dual:false` on a serial preset only reorders (refused
+  without `order`), routing changes listed (`Send/Return 2/7 -> 11/11`); D4 every routing rewrite gated on Chain +
+  MX42 catalog (= upstream `Mx42Policy.RequireScenes`); D2 dialog warning + `scenesUnknown` when Scenes are detected
+  without the full service; D3 write_scene lists `Preset guardado: …` differences; D5 Scene-read round trips
+  documented (tool description, README), failed reads name the active preset; D6 undo warns when Scenes changed after
+  the write; D7 live_set/live_revert verify the readback (`verified`, `differences`, baseline kept on failure); D8
+  Scene readback compares Owned and Active, dialog/result say the pedal returns to BASE; D9 enabling a None block
+  refused; D10 tests `Gateway.Tests/T2DefectsTests.cs` (21, RED observed: 17 failing before the fix). Totals:
+  Gateway 129, Mac 481, Core 19, Ai 61, 0 failures; Mac and Gateway build 0 warnings. Still on-pedal checks: the
+  list in the T2 verify report.
