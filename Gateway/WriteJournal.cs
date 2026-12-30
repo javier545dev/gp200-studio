@@ -1,0 +1,108 @@
+// Our own (odd/tasks/agent-gateway.md S3-S4): every agent write gets a journal folder before the human is asked: the
+// slot as it was (antes.prst), what the agent sends (nuevo.prst), the readback (despues.prst) and entrada.json with the
+// outcome. undo_last_write restores the newest write that may have changed the slot (applied, unverified, failed
+// verification, failed mid-write, or interrupted while escribiendo) and was not undone yet. Entries are numbered in
+// order, so the newest one never depends on the local clock.
+using System.Text.Json;
+
+namespace Gp200.Replica.Gateway;
+
+internal sealed record JournalEntry(
+    string Id, string Kind, int Slot, string Position, string BeforeName, string NewName, string Source,
+    string Status, DateTime Created, DateTime? Finished = null, string? Error = null, string? UndoOf = null, bool Undone = false);
+
+internal sealed class WriteJournal(string root)
+{
+    internal const string BeforeFile = "antes.prst", NewFile = "nuevo.prst", AfterFile = "despues.prst", EntryFile = "entrada.json";
+    internal const string Pending = "pendiente", Applied = "aplicado", Cancelled = "cancelado", Failed = "fallo", Mismatch = "verificacion-fallida";
+    /// <summary>Written, but the readback itself failed: the slot may or may not hold the new preset.</summary>
+    internal const string Unverified = "sin-verificar";
+    /// <summary>The slot changed on the pedal while the human was deciding: nothing was written.</summary>
+    internal const string Changed = "posicion-cambiada";
+    /// <summary>Approved and the write started; the process ended before recording the outcome.</summary>
+    internal const string Writing = "escribiendo";
+    internal const string Write = "write", Undo = "undo";
+    static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    internal string Root => root;
+
+    /// <summary>Creates the entry folder with the slot's current content and the incoming preset (status pendiente).</summary>
+    internal string Begin(string kind, int slot, byte[] before, byte[] incoming, string source, DateTime now, string? undoOf = null)
+    {
+        string position = BankService.Position(slot);
+        // A sequence number orders the entries (the local clock can go back at the DST change); the local time only
+        // helps a person reading the folder names.
+        string folder;
+        for (int sequence = NextSequence(); ; sequence++)
+        {
+            folder = Path.Combine(root, $"{sequence:D6}-{now:yyyyMMdd-HHmmss}-{kind}-{position}");
+            if (Directory.Exists(folder)) continue;
+            Directory.CreateDirectory(folder);
+            break;
+        }
+        File.WriteAllBytes(Path.Combine(folder, BeforeFile), before);
+        File.WriteAllBytes(Path.Combine(folder, NewFile), incoming);
+        Save(folder, new JournalEntry(Path.GetFileName(folder), kind, slot, position, new PresetDocument(before).Name, new PresetDocument(incoming).Name, source, Pending, now, UndoOf: undoOf));
+        return folder;
+    }
+
+    internal static JournalEntry Read(string folder) =>
+        JsonSerializer.Deserialize<JournalEntry>(File.ReadAllText(Path.Combine(folder, EntryFile))) ?? throw new InvalidDataException(folder);
+
+    internal void Finish(string folder, string status, DateTime now, byte[]? after = null, string? error = null)
+    {
+        if (after is not null) File.WriteAllBytes(Path.Combine(folder, AfterFile), after);
+        Save(folder, Read(folder) with { Status = status, Finished = now, Error = error });
+    }
+
+    /// <summary>
+    /// Saved right before the write starts (approved, slot re-read): if the process dies mid-write the entry stays
+    /// escribiendo, which counts as may-have-written, while an entry still pendiente provably never wrote.
+    /// </summary>
+    internal void MarkWriting(string folder) => Save(folder, Read(folder) with { Status = Writing });
+
+    internal void MarkUndone(string folder) => Save(folder, Read(folder) with { Undone = true });
+
+    /// <summary>Statuses whose write may have reached the pedal (cancelled, refused or pending ones never did).</summary>
+    static readonly string[] MayHaveWritten = [Applied, Writing, Unverified, Mismatch, Failed];
+
+    /// <summary>The entry's sequence number (the 6 leading digits of its folder name), or 0 for any other name.</summary>
+    static int Sequence(string folder)
+    {
+        string name = Path.GetFileName(folder);
+        return name.Length > 6 && name[6] == '-' && int.TryParse(name.AsSpan(0, 6), System.Globalization.NumberStyles.None, null, out int n) ? n : 0;
+    }
+
+    int NextSequence() => Directory.Exists(root) ? Directory.GetDirectories(root).Select(Sequence).DefaultIfEmpty(0).Max() + 1 : 1;
+
+    /// <summary>The newest agent write that may have changed the slot and was not undone yet, or null.</summary>
+    internal string? LastUndoable()
+    {
+        if (!Directory.Exists(root)) return null;
+        foreach (string folder in Directory.GetDirectories(root).OrderByDescending(Sequence).ThenByDescending(Path.GetFileName, StringComparer.Ordinal))
+        {
+            JournalEntry entry;
+            try { entry = Read(folder); }
+            catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { continue; }
+            if (entry is { Kind: Write, Undone: false } && MayHaveWritten.Contains(entry.Status)) return folder;
+        }
+        return null;
+    }
+
+    static void Save(string folder, JournalEntry entry)
+    {
+        string path = Path.Combine(folder, EntryFile), temporary = path + ".tmp";
+        File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(entry, Indented));
+        File.Move(temporary, path, true);
+    }
+}
+
+/// <summary>Where the gateway saves: ~/Documents/GP200 Respaldos/agente (backups) and its diario (journal).</summary>
+internal sealed record GatewayPaths(string BackupRoot, string? Home = null)
+{
+    /// <summary>read_slot only writes under this folder (the user's home; tests use their temp folder).</summary>
+    internal string AllowedRoot => Home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    internal static GatewayPaths User => new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Respaldos"));
+    internal string AgentBackups => Path.Combine(BackupRoot, "agente");
+    internal string Journal => Path.Combine(AgentBackups, "diario");
+}

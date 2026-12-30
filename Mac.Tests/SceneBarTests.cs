@@ -312,7 +312,7 @@ public sealed class SceneBarTests
         Assert.Contains("+2", Texts(compact));
 
         Assert.Contains("Escena B vacía: suena igual que BASE.", Texts(EditorWindow.BuildSceneSummary(set, "B", compact: false)));
-        Assert.Empty(EditorWindow.BuildSceneSummary(set, null, compact: false).GetLogicalDescendants().OfType<Border>().Where(b => b.Classes.Contains("dchip")));
+        Assert.DoesNotContain(EditorWindow.BuildSceneSummary(set, null, compact: false).GetLogicalDescendants().OfType<Border>(), b => b.Classes.Contains("dchip"));
         Assert.Contains("BASE es el preset guardado. Elige una escena y verás qué cambia.", Texts(EditorWindow.BuildSceneSummary(set, null, compact: false)));
     }
 

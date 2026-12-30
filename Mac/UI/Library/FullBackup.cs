@@ -29,6 +29,23 @@ internal static class FullBackup
     static object Records(IEnumerable<WireRecord> records) =>
         new { records = records.Select(r => new RecordFile($"0x{r.Type:x4}", Convert.ToHexString(r.Value))).ToList() };
 
+    /// <summary>File name of one preset in a full backup ("000 01-A.prst").</summary>
+    internal static string PresetFile(int slot) => $"{slot:000} {BankService.Position(slot)}.prst";
+
+    /// <summary>
+    /// The whole full backup into an existing <paramref name="folder"/>: the 256 presets, then the parts the connected
+    /// firmware answers and the manifest (usb-fixes S5). Shared by the library panel and the agent gateway.
+    /// </summary>
+    internal static async Task WriteAllAsync(string folder, IPedalBank pedal, Func<Task<DeviceBackupParts>> readParts, DateTime made, bool beforeFirmware)
+    {
+        for (int slot = 0; slot < 256; slot++)
+            await File.WriteAllBytesAsync(Path.Combine(folder, PresetFile(slot)), await pedal.ReadAsync(slot));
+        DeviceBackupParts parts;
+        try { parts = await readParts(); }
+        catch (Exception error) when (error is not OutOfMemoryException) { parts = new(null, null, error.Message); }
+        await WritePartsAsync(folder, parts, made, beforeFirmware);
+    }
+
     internal static async Task WritePartsAsync(string folder, DeviceBackupParts parts, DateTime made, bool beforeFirmware)
     {
         var saved = new List<Part>();
