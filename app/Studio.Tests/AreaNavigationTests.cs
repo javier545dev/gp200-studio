@@ -191,7 +191,8 @@ public sealed class AreaNavigationTests
     {
         var shell = new Shell();
         var window = shell.Window;
-        string[] order = ["Mx42NamWindow", "IrWindow", "SnapToneImportWindow", "FxLabWindow", "SceneFootswitchSettings", "DrumGridWindow", "EffectsWindow", "FirmwareWindow"];
+        string[] order = ["Mx42NamWindow", "IrWindow", "SnapToneImportWindow", "FxLabWindow", "SceneFootswitchSettings", "DrumGridWindow", "EffectsWindow", "AiDraftWindow"];
+        // studio-settings-firmware.md S1: Firmware left the rail, so Cmd+9 is the next entry (IA); Perfil and Ajustes have no number.
         for (int i = 0; i < order.Length; i++)
         {
             Press(window, Key.D2 + i, KeyModifiers.Meta);

@@ -27,6 +27,14 @@ internal static class Icons
     // AI: a four-point spark with two small ones (one path, like the other rail icons).
     internal const string Ai = "M10 5c.6 4.2 1.8 5.4 6 6-4.2.6-5.4 1.8-6 6-.6-4.2-1.8-5.4-6-6 4.2-.6 5.4-1.8 6-6zM18.5 3v4M16.5 5h4M18.5 16v3.5M16.75 17.75h3.5";
 
+    // Settings menu (studio-settings-firmware.md S2): same 24 box and line style as the rail, rendered 16 px by Small.
+    // Eq: three vertical faders; Midi: a DIN socket; MidiList: a bulleted list; Language: a globe; Agent: a robot head.
+    internal const string Eq = "M6 4v4M6 12v8M12 4v9M12 17v3M18 4v2M18 10v10M4 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0M10 15a2 2 0 1 0 4 0a2 2 0 1 0-4 0M16 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
+    internal const string Midi = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M6.5 12h.01M17.5 12h.01M12 6.5h.01M8.5 8.5h.01M15.5 8.5h.01M10 17h4";
+    internal const string MidiList = "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01";
+    internal const string Language = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c2.5 2.5 3.6 5.5 3.6 9s-1.1 6.5-3.6 9c-2.5-2.5-3.6-5.5-3.6-9s1.1-6.5 3.6-9z";
+    internal const string Agent = "M7 8h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM12 8V5M10.5 5h3M9.5 13h.01M14.5 13h.01M9.5 16.5h5";
+
     // Header and library, viewBox 16 (presets toggle 16 px; library/buttons 14 px; stroke 1.5)
     internal const string PresetsToggle = "M3.5 2.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6 2.5v11";
     internal const string PresetsPane = "M3.5 2.5H6v11H3.5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z";
@@ -97,6 +105,9 @@ internal static class Icons
             IsHitTestVisible = false,
         };
     }
+
+    /// <summary>Settings menu icon: a rail icon (viewBox 24, stroke 1.6) rendered 16 px.</summary>
+    internal static Control Small(string data) => Make(data, 16, 24, 1.6);
 
     /// <summary>Rail icon: viewBox 24, 20 px, stroke 1.6.</summary>
     internal static Control Rail(string data) => Make(data, 20, 24, 1.6);

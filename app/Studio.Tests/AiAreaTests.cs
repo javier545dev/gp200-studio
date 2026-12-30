@@ -76,8 +76,9 @@ public sealed class AiAreaTests : IDisposable
         // The editing group, not the docked Perfil / Ajustes group.
         double Top(Control c) => c.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
         var perfil = rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Perfil");
-        var firmware = rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Firmware");
-        Assert.True(Top(item) > Top(firmware) - 1);
+        var effects = rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Efectos");
+        Assert.True(Top(item) > Top(effects) - 1);
+        Assert.DoesNotContain(rail.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Firmware");
         Assert.True(Top(perfil) - Top(item) > 40, "IA sits with the editing areas, apart from Perfil and Ajustes");
         window.Close();
     }

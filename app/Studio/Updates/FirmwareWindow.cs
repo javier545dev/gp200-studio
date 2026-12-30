@@ -54,6 +54,30 @@ internal sealed class FirmwareWindow : AreaView
     readonly TextBlock[] numbers = new TextBlock[4];
     readonly TextBlock[] titles = new TextBlock[4];
 
+    // Hosted inside Ajustes (studio-settings-firmware.md S1): the host's status bar replaces this view's own.
+    Action<string, bool>? forwardStatus;
+    string lastStatus = "";
+    bool lastError;
+
+    /// <summary>Same as the base status line, and the hosting page's status bar when embedded.</summary>
+    internal new void SetStatus(string text, bool error = false)
+    {
+        base.SetStatus(text, error);
+        (lastStatus, lastError) = (text, error);
+        forwardStatus?.Invoke(text, error);
+    }
+
+    /// <summary>
+    /// Embeds the assistant as a page of Ajustes: its status messages go to <paramref name="status"/> (the page's status
+    /// bar) and its own status bar hides. The guide, header and the four steps are unchanged.
+    /// </summary>
+    internal void Embed(Action<string, bool> status)
+    {
+        forwardStatus = status;
+        if (this.GetLogicalDescendants().OfType<Grid>().FirstOrDefault(g => g.Name == "AreaStatusBar")?.Parent is Control bar) bar.IsVisible = false;
+        if (lastStatus.Length > 0) status(lastStatus, lastError);
+    }
+
     /// <summary>Raised when the user turns automatic checks on (true) or off (false).</summary>
     internal event Action<bool>? AutoCheckChanged;
     bool backedUp, pageOpened, generated;

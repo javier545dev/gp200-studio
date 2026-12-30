@@ -63,8 +63,8 @@ dotnet test Gateway.Tests
   `Effects`, each `EditorWindow.<Area>.cs` + `<Area>AreaWindow.cs`; shared kit `Areas/AreaKit.cs`.
 - AI draft = rail area **IA** (`odd/tasks/studio-ai-area.md` S1; it was the header button "Preset con IA"): the view is
   `Studio/Ai/AiDraftWindow.cs` (an `AreaView`, key `AiDraftWindow`, not a `Window`), hosted by
-  `Studio/UI/Areas/Ai/EditorWindow.Ai.cs`. It sits last of the top rail group (after Firmware, before Perfil/Ajustes)
-  and has no Cmd+number shortcut, so Cmd+1..9 keep their order. "Abrir en el editor" adds the draft (`AddAiDraft`),
+  `Studio/UI/Areas/Ai/EditorWindow.Ai.cs`. It sits last of the top rail group (after Efectos, before Perfil/Ajustes)
+  and is Cmd+9 (the rail order; Perfil and Ajustes have no number). "Abrir en el editor" adds the draft (`AddAiDraft`),
   returns to the editor and renders it. Tests: `AiAreaTests`, `AiDraftWindowTests`.
 - Header (`EditorWindow.BuildHeader`, `odd/tasks/studio-header-polish.md`): left = logo, Presets, slot chip, title, save
   chip; right = connection group (pill, Conectar, Reiniciar ahora) | `HeaderSeparator` | document group (Guardar with
@@ -77,6 +77,10 @@ dotnet test Gateway.Tests
 - `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
+  It is **not** a rail area: it is the last page of Ajustes → Pedalera (after Ritmos), hosted by `SettingsAreaWindow`
+  (`FirmwareRow`, created on first visit, status messages forwarded via `FirmwareWindow.Embed`); the status-bar update
+  button opens it through `EditorWindow.OpenFirmwareAsync` (`odd/tasks/studio-settings-firmware.md`). Every Settings
+  page item has a 16 px line icon (`Icons.Small`, section titles stay text-only).
 - `Studio/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
 - UI text: `MacText.T("<Spanish>")`, Spanish -> English pair in the area catalog (layered over upstream `UiText.T`).
   Every visible string goes through it.

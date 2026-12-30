@@ -30,7 +30,10 @@ internal sealed partial class SettingsAreaWindow : AreaView
 
     // Navigation rows (studio-ai-area.md S2): the «Pedalera» title and its pages, then the «App» title and its pages.
     // Titles are rows too (disabled), so the row index doubles as the page index.
-    const int PedalTitle = 0, General = 1, External = 2, GlobalEq = 3, Midi = 4, MidiList = 5, Drum = 6, AppTitle = 7, Language = 8;
+    // studio-settings-firmware.md S1: the firmware assistant is the last page of «Pedalera», after Ritmos.
+    const int PedalTitle = 0, General = 1, External = 2, GlobalEq = 3, Midi = 4, MidiList = 5, Drum = 6, FirmwarePage = 7, AppTitle = 8, Language = 9;
+    /// <summary>Row (and page) of the firmware assistant.</summary>
+    internal const int FirmwareRow = FirmwarePage;
     /// <summary>S16: Ajustes -> Agentes, after Language (only when the app offers agent mode).</summary>
     internal const int AgentsRow = Language + 1;
 
@@ -40,6 +43,11 @@ internal sealed partial class SettingsAreaWindow : AreaView
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
     readonly Button read = AreaKit.IconButton(AreaKit.ReadIcon, "", "ReadSettings");
     readonly Control?[] page = new Control?[AgentsRow + 1];
+    // The firmware assistant is created the first time its page is shown (it checks the releases when it opens) and
+    // kept while the pages are rebuilt; a language change drops it so it is rebuilt in the new language.
+    readonly Func<FirmwareWindow>? firmwareFactory;
+    FirmwareWindow? firmwareView;
+    Border? firmwareHost;
     Control? empty;
     Button? readEmpty;
     DeviceSettings? state;
@@ -49,11 +57,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
     /// <summary>Completes when the operation started by the last user action has finished (tests await it).</summary>
     internal Task Idle() => pending;
 
-    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null)
+    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null, Func<FirmwareWindow>? firmware = null)
         : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640, Icons.Settings)
     {
         this.host = host;
         this.agents = agents;
+        firmwareFactory = firmware;
         AddHeaderAction(read);
         FullBleed();
         Body = Layout();
@@ -97,15 +106,31 @@ internal sealed partial class SettingsAreaWindow : AreaView
         Avalonia.Automation.AutomationProperties.SetName(read, MacText.T("Leer GP-200"));
         int selected = nav.SelectedIndex < 0 ? General : nav.SelectedIndex;
         nav.Items.Clear();
+        firmwareView = null;
         nav.Items.Add(SectionTitle(MacText.T("Pedalera")));
-        string[] labels = ["General", MacText.T("EXP / Footswitch externo"), MacText.T("EQ global"), "MIDI", MacText.T("Lista MIDI"), MacText.T("Ritmos")];
-        foreach (var text in labels) nav.Items.Add(new ListBoxItem { Content = text });
+        (string Icon, string Label)[] pedal =
+        [
+            (Icons.Settings, "General"), (Icons.Footswitch, MacText.T("EXP / Footswitch externo")), (Icons.Eq, MacText.T("EQ global")),
+            (Icons.Midi, "MIDI"), (Icons.MidiList, MacText.T("Lista MIDI")), (Icons.Drums, MacText.T("Ritmos")), (Icons.Firmware, "Firmware"),
+        ];
+        foreach (var (icon, text) in pedal) nav.Items.Add(NavItem(icon, text));
         nav.Items.Add(SectionTitle(MacText.T("App")));
-        nav.Items.Add(new ListBoxItem { Content = MacText.T("Idioma") });
-        if (agents is not null) nav.Items.Add(new ListBoxItem { Content = MacText.T("Agentes") });
+        nav.Items.Add(NavItem(Icons.Language, MacText.T("Idioma")));
+        if (agents is not null) nav.Items.Add(NavItem(Icons.Agent, MacText.T("Agentes")));
         ShowConnection();
         Render();
         nav.SelectedIndex = selected is PedalTitle or AppTitle ? selected + 1 : selected;
+    }
+
+    /// <summary>A page row (studio-settings-firmware.md S2): a 16 px line icon, then the label; the icon follows the row's foreground.</summary>
+    static ListBoxItem NavItem(string icon, string label)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        row.Children.Add(Icons.Small(icon));
+        row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        var item = new ListBoxItem { Content = row };
+        Avalonia.Automation.AutomationProperties.SetName(item, label); // the icon row has no text of its own for screen readers
+        return item;
     }
 
     /// <summary>A section title row: the small capital caption, neither selectable nor focusable.</summary>
@@ -126,10 +151,23 @@ internal sealed partial class SettingsAreaWindow : AreaView
     {
         int selected = nav.SelectedIndex;
         if (selected is PedalTitle or AppTitle) { nav.SelectedIndex = selected + 1; return; }
+        if (selected == FirmwarePage) EnsureFirmware();
         bool unread = state is null && selected is >= General and <= Drum && selected != MidiList;
         if (empty is not null) empty.IsVisible = unread;
         for (int i = 0; i < page.Length; i++)
             if (page[i] is { } p) p.IsVisible = i == selected && !unread;
+    }
+
+    /// <summary>Opens the firmware page (the update button and the other entry points that used to open the Firmware area).</summary>
+    internal void ShowFirmware() => nav.SelectedIndex = FirmwarePage;
+
+    /// <summary>Builds the assistant on first use; it only guides, so nothing here touches the pedal.</summary>
+    void EnsureFirmware()
+    {
+        if (firmwareView is not null || firmwareFactory is null || firmwareHost is null) return;
+        firmwareView = firmwareFactory();
+        firmwareView.Embed(Say);
+        firmwareHost.Child = firmwareView;
     }
 
     async Task Work(Func<Task<string>> action)
@@ -198,6 +236,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
 
     void Render()
     {
+        if (firmwareHost is not null) firmwareHost.Child = null; // a view has one parent: free it before the pages are rebuilt
         pages.Children.Clear();
         Array.Clear(page);
         var cards = new List<StackPanel>();
@@ -260,6 +299,9 @@ internal sealed partial class SettingsAreaWindow : AreaView
         }
         if (state is not null) { empty = null; readEmpty = null; }
         MidiReference(Page(MidiList));
+        firmwareHost = new Border { Name = "SettingsFirmwarePage", Child = firmwareView };
+        page[FirmwarePage] = firmwareHost;
+        pages.Children.Add(firmwareHost);
         LanguagePage(Page(Language), Card);
         if (agents is not null) AgentsPage(Page(AgentsRow), Card);
         foreach (var rows in cards) AreaControls.Divide(rows);

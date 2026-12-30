@@ -295,21 +295,21 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     // Fable review R6: the artboard's order, all stacked from the top; a rule follows Editor, FX Lab and Batería.
-    // Firmware is not in the artboard: it closes the last group, right under "Efectos" (odd/tasks/effects-area.md S1).
+    // Firmware left the rail (odd/tasks/studio-settings-firmware.md S1): it is the last page of Ajustes -> Pedalera.
     static readonly (string Label, string Icon, string? Window)[] Areas =
     [
         ("Editor", Icons.Editor, null), ("NAM", Icons.Nam, "Mx42NamWindow"), ("IR", Icons.Ir, "IrWindow"), ("SnapTone", Icons.SnapTone, "SnapToneImportWindow"),
         ("FX Lab", Icons.FxLab, "FxLabWindow"), ("Footswitch", Icons.Footswitch, "SceneFootswitchSettings"), ("Batería", Icons.Drums, "DrumGridWindow"),
-        ("Efectos", Icons.Effects, EffectsAreaWindow.WindowKey), ("Firmware", Icons.Firmware, FirmwareArea),
+        ("Efectos", Icons.Effects, EffectsAreaWindow.WindowKey),
         // odd/tasks/studio-ai-area.md S1: the AI draft is an area (it was the header button "Preset con IA"). It closes the
         // editing group without taking a Cmd+number: Cmd+1..9 keep the order they had.
         ("IA", Icons.Ai, AiDraftWindow.WindowKey),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
-        ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, "SettingsWindow"),
+        ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, SettingsArea),
     ];
     static readonly HashSet<string> BottomAreas = ["Perfil", "Ajustes"];
     static readonly HashSet<string> RuleAfter = ["Editor", "FX Lab", "Batería"];
-    const string FirmwareArea = "FirmwareWindow";
+    const string SettingsArea = "SettingsWindow";
 
     Control BuildRail()
     {
@@ -808,7 +808,16 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     UpdateNotice? notice;
     UpdateChecker Updates => updates ??= new UpdateChecker();
 
-    void OpenFirmware() => _ = NavigateAsync(FirmwareArea);
+    void OpenFirmware() => _ = OpenFirmwareAsync();
+
+    /// <summary>Shows Ajustes on its Firmware page: the one place the install assistant lives (studio-settings-firmware.md S1).</summary>
+    internal async Task<bool> OpenFirmwareAsync()
+    {
+        if (!await NavigateAsync(SettingsArea)) return false;
+        (activeArea as SettingsAreaWindow)?.ShowFirmware();
+        return true;
+    }
+    internal UpdateChecker UpdateCheckerForTest { set => updates = value; }
 
     FirmwareWindow CreateFirmwareArea()
     {
@@ -2042,10 +2051,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case "FxLabWindow": CreateFxLabArea(ref view); break;
             case "SceneFootswitchSettings": CreateFootswitchArea(ref view); break;
             case "DrumGridWindow": CreateDrumArea(ref view); break;
-            case "SettingsWindow": CreateSettingsArea(ref view); break;
+            case SettingsArea: CreateSettingsArea(ref view); break;
             case "DeviceProfilePanel": CreateProfileArea(ref view); break;
             case EffectsAreaWindow.WindowKey: CreateEffectsArea(ref view); break;
-            case FirmwareArea: view = CreateFirmwareArea(); break;
             case AiDraftWindow.WindowKey: CreateAiArea(ref view); break;
         }
         return view;

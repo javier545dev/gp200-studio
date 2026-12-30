@@ -10,7 +10,7 @@ public sealed partial class EditorWindow
     /// <summary>Tests keep the language choice out of the user's real preferences file.</summary>
     internal bool PersistLanguageChoice { get; set; } = true;
 
-    partial void CreateSettingsArea(ref AreaView? view) => view = new SettingsAreaWindow(new SettingsAreaHost(this), new AgentModeHost(this));
+    partial void CreateSettingsArea(ref AreaView? view) => view = new SettingsAreaWindow(new SettingsAreaHost(this), new AgentModeHost(this), CreateFirmwareArea);
 
     /// <summary>Production host: the upstream settings service over the session this window holds.</summary>
     sealed class SettingsAreaHost(EditorWindow editor) : ISettingsHost
