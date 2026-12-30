@@ -41,11 +41,24 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
 - **S11** `live_set(changes)`: apply parameter changes to the active preset without saving (to audition), with no
   approval needed because nothing persists; `live_revert` restores the read state.
 
+- **S12** Drums (Custom DrumLive/DrumBank/DrumLength): `read_drums` (current pattern bank, styles, BPM, length),
+  `build_drum_pattern(steps per instrument, bpm, length, name)` producing a pattern in the format the app's drum
+  grid uses, `audition_drums` (play live without saving) and `save_drum_pattern(slot)` with the guarded flow.
+- **S13** Library actions already in the app: `rename_preset`, `swap_presets` / `move_preset` (bank operations),
+  each with the guarded flow (journal of every touched slot, approval dialog, readback) and undo.
+- **S14** Resources already in the app: `upload_ir(slot, wav)` and `upload_snaptone(slot, file)` into free or chosen
+  slots (inventory before/after, approval, readback of the catalog), never overwriting an occupied slot without the
+  dialog saying so.
+- **S15** Device settings already in the app: `read_footswitch` / `set_footswitch` (TAP/HOLD assignments, mode,
+  template) and `read_settings` / `set_setting` (global settings the app edits), guarded, with backup of the
+  previous values. FX Lab install and firmware stay out of the gateway.
+
 ## Tasks
 
 - T1 S1-S7 (worker `.worktrees/w-gateway`). Risk: item 1 (writes to the pedal), item 4 (lock/concurrency).
 
 - T2 S8-S11 (worker `.worktrees/w-gwedit`). Risk: item 1 (persistent writes, scene bank).
+- T3 S12-S15 after T2 merges (same files). Risk: item 1.
 
 ## Log
 
@@ -60,3 +73,4 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   tests). Optional short lease (D8) not done. Still to confirm on the real pedal: the list in the verify report.
 - **L4** re-verification defects N1-N11 fixed (worker left them uncommitted; parent ran build + tests: Mac 481, Core 16, Ai 61, Gateway 74, then committed).
 - **L5** (user, 2026-12-30): "es posible usando el mcp modificar parametros de un preset y reordenarlo a nivel de efectos o escenas?" / "de ser posible agregamos eso como requerimiento y empezamos"
+- **L7** (user, 2026-12-30): "desde el mcp seria bueno tambien construir ritmos de drum y demas acciones que ya tenemos"
