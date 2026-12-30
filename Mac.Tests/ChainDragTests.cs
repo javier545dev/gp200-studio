@@ -18,7 +18,10 @@ public sealed class ChainDragTests
         public void MoveToGroup(byte module, int group, int rank) => Calls.Add($"group {module}->{group}:{rank}");
         public void MoveEndpoint(bool send, int group, int position) => Calls.Add($"{(send ? "send" : "return")} {group}:{position}");
         public void Announce(string message) => LastMessage = message;
-        public void SetDual(bool on) => Calls.Add($"dual {on}");
+        public string? DualUnavailable { get; set; }
+        string? IFlowActions.DualUnavailableReason => DualUnavailable;
+        public int DualToggles { get; private set; }
+        public void SetDual(bool on) { DualToggles++; Calls.Add($"dual {on}"); }
     }
 
     static readonly byte[] All = Enumerable.Range(0, 11).Select(i => (byte)i).ToArray();
@@ -149,5 +152,23 @@ public sealed class ChainDragTests
         dual.ToggleDual();
         Assert.Equal(["dual False"], dualActions.Calls);
         dualHost.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_dual_chain_switch_is_disabled_with_its_reason_when_the_pedal_cannot_route_it_live()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var actions = new Recorder { DualUnavailable = "Esta pedalera no permite cambiar la cadena doble en vivo." };
+        var tiles = Enumerable.Range(0, 11).Select(m => (new ChainBlock((byte)m, PresetDocument.Modules[m], false, true), ""));
+        var flow = new SignalFlowView(tiles, new FlowRouting(All, [], [], [], false, 50, 0, false, null), actions);
+        var host = new Window { Width = 1800, Height = 700, Content = flow };
+        host.Show();
+        var sw = host.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "DualSwitch");
+        Assert.False(sw.IsEnabled);
+        Assert.Equal("Esta pedalera no permite cambiar la cadena doble en vivo.", ToolTip.GetTip(sw));
+        flow.ToggleDual();
+        Assert.Equal(0, actions.DualToggles);
+        Assert.Equal("Esta pedalera no permite cambiar la cadena doble en vivo.", actions.LastMessage);
+        host.Close();
     }
 }

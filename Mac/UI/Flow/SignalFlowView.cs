@@ -66,6 +66,8 @@ internal interface IFlowActions
     void Announce(string message);
     /// <summary>The "Cadena doble" switch: turn Dual Chain routing on or off. The editor implements it; the default does nothing.</summary>
     void SetDual(bool on) { }
+    /// <summary>Why Dual Chain cannot be switched now (live pedal without the capability), or null when it can.</summary>
+    string? DualUnavailableReason => null;
 }
 
 /// <summary>
@@ -319,7 +321,11 @@ internal sealed class SignalFlowView : Grid
 
     /// <summary>The "Cadena doble" switch shows the current routing; flipping it asks the editor to change it.</summary>
     internal bool DualSwitchOn => routing.Dual;
-    internal void ToggleDual() => actions?.SetDual(!routing.Dual);
+    internal void ToggleDual()
+    {
+        if (actions?.DualUnavailableReason is { } reason) { actions.Announce(reason); return; }
+        actions?.SetDual(!routing.Dual);
+    }
     internal IReadOnlyList<string> LegendItems => legend;
 
     // ---------- header and legend (artboard .flow-h and .flow-f) ----------
@@ -389,7 +395,11 @@ internal sealed class SignalFlowView : Grid
         dualSwitch.Cursor = new Cursor(StandardCursorType.Hand);
         dualSwitch.VerticalAlignment = VerticalAlignment.Center;
         Avalonia.Automation.AutomationProperties.SetName(dualSwitch, MacText.T("Cadena doble"));
-        ToolTip.SetTip(dualSwitch, MacText.T("Cadena doble: divide la señal en las ramas A y B y las mezcla"));
+        string? unavailable = actions?.DualUnavailableReason;
+        ToolTip.SetTip(dualSwitch, unavailable ?? MacText.T("Cadena doble: divide la señal en las ramas A y B y las mezcla"));
+        dualSwitch.IsEnabled = unavailable is null;
+        dualSwitch.Opacity = unavailable is null ? 1 : 0.45;
+        if (unavailable is not null) dualSwitch.Cursor = Cursor.Default;
         dualSwitch.PointerPressed += (_, args) =>
         {
             if (!args.GetCurrentPoint(dualSwitch).Properties.IsLeftButtonPressed) return;

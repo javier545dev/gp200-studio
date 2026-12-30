@@ -5,6 +5,7 @@ internal static partial class MacText
     // Signal flow (Mac/UI/Flow, block tiles in Mac/UI/WorkspaceControls.cs).
     static readonly Dictionary<string, string> CatalogFlow = new()
     {
+        ["Esta pedalera no permite cambiar la cadena doble en vivo. Desconéctate para editar el archivo del preset."] = "This pedal cannot switch Dual Chain live. Disconnect to edit the preset file.",
         ["Niveles E/S: sin audio USB"] = "I/O levels: no USB audio",
         ["Niveles E/S: audio USB de la GP-200"] = "I/O levels: GP-200 USB audio",
         ["Los niveles llegan por el audio USB de la GP-200, no por MIDI."] = "Levels come from the GP-200's USB audio, not from MIDI.",

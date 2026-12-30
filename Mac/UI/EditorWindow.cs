@@ -1363,6 +1363,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     readonly Dictionary<LibraryEntry, int> nativeChainModes = [];
 
     /// <summary>The flow's "Cadena doble" switch: upstream ChainControls' enable-chain behaviour.</summary>
+    // Live: the pedal must route CHAIN words itself (Custom capability); offline the preset file can still be edited.
+    string? IFlowActions.DualUnavailableReason =>
+        live is not null && !Mx42Integration.Supports(Mx42Capability.Chain)
+            ? MacText.T("Esta pedalera no permite cambiar la cadena doble en vivo. Desconéctate para editar el archivo del preset.")
+            : null;
+
     void IFlowActions.SetDual(bool on) => Guard(() =>
     {
         if (current is null) return;
