@@ -41,7 +41,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
     readonly ListBox nav = new() { Name = "SettingsNav" };
     readonly Grid pages = new() { Name = "SettingsPages" };
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
-    readonly Button read = AreaKit.IconButton(AreaKit.ReadIcon, "", "ReadSettings");
+    readonly Button read = AreaKit.ReloadButton("ReadSettings");
     readonly Control?[] page = new Control?[AgentsRow + 1];
     // The firmware assistant is created the first time its page is shown (it checks the releases when it opens) and
     // kept while the pages are rebuilt; a language change drops it so it is rebuilt in the new language.
@@ -58,7 +58,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
     internal Task Idle() => pending;
 
     internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null, Func<FirmwareWindow>? firmware = null)
-        : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640, Icons.Settings)
+        : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640)
     {
         this.host = host;
         this.agents = agents;
@@ -102,8 +102,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
         Title = MacText.T("GP-200 · Ajustes"); // window list name; the header shows the short title
         if (this.GetLogicalDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "AreaTitle") is { } heading) heading.Text = MacText.T("Ajustes");
         SetSubtitle(MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."));
-        if (read.Content is StackPanel content && content.Children.OfType<TextBlock>().FirstOrDefault() is { } label) label.Text = MacText.T("Leer GP-200");
-        Avalonia.Automation.AutomationProperties.SetName(read, MacText.T("Leer GP-200"));
+        AreaKit.RelabelReload(read);
         int selected = nav.SelectedIndex < 0 ? General : nav.SelectedIndex;
         nav.Items.Clear();
         firmwareView = null;
@@ -136,13 +135,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
     /// <summary>A section title row: the small capital caption, neither selectable nor focusable.</summary>
     static ListBoxItem SectionTitle(string text) => new()
     {
-        Content = AreaKit.SectionLabel(text), IsEnabled = false, Focusable = false, Height = 28,
-        Padding = new Thickness(12, 8, 12, 0), VerticalContentAlignment = VerticalAlignment.Bottom,
+        Content = AreaKit.SectionLabel(text), IsEnabled = false, Focusable = false, Height = 36, // 4-pt scale: 12 above (sections stay apart), 8 below the caption
+        Padding = new Thickness(12, 12, 12, 8), VerticalContentAlignment = VerticalAlignment.Bottom,
     };
 
     void ShowConnection()
     {
-        SetConnection(host.Connected);
         if (readEmpty is not null) readEmpty.IsEnabled = host.Connected && !busy;
     }
 

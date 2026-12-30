@@ -69,7 +69,7 @@ internal sealed class NamWindow : AreaView
     internal Task Idle() => pending;
 
     internal NamWindow(INamHost host)
-        : base("NAM", MacText.T("32 posiciones de modelo en la pedalera"), 580, 500, Icons.Nam)
+        : base("NAM", MacText.T("32 posiciones de modelo en la pedalera"), 580, 500)
     {
         this.host = host;
         Title = MacText.T("Cargar NAM"); // window list name; the header shows the short title
@@ -104,7 +104,6 @@ internal sealed class NamWindow : AreaView
         ScrollBody(AreaKit.Stack(AreaKit.Section(MacText.T("Modelo"), model), AreaKit.Section(MacText.T("Destino"), target)));
         SetFooter(rename, load);
         UseStatus(status);
-        SetConnection(host.Connected);
 
         destination.SelectionChanged += (_, _) => { UpdateLoad(); ShowAvailability(); };
         file.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) UpdateLoad(); };

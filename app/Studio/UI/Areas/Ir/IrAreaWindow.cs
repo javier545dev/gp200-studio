@@ -58,7 +58,7 @@ internal sealed class IrAreaWindow : AreaView
     internal Task Idle() => pending;
 
     internal IrAreaWindow(IIrHost host)
-        : base("IR", MacText.T("20 slots de usuario · 1024 muestras"), 760, 540, Icons.Ir)
+        : base("IR", MacText.T("20 slots de usuario · 1024 muestras"), 760, 540)
     {
         this.host = host;
         Title = MacText.T("GP-200 · Banco User IR"); // window list name; the header shows the short title
@@ -68,7 +68,6 @@ internal sealed class IrAreaWindow : AreaView
         read = Action(AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer banco"), "IrRead"), Refresh, write: false);
         emptyRead = AreaKit.Primary(Action(AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer banco"), "IrReadEmpty"), Refresh, write: false));
         AddHeaderAction(read);
-        SetConnection(host.Connected);
         rename = Action(new Button { Name = "IrRename", Content = MacText.T("Renombrar") }, Rename, write: true);
         import = AreaKit.Primary(Action(new Button { Name = "IrImport", Content = MacText.T("Importar WAV…") }, Import, write: true));
         delete = AreaKit.DangerText(Action(new Button { Name = "IrDelete", Content = MacText.T("Eliminar contenido del slot…") }, Delete, write: true));

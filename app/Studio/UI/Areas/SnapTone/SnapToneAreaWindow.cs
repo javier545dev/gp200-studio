@@ -64,7 +64,7 @@ internal sealed class SnapToneAreaWindow : AreaView
     internal Task Idle() => pending;
 
     internal SnapToneAreaWindow(ISnapToneHost host)
-        : base("SnapTone", MacText.T("Convierte un NAM a CLO y cárgalo en un slot"), 860, 520, Icons.SnapTone)
+        : base("SnapTone", MacText.T("Convierte un NAM a CLO y cárgalo en un slot"), 860, 520)
     {
         this.host = host;
         Title = MacText.T("Cargar SnapTone"); // window list name; the header shows the short title
@@ -80,7 +80,6 @@ internal sealed class SnapToneAreaWindow : AreaView
         var read = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer slots"), "SnapToneRead");
         Register(read, Refresh);
         AddHeaderAction(read);
-        SetConnection(host.Connected);
 
         // Left column. SOURCE: the NAM or CLO file.
         ((TextBlock)converterNote.Child!).Name = "SnapToneConverterNote";

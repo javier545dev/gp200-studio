@@ -64,9 +64,9 @@ public sealed class AreaKitTests
         // The window's status text lives in the status bar at the bottom.
         var bar = Named<Grid>(window, "AreaStatusBar");
         Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "ProfileStatus");
-        // The main action is the amber primary button; the pedal state is a chip in the header.
+        // The main action is the amber primary button; the pedal state is shown only by the main header's connect button.
         Assert.Contains("primary", Named<Button>(window, "SaveProfile").Classes);
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         window.Close();
     }
 
@@ -83,21 +83,18 @@ public sealed class AreaKitTests
         window.Close();
     }
 
-    // K1.1, K1.4-K1.6: header 56 high; columns 12 px inset (no traffic lights: the view sits under the main header), icon, names, right cluster; title 19/22/700/.1; subtitle tx2.
+    // K1.1, K1.4-K1.6: header 56 high; columns 12 px inset (no traffic lights: the view sits under the main header), names, right cluster; title 19/22/700/.1; subtitle tx2.
+    // studio-area-header-cleanup.md S1: no area icon (the rail already shows it), even when the caller still passes one.
     [AvaloniaFact]
-    public void The_header_is_56_high_with_the_area_icon_a_19px_title_and_a_tx2_subtitle()
+    public void The_header_is_56_high_with_no_area_icon_a_19px_title_and_a_tx2_subtitle()
     {
         var window = Open(icon: Icons.Profile);
         Assert.Equal(UiTheme.HeaderHeight, AreaView.HeaderHeight);
         var header = Named<Grid>(window, "AreaHeader");
         Assert.Equal(56, header.Bounds.Height);
-        Assert.Equal("12,Auto,1*,Auto", string.Join(",", header.ColumnDefinitions.Select(c => c.Width.ToString())));
-        var icon = Named<Viewbox>(window, "AreaIcon");
-        Assert.Equal(1, Grid.GetColumn(icon));
-        Assert.Equal(20, icon.Width);
-        Assert.Equal(20, icon.Height);
-        Assert.Equal(new Thickness(4, 0, 10, 0), icon.Margin);
-        Assert.Same(UiTheme.Text2, icon.GetVisualDescendants().OfType<Path>().Single().Stroke);
+        Assert.Equal("12,1*,Auto", string.Join(",", header.ColumnDefinitions.Select(c => c.Width.ToString())));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
+        Assert.Empty(header.GetLogicalDescendants().OfType<Viewbox>());
         var title = Named<TextBlock>(window, "AreaTitle");
         Assert.Equal(19, title.FontSize);
         Assert.Equal(22, title.LineHeight);
@@ -109,71 +106,32 @@ public sealed class AreaKitTests
         // Title and subtitle block is vertically centred in the 56 px header.
         var names = BoundsIn((Visual)title.Parent!, header);
         Assert.Equal(28, names.Y + names.Height / 2, 1);
+        // The title starts at the same inset with or without an icon argument.
+        Assert.Equal(1, Grid.GetColumn((Control)title.Parent!));
+        Assert.Equal(new Thickness(4, 0, 12, 0), ((Control)title.Parent!).Margin);
+        window.Close();
+        window = Open();
+        Assert.Equal(3, Named<Grid>(window, "AreaHeader").ColumnDefinitions.Count);
         window.Close();
     }
 
+    // studio-area-header-cleanup.md S2: the main header's connect button is the only connection indicator; the area header
+    // has no chip, and the header buttons are the only thing in its right cluster.
     [AvaloniaFact]
-    public void Without_an_icon_the_header_keeps_the_same_columns()
-    {
-        var window = Open();
-        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
-        Assert.Equal(4, Named<Grid>(window, "AreaHeader").ColumnDefinitions.Count);
-        window.Close();
-    }
-
-    // K1.2: chip first, then the header buttons, spacing 10, right margin 16.
-    [AvaloniaFact]
-    public void The_connection_chip_comes_before_the_header_buttons()
+    public void The_area_header_has_no_connection_chip_and_the_buttons_keep_their_cluster()
     {
         var window = Open();
         window.AddHeaderAction(new Button { Name = "Act", Content = "Read" });
-        window.SetConnection(false);
         Dispatcher.UIThread.RunJobs();
-        var chip = Named<Border>(window, "AreaChip");
-        var cluster = (StackPanel)chip.Parent!;
-        Assert.Equal(0, cluster.Children.IndexOf(chip));
-        Assert.Equal(10, cluster.Spacing);
-        Assert.Equal(new Thickness(0, 0, 16, 0), cluster.Margin);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         var header = Named<Grid>(window, "AreaHeader");
-        Assert.True(BoundsIn(chip, header).Right < BoundsIn(Named<Button>(window, "Act"), header).Left);
+        Assert.Empty(header.GetLogicalDescendants().OfType<Ellipse>());
+        Assert.DoesNotContain(header.GetLogicalDescendants().OfType<TextBlock>(), t => (t.Text ?? "").Contains("conectada") || (t.Text ?? "").Contains("connected"));
+        var cluster = (StackPanel)Named<Button>(window, "Act").Parent!;
+        Assert.Equal(8, cluster.Spacing);
+        Assert.Equal(new Thickness(0, 0, 16, 0), cluster.Margin);
+        Assert.Equal(2, Grid.GetColumn(cluster));
         window.Close();
-    }
-
-    // K1.8, K1.9: one kit method, two texts; live = green text, green border and a glowing dot.
-    [AvaloniaFact]
-    public void SetConnection_shows_one_of_two_texts_and_the_live_style()
-    {
-        var window = Open();
-        var chip = Named<Border>(window, "AreaChip");
-        var text = chip.GetLogicalDescendants().OfType<TextBlock>().Single();
-        var dot = chip.GetLogicalDescendants().OfType<Ellipse>().Single();
-
-        window.SetConnection(true);
-        Assert.True(chip.IsVisible);
-        Assert.Equal("GP-200 conectada", text.Text);
-        Assert.Same(UiTheme.Live, text.Foreground);
-        Assert.Equal(Color.Parse("#804ADE80"), ((ISolidColorBrush)chip.BorderBrush!).Color);
-        Assert.Same(UiTheme.Live, dot.Fill);
-        var glow = Assert.IsType<DropShadowEffect>(dot.Effect);
-        Assert.Equal(8, glow.BlurRadius);
-        Assert.Equal(Color.Parse("#4ADE80"), glow.Color);
-        Assert.Equal(0, glow.OffsetX);
-        Assert.Equal(0, glow.OffsetY);
-
-        window.SetConnection(false);
-        Assert.Equal("GP-200 desconectada", text.Text);
-        Assert.Same(UiTheme.Text2, text.Foreground);
-        Assert.Same(UiTheme.Line, chip.BorderBrush);
-        Assert.Null(dot.Effect);
-        window.Close();
-
-        MacText.SetLanguage("en", persist: false);
-        window = new AreaView("T", "", 400, 300);
-        window.SetConnection(true);
-        Assert.Equal("GP-200 connected", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
-        window.SetConnection(false);
-        Assert.Equal("GP-200 disconnected", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
-        MacText.SetLanguage("es", persist: false);
     }
 
     // K2.1-K2.3: status bar 24 high, margin 16, tx2, no wrap with ellipsis and a tooltip; danger only for errors.

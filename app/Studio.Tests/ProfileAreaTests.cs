@@ -129,8 +129,8 @@ public sealed class ProfileAreaTests : IDisposable
         var (window, host) = Open();
         Assert.Equal("Perfil", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("Qué firmware tiene tu GP-200. No se envía nada a la pedalera.", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
-        Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         // P2, P6: no state line, no section label.
         Assert.DoesNotContain(Controls(window), c => c.Name == "ProfileState");
         Assert.DoesNotContain(Controls(window).OfType<TextBlock>(), t => t.Text == "PERFIL");
@@ -165,10 +165,10 @@ public sealed class ProfileAreaTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void A_live_pedal_turns_the_chip_live()
+    public void A_live_pedal_still_shows_no_area_chip()
     {
         var (window, _) = Open(new Host { Connected = true });
-        Assert.Equal("GP-200 conectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         window.Close();
     }
 

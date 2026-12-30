@@ -319,9 +319,9 @@ public sealed class SnapToneAreaTests : IDisposable
         var window = await Open(new Host(Library));
         // S3 + header: short title, icon, subtitle, live chip, plain Read with a 14 px icon.
         Assert.Equal("SnapTone", Named<TextBlock>(window, "AreaTitle").Text);
-        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         Assert.Equal("Convierte un NAM a CLO y cárgalo en un slot", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.Contains("GP-200 conectada", Texts(Named<Border>(window, "AreaChip")));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         var read = Named<Button>(window, "SnapToneRead");
         Assert.DoesNotContain("primary", read.Classes);
         Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);
@@ -434,7 +434,7 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.Contains("primary", Named<Button>(window, "SnapToneLoad").Classes);
         // The loader has no destructive action: cancelling a conversion keeps every file.
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         window.Close();
     }
 }

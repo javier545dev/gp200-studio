@@ -22,7 +22,7 @@ internal interface IFirmwareHost
     /// <summary>Opens a URL, file or app (with <paramref name="application"/> when given).</summary>
     void Launch(string target, string? application = null);
     /// <summary>
-    /// Whether a GP-200 is connected (header chip). The default reads <see cref="PedalState"/>, whose only offline text is
+    /// Whether a GP-200 is connected (the area header shows no chip: the main header does). The default reads <see cref="PedalState"/>, whose only offline text is
     /// "No conectada"; a host that knows the session should override it.
     /// </summary>
     bool Connected => PedalState != MacText.T("No conectada");
@@ -69,7 +69,7 @@ internal sealed class FirmwareWindow : AreaView
 
     /// <summary>
     /// Embeds the assistant as a page of Ajustes: its status messages go to <paramref name="status"/> (the page's status
-    /// bar) and its own status bar hides. The guide, header and the four steps are unchanged.
+    /// bar) and its own status bar hides. The guide, header (title, subtitle, check button; no icon or connection chip) and the four steps are unchanged.
     /// </summary>
     internal void Embed(Action<string, bool> status)
     {
@@ -88,7 +88,7 @@ internal sealed class FirmwareWindow : AreaView
     internal Task Idle() => pending;
 
     internal FirmwareWindow(IFirmwareHost host)
-        : base(MacText.T(AreaName), MacText.T("Guía para instalar el firmware Custom"), 660, 720, Icons.Firmware)
+        : base(MacText.T(AreaName), MacText.T("Guía para instalar el firmware Custom"), 660, 720)
     {
         this.host = host;
         Title = MacText.T("Instalar firmware Custom"); // window list name; the header shows the short title
@@ -149,7 +149,6 @@ internal sealed class FirmwareWindow : AreaView
         SetFooter(guide, mark);
         UseStatus(status);
         SetStatus(MacText.T("Sigue los pasos en orden."));
-        SetConnection(host.Connected);
 
         RefreshInstalled();
         UpdateLocks();

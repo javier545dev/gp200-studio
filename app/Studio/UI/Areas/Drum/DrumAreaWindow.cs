@@ -125,7 +125,7 @@ internal sealed class DrumAreaWindow : AreaView
     }
 
     internal DrumAreaWindow(IDrumHost host)
-        : base(MacText.T("Batería"), MacText.T("100 ritmos · «Guardar banco» los graba en la pedalera"), 1000, 680, Icons.Drums)
+        : base(MacText.T("Batería"), MacText.T("100 ritmos · «Guardar banco» los graba en la pedalera"), 1000, 680)
     {
         this.host = host;
         bank = [.. Factory.Value.Select(Copy)];
@@ -378,7 +378,6 @@ internal sealed class DrumAreaWindow : AreaView
 
     void Refresh()
     {
-        SetConnection(host.Connected);
         empty.IsVisible = rows.Children.Count == 0;
         patterns.IsEnabled = host.Connected;
         timing.IsEnabled = scroll.IsEnabled = active is not null;

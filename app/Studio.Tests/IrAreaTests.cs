@@ -314,7 +314,7 @@ public sealed class IrAreaTests : IDisposable
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "IrRead");
         Assert.Contains("primary", Named<Button>(window, "IrImport").Classes);
         Assert.Contains("danger-text", Named<Button>(window, "IrDelete").Classes);
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         window.Close();
     }
     static string Label(Button button) => AutomationProperties.GetName(button) is { Length: > 0 } name ? name : button.Content as string ?? "";
@@ -329,7 +329,7 @@ public sealed class IrAreaTests : IDisposable
         var window = Open(host);
         Assert.Equal("IR", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("20 slots de usuario · 1024 muestras", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.Equal(20, Named<Viewbox>(window, "AreaIcon").Width);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         var read = Named<Button>(window, "IrRead");
         Assert.DoesNotContain("primary", read.Classes);
         Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);

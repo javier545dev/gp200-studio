@@ -317,7 +317,7 @@ public sealed class NamAreaTests : IDisposable
         Assert.Contains(bar.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "NamStatus");
         Assert.Contains("primary", Named<Button>(window, "NamLoad").Classes);
         Assert.DoesNotContain("primary", Named<Button>(window, "NamRename").Classes);
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         // No destructive action in this window: loading is the main action, guarded by its own confirmation.
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
     }
@@ -330,8 +330,7 @@ public sealed class NamAreaTests : IDisposable
         var (window, _) = await Open(new Host { Connected = false });
         Assert.Equal("NAM", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("32 posiciones de modelo en la pedalera", Named<TextBlock>(window, "AreaSubtitle").Text);
-        var icon = Named<Viewbox>(window, "AreaIcon");
-        Assert.Equal(20, icon.Width);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         Assert.Empty(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>());
         Assert.Equal(580, window.DesignWidth);
         Assert.Equal(500, window.DesignHeight);

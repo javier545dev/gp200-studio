@@ -233,7 +233,10 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Equal(["en"], host.Languages);
         Assert.Equal("en", UiText.Language);
         Assert.Equal("GP-200 · Settings", window.Title);
-        Assert.Contains(Named<Button>(window, "ReadSettings").GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Read GP-200");
+        var reload = Named<Button>(window, "ReadSettings");
+        Assert.Equal("Reload", ToolTip.GetTip(reload));
+        Assert.Equal("Reload", Avalonia.Automation.AutomationProperties.GetName(reload));
+        Assert.Empty(reload.GetLogicalDescendants().OfType<TextBlock>());
         Assert.Empty(host.Applied);
         window.Close();
     }
@@ -247,7 +250,83 @@ public sealed class SettingsAreaTests : IDisposable
         // The header read button is plain (fable-review-areas.md G3); nothing in Settings is destructive.
         Assert.DoesNotContain("primary", Named<Button>(window, "ReadSettings").Classes);
         Assert.DoesNotContain(Controls(window).OfType<Button>(), b => b.Classes.Contains("danger"));
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
+        window.Close();
+    }
+
+    // studio-area-header-cleanup.md S1-S3.
+    [AvaloniaTheory]
+    [InlineData("es", "Recargar")]
+    [InlineData("en", "Reload")]
+    public async Task The_header_has_no_icon_or_chip_and_a_reload_that_only_shows_an_icon(string language, string name)
+    {
+        var (window, host) = await Open(language: language);
+        var header = Named<Grid>(window, "AreaHeader");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
+        Assert.Empty(header.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>());
+        var reload = Named<Button>(header, "ReadSettings");
+        Assert.Empty(reload.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Single(reload.GetLogicalDescendants().OfType<Viewbox>());
+        Assert.Equal(name, ToolTip.GetTip(reload));
+        Assert.Equal(name, Avalonia.Automation.AutomationProperties.GetName(reload));
+        // Same action as the former «Leer GP-200»: read the pedal again and render it.
+        int reads = host.Reads;
+        Click(window, "ReadSettings");
+        await window.Idle();
+        Assert.Equal(reads + 1, host.Reads);
+        window.Close();
+    }
+
+    // S2: the embedded Firmware sub-header (its own AreaView) shows no connection chip or icon either.
+    [AvaloniaFact]
+    public async Task The_embedded_firmware_header_has_no_chip_or_icon()
+    {
+        var (window, _) = await Open();
+        Named<ListBox>(window, "SettingsNav").SelectedIndex = 7;
+        await window.Idle();
+        var headers = Controls(window).OfType<Grid>().Where(g => g.Name == "AreaHeader").ToArray();
+        Assert.Equal(2, headers.Length);
+        Assert.DoesNotContain(Controls(window), c => c.Name is "AreaChip" or "AreaIcon");
+        Assert.All(headers, h => Assert.Empty(h.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>()));
+        Assert.Contains(headers[1].GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "AreaTitle" && t.Text == "Firmware");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Switching_the_language_relabels_the_reload_button()
+    {
+        var (window, _) = await Open();
+        Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 0;
+        await window.Idle();
+        var reload = Named<Button>(window, "ReadSettings");
+        Assert.Equal("Reload", ToolTip.GetTip(reload));
+        Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 1;
+        await window.Idle();
+        Assert.Equal("Recargar", ToolTip.GetTip(Named<Button>(window, "ReadSettings")));
+        window.Close();
+    }
+
+    // studio-area-header-cleanup.md S4: clear space under «PEDALERA» / «APP» before their items, sections still apart.
+    [AvaloniaFact]
+    public async Task Section_titles_leave_space_below_before_their_items()
+    {
+        var (window, _) = await Open();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        var items = nav.Items.OfType<ListBoxItem>().ToArray();
+        foreach (int row in TitleRows)
+        {
+            var title = items[row];
+            Assert.False(title.IsEnabled);
+            Assert.True(title.Padding.Bottom >= 8, $"row {row}: bottom padding {title.Padding.Bottom}");
+            Assert.True(title.Padding.Top >= 8, $"row {row}: top padding {title.Padding.Top} (sections stay apart)");
+            var label = (TextBlock)title.Content!;
+            Assert.True(title.Bounds.Height >= title.Padding.Top + title.Padding.Bottom + label.Bounds.Height, "the padding does not clip the caption");
+            // Rendered gap between the title text and the first item of its section.
+            double textBottom = label.TranslatePoint(new Point(0, label.Bounds.Height), nav)!.Value.Y;
+            double itemTop = items[row + 1].TranslatePoint(new Point(0, 0), nav)!.Value.Y;
+            Assert.True(itemTop - textBottom >= 8, $"row {row}: gap {itemTop - textBottom}");
+        }
         window.Close();
     }
 
@@ -271,15 +350,16 @@ public sealed class SettingsAreaTests : IDisposable
         var (window, host) = await Open(new Host { Connected = false });
         Assert.Equal("Ajustes", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica.", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
-        Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         Assert.Equal(900, window.DesignWidth);
         Assert.Equal(640, window.DesignHeight);
 
-        // G3: header read button is plain with the 14 px read icon.
+        // G3 + studio-area-header-cleanup.md S3: the header button is a plain, icon-only reload (14 px icon).
         var read = Named<Button>(window, "ReadSettings");
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b == read);
         Assert.Equal(14, read.GetLogicalDescendants().OfType<Viewbox>().Single().Width);
+        Assert.Empty(read.GetLogicalDescendants().OfType<TextBlock>());
 
         // G1, G5 (S2 of studio-ai-area): the «Pedalera» section, then the «App» section with Language last; no placeholder "Ajustes" tab.
         var labels = NavLabels(window);

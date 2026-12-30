@@ -38,7 +38,7 @@ internal sealed class ProfileAreaWindow : AreaView
     int savedIndex;
 
     internal ProfileAreaWindow(IProfileHost host)
-        : base(MacText.T("Perfil"), MacText.T("Qué firmware tiene tu GP-200. No se envía nada a la pedalera."), 520, 470, Icons.Profile)
+        : base(MacText.T("Perfil"), MacText.T("Qué firmware tiene tu GP-200. No se envía nada a la pedalera."), 520, 470)
     {
         this.host = host;
         Title = MacText.T("GP-200 · Perfil del dispositivo"); // window list name; the header shows the short title
@@ -58,7 +58,6 @@ internal sealed class ProfileAreaWindow : AreaView
         SetFooter(null, save);
         UseStatus(status);
         status.Text = host.Warning ?? MacText.T("No se envía nada a la pedalera.");
-        SetConnection(host.Connected);
         UpdateSave();
     }
 

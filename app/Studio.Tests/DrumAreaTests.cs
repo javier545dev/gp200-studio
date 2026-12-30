@@ -272,7 +272,7 @@ public sealed class DrumAreaTests
         window.Show();
         // Header (D3, D4): short title, icon, subtitle; Play/Stop with icons and Save bank as header buttons.
         Assert.Equal("Batería", Find<TextBlock>(window, "AreaTitle").Text);
-        Assert.NotNull(Find<Viewbox>(window, "AreaIcon"));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         Assert.Equal("100 ritmos · «Guardar banco» los graba en la pedalera", Find<TextBlock>(window, "AreaSubtitle").Text);
         var header = Find<Grid>(window, "AreaHeader");
         foreach (var name in new[] { "DrumPlay", "DrumStop", "DrumSave" })
@@ -334,7 +334,7 @@ public sealed class DrumAreaTests
         Assert.Equal(-1, patterns.SelectedIndex);
         Assert.Equal("Conecta la GP-200", patterns.PlaceholderText);
         Assert.Equal(UiTheme.Text2, Find<TextBlock>(window, "DrumStatus").Foreground);
-        Assert.Contains("GP-200 desconectada", Find<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         MacText.SetLanguage("en", persist: false);
         try { Assert.Equal("GP-200 disconnected. Connect it in the main window to edit rhythms.", MacText.T("GP-200 desconectada. Conéctala en la ventana principal para editar ritmos.")); }
         finally { MacText.SetLanguage("es", persist: false); }

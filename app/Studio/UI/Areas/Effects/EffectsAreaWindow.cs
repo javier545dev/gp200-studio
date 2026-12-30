@@ -49,7 +49,7 @@ internal sealed class EffectsAreaWindow : AreaView
     (byte Module, AlgorithmInfo Model)? selected;
 
     internal EffectsAreaWindow(IEffectsHost host)
-        : base(MacText.T("Efectos"), "", 1100, 680, Icons.Effects)
+        : base(MacText.T("Efectos"), "", 1100, 680)
     {
         this.host = host;
         Title = MacText.T("GP-200 · Catálogo de efectos");
