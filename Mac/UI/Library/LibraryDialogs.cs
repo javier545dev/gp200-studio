@@ -51,6 +51,22 @@ internal static class LibraryDialogs
         return result;
     }
 
+    /// <summary>usb-fixes S6: the complete backups, newest first (already ordered); returns the chosen folder or null.</summary>
+    internal static async Task<string?> ChooseBackupAsync(Window owner, IReadOnlyList<BackupChoice> choices)
+    {
+        string? result = null;
+        var list = new ListBox { Name = "BackupChoices", ItemsSource = choices.Select(c => c.Label).ToList(), SelectedIndex = 0, MaxHeight = 260 };
+        Avalonia.Automation.AutomationProperties.SetName(list, MacText.T("Respaldo para restaurar"));
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(new TextBlock { Text = MacText.T("Elige el respaldo completo que quieres restaurar (el más reciente arriba)."), Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(list);
+        var dialog = Dialog(MacText.T("Restaurar un respaldo…"), content, out var buttons);
+        buttons.Children.Add(Choice(MacText.T("Cancelar"), false, () => dialog.Close()));
+        buttons.Children.Add(Choice(MacText.T("Aceptar"), true, () => { result = list.SelectedIndex >= 0 ? choices[list.SelectedIndex].Folder : null; dialog.Close(); }));
+        await dialog.ShowDialog(owner);
+        return result;
+    }
+
     internal static async Task<string?> AskNameAsync(Window owner, string current)
     {
         string? result = null;

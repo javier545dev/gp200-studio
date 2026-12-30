@@ -35,6 +35,20 @@ internal interface IPedalBank
     /// <summary>Banks are addressed by their first slot (multiple of 4).</summary>
     Task CopyBankAsync(int source, int destination, bool move);
     Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets);
+    /// <summary>Reads one stored slot now, for its current name (usb-fixes S4: confirmations name what is on the pedal).</summary>
+    Task<PedalSlot> ReadSlotAsync(int slot);
+}
+
+/// <summary>
+/// What a full backup saves besides the 256 presets (usb-fixes S5): the identity bytes and the state records read on
+/// the connected firmware (globals, EQ, footswitch templates), or why they could not be read.
+/// </summary>
+internal sealed record DeviceBackupParts(byte[]? Identity, IReadOnlyList<WireRecord>? Settings, string? SettingsError);
+
+/// <summary>One complete backup folder offered by "Restaurar" (usb-fixes S6).</summary>
+internal sealed record BackupChoice(string Folder, DateTime When, bool BeforeFirmware)
+{
+    internal string Label => Path.GetFileName(Folder) + (BeforeFirmware ? " · " + LibraryPanel.BeforeFirmwareFolder : "");
 }
 
 /// <summary>What the panel needs from the window: dialogs, messages, the pedal when connected and where backups go.</summary>
@@ -53,6 +67,14 @@ internal interface ILibraryHost
     Task<bool> ConfirmAsync(string message);
     Task<int?> AskSlotAsync(string title);
     void Announce(string message);
+    /// <summary>Custom was not detected while the Custom (MX42) catalog is loaded: bank writes cannot work (usb-fixes S1).</summary>
+    bool SuggestStock { get; }
+    /// <summary>"Pasar a Stock y reiniciar": the window's guarded restart path.</summary>
+    Task SwitchToStockAsync();
+    /// <summary>Identity and state records for a full backup (usb-fixes S5).</summary>
+    Task<DeviceBackupParts> ReadDevicePartsAsync();
+    /// <summary>Lets the user pick one backup (newest first); null when cancelled (usb-fixes S6).</summary>
+    Task<string?> ChooseBackupAsync(IReadOnlyList<BackupChoice> choices);
 }
 
 /// <summary>Goaltoday BankService behind <see cref="IPedalBank"/>.</summary>
@@ -69,6 +91,11 @@ internal sealed class BankPedal : IPedalBank
     public Task ClearAsync(int slot) => bank.ClearAsync(slot);
     public Task CopyBankAsync(int source, int destination, bool move) => move ? bank.MoveBankAsync(source, destination) : bank.CopyBankAsync(source, destination);
     public Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets) => bank.ReplaceManyAsync(first, presets.Select(b => new PresetDocument(b)).ToList());
+    public async Task<PedalSlot> ReadSlotAsync(int slot)
+    {
+        var document = await bank.ReadAsync(slot);
+        return new PedalSlot(slot, document.Name, BankService.IsCleared(document));
+    }
 }
 
 /// <summary>
@@ -85,6 +112,7 @@ internal sealed class LibraryPanel : DockPanel
     readonly StackPanel pedalRows = new() { Margin = new Thickness(0, 0, 0, 6) };
     readonly ScrollViewer pedalList;
     readonly Panel notice = new() { Name = "LibraryNotice", Margin = new Thickness(12, 0) };
+    readonly Border stockBanner;
     readonly Border pickBar;
     readonly TextBlock pickCount = new() { FontSize = 12, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock pickNote = new() { Name = "LibrarySelNote", FontSize = 10.5, LineHeight = 13, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap };
@@ -115,6 +143,8 @@ internal sealed class LibraryPanel : DockPanel
         public bool Pedal = true;
         public List<PedalSlot> Slots = [];
         public DateTime? LastRead;
+        /// <summary>The pedal changed presets on its own since the last full read (usb-fixes S4).</summary>
+        public bool Stale;
     }
 
     static readonly ConditionalWeakTable<ILibraryHost, Memory> Memories = new();
@@ -159,6 +189,9 @@ internal sealed class LibraryPanel : DockPanel
 
         // .srcnote: last read and connection (pedal), or how many presets live on this Mac.
         top.Children.Add(notice);
+        stockBanner = StockBanner(host);
+        top.Children.Add(stockBanner);
+        UpdateStockBanner();
 
         // .lib-tools: search + Seleccionar.
         var tools = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(12, 0) };
@@ -751,6 +784,69 @@ internal sealed class LibraryPanel : DockPanel
         };
     }
 
+    // ---------- Custom not detected on the Custom catalog (usb-fixes S1) ----------
+
+    static Border StockBanner(ILibraryHost host)
+    {
+        var action = UiButtons.Text(ButtonKind.Header, MacText.T(FirmwareSession.StockActionText), true);
+        action.Name = "SwitchToStock";
+        action.HorizontalAlignment = HorizontalAlignment.Left;
+        action.Click += async (_, _) =>
+        {
+            try { await host.SwitchToStockAsync(); }
+            catch (Exception error) when (error is not OutOfMemoryException) { host.Announce(error.Message); }
+        };
+        var text = new TextBlock
+        {
+            Name = "StockBannerText", Text = MacText.T(FirmwareSession.StockBannerText), FontSize = 11, LineHeight = 14,
+            Foreground = UiTheme.Text, TextWrapping = TextWrapping.Wrap,
+        };
+        return new Border
+        {
+            Name = "StockBanner", Margin = new Thickness(12, 0), Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(7),
+            Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1),
+            Child = new StackPanel { Spacing = 6, Children = { text, action } },
+        };
+    }
+
+    /// <summary>Shows the banner while the host reports the Custom catalog on a pedal that is not Custom.</summary>
+    internal void UpdateStockBanner() => stockBanner.IsVisible = host.SuggestStock;
+
+    // ---------- changes made on the pedal itself (usb-fixes S4) ----------
+
+    /// <summary>The window saw the pedal change its presets: the next confirmation reads the whole list first.</summary>
+    internal void MarkPedalStale() => memory.Stale = true;
+    internal bool PedalStale => memory.Stale;
+
+    /// <summary>
+    /// Before a confirmation that names slots: the whole list when the pedal changed it, otherwise those slots again, so
+    /// the confirmation names what is stored now. A failed read keeps the last names (the write still reads them itself).
+    /// </summary>
+    async Task FreshNamesAsync(IPedalBank pedal, params int[] slots)
+    {
+        try
+        {
+            if (memory.Stale)
+            {
+                await RefreshPedalAsync();
+                return;
+            }
+            foreach (int slot in slots.Distinct())
+            {
+                var read = await pedal.ReadSlotAsync(slot);
+                int index = PedalSlots.FindIndex(s => s.Slot == slot);
+                if (index >= 0) PedalSlots[index] = read;
+                int kept = memory.Slots.FindIndex(s => s.Slot == slot);
+                if (kept >= 0) memory.Slots[kept] = read;
+            }
+            RebuildPedalRows();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            host.Announce(MacText.T("No se pudo leer la lista del pedal:") + $" {error.Message}");
+        }
+    }
+
     // ---------- operations ----------
 
     IPedalBank? RequirePedal()
@@ -788,6 +884,7 @@ internal sealed class LibraryPanel : DockPanel
             PedalSlots.AddRange(read);
             memory.Slots = [.. read];
             memory.LastRead = DateTime.Now;
+            memory.Stale = false;
         }
         UpdateSelectable();
         UpdateNotice();
@@ -802,6 +899,12 @@ internal sealed class LibraryPanel : DockPanel
         {
             await write(pedal);
             host.Announce(done);
+        }
+        catch (NotSupportedException) when (host.SuggestStock)
+        {
+            // The Custom (MX42) catalog refused before sending: explain it and offer the Stock profile (usb-fixes S1).
+            host.Announce(MacText.T(FirmwareSession.StockRefusalText));
+            UpdateStockBanner();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -878,6 +981,7 @@ internal sealed class LibraryPanel : DockPanel
     internal async Task DuplicatePedalAsync(int slot)
     {
         if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Duplicar en…")) is not int destination || Same(slot, destination)) return;
+        await FreshNamesAsync(host.Pedal!, slot, destination);
         if (!await host.Pedal!.IsEmptyAsync(destination) &&
             !await host.ConfirmAsync(Backup($"{MacText.T("Se reemplazará")} {SlotName(destination)} {MacText.T("con una copia de")} {SlotName(slot)}.")))
             return;
@@ -887,6 +991,7 @@ internal sealed class LibraryPanel : DockPanel
     internal async Task MovePedalAsync(int slot)
     {
         if (RequirePedal() is null || await host.AskSlotAsync(MacText.T("Mover a…")) is not int destination || Same(slot, destination)) return;
+        await FreshNamesAsync(host.Pedal!, slot, destination);
         string replaces = await host.Pedal!.IsEmptyAsync(destination) ? "" : $" {MacText.T("Se reemplazará")} {SlotName(destination)}.";
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se moverá")} {SlotName(slot)} {MacText.T("a")} {BankService.Position(destination)} {MacText.T("y su posición quedará vacía.")}{replaces}"))) return;
         await Run(p => p.CopyAsync(slot, destination, true), $"{SlotName(slot)} → {BankService.Position(destination)}");
@@ -900,14 +1005,16 @@ internal sealed class LibraryPanel : DockPanel
 
     internal async Task SwapPedalAsync(int first, int second)
     {
-        if (RequirePedal() is null || Same(first, second)) return;
+        if (RequirePedal() is not { } pedal || Same(first, second)) return;
+        await FreshNamesAsync(pedal, first, second);
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se intercambiarán")} {SlotName(first)} {MacText.T("y")} {SlotName(second)}."))) return;
         await Run(p => p.SwapAsync(first, second), $"{BankService.Position(first)} ⇄ {BankService.Position(second)}");
     }
 
     internal async Task ClearPedalAsync(int slot)
     {
-        if (RequirePedal() is null) return;
+        if (RequirePedal() is not { } pedal) return;
+        await FreshNamesAsync(pedal, slot);
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se vaciará")} {SlotName(slot)}."))) return;
         await Run(p => p.ClearAsync(slot), $"{BankService.Position(slot)} " + MacText.T("vacío"));
     }
@@ -943,34 +1050,64 @@ internal sealed class LibraryPanel : DockPanel
 
     static string Safe(string? name) => Regex.Replace(name ?? "", "[^A-Za-z0-9 _-]", "_").Trim();
 
-    /// <summary>Reads all 256 presets into a new dated folder under <see cref="ILibraryHost.BackupRoot"/>.</summary>
-    internal async Task<string?> BackupAsync()
+    /// <summary>Subfolder of <see cref="ILibraryHost.BackupRoot"/> for backups made from the firmware assistant (usb-fixes S5).</summary>
+    internal const string BeforeFirmwareFolder = "antes de actualizar";
+    const string DateFormat = "yyyy-MM-dd HH-mm-ss";
+
+    /// <summary>
+    /// Reads all 256 presets into a new dated folder under <see cref="ILibraryHost.BackupRoot"/> (or its "antes de
+    /// actualizar" subfolder), plus the identity, global settings and footswitch records the connected firmware answers,
+    /// each in its own file, and a manifest listing what was saved and what could not be read (usb-fixes S5).
+    /// </summary>
+    internal async Task<string?> BackupAsync(bool beforeFirmware = false)
     {
         if (RequirePedal() is not { } pedal) return null;
-        string folder = Path.Combine(host.BackupRoot, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"));
+        var made = DateTime.Now;
+        string root = beforeFirmware ? Path.Combine(host.BackupRoot, BeforeFirmwareFolder) : host.BackupRoot;
+        string folder = Path.Combine(root, made.ToString(DateFormat));
         Directory.CreateDirectory(folder);
         for (int slot = 0; slot < 256; slot++)
             await File.WriteAllBytesAsync(Path.Combine(folder, $"{slot:000} {BankService.Position(slot)}.prst"), await pedal.ReadAsync(slot));
+        DeviceBackupParts parts;
+        try { parts = await host.ReadDevicePartsAsync(); }
+        catch (Exception error) when (error is not OutOfMemoryException) { parts = new(null, null, error.Message); }
+        await FullBackup.WritePartsAsync(folder, parts, made, beforeFirmware);
         host.Announce($"{MacText.T("Respaldo guardado en")} {folder}");
         return folder;
     }
 
-    async Task RestoreAsync()
+    /// <summary>Every complete backup (256 presets) at the root and in "antes de actualizar", newest first.</summary>
+    internal IReadOnlyList<BackupChoice> ListBackups()
+    {
+        IEnumerable<BackupChoice> In(string root, bool beforeFirmware) => !Directory.Exists(root) ? [] :
+            Directory.GetDirectories(root)
+                .Where(d => Directory.GetFiles(d, "*.prst").Length == 256)
+                .Select(d => DateTime.TryParseExact(Path.GetFileName(d), DateFormat, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var when)
+                    ? new BackupChoice(d, when, beforeFirmware) : null)
+                .OfType<BackupChoice>();
+        return [.. In(host.BackupRoot, false).Concat(In(Path.Combine(host.BackupRoot, BeforeFirmwareFolder), true)).OrderByDescending(c => c.When)];
+    }
+
+    /// <summary>The user picks which complete backup to restore (usb-fixes S6); same confirmation and write as before.</summary>
+    internal async Task RestoreAsync()
     {
         if (RequirePedal() is null) return;
-        // Only dated folders written by BackupAsync with all 256 presets count as restorable.
-        var folders = Directory.Exists(host.BackupRoot)
-            ? Directory.GetDirectories(host.BackupRoot).Where(d => Regex.IsMatch(Path.GetFileName(d), @"^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}$") && Directory.GetFiles(d, "*.prst").Length == 256).Order().ToList()
-            : [];
-        if (folders.Count == 0)
+        var choices = ListBackups();
+        if (choices.Count == 0)
         {
             host.Announce(MacText.T("No hay respaldos completos para restaurar."));
             return;
         }
-        string latest = folders[^1];
-        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se restaurarán los 256 presets del respaldo")} {Path.GetFileName(latest)}."))) return;
-        var presets = Directory.GetFiles(latest, "*.prst").Order().Select(File.ReadAllBytes).ToList();
-        await Run(p => p.ReplaceManyAsync(0, presets), $"{MacText.T("Restaurado")} {Path.GetFileName(latest)}");
+        if (await host.ChooseBackupAsync(choices) is not { } chosen || choices.All(c => c.Folder != chosen)) return;
+        var choice = choices.First(c => c.Folder == chosen);
+        if (!await host.ConfirmAsync(Backup($"{MacText.T("Se restaurarán los 256 presets del respaldo")} {choice.Label}."))) return;
+        var presets = Directory.GetFiles(chosen, "*.prst").Order().Select(File.ReadAllBytes).ToList();
+        if (presets.Count != 256)
+        {
+            host.Announce(MacText.T("No hay respaldos completos para restaurar."));
+            return;
+        }
+        await Run(p => p.ReplaceManyAsync(0, presets), $"{MacText.T("Restaurado")} {choice.Label}");
     }
 
     /// <summary>Sends presets from this Mac into consecutive slots starting where the user chooses.</summary>

@@ -98,6 +98,26 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
 
     internal void Disconnected() => Detected = null;
 
+    // ---------- Custom not detected on the Custom catalog (odd/tasks/usb-fixes.md S1) ----------
+
+    internal const string StockBannerText = "Custom no detectado: la app usa el catálogo Custom (MX42), así que renombrar, mover, vaciar, enviar o restaurar presets no funciona con este firmware.";
+    internal const string StockRefusalText = "La pedalera no responde como Custom y la app usa el catálogo Custom (MX42): esta operación no está disponible y no se envió nada. Usa «Pasar a Stock y reiniciar».";
+    internal const string StockActionText = "Pasar a Stock y reiniciar";
+
+    /// <summary>The connected pedal did not answer as Custom while this process runs the Custom (MX42) catalog.</summary>
+    internal bool SuggestStock => Detected is { IsCustom: false } && environment.CatalogIsMx42 && !RestartPending;
+
+    /// <summary>
+    /// Saves the Stock catalog for the next launch (the restart is the caller's guarded path). A manual Custom choice
+    /// becomes Stock; Automático stays, so a later valid HELLO can still switch back to MX42.
+    /// </summary>
+    internal void SwitchToStock()
+    {
+        if (Mode == DeviceProfileMode.Custom) store.Save(DeviceProfileMode.Stock);
+        environment.WriteCatalogProfile(false);
+        RestartPending = true;
+    }
+
     /// <summary>Releases the live session first, then starts the new process, then shuts this one down.</summary>
     internal void RestartNow(Action releaseLiveSession)
     {
@@ -137,6 +157,12 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
         if (!Detected!.FxLab) return new(false, ReasonNoFxLab);
         return Capability(FirmwareFlags.PresetAdmission);
     });
+    /// <summary>
+    /// FX Lab writes (service 6, operations 1-6) carry no capability bit in the transport: they need a detected Custom
+    /// pedal with a valid FX Lab profile (6/9), whatever the rail shows before a detection (usb-fixes S2).
+    /// </summary>
+    internal FirmwareGate FxLabWrite =>
+        CustomBlocked() is { } reason ? new(false, reason) : Detected!.FxLab ? FirmwareGate.On : new(false, ReasonNoFxLab);
     internal FirmwareGate Nam => Area(() =>
     {
         if (CustomBlocked() is { } reason) return new(false, reason);

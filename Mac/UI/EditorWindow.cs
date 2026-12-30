@@ -921,7 +921,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         public string DownloadRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Firmware");
         public string? ValetonApp { get; } = FindValetonApp();
         public Task<string> GetAsync(Uri uri, CancellationToken token) => UpdateFeed.GetAsync(uri, token);
-        public async Task<string?> BackupAllAsync() => window.libraryPanel is { } panel ? await panel.BackupAsync() : null;
+        // usb-fixes S5: the assistant's backup goes to its own "antes de actualizar" folder.
+        public async Task<string?> BackupAllAsync() => window.libraryPanel is { } panel ? await panel.BackupAsync(beforeFirmware: true) : null;
         public void Launch(string target, string? application = null) => EditorWindow.Launch(target, application);
     }
 
@@ -940,6 +941,24 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     Task<bool> ILibraryHost.ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(this, message);
     Task<int?> ILibraryHost.AskSlotAsync(string title) => LibraryDialogs.AskSlotAsync(this, title);
     void ILibraryHost.Announce(string message) => status.Text = message;
+    bool ILibraryHost.SuggestStock => Firmware.SuggestStock;
+    Task ILibraryHost.SwitchToStockAsync() => SwitchToStockAsync();
+    Task<string?> ILibraryHost.ChooseBackupAsync(IReadOnlyList<BackupChoice> choices) => LibraryDialogs.ChooseBackupAsync(this, choices);
+
+    /// <summary>Identity from this connection's detection and the state records (globals, EQ, footswitch) read now.</summary>
+    async Task<DeviceBackupParts> ILibraryHost.ReadDevicePartsAsync()
+    {
+        byte[]? identity = Firmware.Detected?.Identity is { Length: > 0 } read ? read : null;
+        try
+        {
+            var settings = await DeviceSettings.ReadAsync();
+            return new(identity, settings.Records, null);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return new(identity, null, error.Message);
+        }
+    }
 
     // ---------- presets on this Mac ----------
     async Task RenameLocalAsync()
@@ -1583,7 +1602,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         }
         catch (Exception error)
         {
-            HandleLiveFailure(session, error, UiText.T("Edición en vivo"));
+            await OnLiveFailureAsync(session, error);
         }
         finally
         {
@@ -1628,13 +1647,133 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         }
         catch (Exception error)
         {
-            HandleLiveFailure(session, error, UiText.T("Edición en vivo"));
+            await OnLiveFailureAsync(session, error);
         }
         finally
         {
             liveBusy = false;
             PumpQueuedLive();
         }
+    }
+
+    /// <summary>Shows what the pedal holds now: another slot opens it (unsaved work kept apart), the same slot is replaced.</summary>
+    async Task ApplyPedalStateAsync(LibraryEntry entry, PresetDocument actual)
+    {
+        if (actual.Index != entry.DeviceSlot)
+        {
+            if (entry.Dirty)
+            {
+                var backup = Path.Combine(AppPaths.Backups, "departed-working");
+                Directory.CreateDirectory(backup);
+                await File.WriteAllBytesAsync(Path.Combine(backup, $"{BankService.Position(entry.Document.Index)}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.prst"), entry.WorkingCopy().ToBytes());
+            }
+            entry.DiscardSceneChanges();
+            entry.Document = new PresetDocument(entry.Original);
+            entry.EditingBaseline = null;
+            entry.Undo.Clear();
+            entry.Redo.Clear();
+            OpenSnapshot(actual);
+        }
+        else
+        {
+            entry.Document = actual;
+            if (current == entry)
+                RenderDocument();
+        }
+    }
+
+    // ---------- usb-fixes S3: the pedal changed under a live edit ----------
+
+    internal const string PedalChangedReloadedText = "El preset cambió en la pedalera; se recargó. Vuelve a aplicar tu cambio.";
+
+    /// <summary>LiveEditing refused before sending because the active preset differs from the last read (nothing was sent).</summary>
+    internal static bool IsPedalChangedConflict(Exception error) =>
+        error is IOException && error.Message == UiText.T("El preset de la pedalera ha cambiado. Vuelve a conectar para leer su estado actual; no se ha enviado la edición.");
+
+    /// <summary>
+    /// A live edit failed. The "pedal changed" refusal sent nothing: reread the pedal, show its state and keep the session
+    /// (the refused edit is dropped; the user applies it again). Everything else keeps the previous handling.
+    /// </summary>
+    async Task OnLiveFailureAsync(LiveEditing session, Exception error)
+    {
+        if (live == session && liveEntry is { } entry && IsPedalChangedConflict(error))
+        {
+            try
+            {
+                liveEdits.Clear();
+                var actual = await session.ReadCurrentAsync();
+                if (live != session || liveEntry != entry) return;
+                session.AcceptSnapshot(actual);
+                await ReloadAfterConflictAsync(entry, actual);
+                return;
+            }
+            catch (Exception reread)
+            {
+                error = reread;
+            }
+        }
+        HandleLiveFailure(session, error, UiText.T("Edición en vivo"));
+    }
+
+    async Task ReloadAfterConflictAsync(LibraryEntry entry, PresetDocument actual)
+    {
+        await ApplyPedalStateAsync(entry, actual);
+        devicePollSchedule.Complete(DateTime.UtcNow, true);
+        ConnectionLog.Write("live edit refused: pedal changed; reloaded", null);
+        status.Text = MacText.T(PedalChangedReloadedText);
+    }
+
+    internal Task ReloadAfterConflictForTestAsync(PresetDocument actual) => ReloadAfterConflictAsync(current!, actual);
+
+    // ---------- usb-fixes S4: the 256 list follows saves, renames and moves made on the pedal ----------
+
+    readonly PedalListWatch pedalList = new(TimeSpan.FromSeconds(1.5));
+
+    void ObservePedalList(PresetDocument actual, bool editedOnPedal)
+    {
+        pedalList.ObserveActive(actual.Index, actual.Name, editedOnPedal, DateTime.UtcNow);
+        if (pedalList.Stale) libraryPanel?.MarkPedalStale();
+    }
+
+    /// <summary>
+    /// Between polls, when idle: the debounced full read of the list, or the spaced check of whether the active preset was
+    /// saved on the pedal (its stored copy now equals it). Returns true when it used the pedal this tick.
+    /// </summary>
+    async Task<bool> RefreshPedalListIfDueAsync()
+    {
+        if (live is not { } session || liveEntry is not { } entry || liveEdits.Running || liveEdits.Pending is not null)
+            return false;
+        var now = DateTime.UtcNow;
+        bool list = pedalList.TakeDue(now);
+        bool saved = !list && pedalList.SavedCheckDue(now);
+        if (!list && !saved) return false;
+        polling = true;
+        try
+        {
+            if (list)
+            {
+                if (libraryPanel is { } panel) await panel.RefreshPedalSafeAsync();
+            }
+            else if (entry.DeviceSlot is int slot)
+            {
+                var stored = await new BankService().ReadAsync(slot);
+                if (live == session && liveEntry == entry)
+                {
+                    pedalList.ObserveSaved(PresetComparison.EquivalentFunctional(stored, entry.Document, Catalog), DateTime.UtcNow);
+                    if (pedalList.Stale) libraryPanel?.MarkPedalStale();
+                }
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // A failed list read is not a live failure: the next poll reports a real disconnection.
+            ConnectionLog.Write("pedal list refresh failed", error);
+        }
+        finally
+        {
+            polling = false;
+        }
+        return true;
     }
 
     // Off when the window was created without auto-connect or the user disconnected; a manual Connect turns it back on.
@@ -1650,7 +1789,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             return;
         }
         await RefreshSceneToolbarAsync();
-        if (polling || liveBusy || activeArea?.IsBusy == true || !devicePollSchedule.Due(DateTime.UtcNow) || liveEntry is null)
+        if (polling || liveBusy || activeArea?.IsBusy == true || liveEntry is null)
+            return;
+        if (await RefreshPedalListIfDueAsync() || !devicePollSchedule.Due(DateTime.UtcNow))
             return;
         polling = true;
         var session = live;
@@ -1662,33 +1803,15 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             if (live != session || liveEntry != entry || liveBusy || liveEdits.Running || liveEdits.Pending is not null)
                 return;
             var changed = actual.Index != entry.DeviceSlot || !PresetComparison.EquivalentFunctional(actual, entry.Document, Catalog);
+            bool editedOnPedal = changed && actual.Index == entry.DeviceSlot;
             if (changed)
             {
                 session.AcceptSnapshot(actual);
-                if (actual.Index != entry.DeviceSlot)
-                {
-                    if (entry.Dirty)
-                    {
-                        var backup = Path.Combine(AppPaths.Backups, "departed-working");
-                        Directory.CreateDirectory(backup);
-                        await File.WriteAllBytesAsync(Path.Combine(backup, $"{BankService.Position(entry.Document.Index)}-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.prst"), entry.WorkingCopy().ToBytes());
-                    }
-                    entry.DiscardSceneChanges();
-                    entry.Document = new PresetDocument(entry.Original);
-                    entry.EditingBaseline = null;
-                    entry.Undo.Clear();
-                    entry.Redo.Clear();
-                    OpenSnapshot(actual);
-                }
-                else
-                {
-                    entry.Document = actual;
-                    if (current == entry)
-                        RenderDocument();
-                }
+                await ApplyPedalStateAsync(entry, actual);
                 status.Text = UiText.T("GP-200 · Estado actualizado desde la pedalera.");
             }
             devicePollSchedule.Complete(DateTime.UtcNow, changed);
+            ObservePedalList(actual, editedOnPedal);
         }
         catch (Exception error)
         {
@@ -2099,7 +2222,17 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// "Reiniciar ahora": only when idle, after the unsaved prompt and a confirmation; the live session is released before
     /// the new process starts, then this one shuts down.
     /// </summary>
-    internal async Task RestartAsync()
+    internal Task RestartAsync() => RestartAsync(MacText.T(RestartConfirmText), apply: null);
+
+    internal const string StockConfirmText = "¿Pasar al perfil Stock y reiniciar el editor? La pedalera no responde como Custom: con Stock funcionan las operaciones de banco nativas. Puedes volver a Automático o Custom en Perfil.";
+
+    /// <summary>
+    /// "Pasar a Stock y reiniciar" (usb-fixes S1): the same guarded restart; the Stock catalog is written only after the
+    /// confirmation and the last idle check, right before the restart.
+    /// </summary>
+    internal Task SwitchToStockAsync() => RestartAsync(MacText.T(StockConfirmText), Firmware.SwitchToStock);
+
+    async Task RestartAsync(string question, Action? apply)
     {
         if (RestartRefusal() is { } refused)
         {
@@ -2120,7 +2253,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 }
             }
         }
-        string question = MacText.T(RestartConfirmText);
         if (!await (ConfirmRestartForTest?.Invoke(question) ?? LibraryDialogs.ConfirmAsync(this, question))) return;
         // The dialogs awaited: something may have started meanwhile.
         if (RestartRefusal() is { } late)
@@ -2128,6 +2260,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             status.Text = late;
             return;
         }
+        apply?.Invoke();
         Firmware.RestartNow(ReleaseLiveSession);
     }
 

@@ -22,6 +22,10 @@ internal interface IProfileHost
     string? Warning { get; }
     /// <summary>What the current connection detected, or null before a connection.</summary>
     DetectedFirmware? Detected { get; }
+    /// <summary>Custom was not detected while the Custom (MX42) catalog is loaded (usb-fixes S1).</summary>
+    bool SuggestStock { get; }
+    /// <summary>"Pasar a Stock y reiniciar": the editor's guarded restart path (confirmation, idle check).</summary>
+    Task SwitchToStockAsync();
 }
 
 internal sealed class ProfileAreaWindow : AreaView
@@ -48,6 +52,7 @@ internal sealed class ProfileAreaWindow : AreaView
         card.Children.Add(AreaKit.Field(MacText.T("Firmware instalado"), mode));
         card.Children.Add(AreaKit.Hint(MacText.T("Automático usa lo que responde la pedalera al conectar.")));
         card.Children.Add(AreaKit.Hint(MacText.T("Se aplica al reconectar.")));
+        if (host.SuggestStock) card.Children.Add(StockBanner());
         card.Children.Add(DetectedCard(host.Detected));
         Body = AreaKit.Panel(card);
         SetFooter(null, save);
@@ -100,6 +105,24 @@ internal sealed class ProfileAreaWindow : AreaView
         {
             Name = "DetectedCard", Child = grid, Padding = new Thickness(10, 8), CornerRadius = UiTheme.Radius,
             Background = UiTheme.Surface2, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+    }
+
+    /// <summary>usb-fixes S1: why bank operations fail on this pedal, with the action that fixes it.</summary>
+    Border StockBanner()
+    {
+        var action = AreaKit.Primary(new Button { Name = "SwitchToStock", Content = MacText.T(FirmwareSession.StockActionText) });
+        action.HorizontalAlignment = HorizontalAlignment.Left;
+        action.Click += async (_, _) =>
+        {
+            try { await host.SwitchToStockAsync(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { SetStatus(ex.Message, error: true); }
+        };
+        var text = new TextBlock { Name = "StockBannerText", Text = MacText.T(FirmwareSession.StockBannerText), FontSize = 11.5, Foreground = UiTheme.Text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        return new Border
+        {
+            Name = "StockBanner", Padding = new Thickness(10, 8), CornerRadius = UiTheme.Radius, Background = UiTheme.Surface2,
+            BorderBrush = UiTheme.Line, BorderThickness = new Thickness(1), Child = new StackPanel { Spacing = 8, Children = { text, action } },
         };
     }
 
