@@ -496,6 +496,22 @@ sealed class FakeResources : IPedalResources
         if (FailNam is { } error) throw error;
         return Task.FromResult<IReadOnlyList<NamSlotName>>([.. Nam]);
     }
+    /// <summary>The NAM file the upload read, its bytes at that moment, and what the upload was asked to do (S5).</summary>
+    public string? UploadedNamPath { get; private set; }
+    public byte[]? UploadedNam { get; private set; }
+    public Exception? FailNamUpload { get; set; }
+    /// <summary>The catalog keeps the old NAM name after an upload (the pedal did not take it).</summary>
+    public bool IgnoreNam { get; set; }
+    public Task<string> UploadNamAsync(string nam, int slot, string name)
+    {
+        Calls.Add($"upload-nam {slot} {name}");
+        UploadedNamPath = nam;
+        UploadedNam = File.ReadAllBytes(nam);
+        OnSend?.Invoke();
+        if (FailNamUpload is { } error) throw error;
+        if (!IgnoreNam) Nam[slot] = new NamSlotName(slot + 1, true, name);
+        return Task.FromResult("/tmp/gp200-fake-nam-recovery");
+    }
     /// <summary>The CLO file the upload read, and its bytes at that moment.</summary>
     public string? LoadedPath { get; private set; }
     public byte[]? LoadedClo { get; private set; }

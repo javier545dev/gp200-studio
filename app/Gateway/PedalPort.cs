@@ -63,6 +63,11 @@ internal interface IPedalResources
     Task<IReadOnlyList<NamSlotName>> ReadNamAsync();
     /// <summary>Uploads a CLO (upstream SnapToneImportService confirms the catalog itself); its job folder goes under work.</summary>
     Task LoadSnapToneAsync(string clo, string work, int slot, string name);
+    /// <summary>
+    /// Uploads a NAM model file to NAM <paramref name="slot"/> (0-31) through the app's loader (upstream Mx42NamService.Upload: its own
+    /// preflight, recovery folder and full physical readback) and returns that recovery folder (S5 of gateway-presets-resources).
+    /// </summary>
+    Task<string> UploadNamAsync(string nam, int slot, string name);
 }
 
 /// <summary>Upstream DeviceSettings: the state records and one verified change.</summary>
@@ -189,6 +194,7 @@ internal sealed class UsbPedalLink : IPedalLink
         public Task<IReadOnlyList<NamSlotName>> ReadNamAsync() => NamInventory.ReadAsync();
         public Task LoadSnapToneAsync(string clo, string work, int slot, string name) =>
             SnapToneImportService.LoadAsync(SnapToneLibrary.Archive(work, clo), slot, name);
+        public Task<string> UploadNamAsync(string nam, int slot, string name) => NamLoader.UploadAsync(nam, slot, name);
     }
 
     sealed class UsbSettings : IPedalSettings

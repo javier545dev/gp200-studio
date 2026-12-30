@@ -28,10 +28,15 @@ internal static class AgentActions
         ["edit_preset"] = Edit, ["reorder_chain"] = Edit, ["write_scene"] = Edit,
         // create_scenes (odd/tasks/gateway-create-scenes.md L9): the user put it in the edit group; its undo still asks.
         ["create_scenes"] = Edit,
+        // set_block_model / set_block_resource (odd/tasks/gateway-presets-resources.md S6): edits of the stored preset like edit_preset; a plan that
+        // clears Scenes or restarts assignments carries a warning, so those still show the dialog.
+        ["set_block_model"] = Edit, ["set_block_resource"] = Edit,
         ["write_preset"] = Write, ["rename_preset"] = Write,
         ["swap_presets"] = Bank, ["move_preset"] = Bank, ["save_drum_pattern"] = Bank,
         // upload_ir only into an empty slot: an overwrite cannot be undone, so it always keeps the dialog.
-        ["upload_ir"] = Resources, ["set_setting"] = Resources, ["set_footswitch"] = Resources,
+        // upload_nam is in the group too (S6), but no NAM upload can be undone (the editor cannot read or delete a NAM), so the "cannot be
+        // undone -> dialog" rule keeps the dialog for empty and occupied slots alike until the editor can delete a NAM.
+        ["upload_ir"] = Resources, ["upload_nam"] = Resources, ["set_setting"] = Resources, ["set_footswitch"] = Resources,
     };
 
     /// <summary>The group a tool belongs to; null for tools a grant never approves (undo, upload_snaptone...).</summary>

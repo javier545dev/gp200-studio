@@ -7,8 +7,8 @@ edge case) is [`app/Gateway/README.md`](../app/Gateway/README.md).
 ## What it is
 
 An [MCP](https://modelcontextprotocol.io) server over stdio, built from this repository (`app/Gateway`). It exposes
-29 tools to the agent: read the pedal, change presets, Scenes, drums, IR/SnapTone, footswitches and global settings,
-back everything up, and undo the last agent write.
+32 tools to the agent: read the pedal, change presets (parameters, block models, IR/NAM/SnapTone choices), Scenes, drums,
+IR/SnapTone/NAM uploads, footswitches and global settings, back everything up, and undo the last agent write.
 
 - It reuses GP200 Studio's own code (same connection and firmware detection, same bank write path, same full
   backup). It has no MIDI implementation of its own.
@@ -123,6 +123,8 @@ a matching revert in the [undo](#undo) group.
 | `edit_preset(slot, changes)` | Changes parameters by block and name (checked against the catalog ranges) and turns blocks on/off in the preset read from the pedal, then writes. Keeps Scenes. |
 | `reorder_chain(slot, order?, dual?)` | Reorders the signal chain and, on Custom with the Chain capability, sets or clears Dual Chain (`{pre, a, b, post}`). |
 | `write_scene(slot, scene, changes)` | Edits one Scene (`A` … `H`): owned parameter values and block on/off. |
+| `set_block_model(slot, module, model)` | Changes the model of one block (for example AMP `Tweedy` → another amp), as picking it in the app does. The model is checked against the detected firmware's catalog (the ones the app's picker offers for that block); the block's parameters go to the **factory defaults of the new model** (the dialog says so and lists `AMP J-120 CL -> …`), and expression/quick assignments pointing at that block are restarted (listed, and a warning). **Scenes are cleared**: a Scene bank is tied to each block's model, so it cannot follow a model change; the dialog says so and `undo_last_write` brings the preset and its Scenes back. Refused, writing nothing, for an unknown model (the refusal lists the block's models), the model it already has, NONE (switch the block off with `edit_preset`), FX Lab / Drop Tune, and user IR / SnapTone / NAM (use `set_block_resource`). |
+| `set_block_resource(slot, module, ir \| snaptone \| nam)` | Assigns an occupied user IR to the CAB block (`ir` 1-20), a SnapTone to AMP (`snaptone` 1-5) or DST (6-10), or a NAM to AMP (`nam` 1-32). On the pedal these are the block's model, so it is the same edit, dialog, Scene rule, readback and undo as `set_block_model`. The slot must exist and be occupied according to `inventory` (empty or unknown slots are refused, nothing written); a NAM also needs Custom with the NAM-names capability. |
 | `create_scenes(slot)` | Creates the first Scene bank of a preset that has none: every Scene starts as a copy of BASE, the stored preset does not change. Refused if Scenes already exist, the firmware offers none, or the 380-byte Scene memory would be exceeded. |
 | `rename_preset(slot, name)` | Renames a preset (1-16 printable ASCII). |
 | `swap_presets(first, second)` | Swaps two presets (Scene banks travel with them). |
@@ -130,6 +132,7 @@ a matching revert in the [undo](#undo) group.
 | `save_drum_pattern(slot, patternFile)` | Stores a built pattern in drum pattern slot 1-100. |
 | `upload_ir(slot, wavPath, name?)` | Uploads a WAV into USER IR slot 1-20. |
 | `upload_snaptone(slot, cloPath, name)` | Loads a final GP-200 `.clo` into SnapTone slot 1-10. Cannot be undone. |
+| `upload_nam(slot, file, name?)` | Uploads a NAM model (`.nam`, WaveNet A2 Lite at 48 kHz) to NAM slot 1-32 through the app's own NAM loader (its preflight, recovery folder and physical readback). The file is validated first with the app's NAM check and refused, sending nothing, if it is not a valid A2 Lite model; only files inside your home folder are read. Needs Custom with the NamUpload, NamRecovery and NamNames capabilities, and is refused when the active preset uses that slot. **Cannot be undone**: it always shows the dialog (occupied or empty slot, agent mode or not) and warns when it overwrites. |
 | `set_footswitch(changes)` | Changes footswitch assignments, the active template or the mode. |
 | `set_setting(setting, value)` | Changes one global or global-EQ setting by its `read_settings` name. |
 
@@ -137,7 +140,7 @@ a matching revert in the [undo](#undo) group.
 
 | Tool | What it does |
 | --- | --- |
-| `undo_last_write` | Undoes the newest agent write that may have changed something, restoring the journal copy, with the same approval and readback. Refuses (and says why) when that write cannot be undone, such as an IR or SnapTone overwrite. |
+| `undo_last_write` | Undoes the newest agent write that may have changed something, restoring the journal copy, with the same approval and readback. Refuses (and says why) when that write cannot be undone, such as an IR, SnapTone or NAM upload. |
 | `live_revert` | Puts the active preset back as it was read before the first `live_set`. |
 | `drums_revert` | Undoes `audition_drums`: restores the previous pattern, its RAM content, tempo and play state. |
 
@@ -169,8 +172,8 @@ Details of each point are in the [technical reference](../app/Gateway/README.md#
   exclusive lock on `~/Library/Application Support/GP200 Replica/pedal.lock`. The system drops it when the program
   exits or crashes. The gateway holds it only during each tool call.
 - **What agents cannot do:** raw MIDI/SysEx, firmware flashing, FX Lab, clearing slots, whole-bank copy/move/swap,
-  Scene footswitch assignments, IR/SnapTone rename or delete, NAM conversion, changing a block's model through
-  `edit_preset` (use `write_preset`), editing BASE through `write_scene` (use `edit_preset`).
+  Scene footswitch assignments, IR/SnapTone/NAM rename or delete, NAM conversion, changing a block's model through
+  `edit_preset` (use `set_block_model` / `set_block_resource`), editing BASE through `write_scene` (use `edit_preset`).
 - Errors, refusals and writes are logged in `~/Library/Logs/GP200 Editor/conexion.log` (lines starting with
   `gateway`).
 
@@ -187,14 +190,16 @@ does not trigger a dialog for each one.
 
 | Group | Tools covered |
 | --- | --- |
-| `edit` | `edit_preset`, `reorder_chain`, `write_scene`, `create_scenes` |
+| `edit` | `edit_preset`, `reorder_chain`, `write_scene`, `create_scenes`, `set_block_model`, `set_block_resource` |
 | `write` | `write_preset`, `rename_preset` |
 | `bank` | `swap_presets`, `move_preset`, `save_drum_pattern` |
-| `resources` | `upload_ir` into an empty slot, `set_setting`, `set_footswitch` |
+| `resources` | `upload_ir` into an empty slot, `upload_nam` (see below), `set_setting`, `set_footswitch` |
 
-**Always the dialog, with or without a grant:** overwriting an occupied IR slot, `upload_snaptone`,
+**Always the dialog, with or without a grant:** overwriting an occupied IR slot, `upload_snaptone`, every
+`upload_nam` (no NAM upload can be undone, the editor can neither read nor delete a NAM, so even an empty slot asks),
 `undo_last_write`, anything that cannot be undone, and any write whose plan carries a warning (for example Scenes
-that will be cleared). Validation, journal, readback and undo are unchanged; `entrada.json` records whether the write
+that will be cleared, which is every `set_block_model` / `set_block_resource` on a preset that has Scenes, or
+assignments that are restarted). Validation, journal, readback and undo are unchanged; `entrada.json` records whether the write
 was `aprobado por permiso` or `aprobado en el diálogo`.
 
 The grant lives in memory in the app and ends when you press **Terminar modo agente**, turn the mode off or close the
@@ -238,6 +243,13 @@ Ask the agent in plain language; these are the tool sequences behind it.
    `live_revert`.
 3. Check the dialog (slot, old → new name, each change) and press **Aplicar**. The result reports the readback.
 
+**Change a block's model, or use an IR / SnapTone / NAM**
+1. `read_preset(slot)` and `inventory` to see the block and which IR, SnapTone and NAM slots are occupied.
+2. `set_block_model(slot, module, model)` for another amp, cab, effect…; or upload the file first (`upload_ir`,
+   `upload_snaptone`, `upload_nam`) and then `set_block_resource(slot, module, ir | snaptone | nam)` to put it in
+   the block. The block's parameters go to the new model's factory defaults and a preset with Scenes loses them
+   (both are in the dialog); `undo_last_write` brings everything back.
+
 **Create and edit Scenes** (Custom firmware with Scenes)
 1. `read_scenes(slot)` to see whether the preset already has a bank.
 2. `create_scenes(slot)` when it has none (every Scene starts as a copy of BASE).
@@ -245,7 +257,7 @@ Ask the agent in plain language; these are the tool sequences behind it.
 
 **Undo**
 - `undo_last_write` restores the newest agent write (preset and Scene bank, library operation, saved drum pattern,
-  IR into a previously empty slot, settings) from the journal, with the same dialog and readback.
+  IR into a previously empty slot, settings, a block's model or resource) from the journal, with the same dialog and readback.
 - `live_revert` after `live_set`, `drums_revert` after `audition_drums`.
 
 ## Troubleshooting
@@ -260,6 +272,7 @@ Ask the agent in plain language; these are the tool sequences behind it.
 | Agent mode is on but the dialog still appears | The write is outside the allowed groups or positions, carries a warning, or is one of the always-ask actions. The app may also have been started as `dotnet "GP200 Studio.dll"` instead of its own executable. |
 | Starting `GP200 Studio` prints "You must install .NET to run this application … Download the .NET runtime" | The executable cannot find the runtime. Set `DOTNET_ROOT` to your .NET root, for mise `DOTNET_ROOT=~/.local/share/mise/dotnet-root` (see above). |
 | `read_scenes`, `write_scene` or `create_scenes` refuse | The firmware offers no Scenes (they need Custom with Scenes), or, for `create_scenes`, the preset already has Scenes. |
+| `set_block_resource` or `upload_nam` refuse a NAM | The firmware must be Custom and report the NAM names (`NamNames`); `upload_nam` also needs `NamUpload` and `NamRecovery`, a valid WaveNet A2 Lite file at 48 kHz, and a slot the active preset does not use. Nothing is sent when they refuse. |
 | A path is refused | Use absolute paths: `~` is not expanded and relative paths resolve against the gateway's working directory. Files and `folder` must be inside your home folder. |
 
 For anything else check `~/Library/Logs/GP200 Editor/conexion.log`.

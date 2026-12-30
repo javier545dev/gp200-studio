@@ -107,6 +107,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         new("live_set", "Aplica cambios de parámetros al preset activo SIN guardar (para escuchar): no pide aprobación porque nada queda guardado; se pierde al cambiar de preset. live_revert vuelve al estado leído.",
             Schema(("changes", ChangesSchema(), "Cambios: {module, parameter, value} y/o {module, enabled}.", true))),
         new("live_revert", "Devuelve el preset activo al estado leído antes del primer live_set. No guarda nada.", Schema()),
+        .. BlockDefinitions(),
+        .. NamDefinitions(),
         .. T3Definitions(),
     ];
 
@@ -134,6 +136,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 "read_scenes" => await ReadScenesAsync(arguments),
                 "write_scene" => await WriteSceneAsync(arguments, cancel),
                 "create_scenes" => await CreateScenesAsync(arguments, cancel),
+                "set_block_model" => await SetBlockModelAsync(arguments, cancel),
+                "set_block_resource" => await SetBlockResourceAsync(arguments, cancel),
+                "upload_nam" => await UploadNamAsync(arguments, cancel),
                 "live_set" => await LiveSetAsync(arguments),
                 "live_revert" => await LiveRevertAsync(),
                 "read_drums" => await ReadDrumsAsync(),
@@ -701,8 +706,14 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// through the editor's bank path (or the Scene import), read back comparing every record, and put the Scene bank back
     /// when the plan keeps it. Anything short of "Aplicar" (or a call the agent cancelled) writes nothing.
     /// </summary>
-    async Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
+    Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, WritePlan> plan,
+        Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel) =>
+        GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel);
+
+    /// <summary>The same flow for a plan that needs to read something else from the pedal (an IR, SnapTone or NAM inventory) with the same short session.</summary>
+    async Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
+        Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, Task<WritePlan>> plan,
         Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel)
     {
         string position = BankService.Position(slot);
@@ -718,7 +729,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             bank = session.Scenes is { } scenes ? await ReadScenes(session, scenes, slot) : null;
             // D2: the firmware keeps Scenes but this session cannot read or restore them.
             scenesUnknown = session.Detected.Scenes > 0 && session.Scenes is null;
-            writing = plan(session, before, bank);
+            writing = await plan(session, before, bank);
             warning = warn?.Invoke(session, before, bank);
         }
         var expected = new PresetDocument(writing.Incoming);

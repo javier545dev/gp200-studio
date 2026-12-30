@@ -31,7 +31,7 @@ Branch `feat/studio-ai-area` (stacked; gateway work).
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 S2 S6(docs for reads) | gentle-ai-worker (reads) | done | feat(gateway) read_preset |
-| T2 | S3 S4 S5 S6 | gentle-ai-worker (writes), after T1 | pending | |
+| T2 | S3 S4 S5 S6 | gentle-ai-worker (writes), after T1 | implemented, not committed (see L5) | |
 | T3 | S1-S5 | parent: verify, native review (writes), real-pedal reads then approved writes | pending | |
 
 ## Log
@@ -71,4 +71,47 @@ Branch `feat/studio-ai-area` (stacked; gateway work).
     only when the preset uses one, and a failure there only nulls the name (with a `note`). A catalog that disagrees with the
     detected firmware gives a `warning` instead of a refusal.
   - Not done / for T3: real-pedal reads (nothing here opened MIDI). Other docs still saying 28 tools: root `README.md:133`,
+    `odd/tasks/docs-screenshots-mcp.md:14` (outside this task's edit surfaces).
+- **L5** (T2, 2026-12-30, worker): S3, S4, S5 and S6 implemented, test-first with the gateway fakes (nothing opened MIDI or touched a
+  pedal). Not committed. Files: `app/Gateway/GatewayTools.BlockModels.cs` (new: `set_block_model`, `set_block_resource`),
+  `GatewayTools.NamUpload.cs` (new: `upload_nam`), `GatewayTools.cs` (definitions, dispatch, `GuardedWriteAsync` takes an async plan so a plan can read
+  the IR/SnapTone/NAM inventory; the old synchronous plan is a wrapper), `PedalPort.cs` (`IPedalResources.UploadNamAsync`),
+  `app/Studio/Device/NamLoader.cs` (new: wraps upstream `A2LiteModel` and `Mx42NamService.Upload`), `Studio/Device/AgentGrant.cs` (groups),
+  tests `Gateway.Tests/BlockModelTests.cs` (29), `NamUploadTests.cs` (34), `AgentGrantTests.cs` (+7), `Fakes.cs`, `McpServerTests.cs` (32 names);
+  docs `app/Gateway/README.md`, `docs/mcp.md`, `app/AGENTS.md`, root `README.md` (32 tools).
+  - **Decisions.** (1) Separate tools, not an `edit_preset` option: `edit_preset`'s `changes` are parameter edits on the models the block already has, and a
+    model change has its own refusals and its own dialog (parameters to factory defaults, Scenes). (2) `set_block_model { slot, module, model }`: `model` is the
+    name (any case) or `0x…` code from `Catalog.ForModule(module)` (the list the app's picker offers; the refusal lists it); applied with the editor's own
+    `PresetDocument.SetAlgorithm` (parameters = the new model's factory defaults; it also restarts expression/quick assignments pointing at that block, which the
+    dialog lists and carries as a warning). Refused with nothing written: unknown model, same model, NONE (points to `edit_preset` enabled:false), FX Lab / Drop Tune,
+    user IR / SnapTone / NAM (points to `set_block_resource`; the catalog names every user IR "User IR", so those are caught before the ambiguity check).
+    (3) `set_block_resource { slot, module, ir | snaptone | nam: n }` (the clearest: not "User IR 3" names, which the catalog does not distinguish): IR only in CAB
+    (`0x0a100000+n`), SnapTone 1-5 in AMP / 6-10 in DST (`0x0f000000+n`, numbered as `inventory`), NAM only in AMP (`0xea0b0000|(k-1)`, Custom catalog); the slot must
+    be occupied in the inventory read in the same session (IR state != 1, SnapTone state 0, NAM `occupied`; NAM without `NamNames` is refused because occupancy
+    cannot be known), same code as the block now = refused. (4) **Scenes are NOT kept** (deviation from "keep them when the firmware can"): the upstream
+    `Mx42PresetBundle.Validate` (`Editor/Source/Services/Mx42PresetTransactions.cs:26-28`, also `Mx42SceneUsb.cs` identity/keys/ownership) checks per block that the
+    Scene key (`SceneKeyForIdentity`) and mask (`SceneMask`) match the block's model, and `SceneBanks.Rebase` only rewrites BASE/LIVE words, so a rebased bank for another
+    model would not validate on import. Building those snapshot bytes by hand without a hardware check was judged riskier than the app's own rule for "blocks change"
+    (`write_preset` with other blocks): the bank is saved to the journal, cleared by the write, the dialog warns "las escenas se borrarán" (so a grant never skips it, T4 D3) and
+    `undo_last_write` restores preset and bank. If a real pedal shows a bank can follow a model change, only the plan's `Keep` needs to change (T3 check on hardware).
+    (5) `upload_nam { slot 1-32, file, name? }`: **a safe upload path exists**, so it is implemented, no raw MIDI: validation = `A2LiteModel.ParseWeights` (the NAM area's
+    `CheckModel`; the C# port of the Goaltoday check for the native loader: WaveNet A2 Lite, 48 kHz, 1871 finite weights, head_scale = last weight; `tools/gp200_verify.py`
+    covers CLO/other files and has no C# port in Studio), the name rule is upstream `Mx42NamCodec.Name`, the upload is `Mx42NamService.Upload` (preflight, recovery folder,
+    chunks, commit, physical readback), reached through `Studio/Device/NamLoader.cs` because `Mx42*` internals are only visible to the Studio assembly. File rules = `upload_ir`
+    (`InputFile`: inside the home folder after resolving links, read once, upload from a private copy). Needs `NamUpload` + `NamRecovery` (the app refuses without it) +
+    `NamNames`; refused when the active preset uses that NAM; occupied slot = ATENCIÓN line; journal `nuevo.nam` + inventories; NoUndo always.
+    (6) **S6 deviation, fail closed:** `upload_nam` is mapped to `resources` as asked, but an upload into an EMPTY NAM slot cannot be undone either (the editor has no NAM delete or read
+    back), and the grant rule is "cannot be undone -> dialog", so in practice `upload_nam` always asks, empty slot included. Making the empty slot grantable is one flag on the plan,
+    but the `resources` label the user reads in the app ("Subir IR a ranuras vacías y cambiar ajustes y footswitch", `AgentActions.Label` + `MacText.Agents.cs`) does not mention NAM
+    and its catalog is outside this task's surfaces, so it was not widened without the user's say-so. The `edit` label ("Editar parámetros, cadena y escenas") also does not name models; same catalog constraint.
+  - **RED / GREEN** (`dotnet test Gateway.Tests --filter …`, from `app/`):
+    - S3+S4 (`BlockModelTests`): RED exit 1, `Failed: 29, Passed: 0, Total: 29` (`ArgumentException: Herramienta desconocida: set_block_resource` / `set_block_model`). The first GREEN run
+      had `Failed: 2, Passed: 27`: the catalog ambiguity above (fixed in the tool) and an over-long preset name in my own test (fixed in the test); then exit 0, `Passed: 29`.
+    - S5 (`NamUploadTests`): RED exit 1, `Failed: 34, Passed: 0, Total: 34` (unknown tool); GREEN exit 0, `Passed: 34` (first run, no changes needed).
+    - S6 (`AgentGrantTests` +7, `McpServerTests` list of 32): RED `Failed: 2` of 333 (`GroupOf` returned null for the three tools; an `edit` grant did not skip the dialog for `set_block_model` /
+      `set_block_resource`). The other new grant tests (no group / slot outside / Scenes / assignments / upload_nam always asks) pass before the mapping because an unmapped tool already fails closed. The
+      MCP tool-list expectation was updated together with the tools, not run red separately (as in L4). GREEN: `dotnet test Gateway.Tests` exit 0, `Passed: 333, Failed: 0` (263 before + 70);
+      `dotnet test Studio.Tests` exit 0, `Passed: 637, Failed: 0`; `dotnet build Gateway -c Release` exit 0, 0 warnings, 0 errors; `dotnet build Studio` exit 0, 0 warnings, 0 errors.
+  - **Not done / for T3 (hardware, user-run):** real-pedal checks of `set_block_model` / `set_block_resource` (does the readback match for each family; does a preset with Scenes undo cleanly),
+    `upload_nam` end to end (never run against a pedal; `Mx42NamService.Upload` itself is upstream and was not changed), and whether a Scene bank can follow a model change. Other docs still saying 28 tools:
     `odd/tasks/docs-screenshots-mcp.md:14` (outside this task's edit surfaces).
