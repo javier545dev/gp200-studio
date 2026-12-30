@@ -82,7 +82,7 @@ dotnet test Gateway.Tests
 - **CHAIN words normalization**: on Custom, STORE upgrades legacy Stock CHAIN metadata to MX42 VOL words 13/14.
   Gateway readback accepts it only when the expected preset has no saved CHAIN config (`90e5aaa`, merge `e05c330`,
   fixtures in `Gateway.Tests/Fixtures/`).
-- **Scene bank is cleared by a plain preset write** (upstream `WritePlain`). The gateway (branch `w-gwedit`) saves
+- **Scene bank is cleared by a plain preset write** (upstream `WritePlain`). The gateway saves
   and restores the bank around plain writes when the blocks are unchanged.
 - **IR sum reads 0** in the IR inventory on the user's pedal (backups from stock 1.7.4 onward): not a content check.
 - IR/SnapTone audio cannot be read back from the pedal; the full backup stores only the slot inventory.
@@ -101,12 +101,15 @@ dotnet test Gateway.Tests
 |---|---|---|
 | `pedal_status`, `list_slots`, `read_slot(slot, folder?)`, `inventory`, `backup_full` | read | `feat/macos-port` |
 | `write_preset(slot, prstPath)`, `undo_last_write` | write after approval | `feat/macos-port` |
-| `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | `w-gwedit` (S8-S10) |
-| `read_scenes(slot)` | read | `w-gwedit` (S10) |
-| `live_set(changes)`, `live_revert` | live only, not saved | `w-gwedit` (S11) |
+| `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | merged `d83bc37` (S8-S10) |
+| `read_scenes(slot)` | read | merged `d83bc37` (S10) |
+| `live_set(changes)`, `live_revert` | live only, not saved | merged `d83bc37` (S11) |
 
-- `w-gwedit` (`3fea705`, docs `b6eaffd`, worktree `.worktrees/w-gwedit`) is **not merged** into `feat/macos-port`
-  yet; its `Gateway/README.md` documents the extra tools.
+| `read_drums`, `build_drum_pattern`, `audition_drums`, `drums_revert`, `save_drum_pattern` | read / live / write after approval | merged `b7ad0d7` (S12) |
+| `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
+| `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
+| `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
+- 27 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
   firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 120 s timeout = no write); pedal released
   while the user decides, slot re-read after approval (`posicion-cambiada`); journal in
@@ -135,9 +138,7 @@ dotnet test Gateway.Tests
 - **Native review blocked by reviewer model config**: review `review-8885cca2bb71ae34` (`.worktrees/t6`) is stuck;
   the reliability lens reviewer is pinned to unsupported `openai-codex/gpt-5.6-sol`. Needs the user (change the
   profile or abandon) (`visual-close.md`). Worker model lives in `~/.pi/agent/subagents.json`.
-- **Gateway T3, S12-S15** after `w-gwedit` merges: drums (`read_drums`, ...), library actions (`rename_preset`,
-  `swap_presets`/`move_preset`), resources (`upload_ir`, `upload_snaptone`), footswitch and device settings.
-- Merge `w-gwedit` (S8-S11) into `feat/macos-port`, then rebuild and re-register the gateway.
+- Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 27-tool list).
 - Song-integration tasks blocked on hardware (`../odd/tasks/song-integration.md` T3-T6, T8-T11, T17).
 - Cross-platform build (Windows, macOS, Linux) requested by the user: no feature document yet.
 - `.app` bundle packaging: not done; the app is run from `dotnet` builds.
