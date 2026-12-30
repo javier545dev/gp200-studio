@@ -96,6 +96,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         AddHandler(KeyDownEvent, (_, e) => { if (activeArea is null && workspace?.Flow?.HandleZoomKey(e.Key, e.KeyModifiers) == true) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // S5: Cmd+1 editor, Cmd+2.. the areas in rail order, Escape back to the editor.
         AddHandler(KeyDownEvent, OnNavigationKey, Avalonia.Interactivity.RoutingStrategies.Bubble);
+        // roadmap-songs-live.md S3: the live view's shortcuts (1-8 / A-H, 0, Left / Right, F11) run on the way down, before the
+        // arrow keys can move focus between buttons.
+        AddHandler(KeyDownEvent, OnLiveKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -303,6 +306,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         // odd/tasks/studio-ai-area.md S1: the AI draft is an area (it was the header button "Preset con IA"). It closes the
         // editing group without taking a Cmd+number: Cmd+1..9 keep the order they had.
         ("IA", Icons.Ai, AiDraftWindow.WindowKey),
+        // odd/tasks/roadmap-songs-live.md S3: the stage view closes the top group after IA; like IA it takes no Cmd+number.
+        ("En vivo", Icons.Live, LiveStageView.WindowKey),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, SettingsArea),
     ];
@@ -2114,6 +2119,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case "DeviceProfilePanel": CreateProfileArea(ref view); break;
             case EffectsAreaWindow.WindowKey: CreateEffectsArea(ref view); break;
             case AiDraftWindow.WindowKey: CreateAiArea(ref view); break;
+            case LiveStageView.WindowKey: CreateLiveArea(ref view); break;
         }
         return view;
     }
@@ -2128,6 +2134,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     partial void CreateProfileArea(ref AreaView? view);
     partial void CreateEffectsArea(ref AreaView? view);
     partial void CreateAiArea(ref AreaView? view);
+    partial void CreateLiveArea(ref AreaView? view);
 
     // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
     AreaView? activeArea;
@@ -2224,6 +2231,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             e.Handled = true;
             _ = NavigateAsync(null);
         }
+    }
+
+    void OnLiveKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (!e.Handled && activeArea is LiveStageView live && live.HandleKey(e.Key, e.KeyModifiers)) e.Handled = true;
     }
 
     static int? RailIndex(Avalonia.Input.Key key) => key switch

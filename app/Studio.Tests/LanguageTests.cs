@@ -73,6 +73,28 @@ public sealed class LanguageTests : IDisposable
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void The_switch_translates_the_En_vivo_rail_item()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var window = new EditorWindow([], autoConnect: false);
+        window.Show();
+        Assert.Equal("En vivo", LiveRailLabel(window));
+
+        window.SwitchLanguageForTest();
+
+        window.UpdateLayout();
+        Assert.Equal("Live", LiveRailLabel(window));
+        window.Close();
+    }
+
+    static string? LiveRailLabel(Window window)
+    {
+        var rail = window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "AreaRail");
+        var item = rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "En vivo");
+        return item.GetVisualDescendants().OfType<TextBlock>().Single().Text;
+    }
+
     static Button HeaderButton(Window window, string name) =>
         window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
 

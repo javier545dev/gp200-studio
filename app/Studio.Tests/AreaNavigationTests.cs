@@ -212,6 +212,23 @@ public sealed class AreaNavigationTests
         window.Close();
     }
 
+    // roadmap-songs-live.md S3: "En vivo" closes the top group after IA, so it takes no Cmd+number and Cmd+9 stays IA.
+    [AvaloniaFact]
+    public void The_En_vivo_rail_entry_opens_the_live_area_and_has_no_cmd_number()
+    {
+        var shell = new Shell();
+        var window = shell.Window;
+        Click(Entry(window, "En vivo"));
+        Assert.Equal("LiveWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Assert.Equal(["En vivo"], MarkedEntries(window));
+        Press(window, Key.Escape);
+        Press(window, Key.D9, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Press(window, Key.D0, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Each_area_has_one_view_at_a_time_and_a_fresh_one_each_visit()
     {
