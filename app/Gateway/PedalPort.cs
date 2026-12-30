@@ -1,5 +1,5 @@
 // Our own (odd/tasks/agent-gateway.md S1): what the gateway needs from the pedal. The real link is the editor's own
-// connect/detect/bank code (Mac/Device/PedalDevice, BankPedal over upstream BankService); tests replace it with fakes.
+// connect/detect/bank code (Studio/Device/PedalDevice, BankPedal over upstream BankService); tests replace it with fakes.
 namespace Gp200.Replica.Gateway;
 
 internal interface IPedalLink

@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Gp200.Core.Tests" />
-    <InternalsVisibleTo Include="GP200 Mac" />
+    <InternalsVisibleTo Include="GP200 Studio" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Editor/Source/Model/**/*.cs" />

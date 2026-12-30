@@ -3,7 +3,7 @@ using Gp200.Replica;
 
 // Builds a Dual Chain demo preset from an existing one with the editor's own Core code
 // (never by editing bytes). ChainRouting and DeviceSession are internal to Gp200.Core and only
-// visible to "GP200 Mac" and Gp200.Core.Tests, so this tool reaches them through reflection
+// visible to "GP200 Studio" and Gp200.Core.Tests, so this tool reaches them through reflection
 // instead of changing Core's InternalsVisibleTo list.
 // Usage: dotnet run --project tools/dual-preset -- <source.prst> <output.prst> [name]
 if (args.Length is < 2 or > 3) { Console.Error.WriteLine("usage: dual-preset <source.prst> <output.prst> [name]"); return 2; }

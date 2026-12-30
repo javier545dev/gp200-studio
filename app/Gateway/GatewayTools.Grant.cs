@@ -1,6 +1,6 @@
 // Our own (odd/tasks/agent-gateway.md S16-S17, T4 verification D1-D5): who approves a write. The app's agent mode
 // approves it without the dialog only through a grant fetched over the app's private socket from a peer verified to be
-// the GP200 app (Mac/Device/AgentGrantChannel.cs); no file is ever trusted. Anything else (no mode, wrong peer, a grant
+// the GP200 app (Studio/Device/AgentGrantChannel.cs); no file is ever trusted. Anything else (no mode, wrong peer, a grant
 // that does not cover the tool or every touched slot, a write that cannot be undone, a plan with warnings, no time left)
 // asks the human in the dialog, or refuses. A grant approval is checked again right before the write.
 namespace Gp200.Replica.Gateway;

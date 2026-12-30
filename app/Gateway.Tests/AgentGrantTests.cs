@@ -134,7 +134,7 @@ public sealed class AgentGrantTests : IDisposable
     [Fact]
     public async Task A_peer_that_is_not_the_GP200_app_is_rejected_by_the_real_verifier()
     {
-        Grant(); // served by the test host (dotnet), not by the "GP200 Mac" app host
+        Grant(); // served by the test host (dotnet), not by the "GP200 Studio" app host
         h.Tools.Grants = new AgentGrantClient(Channel); // default verifier: proc_pidpath must be the app host
         await AssertAskedAndNothingWritten();
     }
@@ -291,21 +291,21 @@ public sealed class AgentGrantTests : IDisposable
     [Fact]
     public void The_app_host_is_identified_by_name_neighbour_dll_and_known_location()
     {
-        string bin = Path.Combine(root, "repo", "Mac", "bin", "Release", "net10.0");
+        string bin = Path.Combine(root, "repo", "Studio", "bin", "Release", "net10.0");
         Directory.CreateDirectory(bin);
         string host = Path.Combine(bin, AppHostIdentity.HostName);
         File.WriteAllText(host, "");
-        string[] roots = [Path.Combine(root, "repo", "Mac", "bin") + "/"];
+        string[] roots = [Path.Combine(root, "repo", "Studio", "bin") + "/"];
 
-        Assert.NotNull(AppHostIdentity.Problem(host, roots)); // no "GP200 Mac.dll" next to it
+        Assert.NotNull(AppHostIdentity.Problem(host, roots)); // no "GP200 Studio.dll" next to it
         File.WriteAllText(Path.Combine(bin, AppHostIdentity.HostName + ".dll"), "");
         Assert.Null(AppHostIdentity.Problem(host, roots));
-        Assert.NotNull(AppHostIdentity.Problem(host, ["/Applications/GP200 Mac.app/Contents/MacOS/"])); // copy elsewhere
+        Assert.NotNull(AppHostIdentity.Problem(host, ["/Applications/GP200 Studio.app/Contents/MacOS/"])); // copy elsewhere
         Assert.NotNull(AppHostIdentity.Problem("/usr/local/share/dotnet/dotnet", roots));
         Assert.NotNull(AppHostIdentity.Problem(null, roots));
 
         Assert.NotNull(AppHostIdentity.PathOf(Environment.ProcessId)); // proc_pidpath works
-        Assert.Contains(AppHostIdentity.AllowedRoots(), r => r.EndsWith("/Mac/bin/", StringComparison.Ordinal));
+        Assert.Contains(AppHostIdentity.AllowedRoots(), r => r.EndsWith("/Studio/bin/", StringComparison.Ordinal));
     }
 
     [Fact]

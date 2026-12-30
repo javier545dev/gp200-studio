@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 namespace Gp200.Replica.Gateway;
 
 /// <summary>
-/// S10 helpers (Mac/Device/SceneBanks) over a real four-Scene snapshot built byte by byte (protocol layout: header,
+/// S10 helpers (Studio/Device/SceneBanks) over a real four-Scene snapshot built byte by byte (protocol layout: header,
 /// ownership masks at 138, Scenes A-D from 160 every 664 bytes, BASE at 2816, LIVE at 3480, bypass at +660, order at 77).
 /// </summary>
 public class SceneBanksTests

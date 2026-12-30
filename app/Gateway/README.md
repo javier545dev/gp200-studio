@@ -3,7 +3,7 @@
 An MCP server over stdio that lets an agent (Pi, Claude Code, Claude Desktop…) read the GP-200 on your desk and write
 presets to it **only after you approve each write** in a native macOS dialog. Spec: `odd/tasks/agent-gateway.md`.
 
-It reuses the editor's own code: the same connection and firmware detection as the app (`Mac/Device/PedalDevice`),
+It reuses GP200 Studio's own code: the same connection and firmware detection as the app (`Studio/Device/PedalDevice`),
 the same bank write path (`BankPedal` → upstream `BankService`, which also keeps its own backup before every write),
 and the same full backup (`FullBackup.WriteAllAsync`). It does not implement MIDI.
 
@@ -24,7 +24,7 @@ Use absolute paths. `<repo>` is this checkout.
 **Claude Code** (user scope):
 
 ```sh
-claude mcp add gp200 --scope user -- "$(mise which dotnet)" "<repo>/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"
+claude mcp add gp200 --scope user -- "$(mise which dotnet)" "<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"
 ```
 
 **Pi / Claude Desktop / any client with an `mcpServers` JSON config** (for example Pi's MCP config or
@@ -35,7 +35,7 @@ claude mcp add gp200 --scope user -- "$(mise which dotnet)" "<repo>/Gateway/bin/
   "mcpServers": {
     "gp200": {
       "command": "/absolute/path/to/dotnet",
-      "args": ["<repo>/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"]
+      "args": ["<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"]
     }
   }
 }
@@ -58,7 +58,7 @@ gateway's working directory (the one the MCP client starts it in), so pass absol
 regular `.prst` file (a FIFO or device is refused). `folder` must be inside your home folder after resolving symbolic
 links.
 
-**Close the editor app while an agent works.** The app auto-connects every few seconds whenever the pedal is free, and
+**Close GP200 Studio while an agent works.** The app auto-connects every few seconds whenever the pedal is free, and
 the gateway only holds the pedal during each tool call, so with the app open an agent's next call may be refused with
 "La app GP200 está conectada".
 
@@ -126,12 +126,12 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
   your user**, connects, takes the peer's **audit token** from the kernel (`getsockopt(SOL_LOCAL, LOCAL_PEERTOKEN)`:
   uid, pid and pid version), reads the grant, takes the token again (must be identical; the app keeps the connection
   open until the gateway closes it) and only then resolves the executable with `proc_pidpath_audittoken`, which fails
-  when the pid now belongs to another process (no pid-reuse race, T4 re-verification R3). The peer is the GP200 app only when that executable is the app host `GP200 Mac`, has
-  `GP200 Mac.dll` next to it, and lives in a known app location: this repository's `Mac/bin/…` build output (the
-  repository is found by walking up from the gateway's own folder to the one holding `Mac/Gp200.Mac.csproj`) or
-  `/Applications/GP200 Mac.app/Contents/MacOS/` / `~/Applications/GP200 Mac.app/Contents/MacOS/`
-  (`Mac/Device/AgentGrantChannel.cs`, `AppHostIdentity`). Run the app as its own executable (`dotnet run --project Mac`
-  or the built `GP200 Mac`); started as `dotnet "GP200 Mac.dll"` its executable is the shared `dotnet` host and the
+  when the pid now belongs to another process (no pid-reuse race, T4 re-verification R3). The peer is the GP200 app only when that executable is the app host `GP200 Studio`, has
+  `GP200 Studio.dll` next to it, and lives in a known app location: this repository's `Studio/bin/…` build output (the
+  repository is found by walking up from the gateway's own folder to the one holding `Studio/Gp200.Studio.csproj`) or
+  `/Applications/GP200 Studio.app/Contents/MacOS/` / `~/Applications/GP200 Studio.app/Contents/MacOS/`
+  (`Studio/Device/AgentGrantChannel.cs`, `AppHostIdentity`). Run the app as its own executable (`dotnet run --project Studio`
+  or the built `GP200 Studio`); started as `dotnet "GP200 Studio.dll"` its executable is the shared `dotnet` host and the
   dialog always asks. Only the grant read from that verified socket counts. Mode off, app closed or crashed, no
   socket, a socket served by any other program, another user, a timeout (2 s), bad JSON, an action or a preset slot
   (both slots of a bank operation) outside the grant: the normal dialog (fail closed). An `agent-grant.json` left by
@@ -151,7 +151,7 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
 - **Threat model: agent mode prevents writes by mistake; it is not a security boundary** (user decision 2026-12-30,
   `odd/tasks/agent-gateway.md` L18). It stops an agent from writing outside what you allowed through the gateway. It does
   **not** protect against a malicious program running as your user: such a program can impersonate the unsigned app
-  (a renamed binary in an accepted folder, `DOTNET_STARTUP_HOOKS`, a replaced `GP200 Mac.dll`; re-verification R1/R2)
+  (a renamed binary in an accepted folder, `DOTNET_STARTUP_HOOKS`, a replaced `GP200 Studio.dll`; re-verification R1/R2)
   or skip the gateway and talk MIDI to the pedal directly. Turn agent mode on only for agents you trust and end it when
   done. Planned: once the signed `.app` (Hardened Runtime) is packaged, grants will count only from a peer whose audit
   token passes the Apple code-signature check (team id via SecCode); unsigned/dev builds will then always get the dialog.
@@ -179,7 +179,7 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
   `~/Library/Application Support/GP200 Replica/pedal.lock` open with an exclusive lock (`flock`): taking it is atomic,
   and the system drops it when that program exits or crashes, so a crash never blocks the pedal. `pedal.lock.owner`
   says who holds it (app or gateway, pid), only to explain a refusal. The gateway takes the lock only for the duration
-  of each tool call. While the editor app is connected, every tool is refused with a clear message (disconnect in the
+  of each tool call. While GP200 Studio is connected, every tool is refused with a clear message (disconnect in the
   app first). While the gateway holds it, the app does not connect or auto-connect and shows "Pedal en uso por un
   agente". If the lock cannot be taken at all (file locking disabled with `DOTNET_SYSTEM_IO_DISABLEFILELOCKING`, a
   filesystem without `flock`, a folder that cannot be written), both refuse ("Bloqueo de la pedalera no disponible")

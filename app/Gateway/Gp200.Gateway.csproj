@@ -13,6 +13,6 @@
     <InternalsVisibleTo Include="Gp200.Gateway.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../Mac/Gp200.Mac.csproj" />
+    <ProjectReference Include="../Studio/Gp200.Studio.csproj" />
   </ItemGroup>
 </Project>
