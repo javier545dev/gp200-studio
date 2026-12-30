@@ -6,6 +6,19 @@ Song presets for the Valeton GP-200, generated as real `.prst` files from a JSON
   the scene plan for each song.
 - `docs/custom-firmware.md` - community firmwares (Scenes, NAM, Dual Chain) and how to use them.
 
+## Layout
+
+Two separate git repositories live here:
+
+| Folder | Repository | What |
+|---|---|---|
+| `./` | this repo (`develop`, `main`, feature branches) | presets, `tools/`, `test/`, `docs/`, `research/`, `design/` |
+| `editor-macos/` | its own repo (ignored here), upstream Goaltoday/GP200_Custom_Editor | macOS editor app and the MCP gateway for agents (`Gateway/`) |
+
+Start with `AGENTS.md` in each repo. Feature specs and logs live in `editor-macos/odd/tasks/` and `odd/tasks/`.
+Pedal backups go to `~/Documents/GP200 Respaldos/` (`agente/` for the gateway and its journal). Work in progress by
+agents uses `editor-macos/.worktrees/`; finished worker logs are kept in `editor-macos/.artifacts/` (ignored).
+
 ## Load a preset
 
 Open the `.prst` file in the Valeton GP-200 editor or in Preset Forge
