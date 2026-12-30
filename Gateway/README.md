@@ -41,7 +41,8 @@ claude mcp add gp200 --scope user -- "$(mise which dotnet)" "<repo>/Gateway/bin/
 }
 ```
 
-**Tool timeout: longer than 55 s.** Every guarded write waits up to **50 s** for your answer in the dialog
+**Tool timeout: longer than 55 s.** Every guarded write waits up to **50 s**, counted from the call's arrival, for
+your answer in the dialog
 (`OsascriptApprover.DefaultSeconds`; set `GP200_APPROVAL_SECONDS` in the server's environment to a whole number from 5
 to 300 to change it) and kills a stuck `osascript` 5 s later. 50 s keeps the dialog shorter than Pi's 60 s MCP tool
 timeout (S17). If you raise it, raise the client's tool/request timeout above it; with a shorter one the client gives
@@ -113,20 +114,40 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
   writes.
 - **Agent mode (S16) replaces the dialog only inside what you allowed.** In the app, Ajustes → Agentes → **Modo
   agente** releases the pedal (the app shows "Pedal en uso por un agente" and does not connect), shows the banner
-  "Agente con permiso" with **Terminar modo agente** and the agent's actions, and writes
-  `agent-grant.json` next to `pedal.lock` (`~/Library/Application Support/GP200 Replica/`, written to a temp file and
-  renamed): the allowed groups (`edit`: `edit_preset`, `reorder_chain`, `write_scene`; `write`: `write_preset`,
-  `rename_preset`; `bank`: `swap_presets`, `move_preset`, `save_drum_pattern`; `resources`: `upload_ir` into an empty
-  slot, `set_setting`, `set_footswitch`), the allowed preset positions (default `01-A..64-D`), and the app's pid and
-  process start time. On every write the gateway skips the dialog only when the file exists and parses, that pid is
-  alive **with the same start time**, the tool's group is allowed and every touched preset slot (both slots of a
-  bank operation) is inside the ranges. Anything else (no file, corrupt file, dead or reused pid, action or slot not
-  allowed) shows the normal dialog: the grant fails closed. **Always the dialog**, with or without a grant: IR
-  overwrite of an occupied slot, `upload_snaptone`, `undo_last_write` and anything that cannot be undone. Validation,
-  journal, re-read, readback and undo are unchanged. The journal's `entrada.json` says who approved: `"Approval":
-  "aprobado por permiso"` or `"aprobado en el diálogo"`. The app deletes the grant when the switch goes off or the
-  window closes, and deletes a stale one (dead app) when it starts. Limitation: the grant is a file of your user, so
-  any program running as you could forge it; turn agent mode on only for agents you trust and end it when done.
+  "Agente con permiso" with **Terminar modo agente** and the agent's actions, and keeps the grant **in memory**: the
+  allowed groups (`edit`: `edit_preset`, `reorder_chain`, `write_scene`; `write`: `write_preset`, `rename_preset`;
+  `bank`: `swap_presets`, `move_preset`, `save_drum_pattern`; `resources`: `upload_ir` into an empty slot,
+  `set_setting`, `set_footswitch`) and the allowed preset positions (default `01-A..64-D`).
+- **The grant is authenticated, never read from a file (T4 D1).** While the mode is on, the app serves the grant over a
+  Unix domain socket `agent/grant.sock` next to `pedal.lock` (`~/Library/Application Support/GP200 Replica/agent/`,
+  directory created by the app with mode 0700 and repaired if not, socket 0600). For **every** guarded write the
+  gateway checks that the directory is a real 0700 directory (not a link), connects, asks the kernel who is on the other
+  end (`getsockopt(SOL_LOCAL, LOCAL_PEERCRED)`: same uid; `LOCAL_PEERPID`: the pid) and resolves that pid's executable
+  with `proc_pidpath`. The peer is the GP200 app only when that executable is the app host `GP200 Mac`, has
+  `GP200 Mac.dll` next to it, and lives in a known app location: this repository's `Mac/bin/…` build output (the
+  repository is found by walking up from the gateway's own folder to the one holding `Mac/Gp200.Mac.csproj`) or
+  `/Applications/GP200 Mac.app/Contents/MacOS/` / `~/Applications/GP200 Mac.app/Contents/MacOS/`
+  (`Mac/Device/AgentGrantChannel.cs`, `AppHostIdentity`). Run the app as its own executable (`dotnet run --project Mac`
+  or the built `GP200 Mac`); started as `dotnet "GP200 Mac.dll"` its executable is the shared `dotnet` host and the
+  dialog always asks. Only the grant read from that verified socket counts. Mode off, app closed or crashed, no
+  socket, a socket served by any other program, another user, a timeout (2 s), bad JSON, an action or a preset slot
+  (both slots of a bank operation) outside the grant: the normal dialog (fail closed). An `agent-grant.json` left by
+  the first version is ignored and deleted when the app starts. A second app window/instance cannot start agent mode
+  while another one serves it.
+- **Always the dialog**, with or without a grant: IR overwrite of an occupied slot, `upload_snaptone`,
+  `undo_last_write`, anything that cannot be undone (including a `write_preset` that would clear Scenes the firmware
+  cannot read, T4 D2) and **any write whose plan carries a warning** (Scenes that will be cleared, Scenes that cannot
+  be checked, drum or settings warnings, T4 D3), so you always read the warning. Validation, journal, re-read, readback
+  and undo are unchanged. The journal's `entrada.json` says who approved: `"Approval": "aprobado por permiso"` or
+  `"aprobado en el diálogo"`.
+- **A grant approval is checked again right before the write (T4 D4).** After the pedal is reopened and re-read, the
+  gateway asks the app again; if you pressed **Terminar modo agente** or narrowed the grant meanwhile, nothing is sent
+  and the journal entry is `cancelada` ("permiso retirado").
+- **The 50 s budget counts per call (T4 D5).** It starts when the call arrives (including waiting for the previous
+  call); the dialog gets only what is left, and with less than 5 s left no dialog is shown and nothing is written.
+- **Limitation.** The socket check proves the grant comes from a process running the GP200 app host from a known
+  location; a program running as your user that can rebuild or replace that app binary in place is outside what the
+  gateway can tell apart (no code signature yet). Turn agent mode on only for agents you trust and end it when done.
 - **The pedal is closed while you decide.** The gateway reads the slot, closes the USB session (keeping the pedal
   lock) and only then shows the dialog. After Aplicar it reconnects, reads the slot again and refuses
   (`posicion-cambiada`, nothing written) if it changed on the pedal meanwhile.

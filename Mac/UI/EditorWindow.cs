@@ -104,7 +104,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
         autoReconnect = autoConnect;
         refreshTimer.Tick += async (_, _) => await RefreshDeviceAsync();
-        // S16: a grant left by an app that crashed is deleted as soon as this one opens.
+        // S16: a socket left by an app that crashed (and the legacy grant file) is deleted as soon as this one opens.
         Opened += (_, _) => ClearStaleAgentGrant();
         Loaded += async (_, _) =>
         {

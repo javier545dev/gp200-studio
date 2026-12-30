@@ -1,29 +1,49 @@
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Gp200.Replica.Gateway;
 
 /// <summary>
-/// S16: a valid grant from the app's agent mode replaces the per-write dialog; anything doubtful (no grant, dead or
-/// reused pid, corrupt file, action or slot not allowed, never-skipped cases) keeps the dialog. S17: dialog timing.
+/// S16 (with T4 verification D1-D5): the app's agent mode replaces the per-write dialog only through a grant served over
+/// the app's private socket by a peer verified to be the GP200 app; no file, pid or forged peer ever skips the dialog.
+/// Never-skipped cases, warnings and the per-call budget keep the dialog (or refuse). S17: dialog timing.
 /// </summary>
 public sealed class AgentGrantTests : IDisposable
 {
-    const int AppPid = 4242;
-    const long AppStart = 1_798_000_000_000;
     readonly Harness h = new();
+    // Unix socket paths are limited to 104 bytes: a short private folder per test.
+    readonly string root = Path.Combine("/tmp", $"gpg-{Guid.NewGuid().ToString("N")[..8]}");
+    string Channel => Path.Combine(root, AgentGrantChannel.DirectoryName);
+    AgentGrant? served;
+    AgentGrantServer? app;
+
+    /// <summary>The test stands in for the app: the only accepted peer is this test process.</summary>
+    static string? ThisProcessIsTheApp(int pid) => pid == Environment.ProcessId ? null : "no es la app";
 
     public AgentGrantTests()
     {
-        h.Tools.ProcessStart = pid => pid == AppPid ? AppStart : null;
+        Directory.CreateDirectory(root);
+        h.Tools.Grants = new AgentGrantClient(Channel) { PeerProblem = ThisProcessIsTheApp };
     }
 
-    public void Dispose() => h.Dispose();
+    public void Dispose()
+    {
+        app?.Dispose();
+        h.Dispose();
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
 
-    string GrantPath => Path.Combine(h.Folder, AgentGrants.FileName);
+    static AgentGrant NewGrant(string[]? actions = null, SlotRange[]? slots = null, int version = AgentGrants.Version) =>
+        new(version, actions ?? AgentActions.All, slots ?? [new SlotRange(0, 255)], DateTime.UtcNow);
 
-    void Grant(string[]? actions = null, SlotRange[]? slots = null, int pid = AppPid, long start = AppStart) =>
-        AgentGrants.Write(GrantPath, new AgentGrant(AgentGrants.Version, actions ?? AgentActions.All, slots ?? [new SlotRange(0, 255)], pid, start, DateTime.UtcNow));
+    /// <summary>"Modo agente" on: the real server serves <paramref name="grant"/> from this process.</summary>
+    void Grant(AgentGrant? grant = null)
+    {
+        served = grant ?? NewGrant();
+        app ??= AgentGrantServer.Start(Channel, () => served);
+    }
 
     static JsonNode Json(ToolResult result)
     {
@@ -34,11 +54,29 @@ public sealed class AgentGrantTests : IDisposable
     static JsonNode Entry(JsonNode json) =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(json["journal"]!.GetValue<string>(), WriteJournal.EntryFile)))!;
 
+    static JsonNode EntryIn(string text)
+    {
+        int at = text.IndexOf("Diario: ", StringComparison.Ordinal);
+        string folder = text[(at + "Diario: ".Length)..].Trim();
+        return JsonNode.Parse(File.ReadAllText(Path.Combine(folder, WriteJournal.EntryFile)))!;
+    }
+
     Task<ToolResult> WritePreset(int slot = 2) =>
         h.Call("write_preset", new { slot, prstPath = h.File("nuevo.prst", Presets.Named("Nuevo")) });
 
+    async Task AssertAskedAndNothingWritten(int slot = 2)
+    {
+        byte[] before = h.Link.Bank.Slots[slot];
+        h.Approver.Answer = false;
+        var result = await WritePreset(slot);
+        Assert.True(result.IsError);
+        Assert.Single(h.Approver.Requests);
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.Equal(before, h.Link.Bank.Slots[slot]);
+    }
+
     [Fact]
-    public async Task A_valid_grant_writes_without_the_dialog_and_journals_aprobado_por_permiso()
+    public async Task A_grant_served_by_the_verified_app_writes_without_the_dialog_and_journals_aprobado_por_permiso()
     {
         Grant();
         h.Approver.Answer = false; // a dialog would refuse: the write proves it was not asked
@@ -52,53 +90,174 @@ public sealed class AgentGrantTests : IDisposable
     }
 
     [Fact]
-    public async Task Without_a_grant_the_dialog_asks_and_the_journal_says_so()
+    public async Task Without_agent_mode_the_dialog_asks_and_the_journal_says_so()
     {
         var json = Json(await WritePreset());
         Assert.Single(h.Approver.Requests);
         Assert.Equal("aprobado en el diálogo", Entry(json)["Approval"]!.GetValue<string>());
     }
 
-    public static TheoryData<string> Invalid => ["stale-pid", "wrong-start", "corrupt", "slot-out", "action-not-allowed", "bad-range", "old-version"];
+    // ---------- D1: authority never comes from a file or an unverified peer ----------
+
+    public static TheoryData<string> Forged => ["legacy-file", "socket-path-is-a-file", "grant-json-in-the-folder"];
+
+    [Theory]
+    [MemberData(nameof(Forged))]
+    public async Task A_forged_grant_file_naming_any_pid_never_skips_the_dialog(string how)
+    {
+        // The strongest forgery: the private folder exists with the right mode, and the file names this very process
+        // (the accepted peer), its start time and every group and slot.
+        Directory.CreateDirectory(Channel, AgentGrantChannel.PrivateDirectory);
+        long start = new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).ToUnixTimeMilliseconds();
+        string json = $$"""{"Version":1,"Actions":["edit","write","bank","resources"],"Slots":[{"From":0,"To":255}],"Pid":{{Environment.ProcessId}},"ProcessStart":{{start}},"Created":"2026-12-30T10:00:00Z"}""";
+        string path = how switch
+        {
+            "legacy-file" => Path.Combine(Path.GetDirectoryName(h.Lock.Path)!, AgentGrants.LegacyFileName),
+            "socket-path-is-a-file" => AgentGrantChannel.SocketIn(Channel),
+            _ => Path.Combine(Channel, AgentGrants.LegacyFileName),
+        };
+        File.WriteAllText(path, json);
+        if (how == "legacy-file")
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(h.Lock.Path)!, AgentGrants.LegacyFileName), json); // next to the real lock too
+        await AssertAskedAndNothingWritten();
+    }
+
+    [Fact]
+    public async Task A_legacy_grant_file_next_to_the_harness_lock_is_ignored_by_the_default_client()
+    {
+        h.Tools.Grants = new AgentGrantClient(AgentGrantChannel.DirectoryNextTo(h.Lock.Path)) { PeerProblem = ThisProcessIsTheApp };
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(h.Lock.Path)!, AgentGrants.LegacyFileName),
+            JsonSerializer.Serialize(NewGrant()));
+        await AssertAskedAndNothingWritten();
+    }
+
+    [Fact]
+    public async Task A_peer_that_is_not_the_GP200_app_is_rejected_by_the_real_verifier()
+    {
+        Grant(); // served by the test host (dotnet), not by the "GP200 Mac" app host
+        h.Tools.Grants = new AgentGrantClient(Channel); // default verifier: proc_pidpath must be the app host
+        await AssertAskedAndNothingWritten();
+    }
+
+    [Fact]
+    public async Task A_rejecting_verifier_is_honored_even_when_the_grant_is_perfect()
+    {
+        Grant();
+        h.Tools.Grants = new AgentGrantClient(Channel) { PeerProblem = _ => "no es la app" };
+        await AssertAskedAndNothingWritten();
+    }
+
+    [Fact]
+    public async Task A_channel_folder_that_is_not_private_or_is_a_link_keeps_the_dialog()
+    {
+        Grant();
+        File.SetUnixFileMode(Channel, AgentGrantChannel.PrivateDirectory | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
+        await AssertAskedAndNothingWritten();
+
+        File.SetUnixFileMode(Channel, AgentGrantChannel.PrivateDirectory);
+        string link = Path.Combine(root, "link");
+        Directory.CreateSymbolicLink(link, Channel);
+        h.Tools.Grants = new AgentGrantClient(link) { PeerProblem = ThisProcessIsTheApp };
+        h.Approver.Requests.Clear();
+        await AssertAskedAndNothingWritten();
+    }
+
+    [Fact]
+    public async Task A_peer_sending_garbage_or_nothing_keeps_the_dialog()
+    {
+        AgentGrantChannel.PrepareDirectory(Channel);
+        using var raw = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        raw.Bind(new UnixDomainSocketEndPoint(AgentGrantChannel.SocketIn(Channel)));
+        raw.Listen(4);
+        _ = Task.Run(async () =>
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                using var client = await raw.AcceptAsync();
+                if (i == 0) await client.SendAsync(Encoding.UTF8.GetBytes("{ \"Version\": 1, \"Actions\": [\"wri"), SocketFlags.None);
+                client.Shutdown(SocketShutdown.Both);
+            }
+        });
+        await AssertAskedAndNothingWritten();
+        h.Approver.Requests.Clear();
+        await AssertAskedAndNothingWritten();
+    }
+
+    [Fact]
+    public async Task The_kernel_reports_the_real_peer_pid_and_uid()
+    {
+        Grant();
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(app!.SocketPath));
+        Assert.Equal(Environment.ProcessId, PeerCredentials.Pid(socket));
+        Assert.Equal(PeerCredentials.EffectiveUid(), PeerCredentials.Uid(socket));
+        Assert.Equal(AgentGrantChannel.PrivateSocket, File.GetUnixFileMode(app.SocketPath));
+        Assert.Equal(AgentGrantChannel.PrivateDirectory, File.GetUnixFileMode(Channel));
+    }
+
+    [Fact]
+    public void The_app_host_is_identified_by_name_neighbour_dll_and_known_location()
+    {
+        string bin = Path.Combine(root, "repo", "Mac", "bin", "Release", "net10.0");
+        Directory.CreateDirectory(bin);
+        string host = Path.Combine(bin, AppHostIdentity.HostName);
+        File.WriteAllText(host, "");
+        string[] roots = [Path.Combine(root, "repo", "Mac", "bin") + "/"];
+
+        Assert.NotNull(AppHostIdentity.Problem(host, roots)); // no "GP200 Mac.dll" next to it
+        File.WriteAllText(Path.Combine(bin, AppHostIdentity.HostName + ".dll"), "");
+        Assert.Null(AppHostIdentity.Problem(host, roots));
+        Assert.NotNull(AppHostIdentity.Problem(host, ["/Applications/GP200 Mac.app/Contents/MacOS/"])); // copy elsewhere
+        Assert.NotNull(AppHostIdentity.Problem("/usr/local/share/dotnet/dotnet", roots));
+        Assert.NotNull(AppHostIdentity.Problem(null, roots));
+
+        Assert.NotNull(AppHostIdentity.PathOf(Environment.ProcessId)); // proc_pidpath works
+        Assert.NotNull(AppHostIdentity.Problem(Environment.ProcessId)); // the test host is never the app
+        Assert.Contains(AppHostIdentity.AllowedRoots(), r => r.EndsWith("/Mac/bin/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Ending_the_mode_closes_the_socket_and_the_next_write_asks()
+    {
+        Grant();
+        Json(await WritePreset());
+        Assert.Empty(h.Approver.Requests);
+
+        app!.Dispose(); // "Terminar modo agente"
+        Assert.False(Path.Exists(AgentGrantChannel.SocketIn(Channel)));
+        h.Approver.Answer = false;
+        Assert.True((await WritePreset(1)).IsError);
+        Assert.Single(h.Approver.Requests);
+    }
+
+    public static TheoryData<string> Invalid => ["slot-out", "action-not-allowed", "bad-range", "old-version", "no-slots"];
 
     [Theory]
     [MemberData(nameof(Invalid))]
-    public async Task An_invalid_grant_falls_back_to_the_dialog_and_a_no_writes_nothing(string why)
+    public async Task An_invalid_or_insufficient_grant_falls_back_to_the_dialog_and_a_no_writes_nothing(string why)
     {
-        switch (why)
+        Grant(why switch
         {
-            case "stale-pid": Grant(pid: 999_999); break;
-            case "wrong-start": Grant(start: AppStart + 1); break;
-            case "corrupt": File.WriteAllText(GrantPath, "{ \"Version\": 1, \"Actions\": [\"wri"); break;
-            case "slot-out": Grant(slots: [new SlotRange(10, 20)]); break;
-            case "action-not-allowed": Grant(actions: [AgentActions.Edit, AgentActions.Bank, AgentActions.Resources]); break;
-            case "bad-range": Grant(slots: [new SlotRange(0, 300)]); break;
-            case "old-version":
-                File.WriteAllText(GrantPath, JsonSerializer.Serialize(new AgentGrant(0, AgentActions.All, [new SlotRange(0, 255)], AppPid, AppStart, DateTime.UtcNow)));
-                break;
-        }
-        byte[] before = h.Link.Bank.Slots[2];
-        h.Approver.Answer = false;
-
-        var result = await WritePreset();
-
-        Assert.True(result.IsError);
-        Assert.Single(h.Approver.Requests);
-        Assert.False(h.Link.Bank.Wrote);
-        Assert.Equal(before, h.Link.Bank.Slots[2]);
+            "slot-out" => NewGrant(slots: [new SlotRange(10, 20)]),
+            "action-not-allowed" => NewGrant(actions: [AgentActions.Edit, AgentActions.Bank, AgentActions.Resources]),
+            "bad-range" => NewGrant(slots: [new SlotRange(0, 300)]),
+            "old-version" => NewGrant(version: 0),
+            _ => NewGrant(slots: []),
+        });
+        await AssertAskedAndNothingWritten();
     }
 
     [Fact]
     public async Task Every_touched_slot_of_a_bank_operation_must_be_inside_the_ranges()
     {
-        Grant(slots: [new SlotRange(0, 1)]);
+        Grant(NewGrant(slots: [new SlotRange(0, 1)]));
         h.Approver.Answer = false;
         var outside = await h.Call("swap_presets", new { first = "01-A", second = "01-C" });
         Assert.True(outside.IsError);
         Assert.Single(h.Approver.Requests);
 
         h.Approver.Requests.Clear();
-        Grant(slots: [new SlotRange(0, 2)]);
+        served = NewGrant(slots: [new SlotRange(0, 2)]);
         Json(await h.Call("swap_presets", new { first = "01-A", second = "01-C" }));
         Assert.Empty(h.Approver.Requests);
     }
@@ -137,17 +296,101 @@ public sealed class AgentGrantTests : IDisposable
         Assert.Equal(Presets.Named("Nuevo"), h.Link.Bank.Slots[2]);
     }
 
+    // ---------- D2, D3: not undoable or warned -> the dialog ----------
+
     [Fact]
-    public async Task A_grant_written_by_the_app_is_honored_and_ends_when_the_app_deletes_it()
+    public async Task A_write_that_would_destroy_unreadable_scenes_always_asks_even_with_a_grant()
     {
         Grant();
-        Json(await WritePreset());
-        Assert.Empty(h.Approver.Requests);
-
-        Assert.True(AgentGrants.Delete(GrantPath)); // "Terminar modo agente"
+        h.Link.Scenes = null; // the firmware has Scenes but this session cannot read or restore them
         h.Approver.Answer = false;
-        Assert.True((await WritePreset(1)).IsError);
-        Assert.Single(h.Approver.Requests);
+        byte[] before = h.Link.Bank.Slots[2];
+        var result = await WritePreset();
+        Assert.True(result.IsError);
+        Assert.Contains("no se pueden conservar las escenas", Assert.Single(h.Approver.Requests).Message);
+        Assert.Equal(before, h.Link.Bank.Slots[2]);
+    }
+
+    [Fact]
+    public async Task A_plan_warning_forces_the_dialog_even_with_a_grant()
+    {
+        Grant();
+        const int Dly = 8;
+        var owned = new ushort[11];
+        owned[Dly] = 1; // the Scenes own DLY Mix
+        h.Link.Scenes!.Bank(2, 4, owned);
+        // Other DLY model: the blocks change, so the Scenes would be cleared (copy kept in the journal).
+        var incoming = new PresetDocument(Presets.Named("Otros bloques"));
+        var catalog = Presets.Mx42();
+        uint other = catalog.ForModule(Dly).First(a => a.Code != incoming.GetEffect(Dly).Code && a.ParametersKnown && !a.IsNone && catalog.Find(Dly, a.Code) is not null).Code;
+        byte[] bytes = incoming.ToBytes();
+        var record = incoming.Records.Single(r => r.Type == 20 && r.Length >= 72 && bytes[r.Offset + 4] == Dly);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(record.Offset + 8), other);
+        h.Approver.Answer = false;
+        byte[] before = h.Link.Bank.Slots[2];
+
+        var result = await h.Call("write_preset", new { slot = 2, prstPath = h.File("otros.prst", Presets.Resum(bytes)) });
+
+        Assert.True(result.IsError);
+        Assert.Contains("las escenas se borrarán", Assert.Single(h.Approver.Requests).Message);
+        Assert.Equal(before, h.Link.Bank.Slots[2]);
+    }
+
+    // ---------- D4: re-checked right before the write ----------
+
+    [Fact]
+    public async Task A_grant_withdrawn_after_approval_stops_the_write_before_anything_is_sent()
+    {
+        Grant();
+        h.Link.OnOpen = opened => { if (opened == 2) app!.Dispose(); }; // "Terminar modo agente" while re-opening the pedal
+        byte[] before = h.Link.Bank.Slots[2];
+        var result = await WritePreset();
+
+        Assert.True(result.IsError);
+        Assert.Contains("ya no cubre", result.Text);
+        Assert.Empty(h.Approver.Requests);
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.Equal(before, h.Link.Bank.Slots[2]);
+        Assert.Equal(WriteJournal.Cancelled, EntryIn(result.Text)["Status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_grant_narrowed_after_approval_also_stops_the_write()
+    {
+        Grant();
+        h.Link.OnOpen = opened => { if (opened == 2) served = NewGrant(slots: [new SlotRange(10, 20)]); };
+        var result = await WritePreset();
+        Assert.True(result.IsError);
+        Assert.False(h.Link.Bank.Wrote);
+    }
+
+    // ---------- S17, D5 ----------
+
+    sealed class SteppingTime(TimeSpan step) : TimeProvider
+    {
+        long ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => ticks += step.Ticks; // every read moves the clock
+    }
+
+    [Fact]
+    public async Task The_dialog_gets_only_what_is_left_of_the_call_budget()
+    {
+        h.Tools.Time = new SteppingTime(TimeSpan.FromSeconds(20)); // the call arrived 20 s before the dialog
+        Json(await WritePreset());
+        Assert.Equal(OsascriptApprover.Seconds - 20, Assert.Single(h.Approver.Requests).Seconds);
+    }
+
+    [Fact]
+    public async Task With_no_time_left_in_the_call_budget_nothing_is_asked_or_written()
+    {
+        h.Tools.Time = new SteppingTime(TimeSpan.FromSeconds(OsascriptApprover.Seconds - 2));
+        byte[] before = h.Link.Bank.Slots[2];
+        var result = await WritePreset();
+        Assert.True(result.IsError);
+        Assert.Empty(h.Approver.Requests);
+        Assert.Equal(before, h.Link.Bank.Slots[2]);
+        Assert.Contains($"{OsascriptApprover.Seconds} s", result.Text);
     }
 
     [Fact]
@@ -173,6 +416,9 @@ public sealed class AgentGrantTests : IDisposable
         Assert.Equal(50, OsascriptApprover.SecondsFrom("1"));
         Assert.Equal(30, OsascriptApprover.SecondsFrom("30"));
         Assert.True(OsascriptApprover.DefaultSeconds + OsascriptApprover.KillMargin < 60);
+        Assert.Equal(12, OsascriptApprover.WaitOf(new ApprovalRequest("t", "m", 12)));
+        Assert.Equal(OsascriptApprover.Seconds, OsascriptApprover.WaitOf(new ApprovalRequest("t", "m", 999)));
+        Assert.Contains("giving up after 12", OsascriptApprover.Arguments(new ApprovalRequest("t", "m", 12))[1]);
     }
 
     [Fact]

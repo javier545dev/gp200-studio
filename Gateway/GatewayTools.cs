@@ -109,9 +109,11 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     internal async Task<ToolResult> CallAsync(string name, JsonElement arguments, CancellationToken cancel = default)
     {
         if (Definitions.All(d => d.Name != name)) throw new ArgumentException($"Herramienta desconocida: {name}");
+        long arrived = Time.GetTimestamp(); // D5: the approval budget counts from the call's arrival
         await one.WaitAsync();
         try
         {
+            callStarted = arrived;
             RequireKnownArguments(name, arguments);
             object result = name switch
             {
@@ -710,11 +712,15 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         GatewayRefusal AgentCancelled() =>
             Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
 
-        bool approved = await ApproveAsync(tool, [slot], undoable: true, folder, request, cancel);
+        // T4 D2: scenes that cannot be read are destroyed without a copy, so that write is not undoable.
+        bool undoable = !(scenesUnknown && writing.SceneOnly is null);
+        // T4 D3: any warning the human would read in the dialog forces the dialog.
+        bool warned = warning is not null || (writing.SceneOnly is null && (scenesUnknown || (hadScenes && writing.Keep is null)));
+        var approval = await ApproveAsync(tool, [slot], undoable, warned, folder, request, cancel);
         // A cancel closes the dialog as a "no": report it as the agent's, not as the human's answer.
         if (cancel.IsCancellationRequested) throw AgentCancelled();
-        if (!approved)
-            throw Stop(WriteJournal.Cancelled, $"La persona no aprobó la escritura en {position} (Cancelar o sin respuesta en {OsascriptApprover.Seconds} s).{NothingSent} Diario: {folder}");
+        if (approval == Approval.Refused)
+            throw Stop(WriteJournal.Cancelled, $"{NotApproved(position)}{NothingSent} Diario: {folder}");
 
         IPedalSession write;
         try { write = await OpenAsync(); }
@@ -749,6 +755,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             // Last point where nothing was sent: a cancel during the reconnect and re-read still stops here. Once the
             // write starts it is committed (the journal says escribiendo, so it stays undoable if the process dies).
             if (cancel.IsCancellationRequested) throw AgentCancelled();
+            if (await GrantWithdrawnAsync(approval, tool, [slot], cancel) is { } withdrawn)
+                throw Stop(WriteJournal.Cancelled, $"El permiso del modo agente ya no cubre la escritura en {position} ({withdrawn}); vuelve a pedirla.{NothingSent} Diario: {folder}", "permiso retirado: " + withdrawn);
             journal.MarkWriting(folder);
             // Live edits (S11) on this slot are gone once it is written: nothing left to revert.
             if (liveBaseline is not null && liveSlot == slot) liveBaseline = null;

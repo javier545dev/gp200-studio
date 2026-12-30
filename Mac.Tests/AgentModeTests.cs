@@ -5,12 +5,13 @@ using Xunit;
 
 namespace Gp200.Replica;
 
-/// <summary>agent-gateway S16 in the app: the grant file, the "Modo agente" switch, the banner and the action list.</summary>
+/// <summary>agent-gateway S16 in the app (T4 D1/D8): the served grant, the "Modo agente" switch, the banner and the action list.</summary>
 [Collection("UiLanguage")]
 public sealed class AgentModeTests : IDisposable
 {
     readonly string original = UiText.Language;
-    readonly string folder = Path.Combine(Path.GetTempPath(), $"gp200-agentmode-{Guid.NewGuid():N}");
+    // Unix socket paths are limited to 104 bytes: a short folder.
+    readonly string folder = Path.Combine("/tmp", $"gpam-{Guid.NewGuid().ToString("N")[..8]}");
     public AgentModeTests()
     {
         MacText.SetLanguage("es", persist: false);
@@ -23,7 +24,16 @@ public sealed class AgentModeTests : IDisposable
     }
 
     string LockPath => Path.Combine(folder, "pedal.lock");
-    string GrantPath => Path.Combine(folder, AgentGrants.FileName);
+    string LegacyPath => Path.Combine(folder, AgentGrants.LegacyFileName);
+    string Channel => Path.Combine(folder, AgentGrantChannel.DirectoryName);
+    string SocketPath => AgentGrantChannel.SocketIn(Channel);
+
+    /// <summary>What the gateway would get: the client trusting this process as the app.</summary>
+    GrantFetch Fetch()
+    {
+        var client = new AgentGrantClient(Channel) { PeerProblem = pid => pid == Environment.ProcessId ? null : "no es la app" };
+        return Task.Run(() => client.FetchAsync()).GetAwaiter().GetResult(); // off the UI thread's context
+    }
     string Journal => Path.Combine(folder, "diario");
 
     static T Named<T>(Control root, string name) where T : Control => SettingsAreaTests.Named<T>(root, name);
@@ -46,52 +56,70 @@ public sealed class AgentModeTests : IDisposable
             $$"""{"Id":"x","Kind":"write","Slot":2,"Position":"{{position}}","BeforeName":"Viejo","NewName":"Nuevo","Source":"s","Status":"aplicado","Created":"2026-12-30T10:15:00","Tool":"{{tool}}","Approval":"{{approval}}"}""");
     }
 
-    // ---------- grant file ----------
+    // ---------- served grant ----------
 
     [Fact]
-    public void Start_writes_the_grant_with_actions_slots_pid_and_start_time_and_stop_deletes_it()
+    public void Start_serves_the_grant_over_a_private_socket_and_stop_closes_it()
     {
-        var mode = new AgentMode(GrantPath) { Pid = 77, StartOf = pid => pid == 77 ? 123456 : null };
-        mode.Start([AgentActions.Edit, AgentActions.Write], [new SlotRange(0, 255)]);
+        var mode = new AgentMode(LockPath);
+        mode.Start([AgentActions.Edit], [new SlotRange(0, 9)]);
 
-        var grant = AgentGrants.Read(GrantPath)!;
-        Assert.Equal([AgentActions.Edit, AgentActions.Write], grant.Actions);
-        Assert.Equal([new SlotRange(0, 255)], grant.Slots);
-        Assert.Equal(77, grant.Pid);
-        Assert.Equal(123456, grant.ProcessStart);
-        Assert.Null(AgentGrants.Refusal(GrantPath, "edit_preset", [5], mode.StartOf));
-        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
+        Assert.Equal(AgentGrantChannel.PrivateDirectory, File.GetUnixFileMode(Channel));
+        Assert.Equal(AgentGrantChannel.PrivateSocket, File.GetUnixFileMode(SocketPath));
+        var fetch = Fetch();
+        Assert.Null(fetch.Refusal);
+        Assert.Equal([AgentActions.Edit], fetch.Grant!.Actions);
+        Assert.Equal([new SlotRange(0, 9)], fetch.Grant.Slots);
+        Assert.Null(AgentGrants.Refusal(fetch.Grant, "edit_preset", [5]));
+        Assert.NotNull(AgentGrants.Refusal(fetch.Grant, "write_preset", [5]));
+        Assert.False(File.Exists(LegacyPath)); // no file is written as an authority
 
         mode.Stop();
-        Assert.False(File.Exists(GrantPath));
         Assert.False(mode.IsOn);
+        Assert.False(Path.Exists(SocketPath));
+        Assert.Equal("no hay modo agente activo", Fetch().Refusal);
     }
 
     [Fact]
-    public void Stop_never_deletes_another_live_apps_grant()
+    public void A_second_app_cannot_start_agent_mode_while_another_one_serves_it()
     {
-        var other = new AgentMode(GrantPath) { Pid = 88, StartOf = _ => 1 };
-        other.Start(AgentActions.All, [new SlotRange(0, 255)]);
-        new AgentMode(GrantPath) { Pid = 77, StartOf = _ => 1 }.Stop();
-        Assert.True(File.Exists(GrantPath));
+        var first = new AgentMode(LockPath);
+        first.Start(AgentActions.All, [new SlotRange(0, 255)]);
+        var second = new AgentMode(LockPath);
+        Assert.Throws<InvalidOperationException>(() => second.Start(AgentActions.All, [new SlotRange(0, 255)]));
+        Assert.False(second.IsOn);
+        second.Stop(); // never touches the first app's socket
+        Assert.Null(Fetch().Refusal);
+        first.Stop();
     }
 
     [Fact]
-    public void Startup_clears_a_dead_apps_grant_or_an_unreadable_one_but_keeps_a_live_one()
+    public void Start_repairs_a_channel_folder_that_is_not_private()
     {
-        var live = new AgentMode(GrantPath) { Pid = 77, StartOf = pid => pid == 77 ? 5 : null };
-        live.Start(AgentActions.All, [new SlotRange(0, 255)]);
-        Assert.False(live.ClearStale());
-        Assert.True(File.Exists(GrantPath));
+        Directory.CreateDirectory(Channel);
+        File.SetUnixFileMode(Channel, AgentGrantChannel.PrivateDirectory | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        var mode = new AgentMode(LockPath);
+        mode.Start(AgentActions.All, [new SlotRange(0, 255)]);
+        Assert.Equal(AgentGrantChannel.PrivateDirectory, File.GetUnixFileMode(Channel));
+        mode.Stop();
+    }
 
-        Assert.True(new AgentMode(GrantPath) { StartOf = _ => null }.ClearStale()); // app gone
-        Assert.False(File.Exists(GrantPath));
-
+    [Fact]
+    public void Startup_clears_a_dead_apps_socket_and_the_legacy_file_but_keeps_a_live_one()
+    {
+        var live = new AgentMode(LockPath);
         live.Start(AgentActions.All, [new SlotRange(0, 255)]);
-        Assert.True(new AgentMode(GrantPath) { StartOf = _ => 6 }.ClearStale()); // pid reused by another process
-        File.WriteAllText(GrantPath, "{ roto");
-        Assert.True(new AgentMode(GrantPath) { StartOf = _ => 5 }.ClearStale());
-        Assert.False(File.Exists(GrantPath));
+        Assert.False(new AgentMode(LockPath).ClearStale());
+        Assert.True(Path.Exists(SocketPath));
+        live.Stop();
+
+        // A crashed app leaves its socket file behind: nobody accepts on it.
+        using (var dead = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified))
+            dead.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(SocketPath));
+        File.WriteAllText(LegacyPath, "{}");
+        Assert.True(new AgentMode(LockPath).ClearStale());
+        Assert.False(Path.Exists(SocketPath));
+        Assert.False(File.Exists(LegacyPath));
     }
 
     [Theory]
@@ -109,26 +137,18 @@ public sealed class AgentModeTests : IDisposable
     [InlineData("1..2")]
     public void Bad_ranges_are_refused(string text) => Assert.Throws<FormatException>(() => AgentGrants.ParseRanges(text));
 
-    [Fact]
-    public void The_real_process_start_time_matches_itself_and_a_dead_pid_has_none()
-    {
-        Assert.Equal(AgentGrants.ProcessStartOf(Environment.ProcessId), AgentGrants.ProcessStartOf(Environment.ProcessId));
-        Assert.NotNull(AgentGrants.ProcessStartOf(Environment.ProcessId));
-        Assert.Null(AgentGrants.ProcessStartOf(int.MaxValue));
-    }
-
     // ---------- editor window ----------
 
     [AvaloniaFact]
-    public async Task Agent_mode_releases_the_pedal_refuses_connecting_and_shows_the_banner()
+    public async Task Agent_mode_releases_the_pedal_refuses_connecting_serves_the_grant_and_shows_the_banner()
     {
         var window = Window();
         Assert.False(Named<Border>(window, "AgentBanner").IsVisible);
 
         Assert.Null(window.StartAgentMode(AgentActions.All, [new SlotRange(0, 255)]));
 
-        Assert.True(File.Exists(GrantPath));
-        Assert.Equal(Environment.ProcessId, AgentGrants.Read(GrantPath)!.Pid);
+        Assert.Null(Fetch().Refusal);
+        Assert.False(File.Exists(LegacyPath));
         Assert.True(Named<Border>(window, "AgentBanner").IsVisible);
         Assert.Equal("Agente con permiso", Named<TextBlock>(window, "AgentBannerTitle").Text);
         Assert.Equal("Terminar modo agente", Named<Button>(window, "EndAgentMode").Content);
@@ -144,12 +164,13 @@ public sealed class AgentModeTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Ending_the_mode_deletes_the_grant_and_hides_the_banner()
+    public void Ending_the_mode_stops_serving_the_grant_and_hides_the_banner()
     {
         var window = Window();
         window.StartAgentMode(AgentActions.All, [new SlotRange(0, 255)]);
         Click(window, "EndAgentMode");
-        Assert.False(File.Exists(GrantPath));
+        Assert.NotNull(Fetch().Refusal);
+        Assert.False(Path.Exists(SocketPath));
         Assert.False(Named<Border>(window, "AgentBanner").IsVisible);
         Assert.False(window.Agents.IsOn);
         Assert.NotEqual("Pedal en uso por un agente", window.StatusText);
@@ -157,20 +178,21 @@ public sealed class AgentModeTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Closing_the_app_deletes_the_grant()
+    public void Closing_the_app_stops_serving_the_grant()
     {
         var window = Window();
         window.StartAgentMode(AgentActions.All, [new SlotRange(0, 255)]);
         window.Close();
-        Assert.False(File.Exists(GrantPath));
+        Assert.NotNull(Fetch().Refusal);
+        Assert.False(Path.Exists(SocketPath));
     }
 
     [AvaloniaFact]
-    public void Startup_deletes_a_stale_grant()
+    public void Startup_deletes_the_legacy_grant_file()
     {
-        AgentGrants.Write(GrantPath, new AgentGrant(AgentGrants.Version, AgentActions.All, [new SlotRange(0, 255)], int.MaxValue, 1, DateTime.UtcNow));
+        File.WriteAllText(LegacyPath, "{\"Version\":1}");
         var window = Window();
-        Assert.False(File.Exists(GrantPath));
+        Assert.False(File.Exists(LegacyPath));
         window.Close();
     }
 

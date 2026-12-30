@@ -1,7 +1,7 @@
 // Our own (odd/tasks/agent-gateway.md S16): agent mode in the editor. Turning it on (Ajustes -> Agentes) releases the
-// pedal, stops connecting (same path and text as when the gateway holds it), writes the grant and shows a banner with
-// "Terminar modo agente" and the agent's actions read from the gateway journal. Off, closing the window or a stale grant
-// found at startup deletes the grant.
+// pedal, stops connecting (same path and text as when the gateway holds it), serves the grant over the private socket
+// (Mac/Device/AgentGrantChannel.cs) and shows a banner with "Terminar modo agente" and the agent's actions read from the
+// gateway journal. Off or closing the window stops serving; startup removes a dead app's socket and the legacy file.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -25,8 +25,8 @@ public sealed partial class EditorWindow
     StackPanel? agentActions;
     DispatcherTimer? agentTimer;
 
-    /// <summary>The agent mode of this window, its grant next to <see cref="PedalLock"/>.</summary>
-    internal AgentMode Agents => agentMode ??= new AgentMode(AgentGrants.PathNextTo(PedalLock.Path));
+    /// <summary>The agent mode of this window, its socket next to <see cref="PedalLock"/>.</summary>
+    internal AgentMode Agents => agentMode ??= new AgentMode(PedalLock.Path);
 
     sealed class AgentModeHost(EditorWindow editor) : IAgentModeHost
     {
@@ -35,7 +35,7 @@ public sealed partial class EditorWindow
         public void Stop() => editor.StopAgentMode();
     }
 
-    /// <summary>Releases the pedal and writes the grant; null when the mode is on, else why not.</summary>
+    /// <summary>Releases the pedal and serves the grant; null when the mode is on, else why not.</summary>
     internal string? StartAgentMode(IReadOnlyList<string> actions, IReadOnlyList<SlotRange> slots)
     {
         if (liveBusy || liveEdits.Running || liveEdits.Pending is not null)
@@ -51,7 +51,7 @@ public sealed partial class EditorWindow
         }
         PedalLock.Release();
         try { Agents.Start(actions, slots); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Net.Sockets.SocketException)
         {
             ConnectionLog.Write("agent mode not started", error);
             return MacText.T("No se pudo activar el modo agente: ") + error.Message;
@@ -64,7 +64,7 @@ public sealed partial class EditorWindow
         return null;
     }
 
-    /// <summary>Deletes the grant and lets the app connect again.</summary>
+    /// <summary>Stops serving the grant and lets the app connect again.</summary>
     internal void StopAgentMode()
     {
         bool wasOn = agentMode?.IsOn == true;
@@ -84,7 +84,7 @@ public sealed partial class EditorWindow
 
     void ClearStaleAgentGrant()
     {
-        if (Agents.ClearStale()) ConnectionLog.Write("stale agent grant deleted", null);
+        if (Agents.ClearStale()) ConnectionLog.Write("stale agent grant socket or legacy file deleted", null);
     }
 
     Control BuildAgentBanner()

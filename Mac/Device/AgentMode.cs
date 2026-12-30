@@ -1,6 +1,7 @@
-// Our own (odd/tasks/agent-gateway.md S16): the app side of agent mode. Turning it on writes the grant (see
-// AgentGrant.cs) with this process's pid and start time; turning it off, closing the app, or starting a new app over a
-// dead one's grant deletes it. While it is on, the app lists the agent's journal entries written since it started.
+// Our own (odd/tasks/agent-gateway.md S16, T4 verification D1/D8): the app side of agent mode. Turning it on keeps the
+// grant in memory and serves it over the private socket (AgentGrantChannel.cs); turning it off or closing the app stops
+// serving. Startup removes a socket left by an app that died and the file the first T4 version wrote. While it is on,
+// the app lists the agent's journal entries written since it started.
 using System.Text.Json;
 
 namespace Gp200.Replica;
@@ -8,7 +9,7 @@ namespace Gp200.Replica;
 /// <summary>One agent write read from the gateway journal (entrada.json).</summary>
 internal sealed record AgentActionEntry(string Id, string Tool, string Position, string BeforeName, string NewName, string Status, string? Approval, DateTime Created);
 
-internal sealed class AgentMode(string grantPath)
+internal sealed class AgentMode(string lockPath)
 {
     static string? overrideJournal;
 
@@ -19,40 +20,55 @@ internal sealed class AgentMode(string grantPath)
         set => overrideJournal = value;
     }
 
-    internal string GrantPath => grantPath;
+    /// <summary>The private directory holding the socket, next to pedal.lock.</summary>
+    internal string ChannelDirectory => AgentGrantChannel.DirectoryNextTo(lockPath);
+    internal string SocketPath => AgentGrantChannel.SocketIn(ChannelDirectory);
+    /// <summary>The grant file of the first T4 version: never trusted, deleted at startup.</summary>
+    internal string LegacyGrantPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(lockPath))!, AgentGrants.LegacyFileName);
     internal string JournalRoot { get; set; } = DefaultJournal;
-    /// <summary>This process (tests set another one).</summary>
-    internal int Pid { get; init; } = Environment.ProcessId;
-    internal Func<int, long?> StartOf { get; init; } = AgentGrants.ProcessStartOf;
 
     internal bool IsOn => Grant is not null;
     internal AgentGrant? Grant { get; private set; }
+    AgentGrantServer? server;
     int firstSequence = int.MaxValue;
 
-    /// <summary>Writes the grant for <paramref name="actions"/> on <paramref name="slots"/> (throws when it cannot).</summary>
+    /// <summary>
+    /// Serves the grant for <paramref name="actions"/> on <paramref name="slots"/>; throws when it cannot (including
+    /// InvalidOperationException when another app already serves one).
+    /// </summary>
     internal void Start(IReadOnlyList<string> actions, IReadOnlyList<SlotRange> slots)
     {
         if (actions.Count == 0 || actions.Any(a => !AgentActions.All.Contains(a)))
             throw new ArgumentException("elige al menos un grupo de acciones");
         if (slots.Count == 0 || slots.Any(s => !s.Valid)) throw new ArgumentException("posiciones no válidas");
-        long start = StartOf(Pid) ?? throw new InvalidOperationException("no se pudo leer la hora de inicio de la app");
-        var grant = new AgentGrant(AgentGrants.Version, [.. actions], [.. slots], Pid, start, DateTime.UtcNow);
+        Stop();
+        var grant = new AgentGrant(AgentGrants.Version, [.. actions], [.. slots], DateTime.UtcNow);
         firstSequence = LastSequence() + 1;
-        AgentGrants.Write(grantPath, grant);
+        server = AgentGrantServer.Start(ChannelDirectory, () => Grant);
         Grant = grant;
     }
 
-    /// <summary>Deletes this app's grant (never another live app's) and ends the mode.</summary>
+    /// <summary>Stops serving the grant and ends the mode.</summary>
     internal void Stop()
     {
-        if (File.Exists(grantPath) && (AgentGrants.Read(grantPath) is not { } stored || stored.Pid == Pid))
-            AgentGrants.Delete(grantPath);
         Grant = null;
+        server?.Dispose();
+        server = null;
         firstSequence = int.MaxValue;
     }
 
-    /// <summary>Startup: deletes a grant left by an app that is not running any more.</summary>
-    internal bool ClearStale() => AgentGrants.ClearStale(grantPath, StartOf);
+    /// <summary>Startup: deletes the legacy grant file and a socket nobody serves any more; true when it deleted something.</summary>
+    internal bool ClearStale()
+    {
+        bool deleted = false;
+        try
+        {
+            if (File.Exists(LegacyGrantPath)) { File.Delete(LegacyGrantPath); deleted = true; }
+            if (!IsOn && Path.Exists(SocketPath) && !AgentGrantChannel.Serving(SocketPath)) { File.Delete(SocketPath); deleted = true; }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return deleted;
+    }
 
     static int Sequence(string folder)
     {

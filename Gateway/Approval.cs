@@ -6,7 +6,8 @@ using System.Text;
 
 namespace Gp200.Replica.Gateway;
 
-internal sealed record ApprovalRequest(string Title, string Message);
+/// <summary>What the dialog shows; <paramref name="Seconds"/> limits its wait (T4 D5: what is left of the call's budget).</summary>
+internal sealed record ApprovalRequest(string Title, string Message, int? Seconds = null);
 
 internal interface IApprover
 {
@@ -31,7 +32,7 @@ internal sealed class OsascriptApprover(Func<string[], TimeSpan, CancellationTok
     {
         try
         {
-            var (exit, output) = await (run ?? RunAsync)(Arguments(request), TimeSpan.FromSeconds(Seconds + KillMargin), cancel);
+            var (exit, output) = await (run ?? RunAsync)(Arguments(request), TimeSpan.FromSeconds(WaitOf(request) + KillMargin), cancel);
             return Approved(exit, output);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -41,8 +42,11 @@ internal sealed class OsascriptApprover(Func<string[], TimeSpan, CancellationTok
         }
     }
 
+    /// <summary>The dialog's wait: the request's limit when it has one (never above the configured seconds).</summary>
+    internal static int WaitOf(ApprovalRequest request) => Math.Clamp(request.Seconds ?? Seconds, 1, Seconds);
+
     internal static string[] Arguments(ApprovalRequest request) =>
-        ["-e", $"display dialog \"{Quote(request.Message)}\" with title \"{Quote(request.Title)}\" buttons {{\"{Cancel}\", \"{Apply}\"}} default button \"{Cancel}\" with icon caution giving up after {Seconds}"];
+        ["-e", $"display dialog \"{Quote(request.Message)}\" with title \"{Quote(request.Title)}\" buttons {{\"{Cancel}\", \"{Apply}\"}} default button \"{Cancel}\" with icon caution giving up after {WaitOf(request)}"];
 
     /// <summary>AppleScript string literal: backslashes and quotes escaped.</summary>
     static string Quote(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"");
