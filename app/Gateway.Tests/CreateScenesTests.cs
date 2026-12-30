@@ -45,7 +45,8 @@ public class CreateScenesTests
         Assert.False(File.Exists(Path.Combine(folder, WriteJournal.BeforeScenesFile)));
         Assert.True(File.Exists(Path.Combine(folder, WriteJournal.AfterScenesFile)));
         // The bank goes in through the Scene import (preset and bank together); the preset itself is not rewritten.
-        Assert.Equal(["read 2", "create 8", "write 2", "read 2"], scenes.Calls);
+        // The bank is reread once more before the write (S3: scenes captured on the pedal during the dialog).
+        Assert.Equal(["read 2", "create 8", "read 2", "write 2", "read 2"], scenes.Calls);
         Assert.False(harness.Link.Bank.Wrote);
         Assert.Equal(original, harness.Link.Bank.Slots[2]);
         var view = scenes.Banks[2].View;
@@ -210,6 +211,47 @@ public class CreateScenesTests
         Assert.Contains("escenas", undo.Text);
         Assert.Contains("sigue teniendo", undo.Text);
         Assert.True(harness.Link.Scenes!.Banks[2].View.HasScenes);
+    }
+
+    [Fact]
+    public async Task CreateScenesStopsWhenScenesAppearOnThePedalWhileTheDialogIsOpen()
+    {
+        using var harness = Pedal();
+        var scenes = harness.Link.Scenes!;
+        byte[] original = (byte[])harness.Link.Bank.Slots[2].Clone();
+        SceneBank? captured = null;
+        // The human captures Scenes on the pedal while the macOS dialog is still open.
+        harness.Approver.During = _ => { captured = scenes.Bank(2, 4, OwnsDlyMix()); return Task.CompletedTask; };
+
+        var result = await harness.Call("create_scenes", new { slot = 2 });
+
+        string folder = Directory.GetDirectories(harness.Paths.Journal).Single();
+        Assert.True(result.IsError);
+        Assert.Equal($"Las escenas de 01-C cambiaron mientras se pedía la aprobación; vuelve a pedir la escritura.{Nothing} Diario: {folder}", result.Text);
+        Assert.Equal(WriteJournal.Changed, WriteJournal.Read(folder).Status);
+        Assert.DoesNotContain(scenes.Calls, c => c.StartsWith("write", StringComparison.Ordinal));
+        Assert.False(harness.Link.Bank.Wrote);
+        Assert.Equal(original, harness.Link.Bank.Slots[2]);
+        Assert.Same(captured, scenes.Banks[2]);
+        Assert.Equal(4, scenes.Banks[2].View.Count);
+    }
+
+    [Fact]
+    public async Task UndoOfAnotherToolsEntryWithoutABeforeBankDoesNotDemandTheSceneServiceToRemoveOne()
+    {
+        using var harness = Pedal();
+        byte[] original = (byte[])harness.Link.Bank.Slots[2].Clone();
+        // A scene-only entry from another tool (never create_scenes) that has the written bank but no previous one.
+        var journal = new WriteJournal(harness.Paths.Journal);
+        string folder = journal.Begin(WriteJournal.Write, 2, original, original, "x.prst", new DateTime(2026, 12, 29, 10, 0, 0), tool: "write_scene");
+        File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), [1, 2, 3]);
+        journal.MarkWriting(folder);
+        harness.Link.Scenes = null;
+
+        var undo = await harness.Call("undo_last_write");
+
+        Assert.DoesNotContain("creó las escenas", undo.Text);
+        Assert.False(undo.IsError, undo.Text);
     }
 
     [Fact]

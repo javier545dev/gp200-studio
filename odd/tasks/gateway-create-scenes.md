@@ -46,3 +46,12 @@ New MCP gateway tool so an agent can create the first scene bank of a preset (to
   with Mismatch if scenes remain. Not in any AgentActions grant group: always asks. RED: 15 failing (11 CreateScenesTests,
   3 SceneBanksTests.FirstBank*, McpServerTests tool list). GREEN (parent rerun): Gateway.Tests 221/221, Studio.Tests
   503/503, Core.Tests 26/26, Gateway Release and Studio builds 0 errors. Real `UsbScenes` path untested until T2.
+- **L6** (T1, worker, verifier + native review fixes): (1) S3 gap: `GuardedWriteAsync` post-approval revalidation now rereads the
+  bank when the slot had none and the write is scene-only (`create_scenes`); if it has scenes now it stops with
+  `WriteJournal.Changed` ("Las escenas de {position} cambiaron mientras se pedía la aprobación…"), nothing sent. (2) R3-001/R4-002:
+  `removesBank` in `UndoAsync` also requires `entry.Tool == "create_scenes"`. RED (2 failing, intended reasons):
+  `CreateScenesTests.CreateScenesStopsWhenScenesAppearOnThePedalWhileTheDialogIsOpen` (no error, the bank was overwritten) and
+  `CreateScenesTests.UndoOfAnotherToolsEntryWithoutABeforeBankDoesNotDemandTheSceneServiceToRemoveOne` (refused with "creó las
+  escenas"; entry written with `WriteJournal.Begin` tool `write_scene` + `NewScenesFile`, no realistic public-tool path). The
+  call-order assertion in `CreateScenesBuildsTheBankWithTheGuardedFlow` gained the extra pre-write `read 2`. GREEN: Gateway.Tests
+  223/223 (exit 0), `dotnet build Gateway -c Release` 0 warnings, 0 errors (exit 0). Fake only; real pedal untouched.

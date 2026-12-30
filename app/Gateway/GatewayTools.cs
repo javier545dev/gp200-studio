@@ -626,7 +626,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         byte[]? savedScenes = File.Exists(scenesFile) ? await File.ReadAllBytesAsync(scenesFile) : null;
         string writtenScenesFile = Path.Combine(folder, WriteJournal.NewScenesFile);
         byte[]? writtenScenes = File.Exists(writtenScenesFile) ? await File.ReadAllBytesAsync(writtenScenesFile) : null;
-        bool removesBank = savedScenes is null && writtenScenes is not null;
+        bool removesBank = entry.Tool == "create_scenes" && savedScenes is null && writtenScenes is not null;
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync("undo_last_write", WriteJournal.Undo, entry.Slot, folder, entry.Id,
@@ -782,7 +782,11 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 if (hadScenes || writing.Keep is not null || writing.SceneOnly is not null)
                 {
                     var scenes = write.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
-                    if (hadScenes && !scenes.Same(bank!, await ReadScenes(write, scenes, slot)))
+                    // S3: create_scenes assumes the slot has no bank; one captured on the pedal during the dialog would be overwritten with no copy.
+                    bool changedScenes = hadScenes
+                        ? !scenes.Same(bank!, await ReadScenes(write, scenes, slot))
+                        : writing.SceneOnly is not null && (await ReadScenes(write, scenes, slot)).View.HasScenes;
+                    if (changedScenes)
                         throw Stop(WriteJournal.Changed, $"Las escenas de {position} cambiaron mientras se pedía la aprobación; vuelve a pedir la escritura.{NothingSent} Diario: {folder}");
                 }
             }
