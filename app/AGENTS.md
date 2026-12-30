@@ -62,7 +62,7 @@ dotnet test Gateway.Tests
 - `Studio/UI/Areas/<Area>/`: rail areas `Nam`, `Ir`, `SnapTone`, `FxLab`, `Footswitch`, `Drum`, `Settings`, `Profile`,
   `Effects`, each `EditorWindow.<Area>.cs` + `<Area>AreaWindow.cs`; shared kit `Areas/AreaKit.cs`.
 - AI draft = rail area **IA** (`odd/tasks/studio-ai-area.md` S1; it was the header button "Preset con IA"): the view is
-  `Studio/Ai/AiDraftWindow.cs` (an `AreaView`, key `AiDraftWindow`, not a `Window`), hosted by
+  `Studio/Ai/AiAreaView.cs` (an `AreaView`, rail key still `AiDraftWindow`, compatibility alias class `AiDraftWindow`; form, draft and running generation live in `AiAreaSession`, owned by `EditorWindow.Ai.cs`, memory only), hosted by
   `Studio/UI/Areas/Ai/EditorWindow.Ai.cs`. It sits last of the top rail group (after Efectos, before Perfil/Ajustes)
   and is Cmd+9 (the rail order; Perfil and Ajustes have no number). "Abrir en el editor" adds the draft (`AddAiDraft`),
   returns to the editor and renders it. Tests: `AiAreaTests`, `AiDraftWindowTests`.
@@ -99,7 +99,7 @@ dotnet test Gateway.Tests
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
   It is **not** a rail area: it is the last page of Ajustes → Pedalera (after Ritmos), hosted by `SettingsAreaWindow`
-  (`FirmwareRow`, created on first visit, status messages forwarded via `FirmwareWindow.Embed`); the status-bar update
+  (`FirmwareRow`, created on first visit, status messages forwarded via `FirmwareWindow.Embed`, which hides the firmware's own title bar and moves «Buscar ahora» into the page body); the status-bar update
   button opens it through `EditorWindow.OpenFirmwareAsync` (`odd/tasks/studio-settings-firmware.md`). Every Settings
   page item has a 16 px line icon (`Icons.Small`, section titles stay text-only).
 - `Studio/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
@@ -137,7 +137,7 @@ dotnet test Gateway.Tests
   `FullBackup.WriteAllAsync`. No own MIDI. Docs: `Gateway/README.md`.
 - Registered in `~/.pi/agent/mcp.json` as `gp200`: command `~/.local/share/mise/dotnet-root/dotnet`, arg
   `<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll`. Rebuild Release and restart Pi after gateway changes.
-  Client tool timeout must exceed 120 s (approval wait).
+  Client tool timeout must exceed 55 s (50 s approval budget per call, `Approval.cs`).
 
 | Tool | Pedal | Branch |
 |---|---|---|
@@ -157,7 +157,7 @@ dotnet test Gateway.Tests
 | `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
 - 33 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
-  firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 120 s timeout = no write); pedal released
+  firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 50 s budget per call = no write); pedal released
   while the user decides, slot re-read after approval (`posicion-cambiada`); journal in
   `~/Documents/GP200 Respaldos/agente/diario/<seq>-<time>-<write|undo>-<pos>/`; record-by-record readback; undo
   re-validated like a write; refusals change nothing.
@@ -202,3 +202,5 @@ dotnet test Gateway.Tests
 - "En vivo" rail area (`Studio/UI/Areas/Live/`, key `LiveWindow`, no Cmd+number): stage view (current/next scene,
   BASE + A-H buttons via the scene toolbar's CC80 path, section notes from a matching song spec, F11 full screen).
   Its arrow shortcuts are registered tunnel-phase in `OnLiveKey`, not in `OnNavigationKey`. Tests: `LiveViewTests`.
+- Launch scripts (`app/scripts/README.md`): `run-studio.sh` builds if needed and starts `GP200 Studio` as its own
+  executable with `DOTNET_ROOT` resolved (mise or system); `make-app.sh` assembles an unsigned local `app/bin/GP200 Studio.app`.

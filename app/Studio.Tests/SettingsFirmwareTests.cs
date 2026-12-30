@@ -25,13 +25,13 @@ public sealed class SettingsFirmwareTests : IDisposable
         Directory.Delete(folder, recursive: true);
     }
 
-    EditorWindow Open()
+    EditorWindow Open(Func<Uri, CancellationToken, Task<string>>? get = null)
     {
         MacText.SetLanguage("es", persist: false);
         var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
         window.PersistLanguageChoice = false;
         window.SettingsReadForTest = () => Task.FromResult(SettingsAreaTests.Settings());
-        window.UpdateCheckerForTest = new UpdateChecker((_, _) => Task.FromResult("[]"), Path.Combine(folder, "updates.json"), () => DateTime.UtcNow);
+        window.UpdateCheckerForTest = new UpdateChecker(get ?? ((_, _) => Task.FromResult("[]")), Path.Combine(folder, "updates.json"), () => DateTime.UtcNow);
         window.Show();
         window.UpdateLayout();
         return window;
@@ -119,6 +119,54 @@ public sealed class SettingsFirmwareTests : IDisposable
         window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.D9, KeyModifiers = KeyModifiers.Meta, Source = window });
         await Task.Yield();
         Assert.Equal("AiDraftWindow", ((AreaView)window.ActiveArea!).Title);
+        window.Close();
+    }
+
+    // odd/tasks/roadmap-songs-live.md S7: one header only. The embedded page keeps its content, not its title bar.
+    [AvaloniaFact]
+    public async Task The_embedded_firmware_page_has_no_header_of_its_own()
+    {
+        var window = Open();
+        Assert.True(await window.OpenFirmwareAsync());
+        var settings = Assert.IsType<SettingsAreaWindow>(window.ActiveArea);
+        var assistant = Assert.Single(SettingsAreaTests.Controls(settings).OfType<FirmwareWindow>());
+        Assert.True(assistant.IsEffectivelyVisible);
+
+        var all = SettingsAreaTests.Controls(settings).ToList();
+        var shownHeaders = all.OfType<Grid>().Where(g => g.Name == "AreaHeader" && g.IsEffectivelyVisible).ToList();
+        Assert.Single(shownHeaders);
+        // The one visible title and subtitle are Ajustes' own.
+        Assert.Equal(["Ajustes"], all.OfType<TextBlock>().Where(t => t.Name == "AreaTitle" && t.IsEffectivelyVisible).Select(t => t.Text).ToArray());
+        Assert.DoesNotContain(all.OfType<TextBlock>(), t => t.Name == "AreaSubtitle" && t.IsEffectivelyVisible && t.Text == "Guía para instalar el firmware Custom");
+        // The page content is still there.
+        Assert.Contains(all.OfType<Border>(), b => b.Name == "FirmwareNotice" && b.IsEffectivelyVisible);
+        Assert.Contains(all.OfType<Control>(), c => c.Name == "FirmwareSteps" && c.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Buscar_ahora_sits_in_the_page_body_and_still_checks()
+    {
+        int calls = 0;
+        var window = Open((_, _) => { calls++; return Task.FromResult("[]"); });
+        Assert.True(await window.OpenFirmwareAsync());
+        var settings = Assert.IsType<SettingsAreaWindow>(window.ActiveArea);
+        var assistant = Assert.Single(SettingsAreaTests.Controls(settings).OfType<FirmwareWindow>());
+        await assistant.Loaded;
+        window.UpdateLayout();
+
+        var check = SettingsAreaTests.Named<Button>(settings, "CheckFirmware");
+        Assert.True(check.IsEffectivelyVisible);
+        Assert.True(check.IsEnabled);
+        Assert.Contains("Buscar ahora", check.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        // Not in any header: inside the scrolling body of the page.
+        Assert.DoesNotContain(check.GetLogicalAncestors().OfType<Grid>(), g => g.Name == "AreaHeader");
+        Assert.Contains(check.GetLogicalAncestors().OfType<ScrollViewer>(), s => s.Name == "AreaScroll");
+
+        int before = calls;
+        check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await assistant.Idle();
+        Assert.True(calls > before, "the button runs a forced release check");
         window.Close();
     }
 }

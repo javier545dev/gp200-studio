@@ -45,6 +45,8 @@ internal sealed class FirmwareWindow : AreaView
     readonly TextBlock status = new() { Name = "FirmwareStatus" };
     readonly CheckBox haveBackup = new() { Name = "HaveBackup" };
     readonly Button backup;
+    readonly Button check;
+    readonly StackPanel content;
     readonly Button valetonPage = new() { Name = "ValetonPage" };
     readonly Button download = new() { Name = "DownloadPatcher" };
     readonly Button valeton = new() { Name = "OpenValeton" };
@@ -69,12 +71,20 @@ internal sealed class FirmwareWindow : AreaView
 
     /// <summary>
     /// Embeds the assistant as a page of Ajustes: its status messages go to <paramref name="status"/> (the page's status
-    /// bar) and its own status bar hides. The guide, header (title, subtitle, check button; no icon or connection chip) and the four steps are unchanged.
+    /// bar) and its own status bar hides. One header only (roadmap-songs-live.md S7): the title bar (title and subtitle repeat Ajustes' own) hides
+    /// too, and "Buscar ahora" moves from it into the top of the page body. The guide and the four steps are unchanged.
     /// </summary>
     internal void Embed(Action<string, bool> status)
     {
         forwardStatus = status;
         if (this.GetLogicalDescendants().OfType<Grid>().FirstOrDefault(g => g.Name == "AreaStatusBar")?.Parent is Control bar) bar.IsVisible = false;
+        if (this.GetLogicalDescendants().OfType<Grid>().FirstOrDefault(g => g.Name == "AreaHeader")?.Parent is Control header) header.IsVisible = false;
+        if (check.Parent is Panel actions && !ReferenceEquals(actions, content))
+        {
+            actions.Children.Remove(check);
+            check.HorizontalAlignment = HorizontalAlignment.Right;
+            content.Children.Insert(0, check);
+        }
         if (lastStatus.Length > 0) status(lastStatus, lastError);
     }
 
@@ -99,7 +109,7 @@ internal sealed class FirmwareWindow : AreaView
         download.Content = MacText.T("Abrir generador");
         valeton.Content = host.ValetonApp is null ? MacText.T("Descargar software de Valeton") : MacText.T("Abrir software de Valeton");
         mark.Content = MacText.T("Marcar como instalado");
-        var check = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Buscar ahora"), "CheckFirmware");
+        check = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Buscar ahora"), "CheckFirmware");
         autoCheck = AreaKit.Toggle(MacText.T("Buscar versiones nuevas automáticamente"));
         autoCheck.Name = "AutoCheck";
         autoCheck.IsChecked = host.Updates.AutoCheck;
@@ -144,7 +154,8 @@ internal sealed class FirmwareWindow : AreaView
         var steps = AreaKit.TablePanel(list);
         steps.Name = "FirmwareSteps";
 
-        ScrollBody(AreaKit.Stack(notice, AreaKit.Section(MacText.T("Versiones"), versions), AreaKit.Section(MacText.T("Pasos"), steps)));
+        content = AreaKit.Stack(notice, AreaKit.Section(MacText.T("Versiones"), versions), AreaKit.Section(MacText.T("Pasos"), steps));
+        ScrollBody(content);
         AddHeaderAction(check);
         SetFooter(guide, mark);
         UseStatus(status);

@@ -100,11 +100,11 @@ public sealed class AiAreaTests : IDisposable
         await Task.Yield();
         window.UpdateLayout();
 
-        var view = Assert.IsType<AiDraftWindow>(window.ActiveArea);
+        var view = Assert.IsType<AiAreaView>(window.ActiveArea);
         Assert.False(typeof(Window).IsAssignableFrom(view.GetType()), "the AI draft is an area view, not a window");
         var content = window.GetVisualDescendants().OfType<ContentControl>().Single(c => c.Name == "AreaContent");
         Assert.True(content.IsVisible);
-        Assert.Same(view, Assert.Single(content.GetVisualDescendants().OfType<AiDraftWindow>()));
+        Assert.Same(view, Assert.Single(content.GetVisualDescendants().OfType<AiAreaView>()));
         Assert.Same(window, TopLevel.GetTopLevel(view));
         // The draft form is there: request, provider, generate.
         Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => SceneBarTests.TextOf(b) == "Generar");
@@ -120,11 +120,11 @@ public sealed class AiAreaTests : IDisposable
     {
         var window = Open();
         string songs = Directory.CreateTempSubdirectory("gp200-ai-area-").FullName;
-        window.AreaFactoryForTest = key => key == AiDraftWindow.WindowKey
+        window.AreaFactoryForTest = key => key == AiAreaView.WindowKey
             ? window.CreateAiDraftView(new AiDraftService(environment: _ => null), songs)
             : null;
-        Assert.True(await window.NavigateAsync(AiDraftWindow.WindowKey));
-        var view = Assert.IsType<AiDraftWindow>(window.ActiveArea);
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var view = Assert.IsType<AiAreaView>(window.ActiveArea);
         view.RequestBox.Text = "Chocolate - The 1975";
         view.ProviderBox.SelectedItem = "prompt";
         view.ResponseBox.Text = ValidDraftText();
@@ -136,5 +136,163 @@ public sealed class AiAreaTests : IDisposable
         Assert.Null(window.ActiveArea);
         Assert.EndsWith("01-Chocolate.prst", window.CurrentPath);
         window.Close();
+    }
+
+    // ---------- odd/tasks/roadmap-songs-live.md S7: the AI form survives leaving the area ----------
+
+    static EditorWindow OpenWithAiFactory(string songs, Func<DraftRequest, Task<DraftResult>>? run = null)
+    {
+        var window = Open();
+        window.AreaFactoryForTest = key => key == AiAreaView.WindowKey
+            ? window.CreateAiDraftView(new AiDraftService(environment: _ => null), songs, run)
+            : null;
+        return window;
+    }
+
+    [AvaloniaFact]
+    public async Task Leaving_and_returning_keeps_every_form_field()
+    {
+        var window = OpenWithAiFactory(Directory.CreateTempSubdirectory("gp200-ai-area-").FullName);
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var first = Assert.IsType<AiAreaView>(window.ActiveArea);
+        first.RequestBox.Text = "Chocolate - The 1975";
+        first.ProviderBox.SelectedItem = "claude";
+        first.ModelBox.Text = "claude-test";
+        first.KeyBox.Text = "not-a-real-key";
+        first.AudioBox.Text = "/tmp/song.mp3";
+        first.YoutubeBox.Text = "https://youtu.be/x";
+        first.SectionBox.Text = "0:10-0:40";
+        first.ResponseBox.Text = "pasted answer";
+        first.FeedbackBox.Text = "más oscuro";
+
+        Assert.True(await window.NavigateAsync(null));
+        Assert.Null(window.ActiveArea);
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var second = Assert.IsType<AiAreaView>(window.ActiveArea);
+
+        Assert.NotSame(first, second);
+        Assert.Equal("Chocolate - The 1975", second.RequestBox.Text);
+        Assert.Equal("claude", second.ProviderBox.SelectedItem);
+        Assert.Equal("claude-test", second.ModelBox.Text);
+        Assert.Equal("not-a-real-key", second.KeyBox.Text);
+        Assert.Equal("/tmp/song.mp3", second.AudioBox.Text);
+        Assert.Equal("https://youtu.be/x", second.YoutubeBox.Text);
+        Assert.Equal("0:10-0:40", second.SectionBox.Text);
+        Assert.Equal("pasted answer", second.ResponseBox.Text);
+        Assert.Equal("más oscuro", second.FeedbackBox.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Leaving_and_returning_keeps_the_draft_its_preview_and_the_buttons()
+    {
+        var window = OpenWithAiFactory(Directory.CreateTempSubdirectory("gp200-ai-area-").FullName);
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var first = Assert.IsType<AiAreaView>(window.ActiveArea);
+        first.RequestBox.Text = "Chocolate - The 1975";
+        first.ProviderBox.SelectedItem = "prompt";
+        first.ResponseBox.Text = ValidDraftText();
+        await first.GenerateAsync(refine: false);
+        string status = first.Status.Text!;
+        var lines = first.Preview.Children.OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.NotEmpty(lines);
+
+        Assert.True(await window.NavigateAsync(null));
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var second = Assert.IsType<AiAreaView>(window.ActiveArea);
+
+        Assert.NotNull(second.Current);
+        Assert.Equal(first.Current!.OutPath, second.Current!.OutPath);
+        Assert.Equal(lines, second.Preview.Children.OfType<TextBlock>().Select(t => t.Text).ToList());
+        Assert.Equal(status, second.Status.Text);
+        Assert.True(second.RefineButton.IsEnabled);
+        Assert.True(second.OpenButton.IsEnabled);
+        Assert.True(second.GenerateButton.IsEnabled);
+        // "Refinar" still works from the restored draft: it targets the saved spec.
+        Assert.Equal(first.Current.OutPath, second.BuildRequest(refine: true).RefineSpecPath);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_generation_in_progress_keeps_running_and_shows_its_result_on_return()
+    {
+        string songs = Directory.CreateTempSubdirectory("gp200-ai-area-").FullName;
+        var service = new AiDraftService(environment: _ => null);
+        var gate = new TaskCompletionSource();
+        var window = OpenWithAiFactory(songs, async request =>
+        {
+            await gate.Task;
+            return await service.RunAsync(request);
+        });
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var first = Assert.IsType<AiAreaView>(window.ActiveArea);
+        first.RequestBox.Text = "Chocolate - The 1975";
+        first.ProviderBox.SelectedItem = "prompt";
+        first.ResponseBox.Text = ValidDraftText();
+        var running = first.GenerateAsync(refine: false);
+        Assert.False(first.GenerateButton.IsEnabled);
+
+        // Generating does not hold the area: leave and come back while it is still running.
+        Assert.True(await window.NavigateAsync(null));
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var second = Assert.IsType<AiAreaView>(window.ActiveArea);
+        Assert.False(second.GenerateButton.IsEnabled);
+        Assert.False(second.OpenButton.IsEnabled);
+        Assert.Equal(MacText.T("Generando el borrador…"), second.Status.Text);
+        Assert.Null(second.Current);
+
+        gate.SetResult();
+        await running;
+
+        Assert.NotNull(second.Current);
+        Assert.Contains($"{MacText.T("Borrador IA")} \"75 Chocolate\"", second.Status.Text);
+        Assert.Contains(second.Preview.Children.OfType<TextBlock>(), t => t.Text!.StartsWith("AMP  J-120 CL  on", StringComparison.Ordinal));
+        Assert.True(second.GenerateButton.IsEnabled);
+        Assert.True(second.RefineButton.IsEnabled);
+        Assert.True(second.OpenButton.IsEnabled);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_generation_leaves_no_draft_after_returning_but_keeps_the_error()
+    {
+        var window = OpenWithAiFactory(Directory.CreateTempSubdirectory("gp200-ai-area-").FullName);
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var first = Assert.IsType<AiAreaView>(window.ActiveArea);
+        first.RequestBox.Text = "Chocolate - The 1975";
+        first.ProviderBox.SelectedItem = "claude";
+        first.YoutubeBox.Text = "https://youtu.be/x";
+        await first.GenerateAsync(refine: false);
+
+        Assert.True(await window.NavigateAsync(null));
+        Assert.True(await window.NavigateAsync(AiAreaView.WindowKey));
+        var second = Assert.IsType<AiAreaView>(window.ActiveArea);
+
+        Assert.Null(second.Current);
+        Assert.Equal("--youtube needs --provider gemini", second.Status.Text);
+        Assert.False(second.RefineButton.IsEnabled);
+        Assert.Equal("https://youtu.be/x", second.YoutubeBox.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_form_of_one_window_does_not_leak_into_another()
+    {
+        var one = OpenWithAiFactory(Directory.CreateTempSubdirectory("gp200-ai-area-").FullName);
+        Assert.True(await one.NavigateAsync(AiAreaView.WindowKey));
+        Assert.IsType<AiAreaView>(one.ActiveArea).RequestBox.Text = "Robbers - The 1975";
+        var other = OpenWithAiFactory(Directory.CreateTempSubdirectory("gp200-ai-area-").FullName);
+        Assert.True(await other.NavigateAsync(AiAreaView.WindowKey));
+        Assert.True(string.IsNullOrEmpty(Assert.IsType<AiAreaView>(other.ActiveArea).RequestBox.Text));
+        one.Close();
+        other.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_old_class_name_is_kept_as_an_alias_with_the_same_rail_key()
+    {
+        Assert.Equal("AiDraftWindow", AiAreaView.WindowKey);
+        Assert.Equal(AiAreaView.WindowKey, AiDraftWindow.WindowKey);
+        Assert.IsAssignableFrom<AiAreaView>(new AiDraftWindow());
     }
 }
