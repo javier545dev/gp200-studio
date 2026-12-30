@@ -156,11 +156,16 @@ internal sealed partial class GatewayTools
                     }
                     if (!PresetValidator.SameContent(new PresetDocument(expect.Preset!), new PresetDocument(after), session.Catalog))
                         problems.Add($"{position} tiene «{Name(after)}», se esperaba «{Name(expect.Preset!)}»");
-                    else if (expect.Scenes is { } scenes && session.Scenes is { } service)
+                    else if (session.Scenes is { } service)
                     {
+                        // D4 (T3): a slot expected without Scenes is read too, so stale Scenes left behind are caught.
                         var stored = await service.ReadAsync(slot);
                         files[$"despues-{position}.gpscene"] = stored.File;
-                        if (!SameSceneContent(scenes.View, stored.View)) problems.Add($"las escenas de {position} no coinciden");
+                        if (expect.Scenes is { } scenes)
+                        {
+                            if (!SameSceneContent(scenes.View, stored.View)) problems.Add($"las escenas de {position} no coinciden");
+                        }
+                        else if (stored.View.HasScenes) problems.Add($"{position} no debía tener escenas y tiene");
                     }
                 }
                 return new ActionCheck(problems.Count == 0, string.Join("; ", problems), files);

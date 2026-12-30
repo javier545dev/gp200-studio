@@ -475,9 +475,14 @@ sealed class FakeResources : IPedalResources
         Calls.Add("read-snaptone");
         return Task.FromResult<IReadOnlyList<SnapToneSlot>>([.. SnapTone]);
     }
+    /// <summary>The CLO file the upload read, and its bytes at that moment.</summary>
+    public string? LoadedPath { get; private set; }
+    public byte[]? LoadedClo { get; private set; }
     public Task LoadSnapToneAsync(string clo, string work, int slot, string name)
     {
         Calls.Add($"load-snaptone {slot} {name}");
+        LoadedPath = clo;
+        LoadedClo = File.ReadAllBytes(clo);
         OnSend?.Invoke();
         if (FailSend is { } error) throw error;
         if (!Ignore) SnapTone[slot] = new SnapToneSlot(slot, 0, name);

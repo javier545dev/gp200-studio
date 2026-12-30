@@ -131,6 +131,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 "read_drums" => await ReadDrumsAsync(),
                 "build_drum_pattern" => await BuildDrumPatternAsync(arguments),
                 "audition_drums" => await AuditionDrumsAsync(arguments),
+                "drums_revert" => await DrumsRevertAsync(),
                 "save_drum_pattern" => await SaveDrumPatternAsync(arguments, cancel),
                 "rename_preset" => await RenamePresetAsync(arguments, cancel),
                 "swap_presets" => await SwapPresetsAsync(arguments, cancel),
@@ -301,7 +302,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         {
             note = FullBackup.InventoryNote,
             ir = Section<IrSlot>(parts.IrCatalog, parts.IrError, IrService.Catalog,
-                s => new { slot = s.Index + 1, occupied = IrInventory.Occupied(s), name = s.Name, sum = $"0x{s.Checksum:x8}" }),
+                s => new { slot = s.Index + 1, occupied = IrOccupied(s), name = s.Name, sum = $"0x{s.Checksum:x8}" }),
             snapTone = Section<SnapToneSlot>(parts.SnapToneCatalog, parts.SnapToneError, SnapToneSlots.Catalog,
                 s => new { slot = s.Index + 1, occupied = s.State == 0, name = s.Name }),
         };
@@ -574,6 +575,10 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     {
         string folder = journal.LastUndoable() ?? throw new GatewayRefusal("No hay escrituras del agente para deshacer." + NothingSent);
         var entry = WriteJournal.Read(folder);
+        // D1 (T3): undo is strictly the newest write; one that cannot be undone blocks undo instead of being skipped.
+        if (entry.NoUndo is { } why)
+            throw new GatewayRefusal($"La última escritura del agente ({entry.Tool ?? entry.Kind} en {entry.Position}, diario {entry.Id}) {why}. " +
+                "undo_last_write solo deshace la escritura más reciente, así que no deshace otras más antiguas." + NothingSent);
         if (entry.Target is not null) return await UndoActionAsync(folder, entry, cancel);
         byte[] restore = await File.ReadAllBytesAsync(Path.Combine(folder, WriteJournal.BeforeFile));
         var document = PresetValidator.Decode(restore);

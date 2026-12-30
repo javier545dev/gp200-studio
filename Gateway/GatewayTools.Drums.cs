@@ -1,6 +1,7 @@
 // Our own (odd/tasks/agent-gateway.md S12): drum patterns through the drum grid's own services (Custom Drum Live for the
-// pattern in RAM, Drum Bank for the stored patterns). build_drum_pattern needs no pedal; audition_drums only touches
-// RAM (nothing stored, no approval); save_drum_pattern stores one pattern with the guarded flow and is undoable.
+// pattern in RAM, Drum Bank for the stored patterns). build_drum_pattern needs no pedal; audition_drums stores nothing in
+// the bank (no approval) but selects a pattern and may change the drum tempo, which drums_revert restores (T3 D3);
+// save_drum_pattern stores one pattern with the guarded flow and is undoable.
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -27,10 +28,11 @@ internal sealed partial class GatewayTools
                 ("meter", "string", "Compás: \"4/4\" (por defecto), \"3/4\", \"6/8\"… (1-12 tiempos, negra o corchea).", false),
                 ("bars", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 16 }, "Compases (1-16, por defecto 1).", false),
                 ("bpm", new JsonObject { ["type"] = "integer", ["minimum"] = 40, ["maximum"] = 250 }, "Tempo sugerido (40-250); audition_drums lo usa si no se indica otro.", false))),
-        new("audition_drums", "Escucha un ritmo de build_drum_pattern en la pedalera SIN guardarlo: lo carga en la RAM del patrón activo (o del patrón «slot»), opcionalmente cambia el tempo de la batería como la rejilla de la app, y lo reproduce. No pide aprobación porque no guarda nada en el banco; se pierde al elegir otro patrón. save_drum_pattern lo guarda.",
+        new("audition_drums", "Escucha un ritmo de build_drum_pattern en la pedalera SIN guardarlo: lo carga en la RAM del patrón activo (o del patrón «slot»), opcionalmente cambia el tempo de la batería como la rejilla de la app, y lo reproduce. No pide aprobación porque no guarda nada en el banco; se pierde al elegir otro patrón. Cambia el patrón seleccionado y el tempo (estado global que la pedalera puede conservar): drums_revert vuelve a lo de antes de la primera escucha. save_drum_pattern lo guarda.",
             Schema(("patternFile", "string", "Archivo .gpdrum de build_drum_pattern.", true), ("slot", DrumSlotSchema("Patrón 1-100 donde escucharlo (por defecto el activo)."), "Patrón 1-100.", false),
                 ("bpm", new JsonObject { ["type"] = "integer", ["minimum"] = 40, ["maximum"] = 250 }, "Tempo de la batería (40-250).", false),
                 ("play", "boolean", "true (por defecto) reproduce; false lo deja cargado y detenido.", false))),
+        new("drums_revert", "Deshace audition_drums: vuelve a seleccionar el patrón activo de antes, restaura su contenido en RAM, el tempo de la batería y si sonaba o no, y lo comprueba leyendo. No guarda nada.", Schema()),
         new("save_drum_pattern", "Guarda un ritmo de build_drum_pattern en un patrón (1-100) del banco de batería (Drum Bank). Escritura protegida: copia del banco en el diario, diálogo de aprobación con el cambio, relectura del banco; undo_last_write lo restaura. Detén la batería y el looper antes.",
             Schema(("slot", DrumSlotSchema("Patrón 1-100."), "Patrón 1-100.", true), ("patternFile", "string", "Archivo .gpdrum de build_drum_pattern.", true))),
         new("rename_preset", "Renombra el preset de una posición (operación de biblioteca de la app). Escritura protegida: diario, aprobación, relectura; undo_last_write la deshace. Para copiar y comprobar las escenas, la pedalera carga cada posición un momento y vuelve al preset activo (transacción de la app).",
@@ -136,18 +138,16 @@ internal sealed partial class GatewayTools
             : throw new GatewayRefusal($"«{name}» debe ser un entero de {minimum} a {maximum}." + NothingSent);
     }
 
-    /// <summary>The encoded pattern of a .gpdrum file written by build_drum_pattern, checked like the grid checks it.</summary>
-    static (byte[] Pattern, string Name, string Path) PatternFile(JsonElement arguments)
+    /// <summary>
+    /// The encoded pattern of a .gpdrum file written by build_drum_pattern, checked like the grid checks it. The file must
+    /// be a regular file inside the user's home (T3 verification D5); it is read once.
+    /// </summary>
+    (byte[] Pattern, string Name, string Path) PatternFile(JsonElement arguments)
     {
-        string full = Path.GetFullPath(RequiredString(arguments, "patternFile"));
-        if (!string.Equals(Path.GetExtension(full), ".gpdrum", StringComparison.OrdinalIgnoreCase))
-            throw new GatewayRefusal($"Solo se aceptan archivos .gpdrum de build_drum_pattern: {full}." + NothingSent);
-        if (!File.Exists(full)) throw new GatewayRefusal($"No existe el archivo {full}." + NothingSent);
-        long length = new FileInfo(full).Length;
-        if (length is < 2 or > MaxPatternFile) throw new GatewayRefusal($"Tamaño no válido para un .gpdrum: {full}, {length} bytes." + NothingSent);
+        var (full, bytes) = InputFile(arguments, "patternFile", ".gpdrum", 2, MaxPatternFile);
         try
         {
-            using var json = JsonDocument.Parse(File.ReadAllBytes(full));
+            using var json = JsonDocument.Parse(bytes);
             byte[] pattern = Convert.FromBase64String(json.RootElement.GetProperty("pattern").GetString() ?? "");
             DrumPatterns.Decode(pattern);
             string name = json.RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : Path.GetFileNameWithoutExtension(full);
@@ -284,6 +284,8 @@ internal sealed partial class GatewayTools
             byte[] desired = ForSlot(pattern, target);
             RequireLength(drums, desired);
             int previous = new DeviceSettings(await session.Settings.ReadAsync()).Drum(2);
+            // D3 (T3): remember the state before the first audition so drums_revert can put it back.
+            drumsBaseline ??= new DrumsBaseline(active.Slot, (byte[])active.Bytes.Clone(), previous, active.Playing);
             if (target != active.Slot) active = (await Drum(() => drums.SelectAsync(target))).Pattern;
             int tempo = previous;
             if (bpm is { } wanted && wanted != previous) tempo = new DeviceSettings(await session.Settings.ApplyAsync(DeviceSettings.SetDrum(2, wanted))).Drum(2);
@@ -294,8 +296,46 @@ internal sealed partial class GatewayTools
             return (object)new
             {
                 slot = target + 1, style = DrumPatterns.Style(target), name, bpm = tempo, previousBpm = previous, playing, verified,
-                note = "Solo en la RAM de la pedalera, sin guardar: se pierde al elegir otro patrón. save_drum_pattern lo guarda en el banco." +
+                note = "Solo en la RAM de la pedalera, sin guardar: se pierde al elegir otro patrón. save_drum_pattern lo guarda en el banco; " +
+                    $"drums_revert vuelve al patrón {drumsBaseline.Slot + 1:00}, a su contenido y al tempo {drumsBaseline.Bpm} de antes de la primera escucha." +
                     (tempo != previous ? $" El tempo de la batería cambió de {previous} a {tempo} (como en la rejilla de la app)." : ""),
+            };
+        });
+    }
+
+    // ---------- drums_revert ----------
+
+    /// <summary>The drum state read before the first audition_drums (selected pattern, its RAM, tempo, playing).</summary>
+    sealed record DrumsBaseline(int Slot, byte[] Bytes, int Bpm, bool Playing);
+    DrumsBaseline? drumsBaseline;
+
+    /// <summary>
+    /// D3 (T3): audition_drums selects a pattern and may change the drum tempo (global records the pedal may keep across
+    /// a power cycle). drums_revert selects the pattern that was active, puts its RAM content back, restores the tempo
+    /// and the playing state, and reads them back. Nothing is stored in the bank.
+    /// </summary>
+    async Task<object> DrumsRevertAsync()
+    {
+        if (drumsBaseline is not { } baseline) throw new GatewayRefusal("No hay ninguna escucha de audition_drums que revertir." + NothingSent);
+        return await WithPedal("drums_revert", async session =>
+        {
+            var drums = session.Drums;
+            var state = await Drum(drums.ConnectAsync);
+            if (state.Slot != baseline.Slot) state = (await Drum(() => drums.SelectAsync(baseline.Slot))).Pattern;
+            if (!state.Bytes.AsSpan().SequenceEqual(baseline.Bytes)) state = await Drum(() => drums.WriteAsync(state, baseline.Bytes));
+            int tempo = new DeviceSettings(await session.Settings.ReadAsync()).Drum(2);
+            if (tempo != baseline.Bpm) tempo = new DeviceSettings(await session.Settings.ApplyAsync(DeviceSettings.SetDrum(2, baseline.Bpm))).Drum(2);
+            bool playing = await Drum(() => drums.PlayAsync(state, baseline.Playing));
+            var after = await Drum(drums.ConnectAsync);
+            int bpm = new DeviceSettings(await session.Settings.ReadAsync()).Drum(2);
+            bool verified = after.Slot == baseline.Slot && after.Bytes.AsSpan().SequenceEqual(baseline.Bytes) && bpm == baseline.Bpm && playing == baseline.Playing;
+            if (verified) drumsBaseline = null;
+            ConnectionLog.Write($"gateway drums_revert {baseline.Slot + 1:00} bpm {bpm}{(verified ? "" : " · readback differs")}", null);
+            return (object)new
+            {
+                slot = after.Slot + 1, style = DrumPatterns.Style(after.Slot), bpm, playing, verified,
+                note = verified ? "La batería volvió al estado de antes de audition_drums. No se guardó nada en el banco."
+                    : "La lectura no confirma el estado de antes; vuelve a llamar a drums_revert o revisa la pedalera.",
             };
         });
     }
@@ -346,6 +386,8 @@ internal sealed partial class GatewayTools
                 int expected = 1;
                 if (!await session.Drums.WriteBankAsync(wanted!, lengths, changed => changed == expected))
                     throw new IOException("el banco de la pedalera no coincide con el leído; no se envió nada");
+                // The pattern is stored now: drums_revert keeps it instead of putting the audition's old RAM back.
+                if (drumsBaseline is { } baseline && baseline.Slot == slot) drumsBaseline = baseline with { Bytes = (byte[])wanted![slot].Clone() };
             },
             async session =>
             {

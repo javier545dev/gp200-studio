@@ -510,7 +510,7 @@ public class T3ToolsTests
     public async Task NewToolsAreListedAndFirmwareOrMidiStillAreNot()
     {
         string[] names = [.. GatewayTools.Definitions.Select(d => d.Name)];
-        foreach (string tool in new[] { "read_drums", "build_drum_pattern", "audition_drums", "save_drum_pattern", "rename_preset", "swap_presets", "move_preset",
+        foreach (string tool in new[] { "read_drums", "build_drum_pattern", "audition_drums", "drums_revert", "save_drum_pattern", "rename_preset", "swap_presets", "move_preset",
                      "upload_ir", "upload_snaptone", "read_footswitch", "set_footswitch", "read_settings", "set_setting" })
             Assert.Contains(tool, names);
         Assert.DoesNotContain(names, n => n.Contains("firmware") || n.Contains("midi") || n.Contains("fxlab") || n.Contains("fx_lab"));

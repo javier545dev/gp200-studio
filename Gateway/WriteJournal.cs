@@ -106,7 +106,11 @@ internal sealed class WriteJournal(string root)
 
     int NextSequence() => Directory.Exists(root) ? Directory.GetDirectories(root).Select(Sequence).DefaultIfEmpty(0).Max() + 1 : 1;
 
-    /// <summary>The newest agent write that may have changed the slot and was not undone yet, or null.</summary>
+    /// <summary>
+    /// The newest agent write that may have changed the pedal and was not undone yet, or null. An entry that cannot be
+    /// undone (an IR or SnapTone overwrite) is returned too, never skipped: undo_last_write refuses it, because undoing an
+    /// older write behind it could revert or delete newer work (T3 verification D1).
+    /// </summary>
     internal string? LastUndoable()
     {
         if (!Directory.Exists(root)) return null;
@@ -115,9 +119,7 @@ internal sealed class WriteJournal(string root)
             JournalEntry entry;
             try { entry = Read(folder); }
             catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { continue; }
-            // An entry that cannot be undone (an IR or SnapTone overwrite: its audio cannot be read back) is skipped; it
-            // never touches a preset slot, so undoing an older write stays coherent.
-            if (entry is { Kind: Write, Undone: false, NoUndo: null } && MayHaveWritten.Contains(entry.Status)) return folder;
+            if (entry is { Kind: Write, Undone: false } && MayHaveWritten.Contains(entry.Status)) return folder;
         }
         return null;
     }

@@ -31,18 +31,60 @@ internal sealed partial class GatewayTools
         return name;
     }
 
-    /// <summary>An existing regular file with the extension and a size inside the bounds.</summary>
-    static string InputFile(JsonElement arguments, string argument, string extension, long minimum, long maximum)
+    /// <summary>
+    /// An input file (T3 verification D5): the extension, inside the user's home once every link is resolved (the same
+    /// policy as read_slot), a regular file (not a directory; FIFOs, sockets and devices report size 0 and are refused by
+    /// the size bounds before anything opens them), read once. The returned bytes are what is validated, journaled and
+    /// sent (D2, D6): the file is never read again.
+    /// </summary>
+    (string Full, byte[] Bytes) InputFile(JsonElement arguments, string argument, string extension, long minimum, long maximum)
     {
         string full = Path.GetFullPath(RequiredString(arguments, argument));
         if (!string.Equals(Path.GetExtension(full), extension, StringComparison.OrdinalIgnoreCase))
             throw new GatewayRefusal($"Solo se aceptan archivos {extension}: {full}." + NothingSent);
-        if (!File.Exists(full)) throw new GatewayRefusal($"No existe el archivo {full}." + NothingSent);
-        long length = new FileInfo(full).Length;
+        string home = Path.TrimEndingDirectorySeparator(Path.GetFullPath(paths.AllowedRoot));
+        string? real = RealPath(Path.TrimEndingDirectorySeparator(full)), realHome = RealPath(home);
+        if (real is null || realHome is null || !real.StartsWith(realHome + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new GatewayRefusal($"Solo se aceptan archivos dentro de tu carpeta personal ({home}), también después de seguir los enlaces: {full}." + NothingSent);
+        var info = new FileInfo(real);
+        if (!info.Exists || info.Attributes.HasFlag(FileAttributes.Directory) || info.LinkTarget is not null)
+            throw new GatewayRefusal($"No existe el archivo o no es un archivo normal: {full}." + NothingSent);
+        long length = info.Length;
         if (length < minimum || length > maximum)
             throw new GatewayRefusal($"Tamaño no válido para un {extension}, o no es un archivo normal: {full}, {length} bytes." + NothingSent);
-        return full;
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(real); }
+        catch (Exception bad) when (bad is IOException or UnauthorizedAccessException)
+        {
+            throw new GatewayRefusal($"No se pudo leer {full}: {bad.Message}." + NothingSent);
+        }
+        if (bytes.Length < minimum || bytes.Length > maximum)
+            throw new GatewayRefusal($"Tamaño no válido para un {extension}: {full}, {bytes.Length} bytes." + NothingSent);
+        return (full, bytes);
     }
+
+    /// <summary>
+    /// The validated bytes in a private folder (mode 700) for the app's file-based paths (IrService.ReadWav,
+    /// SnapToneImportService), so they never read the user's file again (D2, D6). The caller deletes it.
+    /// </summary>
+    static string PrivateCopy(byte[] bytes, string fileName)
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("gp200-gateway-").FullName, fileName);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    static void DeletePrivateCopy(string path)
+    {
+        try { Directory.Delete(Path.GetDirectoryName(path)!, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// One rule for an occupied IR slot (T3 verification D7): anything the catalog does not report as empty (State 1),
+    /// a nameless stored IR included. Upload warns and refuses undo for it; undo and readback use the same rule.
+    /// </summary>
+    static bool IrOccupied(IrSlot slot) => slot.State != 1;
 
     static async Task<IReadOnlyList<IrSlot>> IrCatalog(IPedalSession session)
     {
@@ -78,29 +120,30 @@ internal sealed partial class GatewayTools
     async Task<object> UploadIrAsync(JsonElement arguments, CancellationToken cancel)
     {
         int slot = ResourceSlot(arguments, 20);
-        string full = InputFile(arguments, "wavPath", ".wav", 44, MaxWav);
+        var (full, wav) = InputFile(arguments, "wavPath", ".wav", 44, MaxWav);
         string name = ResourceName(OptionalString(arguments, "name") ?? Path.GetFileNameWithoutExtension(full));
         IrImport import;
-        try { import = IrService.ReadWav(full, slot, name, useLeftChannelForStereo24: true); }
+        string copy = PrivateCopy(wav, "ir.wav");
+        try { import = IrService.ReadWav(copy, slot, name, useLeftChannelForStereo24: true); }
         catch (Exception bad) when (bad is InvalidDataException or NotSupportedException or EndOfStreamException or IOException or ArgumentException)
         {
             throw new GatewayRefusal($"WAV no válido para un IR: {bad.Message} ({full})." + NothingSent);
         }
-        byte[] wav = await File.ReadAllBytesAsync(full);
+        finally { DeletePrivateCopy(copy); }
         IReadOnlyList<IrSlot>? before = null;
         return await Locked(() => GuardedActionAsync("upload_ir", WriteJournal.Write, null, full,
             async session =>
             {
                 before = await IrCatalog(session);
                 var current = before[slot];
-                bool occupied = IrInventory.Occupied(current);
+                bool occupied = IrOccupied(current);
                 var lines = new List<string>
                 {
-                    $"{Ir(slot)}: {(occupied ? $"«{current.Name}»" : "vacía")} -> «{name}»",
+                    $"{Ir(slot)}: {(occupied ? $"«{Shown(current)}»" : "vacía")} -> «{name}»",
                     $"Se conservan {import.RetainedFrames} muestras y se descartan {import.DiscardedFrames}." + (import.SourceChannels == 2 ? " Se usa el canal izquierdo." : ""),
                 };
-                if (occupied) lines.Add($"ATENCIÓN: sobrescribe «{current.Name}»; su audio no se puede leer de la pedalera ni restaurar (guarda el WAV original).");
-                return new ActionPlan(IrTarget, slot, $"ir-{slot + 1:00}", occupied ? current.Name : "(vacía)", name, lines,
+                if (occupied) lines.Add($"ATENCIÓN: sobrescribe «{Shown(current)}»; su audio no se puede leer de la pedalera ni restaurar (guarda el WAV original).");
+                return new ActionPlan(IrTarget, slot, $"ir-{slot + 1:00}", occupied ? Shown(current) : "(vacía)", name, lines,
                     new Dictionary<string, byte[]> { [InventoryBefore] = Inventory(before), ["nuevo.wav"] = wav },
                     folder => Ask("IR del agente", $"Un agente quiere subir «{Path.GetFileName(full)}» a {Ir(slot)}.", folder),
                     NoUndo: occupied ? "no se puede deshacer: la ranura tenía otro IR y su audio no se puede leer de la pedalera" : null);
@@ -128,7 +171,7 @@ internal sealed partial class GatewayTools
             {
                 before = await IrCatalog(session);
                 var current = before[slot];
-                if (!IrInventory.Occupied(current)) throw new GatewayRefusal($"{Ir(slot)} ya está vacía." + NothingSent);
+                if (!IrOccupied(current)) throw new GatewayRefusal($"{Ir(slot)} ya está vacía." + NothingSent);
                 string? warning = IrService.CanonicalName(current.Name) != IrService.CanonicalName(entry.NewName)
                     ? $"Atención: {Ir(slot)} cambió después de la subida del agente (ahora «{current.Name}»); se borrará." : null;
                 return new ActionPlan(IrTarget, slot, $"ir-{slot + 1:00}", current.Name, "(vacía)", [$"{Ir(slot)}: «{current.Name}» -> vacía"],
@@ -157,9 +200,8 @@ internal sealed partial class GatewayTools
     async Task<object> UploadSnapToneAsync(JsonElement arguments, CancellationToken cancel)
     {
         int slot = ResourceSlot(arguments, 10);
-        string full = InputFile(arguments, "cloPath", ".clo", 1, 1024 * 1024);
+        var (full, clo) = InputFile(arguments, "cloPath", ".clo", 1, 1024 * 1024);
         string name = ResourceName(RequiredString(arguments, "name"));
-        byte[] clo = await File.ReadAllBytesAsync(full);
         try { new CloDocument(clo).UploadRecord(slot, name); }
         catch (Exception bad) when (bad is InvalidDataException or ArgumentException)
         {
@@ -167,6 +209,10 @@ internal sealed partial class GatewayTools
         }
         IReadOnlyList<SnapToneSlot>? before = null;
         const string NoUndo = "no se puede deshacer: la pedalera no permite leer ni borrar un SnapTone desde el editor (guarda el archivo original)";
+        // D2 (T3): the upload reads this private copy of the validated bytes, never the user's file after the approval.
+        string copy = PrivateCopy(clo, Path.GetFileName(full));
+        try
+        {
         return await Locked(() => GuardedActionAsync("upload_snaptone", WriteJournal.Write, null, full,
             async session =>
             {
@@ -181,7 +227,7 @@ internal sealed partial class GatewayTools
                     NoUndo: NoUndo);
             },
             async session => SameCatalog(await SnapToneCatalog(session), before!) ? null : "El inventario SnapTone",
-            session => session.Resources.LoadSnapToneAsync(full, Path.Combine(paths.AgentBackups, "snaptone"), slot, name),
+            session => session.Resources.LoadSnapToneAsync(copy, Path.Combine(paths.AgentBackups, "snaptone"), slot, name),
             async session =>
             {
                 var after = await Confirmed(() => SnapToneCatalog(session), slots => SnapToneConfirms(slots[slot], slot, name));
@@ -192,5 +238,9 @@ internal sealed partial class GatewayTools
             },
             _ => new() { ["slot"] = slot + 1, ["name"] = name },
             cancel));
+        }
+        finally { DeletePrivateCopy(copy); }
     }
+
+    static string Shown(IrSlot slot) => slot.Name.Length > 0 ? slot.Name : "(sin nombre)";
 }
