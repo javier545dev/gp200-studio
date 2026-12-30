@@ -95,7 +95,9 @@ internal sealed partial class GatewayTools
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 ConnectionLog.Write($"gateway {tool} {p.Position}: {WriteJournal.Unverified}", error);
-                throw Stop(WriteJournal.Unverified, $"Se escribió en {p.Position} pero no se pudo verificar: la lectura posterior falló ({error.Message}). Revisa la pedalera; el estado previo está en {folder}.", error.Message);
+                // A reader's refusal ends in "No se escribió nada" (true of its own read); after the write that would be false.
+                string reason = error is GatewayRefusal ? error.Message.Replace(NothingSent, "").Trim().TrimEnd('.') : error.Message;
+                throw Stop(WriteJournal.Unverified, $"Se escribió en {p.Position} pero no se pudo verificar: la lectura posterior falló ({reason}). Revisa la pedalera; el estado previo está en {folder}.", error.Message);
             }
             if (!check.Ok)
             {

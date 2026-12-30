@@ -115,3 +115,24 @@ Branch `feat/studio-ai-area` (stacked; gateway work).
   - **Not done / for T3 (hardware, user-run):** real-pedal checks of `set_block_model` / `set_block_resource` (does the readback match for each family; does a preset with Scenes undo cleanly),
     `upload_nam` end to end (never run against a pedal; `Mx42NamService.Upload` itself is upstream and was not changed), and whether a Scene bank can follow a model change. Other docs still saying 28 tools:
     `odd/tasks/docs-screenshots-mcp.md:14` (outside this task's edit surfaces).
+- **L6** (T2, 2026-12-30, worker): fixes for the advisory findings of native review `review-0efd42cc85440261` (approved), test-first with the gateway fakes (no MIDI). Files:
+  `app/Gateway/GatewayTools.Guarded.cs`, `GatewayTools.cs`, `GatewayTools.NamUpload.cs`, `GatewayTools.BlockModels.cs`; tests in `NamUploadTests.cs`, `BlockModelTests.cs` and the new
+  `BlockModelRefusalTests.cs`.
+  - **R4-001** a failing inventory read after a confirmed NAM upload no longer says "No se escribió nada": `upload_nam`'s verify turns the reader's refusal into "se envió la subida a NAM 02 pero no se
+    pudo releer el inventario NAM (…)", and the generic guarded flow drops a reader refusal's "No se escribió nada" from its `sin-verificar` message (so IR / SnapTone benefit too). Journal `Unverified`.
+  - **R3-003** `First(...)` -> `FirstOrDefault`: before the dialog an inventory without the slot number is a refusal with nothing sent ("NAM 02 no está en el inventario NAM de la pedalera"); after the write it is
+    `ActionCheck(false, …"no tiene esa ranura")` (journal `Mismatch`), no `InvalidOperationException`.
+  - **R3-005** the "active preset uses this NAM" check is one helper (`RequireNamNotActive`) run in the plan and again in the post-approval recheck: refused, nothing sent, journal `Cancelled`.
+  - **R3-001** `GuardedWriteAsync` gained an optional `recheck` run after the approval (same session as the slot re-read); `set_block_resource` re-resolves the IR / SnapTone / NAM slot and stops with
+    `WriteJournal.Changed` and nothing sent if it is empty, unreadable or its name changed ("La ranura USER IR 02 «Mesa 2» cambió mientras se pedía la aprobación…").
+  - **R3-002** the codes are right, no change: Drop Tune is `0x0400f084` in PRE (`ForModule(0)` once `SetDrop(true)`) and `0xe9000020` as the universal code in every other block (`ForFamily(slot, 0)`), both
+    upstream `Mx42Model.IsDrop`; FX Lab is the `0xeb` prefix. The default catalog has no `ParametersKnown=false` entry and no ambiguous name except "User IR" (caught earlier as a resource), and `ForModule` never lists
+    FX Lab or the universal Drop Tune code, so the choice was split into `ChooseModel(offered, module, currentCode, text)` (internal) and tested over hand-made entries plus a real catalog with Drop Tune on
+    (enabled by reflection, `Catalog.SetDrop` is internal to the Editor assembly).
+  - **R3-004** the invalid-file tests now assert the upstream reason: "not a NAM JSON model" for non-JSON / non-object files, "Native NAM requires exactly one WaveNet A2 Lite at 48 kHz, 1871 finite weights and
+    matching head_scale" for the rest (including each broken field).
+  - **RED / GREEN** (`dotnet test Gateway.Tests --filter "NamUploadTests|BlockModelTests"`, from `app/`): RED exit 1, `Failed: 11, Passed: 63, Total: 74`: R4-001 (message lacked the slot / said nothing was written),
+    R3-003 ("Sequence contains no matching element" before the dialog, "no coincide" absent after), R3-005 (the upload went through), R3-001 (all 6 resource cases wrote the preset; the happy-path
+    test saw 1 `read-ir` instead of 2). GREEN: same filter exit 0, `Passed: 74`; `BlockModelRefusalTests` exit 0, `Passed: 10` (characterization of behaviour that already held, so no RED beyond the
+    `ChooseModel` extraction); R3-004 is a strengthening of assertions (the text was already there, no RED). Full: `dotnet test Gateway.Tests` exit 0, `Passed: 354, Failed: 0`; `dotnet build Gateway -c Release`
+    exit 0, 0 warnings, 0 errors. Not committed.

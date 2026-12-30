@@ -53,11 +53,14 @@ internal sealed partial class GatewayTools
     /// hexadecimal code. Refuses, writing nothing, an unknown or ambiguous name, an empty block (NONE), the block's current model,
     /// a user IR / SnapTone / NAM and the effects agents never place.
     /// </summary>
-    static AlgorithmInfo ChosenModel(Catalog catalog, PresetDocument document, int module, string text)
+    static AlgorithmInfo ChosenModel(Catalog catalog, PresetDocument document, int module, string text) =>
+        ChooseModel(catalog.ForModule(module), module, document.GetEffect(module).Code, text);
+
+    /// <summary>The choice itself over the models a block offers and the code it holds now (kept apart so the refusals are testable with any catalog entry).</summary>
+    internal static AlgorithmInfo ChooseModel(IReadOnlyList<AlgorithmInfo> offered, int module, uint currentCode, string text)
     {
         text = text.Trim();
         string block = BlockName(module);
-        var offered = catalog.ForModule(module);
         bool byCode = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && uint.TryParse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _);
         uint code = byCode ? uint.Parse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture) : 0;
         if (byCode && ResourceOf(module, code) is not null) throw new GatewayRefusal(UseResourceTool + NothingSent);
@@ -78,7 +81,7 @@ internal sealed partial class GatewayTools
             throw new GatewayRefusal($"«{found.Name}» es un efecto FX Lab / Drop Tune: los agentes no lo asignan; elígelo en la app." + NothingSent);
         if (!found.ParametersKnown)
             throw new GatewayRefusal($"No se conocen los parámetros de «{found.Name}» en el catálogo de la pedalera: no se puede poner sus valores de fábrica." + NothingSent);
-        if (document.GetEffect(module).Code == found.Code)
+        if (currentCode == found.Code)
             throw new GatewayRefusal($"{block} ya tiene el modelo «{found.Name}»." + NothingSent);
         return found;
     }
@@ -233,6 +236,9 @@ internal sealed partial class GatewayTools
         var moduleArgument = RequiredModule(arguments);
         var (kind, number) = ResourceArgument(arguments);
         string? warning = null, what = null, blockName = null;
+        int chosen = -1;
+        uint plannedCode = 0;
+        string plannedName = "";
         return await Locked(() => GuardedWriteAsync("set_block_resource", WriteJournal.Write, slot, "set_block_resource", null, RequireFirmware,
             async (session, before, bank) =>
             {
@@ -245,12 +251,26 @@ internal sealed partial class GatewayTools
                 var target = catalog.Find(module, code) ?? throw new GatewayRefusal($"El catálogo de la pedalera no ofrece {shown} en {blockName}." + NothingSent);
                 if (document.GetEffect(module).Code == code) throw new GatewayRefusal($"{blockName} ya usa {shown}." + NothingSent);
                 what = $"{shown} «{name}»";
+                (chosen, plannedCode, plannedName) = (module, code, name);
                 var change = ChangeModel(catalog, document, module, target, what, shown, before, bank);
                 warning = change.Warning;
                 return change.Plan;
             },
             (position, before, after, folder) => new ApprovalRequest("GP-200 · Recurso de bloque del agente",
                 $"Un agente quiere asignar {what} al bloque {blockName} del preset «{before}» en la posición {position}. Los parámetros de ese bloque pasan a los valores de fábrica del modelo nuevo.\n\nCopia previa de la posición en:\n{folder}\n\n{Apply}"),
-            (session, before, bank) => warning, cancel));
+            (session, before, bank) => warning, cancel,
+            async session =>
+            {
+                // The dialog can stay open for a long time: the slot may have been emptied or overwritten on the pedal meanwhile.
+                try
+                {
+                    var (code, _, name) = await ResolveResource(session, kind, number, chosen);
+                    return code == plannedCode && name == plannedName ? null : $"La ranura {what}";
+                }
+                catch (GatewayRefusal gone)
+                {
+                    return $"La ranura {what} (ahora: {gone.Message.Replace(NothingSent, "").Trim().TrimEnd('.')})";
+                }
+            }));
     }
 }

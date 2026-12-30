@@ -711,10 +711,14 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel) =>
         GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel);
 
-    /// <summary>The same flow for a plan that needs to read something else from the pedal (an IR, SnapTone or NAM inventory) with the same short session.</summary>
+    /// <summary>
+    /// The same flow for a plan that needs to read something else from the pedal (an IR, SnapTone or NAM inventory) with the same short session;
+    /// <paramref name="recheck"/> reads it again after the approval and returns what changed (null when the plan still holds).
+    /// </summary>
     async Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, Task<WritePlan>> plan,
-        Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel)
+        Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel,
+        Func<IPedalSession, Task<string?>>? recheck = null)
     {
         string position = BankService.Position(slot);
         byte[] before;
@@ -794,6 +798,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 byte[] current = await write.Bank.ReadAsync(slot);
                 if (!PresetValidator.SameContent(new PresetDocument(before), new PresetDocument(current), write.Catalog))
                     throw Stop(WriteJournal.Changed, $"La posición {position} cambió mientras se pedía la aprobación (ahora «{new PresetDocument(current).Name}»); vuelve a pedir la escritura.{NothingSent} Diario: {folder}");
+                // What the plan was built from besides the slot (an IR / SnapTone / NAM inventory entry) is read again with the same session.
+                if (recheck is not null && await recheck(write) is { } stale)
+                    throw Stop(WriteJournal.Changed, $"{stale} cambió mientras se pedía la aprobación; vuelve a pedir la escritura.{NothingSent} Diario: {folder}");
                 if (hadScenes || writing.Keep is not null || writing.SceneOnly is not null)
                 {
                     var scenes = write.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);

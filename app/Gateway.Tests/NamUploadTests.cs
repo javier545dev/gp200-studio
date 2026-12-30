@@ -177,14 +177,20 @@ public sealed class NamUploadTests : IDisposable
 
     // ---------- validation before anything is sent ----------
 
+    const string NotAModel = "not a NAM JSON model";
+    const string NotA2Lite = "Native NAM requires exactly one WaveNet A2 Lite at 48 kHz, 1871 finite weights and matching head_scale";
+
+    /// <summary>The refusal carries the upstream validation's own reason, not just the gateway's wrapper text.</summary>
     [Theory]
-    [InlineData("not json at all", "no es un modelo NAM")]
-    [InlineData("[1,2,3]", "no es un modelo NAM")]
-    [InlineData("{}", "A2 Lite")]
-    [InlineData("{\"architecture\":\"WaveNet\",\"sample_rate\":48000,\"config\":{},\"weights\":[]}", "A2 Lite")]
+    [InlineData("not json at all", NotAModel)]
+    [InlineData("[1,2,3]", NotAModel)]
+    [InlineData("{}", NotA2Lite)]
+    [InlineData("{\"architecture\":\"WaveNet\",\"sample_rate\":48000,\"config\":{},\"weights\":[]}", NotA2Lite)]
     public async Task Upload_nam_refuses_a_file_that_is_not_an_a2_lite_model(string content, string expected)
     {
-        Refused(await h.Call("upload_nam", new { slot = 2, file = Nam("bad.nam", Encoding.UTF8.GetBytes(content)) }), expected);
+        var result = await h.Call("upload_nam", new { slot = 2, file = Nam("bad.nam", Encoding.UTF8.GetBytes(content)) });
+        Refused(result, "no es un modelo NAM que la pedalera pueda cargar");
+        Assert.Contains(expected, result.Text);
     }
 
     [Theory]
@@ -204,7 +210,9 @@ public sealed class NamUploadTests : IDisposable
                 default: root["architecture"] = "LSTM"; break;
             }
         });
-        Refused(await h.Call("upload_nam", new { slot = 2, file = Nam("bad.nam", bytes) }), "A2 Lite");
+        var result = await h.Call("upload_nam", new { slot = 2, file = Nam("bad.nam", bytes) });
+        Refused(result, "A2 Lite");
+        Assert.Contains(NotA2Lite, result.Text);
     }
 
     [Fact]
@@ -293,16 +301,83 @@ public sealed class NamUploadTests : IDisposable
         Refused(await h.Call("upload_nam", new { slot = 2, file = Nam() }), "No se pudieron leer los nombres NAM: sin respuesta");
     }
 
-    [Fact]
-    public async Task Upload_nam_refuses_a_slot_the_active_preset_is_using()
+    /// <summary>The active preset holds NAM 02 in its AMP block (bypassed or not), as if the user picked it on the pedal.</summary>
+    void ActivePresetUsesNam02()
     {
         var active = new PresetDocument(h.Link.Bank.Slots[h.Link.ActiveSlot]);
         byte[] bytes = active.ToBytes();
         var record = new PresetDocument(bytes).Records.Single(r => r.Type == 20 && r.Length >= 72 && bytes[r.Offset + 4] == 3);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(record.Offset + 8), 0xea0b0001u); // NAM 02 in the AMP block, bypassed or not
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(record.Offset + 8), 0xea0b0001u);
         h.Link.Bank.Slots[h.Link.ActiveSlot] = Presets.Resum(bytes);
         h.Link.Live.Reset();
+    }
+
+    [Fact]
+    public async Task Upload_nam_refuses_a_slot_the_active_preset_is_using()
+    {
+        ActivePresetUsesNam02();
 
         Refused(await h.Call("upload_nam", new { slot = 2, file = Nam() }), "NAM 02 está en uso por el preset activo");
+    }
+
+    [Fact]
+    public async Task Upload_nam_checks_the_active_preset_again_after_the_approval_and_sends_nothing()
+    {
+        h.Approver.During = _ =>
+        {
+            ActivePresetUsesNam02(); // the user picked NAM 02 on the pedal while the dialog was open
+            return Task.CompletedTask;
+        };
+
+        var result = await h.Call("upload_nam", new { slot = 2, file = Nam() });
+
+        Assert.True(result.IsError, result.Text);
+        Assert.Contains("NAM 02 está en uso por el preset activo", result.Text);
+        Assert.Contains("No se escribió nada", result.Text);
+        Assert.Empty(Sent(h.Link.Resources));
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.False(h.Link.Resources.Nam[1].Occupied);
+        Assert.Equal(WriteJournal.Cancelled, WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single()).Status);
+    }
+
+    // ---------- inventory edge cases (review R3-003, R4-001) ----------
+
+    [Fact]
+    public async Task Upload_nam_refuses_an_inventory_that_has_no_entry_for_the_slot_with_nothing_asked()
+    {
+        h.Link.Resources.Nam[1] = new NamSlotName(40, false, ""); // 32 entries, but none is NAM 02
+        Refused(await h.Call("upload_nam", new { slot = 2, file = Nam() }), "NAM 02 no está en el inventario NAM");
+    }
+
+    [Fact]
+    public async Task Upload_nam_reports_a_mismatch_when_the_inventory_after_the_upload_has_no_entry_for_the_slot()
+    {
+        h.Link.Resources.IgnoreNam = true;
+        h.Link.Resources.OnSend = () => h.Link.Resources.Nam[1] = new NamSlotName(40, true, "amp"); // the pedal now lists no NAM 02
+
+        var result = await h.Call("upload_nam", new { slot = 2, file = Nam() });
+
+        Assert.True(result.IsError, result.Text);
+        Assert.Contains("no coincide", result.Text);
+        Assert.Contains("NAM 02", result.Text);
+        Assert.DoesNotContain("Sequence contains", result.Text);
+        Assert.Equal(WriteJournal.Mismatch, WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single()).Status);
+    }
+
+    [Fact]
+    public async Task Upload_nam_whose_inventory_cannot_be_read_back_says_it_was_sent_and_is_unverified()
+    {
+        h.Link.Resources.OnSend = () => h.Link.Resources.FailNam = new IOException("sin respuesta"); // the upload goes through, the next read fails
+
+        var result = await h.Call("upload_nam", new { slot = 2, file = Nam() });
+
+        Assert.True(result.IsError, result.Text);
+        Assert.Contains("NAM 02", result.Text);
+        Assert.Contains("no se pudo verificar", result.Text);
+        Assert.Contains("sin respuesta", result.Text);
+        Assert.DoesNotContain("No se escribió nada", result.Text); // something WAS sent
+        var entry = WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single());
+        Assert.Equal(WriteJournal.Unverified, entry.Status);
+        Assert.Single(Sent(h.Link.Resources));
     }
 }

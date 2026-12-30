@@ -41,6 +41,14 @@ internal sealed partial class GatewayTools
     static bool NamConfirms(IReadOnlyList<NamSlotName> slots, int number, string name) =>
         slots.FirstOrDefault(s => s.Slot == number) is { Occupied: true } slot && slot.Name.TrimEnd() == name.TrimEnd();
 
+    /// <summary>Upstream refuses an upload over the NAM the active preset uses too, but only after connecting; saying it first keeps the dialog for something that can work.</summary>
+    static void RequireNamNotActive(IPedalSession session, int index)
+    {
+        var active = new PresetDocument(session.Live.Current);
+        if (Enumerable.Range(0, PresetDocument.Modules.Length).Any(m => active.GetEffect(m).Code == (0xea0b0000u | (uint)index)))
+            throw new GatewayRefusal($"{Nam(index)} está en uso por el preset activo ({BankService.Position(session.ActiveSlot)} «{session.ActiveName}»): elige otro modelo en la pedalera y vuelve a pedirlo." + NothingSent);
+    }
+
     async Task<object> UploadNamAsync(JsonElement arguments, CancellationToken cancel)
     {
         int index = ResourceSlot(arguments, 32);
@@ -67,12 +75,10 @@ internal sealed partial class GatewayTools
                         throw new GatewayRefusal("Este firmware no ofrece el cargador NAM (capacidad NamUpload): no se puede subir un NAM desde aquí." + NothingSent);
                     if (!session.Detected.Has(FirmwareFlags.NamRecovery))
                         throw new GatewayRefusal("Falta la extensión de recuperación NAM (capacidad NamRecovery): la app tampoco carga NAM sin ella." + NothingSent);
-                    // Upstream refuses this too, but only after connecting; saying it now keeps the dialog for something that can work.
-                    var active = new PresetDocument(session.Live.Current);
-                    if (Enumerable.Range(0, PresetDocument.Modules.Length).Any(m => active.GetEffect(m).Code == (0xea0b0000u | (uint)index)))
-                        throw new GatewayRefusal($"{Nam(index)} está en uso por el preset activo ({BankService.Position(session.ActiveSlot)} «{session.ActiveName}»): elige otro modelo en la pedalera y vuelve a pedirlo." + NothingSent);
+                    RequireNamNotActive(session, index);
                     before = await NamCatalog(session);
-                    var current = before.First(s => s.Slot == number);
+                    var current = before.FirstOrDefault(s => s.Slot == number)
+                        ?? throw new GatewayRefusal($"{Nam(index)} no está en el inventario NAM de la pedalera." + NothingSent);
                     var lines = new List<string> { $"{Nam(index)}: {(current.Occupied ? $"«{current.Name}»" : "vacía")} -> «{name}»" };
                     if (current.Occupied) lines.Add($"ATENCIÓN: sobrescribe «{current.Name}»; su modelo no se puede leer de la pedalera ni restaurar (guarda el archivo original).");
                     return new ActionPlan(NamTarget, index, $"nam-{number:00}", current.Occupied ? current.Name : "(vacía)", name, lines,
@@ -80,14 +86,28 @@ internal sealed partial class GatewayTools
                         folder => Ask("NAM del agente", $"Un agente quiere subir «{Path.GetFileName(full)}» a {Nam(index)}. La subida no se puede deshacer.", folder),
                         NoUndo: NoUndoNam);
                 },
-                async session => SameCatalog(await NamCatalog(session), before!) ? null : "El inventario NAM",
+                async session =>
+                {
+                    // The active preset may have picked this slot on the pedal while the dialog was open.
+                    RequireNamNotActive(session, index);
+                    return SameCatalog(await NamCatalog(session), before!) ? null : "El inventario NAM";
+                },
                 async session => recovery = await session.Resources.UploadNamAsync(copy, index, name),
                 async session =>
                 {
-                    var after = await Confirmed(() => NamCatalog(session), slots => NamConfirms(slots, number, name));
+                    IReadOnlyList<NamSlotName> after;
+                    try { after = await Confirmed(() => NamCatalog(session), slots => NamConfirms(slots, number, name)); }
+                    catch (GatewayRefusal unreadable)
+                    {
+                        // The upload was sent: the reader's own "No se escribió nada" would be false here.
+                        throw new IOException($"se envió la subida a {Nam(index)} pero no se pudo releer el inventario NAM ({unreadable.Message.Replace(NothingSent, "").Trim().TrimEnd('.')})");
+                    }
                     var files = new Dictionary<string, byte[]> { [InventoryAfter] = Inventory(after) };
                     if (!NamConfirms(after, number, name))
-                        return new ActionCheck(false, $"el inventario no confirma «{name}» en {Nam(index)} (lee «{after.First(s => s.Slot == number).Name}»)", files);
+                    {
+                        string read = after.FirstOrDefault(s => s.Slot == number) is { } found ? $"lee «{found.Name}»" : "no tiene esa ranura";
+                        return new ActionCheck(false, $"el inventario no confirma «{name}» en {Nam(index)} ({read})", files);
+                    }
                     return SameCatalog(after, before!, index) ? new ActionCheck(true, Files: files) : new ActionCheck(false, "otra ranura NAM cambió", files);
                 },
                 _ => new() { ["slot"] = number, ["name"] = name, ["recovery"] = recovery, ["note"] = "El inventario confirma el nombre y la app leyó el registro completo de vuelta; el modelo solo se puede comprobar tocando." },

@@ -408,4 +408,59 @@ public sealed class BlockModelTests : IDisposable
         Assert.Equal("Cambiado", Doc(h.Link.Bank.Slots[2]).Name);
         Assert.False(h.Link.Bank.Calls.Any(c => c.StartsWith("write", StringComparison.Ordinal)));
     }
+
+    // ---------- the resource is read again after the approval (review R3-001) ----------
+
+    /// <summary>What the user (or another tool) could do to the chosen slot while the dialog is open.</summary>
+    public static TheoryData<string, string, int, string> ResourceChanges => new()
+    {
+        { "CAB", "ir", 2, "empty" },
+        { "CAB", "ir", 2, "renamed" },
+        { "AMP", "snaptone", 1, "empty" },
+        { "AMP", "snaptone", 1, "renamed" },
+        { "AMP", "nam", 5, "empty" },
+        { "AMP", "nam", 5, "renamed" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ResourceChanges))]
+    public async Task Set_block_resource_stops_with_nothing_sent_when_the_chosen_slot_became_empty_or_was_renamed_during_the_dialog(string module, string kind, int number, string change)
+    {
+        Custom(FirmwareFlags.NamNames);
+        byte[] original = (byte[])h.Link.Bank.Slots[2].Clone();
+        var resources = h.Link.Resources;
+        h.Approver.During = _ =>
+        {
+            int i = number - 1;
+            switch (kind, change)
+            {
+                case ("ir", "empty"): resources.Ir[i] = new IrSlot(i, 1, 0, ""); break;
+                case ("ir", _): resources.Ir[i] = new IrSlot(i, 0, resources.Ir[i].Checksum, "Otro IR"); break;
+                case ("snaptone", "empty"): resources.SnapTone[i] = new SnapToneSlot(i, 1, ""); break;
+                case ("snaptone", _): resources.SnapTone[i] = new SnapToneSlot(i, 0, "Otro SnapTone"); break;
+                case (_, "empty"): resources.Nam[i] = new NamSlotName(number, false, ""); break;
+                default: resources.Nam[i] = new NamSlotName(number, true, "Otro NAM"); break;
+            }
+            return Task.CompletedTask;
+        };
+        var arguments = new Dictionary<string, object> { ["slot"] = 2, ["module"] = module, [kind] = number };
+
+        var result = await h.Call("set_block_resource", arguments);
+
+        Assert.True(result.IsError, result.Text);
+        Assert.Contains("cambió mientras se pedía la aprobación", result.Text);
+        Assert.Contains("No se escribió nada", result.Text);
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.Equal(original, h.Link.Bank.Slots[2]);
+        Assert.Equal(WriteJournal.Changed, WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single()).Status);
+    }
+
+    [Fact]
+    public async Task Set_block_resource_still_writes_when_the_resource_is_read_again_and_is_the_same()
+    {
+        h.Approver.During = _ => Task.CompletedTask;
+        Json(await h.Call("set_block_resource", new { slot = 2, module = "CAB", ir = 2 }));
+        Assert.Equal(0x0a100001u, Doc(h.Link.Bank.Slots[2]).GetEffect(Cab).Code);
+        Assert.Equal(2, h.Link.Resources.Calls.Count(c => c == "read-ir")); // planning and after the approval
+    }
 }
