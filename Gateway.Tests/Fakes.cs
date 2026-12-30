@@ -105,6 +105,12 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public Dictionary<int, SceneBank> Banks { get; } = [];
     public List<string> Calls { get; } = [];
     public Exception? FailWrite { get; set; }
+    /// <summary>Thrown by every bank read (the export transaction failed, possibly away from the active preset).</summary>
+    public Exception? FailRead { get; set; }
+    /// <summary>What the pedal persists instead of the bank it was sent (a readback that differs).</summary>
+    public Func<SceneBankView, SceneBankView>? StoreDifferent { get; set; }
+    /// <summary>Registers a bank for <paramref name="slot"/> with this view (the human edited the Scenes on the pedal).</summary>
+    public SceneBank Replace(int slot, SceneBankView view) => Banks[slot] = Register(link.Bank.Slots[slot], view);
     /// <summary>Runs on every bank read with the read count.</summary>
     public Action<int>? OnRead { get; set; }
     readonly Dictionary<string, SceneBank> files = [];
@@ -136,6 +142,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     {
         Calls.Add($"read {slot}");
         OnRead?.Invoke(++reads);
+        if (FailRead is { } failure) throw failure;
         return Task.FromResult(Banks.TryGetValue(slot, out var bank) ? bank : Register(link.Bank.Slots[slot], new SceneBankView(false, false, 255, new ushort[11], null, [])));
     }
 
@@ -161,7 +168,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     {
         Calls.Add($"write {slot}");
         if (FailWrite is { } error) throw error;
-        Banks[slot] = bank;
+        Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View)) : bank;
         link.Bank.Slots[slot] = (byte[])bank.Stored.Clone();
         return Task.CompletedTask;
     }
@@ -173,6 +180,8 @@ sealed class FakeLive(FakeLink link) : IPedalLive
     byte[]? active;
     public List<byte[]> Applied { get; } = [];
     public Exception? Fail { get; set; }
+    /// <summary>What the pedal plays after an apply, when it differs from what was sent (a partial apply).</summary>
+    public Func<byte[], byte[]>? Readback { get; set; }
     public byte[] Current => (byte[])(active ??= (byte[])link.Bank.Slots[link.ActiveSlot].Clone()).Clone();
     /// <summary>The pedal loaded another preset: its memory holds the stored one again.</summary>
     public void Reset() => active = null;
@@ -180,8 +189,8 @@ sealed class FakeLive(FakeLink link) : IPedalLive
     {
         if (Fail is { } error) throw error;
         Applied.Add((byte[])candidate.Clone());
-        active = (byte[])candidate.Clone();
-        return Task.FromResult((byte[])candidate.Clone());
+        active = Readback is { } partial ? partial((byte[])candidate.Clone()) : (byte[])candidate.Clone();
+        return Task.FromResult((byte[])active.Clone());
     }
 }
 

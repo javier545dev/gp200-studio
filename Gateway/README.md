@@ -71,11 +71,11 @@ the gateway only holds the pedal during each tool call, so with the app open an 
 | `backup_full` | Same contents as the app's full backup (256 `.prst`, identity, global settings, footswitch, IR/SnapTone inventory, manifest) into `~/Documents/GP200 Respaldos/agente/<yyyy-MM-dd HH-mm-ss>`. | read |
 | `write_preset(slot, prstPath)` | Guarded write (below). | write, after approval |
 | `edit_preset(slot, changes)` | Starts from the preset read from the pedal, changes parameters by block and name (validated against the catalog ranges of the detected firmware: number in range, or a selector option by name or value) and turns blocks on/off with the editor's own setters, then the guarded write. The dialog lists every change (`DLY Mix 25 -> 30`, `DLY apagado -> encendido`). | write, after approval |
-| `reorder_chain(slot, order?, dual?)` | `order`: the 11 blocks in their new order. `dual` (Custom with the Chain capability and the MX42 catalog only): `{pre, a, b, post}` with the 11 blocks split into Dual Chain branches, or `false` to go back to a serial chain. Guarded write; the dialog shows `Cadena: … -> …` and the branches. | write, after approval |
+| `reorder_chain(slot, order?, dual?)` | `order`: the 11 blocks in their new order. `dual` (Custom with the Chain capability and the MX42 catalog only): `{pre, a, b, post}` with the 11 blocks split into Dual Chain branches, or `false` to go back to a serial chain. `dual:false` on a preset that is already serial only reorders (with `order`; without it, refused) and never touches its routing. Any routing change (Dual Chain on/off, Send/Return, loop mode) needs the Chain capability and the MX42 catalog (upstream `Mx42Policy.RequireScenes`) and is listed in the dialog (`Send/Return 2/7 -> 11/11`). Guarded write; the dialog shows `Cadena: … -> …` and the branches. | write, after approval |
 | `read_scenes(slot)` | The preset's Scene bank: count, active Scene, which parameters the Scenes own, and BASE + A-H (block on/off and owned values). Saved as `.gpscene` (the app's own Scene bundle) in `~/Documents/GP200 Respaldos/agente/escenas/`. Needs Custom with Scenes (snapshot, restore, preset admission). | read (selects the slot and returns to the active preset, as the app's export does) |
-| `write_scene(slot, scene, changes)` | Edits one Scene (`A` … `H`): owned parameter values and block on/off. A parameter the Scenes do not own is refused. Guarded write through the app's Scene import (preset and bank together). | write, after approval |
-| `live_set(changes)` | Same `changes` as `edit_preset`, applied to the active preset through the editor's live-edit path **without saving** (to audition). No approval: nothing persists; changing preset on the pedal discards it. | live only |
-| `live_revert` | Sends back the active preset as read before the first `live_set`. Refused when there is nothing to revert or the active preset changed meanwhile. | live only |
+| `write_scene(slot, scene, changes)` | Edits one Scene (`A` … `H`): owned parameter values and block on/off. A parameter the Scenes do not own is refused. Guarded write through the app's Scene import (preset and bank together). The import stores the bank's BASE as the slot: if that differs from the stored preset, the dialog lists each difference as `Preset guardado: …`. | write, after approval |
+| `live_set(changes)` | Same `changes` as `edit_preset`, applied to the active preset through the editor's live-edit path **without saving** (to audition). No approval: nothing persists; changing preset on the pedal discards it. The live readback is compared with what was sent: `verified:false` plus `differences` (sent -> read) when the pedal did not take everything. | live only |
+| `live_revert` | Sends back the active preset as read before the first `live_set`. Refused when there is nothing to revert or the active preset changed meanwhile. Checked against the live readback; an unverified revert (`verified:false`) keeps the baseline so it can be retried. | live only |
 | `undo_last_write` | Restores the slot of the newest agent write that may have changed it (`aplicado`, `sin-verificar`, `verificacion-fallida`, `fallo` or `escenas-no-restauradas`) from the journal, and its Scene bank when the journal holds one, with the same approval and readback; the dialog warns when the slot no longer holds what the agent wrote. | write, after approval |
 
 `changes` is a list of `{"module": "DLY", "parameter": "Mix", "value": 30}` and/or `{"module": "DLY", "enabled": true}`.
@@ -129,7 +129,16 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
   (`despues.gpscene`). When the blocks change, the dialog warns that the Scenes will be cleared. If the preset was
   written and verified but the bank could not be put back, the entry is `escenas-no-restauradas` and
   `undo_last_write` restores preset and Scenes. `write_preset` still writes the file exactly as before (no new
-  conversion); the bank step only runs after it.
+  conversion); the bank step only runs after it. The Scene readback compares ownership masks, active Scene, block
+  switches and owned values; after a kept bank the pedal plays BASE (the dialog says which Scene was active, the
+  result has `activeScene`). On firmware that reports Scenes without the full service (snapshot, restore and preset
+  admission), the dialog warns that the Scenes cannot be kept (`scenesUnknown: true`). `undo_last_write` also warns
+  when the Scenes changed on the pedal after the agent's write.
+- **Scene reads switch presets briefly.** Reading a bank is the app's export transaction: it loads the slot, reads
+  the bank, then selects the active preset again and re-applies its unsaved edits (and the footswitch mode). So
+  `read_scenes` and every guarded write on a Scene-capable pedal do one such round trip to plan, one more after the
+  approval only when the preset has Scenes, and the import plus one read when the bank is kept. Nothing is stored by
+  a read; if one fails mid-way the error names the preset that was active, so you can check what the pedal is on.
 - **Live edits are not writes.** `live_set`/`live_revert` change the active preset in the pedal's memory only,
   validated like `edit_preset`; any agent write to that slot forgets the pending revert.
 - **Refusals change nothing** and return their reason to the agent. Errors, refusals and writes go to the connection
