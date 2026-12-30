@@ -10,7 +10,10 @@ namespace Gp200.Replica.Gateway;
 internal sealed record JournalEntry(
     string Id, string Kind, int Slot, string Position, string BeforeName, string NewName, string Source,
     string Status, DateTime Created, DateTime? Finished = null, string? Error = null, string? UndoOf = null, bool Undone = false,
-    string? Tool = null, IReadOnlyList<string>? Changes = null);
+    string? Tool = null, IReadOnlyList<string>? Changes = null,
+    // T3 (S12-S15): what the entry touched besides one preset (null = a preset slot), why it cannot be undone, and the
+    // slots of a bank operation.
+    string? Target = null, string? NoUndo = null, IReadOnlyList<int>? Slots = null);
 
 internal sealed class WriteJournal(string root)
 {
@@ -36,6 +39,31 @@ internal sealed class WriteJournal(string root)
         string? tool = null, IReadOnlyList<string>? changes = null)
     {
         string position = BankService.Position(slot);
+        string folder = NewFolder(kind, position, now);
+        File.WriteAllBytes(Path.Combine(folder, BeforeFile), before);
+        File.WriteAllBytes(Path.Combine(folder, NewFile), incoming);
+        Save(folder, new JournalEntry(Path.GetFileName(folder), kind, slot, position, new PresetDocument(before).Name, new PresetDocument(incoming).Name, source, Pending, now, UndoOf: undoOf,
+            Tool: tool, Changes: changes is { Count: > 0 } ? changes : null));
+        return folder;
+    }
+
+    /// <summary>
+    /// T3: an entry for anything else the gateway writes (bank operations, drum bank, IR/SnapTone, settings): the files
+    /// that describe the state before (and what is sent), and the entry itself (status pendiente).
+    /// </summary>
+    internal string BeginAction(string kind, string target, int slot, string position, string beforeName, string newName,
+        IReadOnlyDictionary<string, byte[]> files, string source, DateTime now, string? undoOf, string tool, IReadOnlyList<string> changes,
+        string? noUndo = null, IReadOnlyList<int>? slots = null)
+    {
+        string folder = NewFolder(kind, position, now);
+        foreach (var (name, bytes) in files) File.WriteAllBytes(Path.Combine(folder, name), bytes);
+        Save(folder, new JournalEntry(Path.GetFileName(folder), kind, slot, position, beforeName, newName, source, Pending, now, UndoOf: undoOf,
+            Tool: tool, Changes: changes.Count > 0 ? changes : null, Target: target, NoUndo: noUndo, Slots: slots));
+        return folder;
+    }
+
+    string NewFolder(string kind, string position, DateTime now)
+    {
         // A sequence number orders the entries (the local clock can go back at the DST change); the local time only
         // helps a person reading the folder names.
         string folder;
@@ -44,21 +72,17 @@ internal sealed class WriteJournal(string root)
             folder = Path.Combine(root, $"{sequence:D6}-{now:yyyyMMdd-HHmmss}-{kind}-{position}");
             if (Directory.Exists(folder)) continue;
             Directory.CreateDirectory(folder);
-            break;
+            return folder;
         }
-        File.WriteAllBytes(Path.Combine(folder, BeforeFile), before);
-        File.WriteAllBytes(Path.Combine(folder, NewFile), incoming);
-        Save(folder, new JournalEntry(Path.GetFileName(folder), kind, slot, position, new PresetDocument(before).Name, new PresetDocument(incoming).Name, source, Pending, now, UndoOf: undoOf,
-            Tool: tool, Changes: changes is { Count: > 0 } ? changes : null));
-        return folder;
     }
 
     internal static JournalEntry Read(string folder) =>
         JsonSerializer.Deserialize<JournalEntry>(File.ReadAllText(Path.Combine(folder, EntryFile))) ?? throw new InvalidDataException(folder);
 
-    internal void Finish(string folder, string status, DateTime now, byte[]? after = null, string? error = null)
+    internal void Finish(string folder, string status, DateTime now, byte[]? after = null, string? error = null, IReadOnlyDictionary<string, byte[]>? files = null)
     {
         if (after is not null) File.WriteAllBytes(Path.Combine(folder, AfterFile), after);
+        foreach (var (name, bytes) in files ?? new Dictionary<string, byte[]>()) File.WriteAllBytes(Path.Combine(folder, name), bytes);
         Save(folder, Read(folder) with { Status = status, Finished = now, Error = error });
     }
 
@@ -82,7 +106,11 @@ internal sealed class WriteJournal(string root)
 
     int NextSequence() => Directory.Exists(root) ? Directory.GetDirectories(root).Select(Sequence).DefaultIfEmpty(0).Max() + 1 : 1;
 
-    /// <summary>The newest agent write that may have changed the slot and was not undone yet, or null.</summary>
+    /// <summary>
+    /// The newest agent write that may have changed the pedal and was not undone yet, or null. An entry that cannot be
+    /// undone (an IR or SnapTone overwrite) is returned too, never skipped: undo_last_write refuses it, because undoing an
+    /// older write behind it could revert or delete newer work (T3 verification D1).
+    /// </summary>
     internal string? LastUndoable()
     {
         if (!Directory.Exists(root)) return null;

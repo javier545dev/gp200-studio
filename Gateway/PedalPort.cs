@@ -25,6 +25,50 @@ internal interface IPedalSession : IAsyncDisposable
     IPedalScenes? Scenes { get; }
     /// <summary>The active preset as the pedal plays it now, and live (unsaved) edits on it (S11).</summary>
     IPedalLive Live { get; }
+    /// <summary>The drum grid's services (S12): Custom Drum Live (RAM pattern) and Drum Bank (stored patterns).</summary>
+    IPedalDrums Drums { get; }
+    /// <summary>IR and SnapTone slots (S14): catalogs and the app's upload paths.</summary>
+    IPedalResources Resources { get; }
+    /// <summary>Global settings, EQ, footswitch and drum state records (S15, S12) through upstream DeviceSettings.</summary>
+    IPedalSettings Settings { get; }
+}
+
+/// <summary>The drum grid's host operations (Mac DrumPedal over upstream DrumLive). Patterns travel encoded.</summary>
+internal interface IPedalDrums
+{
+    /// <summary>Probes Drum Live and reads the active pattern in RAM; NotSupportedException without the firmware.</summary>
+    Task<DrumLiveState> ConnectAsync();
+    /// <summary>Known after ConnectAsync: the firmware stores patterns (Drum Bank).</summary>
+    bool SupportsBank { get; }
+    /// <summary>Throws NotSupportedException when a retimed pattern needs the Drum Length firmware and it is missing.</summary>
+    void RequireLengthSupport(bool retimed);
+    Task<byte[][]> ReadBankAsync(int[] lengths);
+    /// <summary>Selects the active pattern (0-99) and returns it and the drum tempo.</summary>
+    Task<(DrumLiveState Pattern, int Bpm)> SelectAsync(int slot);
+    /// <summary>Replaces the active pattern in RAM (not stored) and returns the readback.</summary>
+    Task<DrumLiveState> WriteAsync(DrumLiveState before, byte[] pattern);
+    Task<bool> PlayAsync(DrumLiveState before, bool on);
+    /// <summary>Stores the bank; confirm gets the number of changed patterns, false sends nothing.</summary>
+    Task<bool> WriteBankAsync(byte[][] patterns, int[] lengths, Func<int, bool> confirm);
+}
+
+/// <summary>The IR and SnapTone catalogs and uploads, as the app's IR and SnapTone areas do them.</summary>
+internal interface IPedalResources
+{
+    Task<IReadOnlyList<IrSlot>> ReadIrAsync();
+    /// <summary>One IR record (import or delete) through the app's IR transport.</summary>
+    Task SendIrAsync(WireRecord record);
+    Task<IReadOnlyList<SnapToneSlot>> ReadSnapToneAsync();
+    /// <summary>Uploads a CLO (upstream SnapToneImportService confirms the catalog itself); its job folder goes under work.</summary>
+    Task LoadSnapToneAsync(string clo, string work, int slot, string name);
+}
+
+/// <summary>Upstream DeviceSettings: the state records and one verified change.</summary>
+internal interface IPedalSettings
+{
+    Task<IReadOnlyList<WireRecord>> ReadAsync();
+    /// <summary>Sends the change (unless already set) and returns the records read after it; throws if they do not confirm it.</summary>
+    Task<IReadOnlyList<WireRecord>> ApplyAsync(DeviceSettingChange change);
 }
 
 /// <summary>A Scene bank as the gateway handles it: the .gpscene file, the stored (BASE) preset it carries, and its view.</summary>
@@ -86,6 +130,9 @@ internal sealed class UsbPedalLink : IPedalLink
         public IPedalScenes? Scenes { get; } =
             CatalogRuntime.Current.IsMx42 && detected.Has(FirmwareFlags.SceneSnapshot | FirmwareFlags.SceneRestore | FirmwareFlags.PresetAdmission) ? new UsbScenes() : null;
         public IPedalLive Live { get; } = new UsbLive(live);
+        public IPedalDrums Drums { get; } = new UsbDrums();
+        public IPedalResources Resources { get; } = new UsbResources();
+        public IPedalSettings Settings { get; } = new UsbSettings();
 
         public ValueTask DisposeAsync()
         {
@@ -99,6 +146,44 @@ internal sealed class UsbPedalLink : IPedalLink
     {
         public byte[] Current => live.Baseline.ToBytes();
         public async Task<byte[]> ApplyAsync(byte[] candidate) => (await live.ApplyAsync(new PresetDocument(candidate))).ToBytes();
+    }
+
+    sealed class UsbDrums : IPedalDrums
+    {
+        readonly DrumPedal device = new();
+        public Task<DrumLiveState> ConnectAsync() => device.ConnectAsync();
+        public bool SupportsBank => device.SupportsBank;
+        public void RequireLengthSupport(bool retimed) => device.RequireLengthSupport(retimed);
+        public Task<byte[][]> ReadBankAsync(int[] lengths) => device.ReadBankAsync(lengths);
+        public Task<(DrumLiveState Pattern, int Bpm)> SelectAsync(int slot) => device.SelectAsync(slot);
+        public Task<DrumLiveState> WriteAsync(DrumLiveState before, byte[] pattern) => device.WriteAsync(before, pattern);
+        public Task<bool> PlayAsync(DrumLiveState before, bool on) => device.PlayAsync(before, on);
+        public Task<bool> WriteBankAsync(byte[][] patterns, int[] lengths, Func<int, bool> confirm) => device.WriteBankAsync(patterns, lengths, confirm);
+    }
+
+    /// <summary>The IR area's transport (DeviceMidi under the app's operation gate) and the SnapTone import service.</summary>
+    sealed class UsbResources : IPedalResources
+    {
+        public async Task<IReadOnlyList<IrSlot>> ReadIrAsync() => IrService.Catalog(await DeviceMidi.ReadCatalogAsync(0x1009));
+        public async Task SendIrAsync(WireRecord record)
+        {
+            await DeviceMidi.OperationGate.WaitAsync();
+            try
+            {
+                var response = await DeviceMidi.SendIrAsync(record);
+                if (response.CleanupErrors.Count != 0) throw new IOException("El driver MIDI no se liberó correctamente.");
+            }
+            finally { DeviceMidi.OperationGate.Release(); }
+        }
+        public async Task<IReadOnlyList<SnapToneSlot>> ReadSnapToneAsync() => SnapToneSlots.Catalog(await DeviceMidi.ReadCatalogAsync(0x1012));
+        public Task LoadSnapToneAsync(string clo, string work, int slot, string name) =>
+            SnapToneImportService.LoadAsync(SnapToneLibrary.Archive(work, clo), slot, name);
+    }
+
+    sealed class UsbSettings : IPedalSettings
+    {
+        public async Task<IReadOnlyList<WireRecord>> ReadAsync() => (await DeviceSettings.ReadAsync()).Records;
+        public async Task<IReadOnlyList<WireRecord>> ApplyAsync(DeviceSettingChange change) => (await DeviceSettings.ApplyAsync(change)).Records;
     }
 
     /// <summary>Upstream Scene transactions; each keeps its own backup folder and restores the active preset.</summary>

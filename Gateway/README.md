@@ -76,7 +76,24 @@ the gateway only holds the pedal during each tool call, so with the app open an 
 | `write_scene(slot, scene, changes)` | Edits one Scene (`A` … `H`): owned parameter values and block on/off. A parameter the Scenes do not own is refused. Guarded write through the app's Scene import (preset and bank together). The import stores the bank's BASE as the slot: if that differs from the stored preset, the dialog lists each difference as `Preset guardado: …`. | write, after approval |
 | `live_set(changes)` | Same `changes` as `edit_preset`, applied to the active preset through the editor's live-edit path **without saving** (to audition). No approval: nothing persists; changing preset on the pedal discards it. The live readback is compared with what was sent: `verified:false` plus `differences` (sent -> read) when the pedal did not take everything. | live only |
 | `live_revert` | Sends back the active preset as read before the first `live_set`. Refused when there is nothing to revert or the active preset changed meanwhile. Checked against the live readback; an unverified revert (`verified:false`) keeps the baseline so it can be retried. | live only |
-| `undo_last_write` | Restores the slot of the newest agent write that may have changed it (`aplicado`, `sin-verificar`, `verificacion-fallida`, `fallo` or `escenas-no-restauradas`) from the journal, and its Scene bank when the journal holds one, with the same approval and readback; the dialog warns when the slot no longer holds what the agent wrote. | write, after approval |
+| `undo_last_write` | Undoes strictly the newest agent write that may have changed something (bank operations, saved drum pattern, IR into an empty slot and settings included). When that newest write cannot be undone (an IR or SnapTone overwrite: the audio cannot be read back) it refuses and names it; it never skips it to undo an older write, which could revert or delete newer work. For a preset it restores the slot of the newest agent write that may have changed it (`aplicado`, `sin-verificar`, `verificacion-fallida`, `fallo` or `escenas-no-restauradas`) from the journal, and its Scene bank when the journal holds one, with the same approval and readback; the dialog warns when the slot no longer holds what the agent wrote. | write, after approval |
+| `read_drums` | Custom with Drum Live: drum tempo, the active pattern (style, meter, bars, hits and a sixteenth grid per instrument) and, with Drum Bank, the 100 stored patterns (style, meter, bars, hits, retimed, changed from factory). The bank is saved as `.gpdrums` (the drum grid's import/export format) in `~/Documents/GP200 Respaldos/agente/ritmos/`. | read |
+| `build_drum_pattern(name, steps, meter?, bars?, bpm?)` | Builds a pattern in the drum grid's format **without the pedal**: `steps` per instrument (`E-Kick`, `Kick`, `Rim / Snare`, `E-Snare`, `Clap`, `Snare`, `Closed Hi-Hat`, `Open Hi-Hat`, `Ride`) as a sixteenth grid (`X` 127, `x` 100, `o` 60, `.`/`-` rest; spaces and `\|` ignored) or a list of 0-based steps / `{step, velocity}`. Meter 1-12 quarters or eighths (`4/4`, `6/8`…), 1-16 bars; at most four instruments at once and 400 bytes (Drum Live limits). Saved as `.gpdrum` (JSON with the encoded pattern) in `agente/ritmos/`. | none |
+| `audition_drums(patternFile, slot?, bpm?, play?)` | Loads the pattern into the RAM of the active drum pattern (or of pattern `slot` 1-100, selected like the grid does) and plays it. Nothing goes to the bank and no approval is asked; choosing another pattern discards it. `bpm` changes the drum tempo like the grid's tempo box does (the result gives `previousBpm`). The selected pattern and the tempo are global records the pedal may keep across a power cycle: `drums_revert` puts them back. | live only (drum RAM, selection, tempo) |
+| `drums_revert` | Undoes `audition_drums`: selects the pattern that was active before the first audition, puts its RAM content back, restores the drum tempo and whether it was playing, then reads them back (`verified`). Nothing is stored. A `save_drum_pattern` of that pattern in between is kept. | live only |
+| `save_drum_pattern(slot, patternFile)` | Stores the pattern in drum pattern `slot` (1-100) through the grid's Drum Bank upload: the whole bank before and after goes to the journal (`antes.gpdrums`, `nuevo.gpdrums`, `despues.gpdrums`), the dialog lists `Patrón 07 «Hard Rock 1»: 4/4, 1 compás, 32 golpes -> …`, the bank is re-read before writing (refused if it changed), the upload is confirmed for exactly one changed pattern and the bank is read back. A retimed pattern needs Drum Length (refused before asking). Stop the drums and the looper first. | write, after approval |
+| `rename_preset(slot, name)` | The library's rename (1-16 printable ASCII). Guarded bank operation (below). | write, after approval |
+| `swap_presets(first, second)` | The library's swap; Scene banks travel with their presets (MX42 transactions). Guarded bank operation. | write, after approval |
+| `move_preset(source, destination)` | The library's move: the source ends empty; when the destination holds a preset the dialog says `se reemplaza «…»`. Guarded bank operation. |
+
+Bank-operation readback also reads the Scene bank of every slot expected *without* Scenes and fails (`verificacion-fallida`) when stale Scenes are left there. Input files (`wavPath`, `cloPath`, `patternFile`) must be regular files inside your home folder after resolving symbolic links, like `read_slot`'s folder.
+ write, after approval |
+| `upload_ir(slot, wavPath, name?)` | The IR area's import (`IrService.ReadWav`, stereo PCM24 uses the left channel) into USER IR `slot` (1-20). The inventory before/after and the WAV go to the journal; the dialog lists `USER IR 03: vacía -> «V30»` and the samples kept/dropped, and says `sobrescribe «…»` when the slot is occupied. The catalog read back must confirm the name with every other slot unchanged. A slot counts as empty only when the catalog says so (state 1); a stored IR without a name is occupied. Undo deletes it only when the slot was empty before. The WAV is read once: those bytes are converted, journaled and sent. | write, after approval |
+| `upload_snaptone(slot, cloPath, name)` | The SnapTone area's load of a final GP-200 `.clo` (`.nam` files are converted in the app) into slot 1-10 (1-5 AMP, 6-10 DST), with the same inventory journal, overwrite warning and catalog check. The validated bytes are uploaded from a private copy, never by re-reading your file after you approve. Cannot be undone. | write, after approval |
+| `read_footswitch` | Active footswitch template (`Preset`, `Stomp`, `User`), mode (`Wait`/`Initial`) and every template's 20 assignments (FS1-FS8 TAP/HOLD, the four combinations TAP). Scene FS assignments stay in the app. | read |
+| `set_footswitch(changes)` | `changes`: `{template, footswitch (1-8 or "FS1 + FS5"…), press (TAP/HOLD), action}`, `{activeTemplate}` or `{mode}`, sent with upstream `DeviceSettings` (each change verified by the state read after it). Guarded settings write (below). | write, after approval |
+| `read_settings` | The global settings the app edits (input/output, USB audio, MIDI, display, Auto CAB Match, EXT FS, global EQ) with value, range and options. | read |
+| `set_setting(setting, value)` | One global or global-EQ setting by its `read_settings` name; a number in range or an option name. Guarded settings write. | write, after approval |
 
 `changes` is a list of `{"module": "DLY", "parameter": "Mix", "value": 30}` and/or `{"module": "DLY", "enabled": true}`.
 `module` is the block name (`PRE`, `WAH`, `DST`, `AMP`, `NR`, `CAB`, `EQ`, `MOD`, `DLY`, `RVB`, `VOL`), the name of the
@@ -89,7 +106,7 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
 
 ## Safety model
 
-- **You approve every write.** `write_preset`, `edit_preset`, `reorder_chain`, `write_scene` and `undo_last_write` show a macOS dialog naming the slot, the current
+- **You approve every write.** `write_preset`, `edit_preset`, `reorder_chain`, `write_scene`, the T3 writes below and `undo_last_write` show a macOS dialog naming the slot, the current
   name → the new name, and the journal folder. Only **Aplicar** writes. **Cancelar**, closing the dialog, no answer
   in 120 s or a dialog that cannot be shown writes nothing.
 - **The pedal is closed while you decide.** The gateway reads the slot, closes the USB session (keeping the pedal
@@ -143,9 +160,20 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
   validated like `edit_preset`; any agent write to that slot forgets the pending revert.
 - **Refusals change nothing** and return their reason to the agent. Errors, refusals and writes go to the connection
   log `~/Library/Logs/GP200 Editor/conexion.log` (lines starting with `gateway`).
-- **Not available to agents in this version:** raw MIDI/SysEx, firmware flashing, FX Lab, renaming/moving/clearing
-  slots or bank operations, changing a block's model (use `write_preset`), editing BASE through `write_scene` (use
-  `edit_preset`).
+- **T3 writes keep the same flow** (`rename_preset`, `swap_presets`, `move_preset`, `save_drum_pattern`, `upload_ir`,
+  `upload_snaptone`, `set_footswitch`, `set_setting`, and their undo): a journal folder per call
+  (`diario/<seq>-<time>-<write|undo>-<target>/`) with every touched slot (`antes-01-A.prst`, `antes-01-A.gpscene`), the
+  drum bank, the IR/SnapTone inventory (`inventario-antes.json`) or the state records (`ajustes-antes.json`,
+  `cambios.json`) before anything is asked; a dialog listing each change; the pedal released while you decide; a fresh
+  read refused when the target changed (`posicion-cambiada`); the app's own write path; a readback (`despues-…`,
+  `inventario-despues.json`, `ajustes-despues.json`) that must confirm it. Bank operations read the Scene bank of each
+  touched slot (the pedal loads the slot for a moment, as `read_scenes`); on the Custom catalog they need the full
+  Scene service, as the app does.
+- **Cannot be undone:** an IR or SnapTone upload that overwrites a slot (the pedal cannot return the audio): the result's
+  `undo` field and the dialog say so; keep the original files.
+- **Not available to agents in this version:** raw MIDI/SysEx, firmware flashing, FX Lab, clearing slots and whole-bank
+  copy/move/swap, Scene FS assignments, IR/SnapTone rename or delete (except undoing an IR upload into an empty slot),
+  NAM conversion, changing a block's model (use `write_preset`), editing BASE through `write_scene` (use `edit_preset`).
 
 ## Tests
 
