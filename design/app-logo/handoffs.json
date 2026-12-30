@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "chosen": "01-cable-onda.html",
+  "handoffs": {
+    "01-cable-onda.html": {
+      "status": "sent",
+      "queued": true,
+      "sentAt": "2026-12-30T01:05:19.085Z",
+      "startedAt": null,
+      "implementedAt": null
+    }
+  }
+}

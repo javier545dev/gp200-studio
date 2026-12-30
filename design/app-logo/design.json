@@ -1,0 +1,34 @@
+{
+  "title": "Logo del editor",
+  "brief": "Logo original para el editor de Mac de la pedalera Valeton GP-200, para el encabezado antes del botón «Presets»: marca sola de ~22 px, acento ámbar #F5B942, SVG en línea reutilizable como Geometry en Avalonia. Cuatro direcciones.",
+  "artboards": [
+    {
+      "file": "01-cable-onda.html",
+      "title": "Cable: la señal de entrada a salida",
+      "tradeoff": "Cuenta la idea del editor (la señal recorre la cadena) y es la más original; es apaisada, a 16 px ocupa menos alto que las otras",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-perilla-led.html",
+      "title": "Perilla con LED",
+      "tradeoff": "La más reconocible como «editar un sonido» y la que mejor aguanta 16 px; una perilla es un motivo común en apps de audio, distingue menos",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-pedalera.html",
+      "title": "Pedalera: pantalla y pulsadores",
+      "tradeoff": "Dice sin dudas «esto controla una pedalera»; tiene más detalle interior y a 16 px los tres pulsadores quedan en 2 px cada uno",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "04-monograma-g.html",
+      "title": "Monograma G con conector",
+      "tradeoff": "La más «marca»: sirve también como icono del Dock y admite logotipo con texto; es la más abstracta y una G geométrica recuerda a otras marcas con G, habría que revisarla antes de usarla como icono público",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
