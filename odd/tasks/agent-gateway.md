@@ -119,3 +119,4 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   in-home link and partial `set_footswitch` failure + undo already held). Totals: Gateway 168, Mac 481, Core 19,
   Ai 61, 0 failures; Mac and Gateway build 0 warnings.
 - **L11** (2026-12-30, real pedal): edit_preset 01-C DLY Mix 22 -> 30 approved and verified (journal 000016); undo_last_write approved and verified (000017); readback equals the source preset (Mix 22). read_scenes, read_drums, read_footswitch, live_set/live_revert also confirmed on the pedal.
+- **L12** (2026-12-30, real pedal, each approved and undone, all verified): reorder_chain 04-B (000020/21), set_setting USB Monitor 0 -> -1 (000022/23), upload_ir into empty USER IR 20 (000024/25), build_drum_pattern + save_drum_pattern 100 (000026/27). rename_preset 04-B stored the EXP pedal position in VOL Volume (000018, restored 000019): bank operations lack the EXP/tempo staging, fix in progress (w-renamefix).
