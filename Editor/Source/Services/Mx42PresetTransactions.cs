@@ -278,10 +278,21 @@ public sealed class Mx42PresetTransactions
         // Native STORE upgrades legacy Stock CHAIN metadata to MX42 words13/14.
         // Predict only that documented normalization; keep mode0/1 and S/R.
         if(!Mx42ChainUsb.HasSavedConfig(target))Mx42ChainUsb.Project(target,await Mx42ChainUsb.Read());await Mx42SceneUsb.Restore(empty,current.Revision);
+        // Local hardware patch (not upstream): selecting the slot applies the physical EXP
+        // position and clock tempo to LIVE, which STORE samples. Stage the exact BASE values
+        // first, as Write does (protocol 04-scenes-store.md:93), or EXP targets persist wrong.
+        var live=await LiveEditing.ConnectCurrentAsync();if(StageForStore(live.Baseline,target) is {} staged)await live.ApplyCore(staged);
         using(var operation=Mx42Policy.ActiveOperation(slot))await Send(BankService.Commit(slot,target.Name));await Reload(slot);
         var stored=await bank.ReadAsync(slot);var finalBank=await Mx42SceneUsb.Read();
         if(!Same(target,stored)||finalBank.HasScenes)
         {File.WriteAllBytes(Path.Combine(DirectoryPath,"plain-expected.prst"),target.ToBytes());File.WriteAllBytes(Path.Combine(DirectoryPath,"plain-actual.prst"),stored.ToBytes());File.WriteAllBytes(Path.Combine(DirectoryPath,"plain-bank.bin"),finalBank.ToBytes());throw new IOException("Empty Scene bank/preset did not persist. Backup: "+DirectoryPath);}
+    }
+    // LIVE with the target's EXP-controlled words and tempo; null when nothing differs.
+    internal static PresetDocument? StageForStore(PresetDocument live,PresetDocument target)
+    {
+        var staged=WithRuntimeExp(live,target);
+        if(staged.Tempo!=target.Tempo)staged.SetPatchTempo(target.Tempo);
+        return staged.Tempo==live.Tempo&&Mx42PresetBundle.SameWords(staged,live)?null:staged;
     }
     static PresetDocument PlainCopy(int slot,PresetDocument p)
     {

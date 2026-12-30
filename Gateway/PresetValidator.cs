@@ -55,6 +55,9 @@ internal static class PresetValidator
     /// Readback check over every record of the preset (header, chain, 11 effects, EXP, quick, CTRL), with the editor's
     /// own comparison (the functional one on the Custom catalog, as BankService does). Only what the pedal sets by
     /// itself is ignored: the slot index in the header and chain records and the CTRL padding to eight assignments.
+    /// On Custom (MX42), an expected preset without a saved CHAIN config takes the pedal's VOL CHAIN words 13/14: the
+    /// native STORE upgrades legacy Stock CHAIN metadata to them, as Mx42PresetTransactions.WritePlain predicts.
+    /// A preset that already has a saved config is compared strictly.
     /// </summary>
     internal static bool SameContent(PresetDocument expected, PresetDocument actual, Catalog catalog)
     {
@@ -62,9 +65,17 @@ internal static class PresetValidator
         {
             var left = Comparable(expected);
             var right = Comparable(actual);
+            if (catalog.IsMx42 && SavedChain(left) is null && SavedChain(right) is { } normalized) normalized.Write(left);
             return catalog.IsMx42 ? PresetComparison.EquivalentFunctional(left, right, catalog) : PresetComparison.Equivalent(left, right);
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return false; }
+    }
+
+    /// <summary>The saved MX42 CHAIN config (VOL words 13/14), or null: the rule of Mx42ChainUsb.HasSavedConfig.</summary>
+    static Mx42ChainConfig? SavedChain(PresetDocument document)
+    {
+        try { return Mx42ChainConfig.Read(document); }
+        catch (InvalidDataException) { return null; }
     }
 
     static PresetDocument Comparable(PresetDocument document)
