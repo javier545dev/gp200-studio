@@ -55,3 +55,7 @@ New MCP gateway tool so an agent can create the first scene bank of a preset (to
   escenas"; entry written with `WriteJournal.Begin` tool `write_scene` + `NewScenesFile`, no realistic public-tool path). The
   call-order assertion in `CreateScenesBuildsTheBankWithTheGuardedFlow` gained the extra pre-write `read 2`. GREEN: Gateway.Tests
   223/223 (exit 0), `dotnet build Gateway -c Release` 0 warnings, 0 errors (exit 0). Fake only; real pedal untouched.
+- **L7** (T2, real pedal, 2026-12-30): gateway restarted on 699fd0b. Backup `agente/2026-12-30 14-07-55` (256 presets).
+  `create_scenes 01-A` approved by the user: verified true, 8 scenes, active BASE, journal `diario/000035-...-write-01-A`.
+  `read_scenes 01-A`: 8 scenes, A-H each equal to BASE. Follow-up `write_scene 01-A A` (MOD off, DLY Mix 8) was not
+  approved (Cancel or no answer within 50 s), nothing written (journal 000036). Undo on hardware not exercised yet.
