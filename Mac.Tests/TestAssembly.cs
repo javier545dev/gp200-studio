@@ -11,5 +11,10 @@ static class TestLogIsolation
     internal static readonly string LogPath = Path.Combine(Path.GetTempPath(), $"gp200-mac-tests-{Environment.ProcessId}", "conexion.log");
 
     [ModuleInitializer]
-    internal static void RedirectConnectionLog() => ConnectionLog.Path = LogPath;
+    internal static void RedirectConnectionLog()
+    {
+        ConnectionLog.Path = LogPath;
+        // agent-gateway S5: never read or delete the user's real pedal lock.
+        PedalLock.DefaultPath = Path.Combine(Path.GetDirectoryName(LogPath)!, "pedal.lock");
+    }
 }

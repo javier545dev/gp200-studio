@@ -323,7 +323,7 @@ public sealed class InspectorTests
         // The header starts 10 px under the splitter, at the same inset.
         var bar = Named<Border>(box, "CategoryBar");
         Assert.Equal(new Point(12, 10), In(bar, box).Position);
-        Assert.Empty(box.GetVisualDescendants().OfType<ScrollViewer>().Where(s => s.Extent.Height > s.Viewport.Height + .5));
+        Assert.DoesNotContain(box.GetVisualDescendants().OfType<ScrollViewer>(), s => s.Extent.Height > s.Viewport.Height + .5);
         window.Close();
     }
 

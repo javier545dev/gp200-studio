@@ -110,7 +110,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             if (autoReconnect)
                 await TryAutoConnectAsync();
         };
-        Closed += (_, _) => refreshTimer.Stop();
+        Closed += (_, _) =>
+        {
+            refreshTimer.Stop();
+            PedalLock.Release();
+        };
     }
 
     internal int ChainBlockCount => workspace?.ChainBlockCount ?? 0;
@@ -949,19 +953,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// Identity from this connection's detection, the state records (globals, EQ, footswitch) and the IR and SnapTone
     /// catalogs read now, through the same catalog reads the IR and SnapTone areas use. Each read fails on its own.
     /// </summary>
-    async Task<DeviceBackupParts> ILibraryHost.ReadDevicePartsAsync()
-    {
-        byte[]? identity = Firmware.Detected?.Identity is { Length: > 0 } read ? read : null;
-        IReadOnlyList<WireRecord>? settings = null, ir = null, snapTone = null;
-        string? settingsError = null, irError = null, snapToneError = null;
-        try { settings = (await DeviceSettings.ReadAsync()).Records; }
-        catch (Exception error) when (error is not OutOfMemoryException) { settingsError = error.Message; }
-        try { ir = await DeviceMidi.ReadCatalogAsync(0x1009); }
-        catch (Exception error) when (error is not OutOfMemoryException) { irError = error.Message; }
-        try { snapTone = await DeviceMidi.ReadCatalogAsync(0x1012); }
-        catch (Exception error) when (error is not OutOfMemoryException) { snapToneError = error.Message; }
-        return new(identity, settings, settingsError, ir, irError, snapTone, snapToneError);
-    }
+    Task<DeviceBackupParts> ILibraryHost.ReadDevicePartsAsync() =>
+        PedalDevice.ReadPartsAsync(Firmware.Detected?.Identity is { Length: > 0 } read ? read : null);
 
     // ---------- presets on this Mac ----------
     async Task RenameLocalAsync()
@@ -1458,6 +1451,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (ProfileBlocksConnect || live is not null || DateTime.UtcNow < nextConnect)
             return;
         nextConnect = DateTime.UtcNow.AddSeconds(3);
+        if (PedalBusy() is { } busy)
+        {
+            status.Text = busy;
+            return;
+        }
         if (ReadOnlyMidi.IsDeviceAvailable())
             await ToggleLiveAsync(automatic: true);
         else
@@ -1471,6 +1469,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (LiveEditRefusal() is { } refused)
         {
             status.Text = refused;
+            return;
+        }
+        if (live is null && PedalBusy() is { } busy)
+        {
+            status.Text = busy;
             return;
         }
         if (ProfileBlocksConnect)
@@ -1493,28 +1496,24 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             RenderDocument();
             return;
         }
+        if (AcquirePedal() is { } taken)
+        {
+            status.Text = taken;
+            return;
+        }
         liveBusy = true;
         status.Text = UiText.T("Conectando y leyendo el preset activo…");
         try
         {
-            var connected = await LiveEditing.ConnectAsync();
+            var connected = await PedalDevice.ConnectAsync();
             live = connected;
             if (!automatic)
                 autoReconnect = true;
             OpenSnapshot(connected.Baseline);
             UpdateUsbMeter(connected: true);
             // odd/tasks/firmware-detection.md S1-S3: ask the pedal itself (HELLO), whatever profile the catalog uses.
-            DetectedFirmware detected;
-            try
-            {
-                using (connected.Session.Enter())
-                    detected = await FirmwareDetectorFactory().DetectAsync();
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                // Never claim Custom on an unexpected failure; native features keep working.
-                detected = DetectedFirmware.NotDetected(FirmwareDetector.InvalidAnswer, []);
-            }
+            // Never claims Custom on an unexpected failure; native features keep working.
+            var detected = await PedalDevice.DetectAsync(connected, FirmwareDetectorFactory);
             if (live == connected)
             {
                 Firmware.Apply(detected);
@@ -2308,6 +2307,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     void SetDisconnected(string? error = null)
     {
         ConnectionLog.Write("disconnected" + (error is null ? "" : ": " + error), null);
+        PedalLock.Release();
         UpdateUsbMeter(connected: false);
         PaintConnection(false);
         // The detection belongs to the connection; a pending restart stays offered.

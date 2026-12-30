@@ -1070,12 +1070,7 @@ internal sealed class LibraryPanel : DockPanel
         string root = beforeFirmware ? Path.Combine(host.BackupRoot, BeforeFirmwareFolder) : host.BackupRoot;
         string folder = Path.Combine(root, made.ToString(DateFormat));
         Directory.CreateDirectory(folder);
-        for (int slot = 0; slot < 256; slot++)
-            await File.WriteAllBytesAsync(Path.Combine(folder, $"{slot:000} {BankService.Position(slot)}.prst"), await pedal.ReadAsync(slot));
-        DeviceBackupParts parts;
-        try { parts = await host.ReadDevicePartsAsync(); }
-        catch (Exception error) when (error is not OutOfMemoryException) { parts = new(null, null, error.Message); }
-        await FullBackup.WritePartsAsync(folder, parts, made, beforeFirmware);
+        await FullBackup.WriteAllAsync(folder, pedal, host.ReadDevicePartsAsync, made, beforeFirmware);
         host.Announce($"{MacText.T("Respaldo guardado en")} {folder}");
         return folder;
     }
