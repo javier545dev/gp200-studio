@@ -47,7 +47,7 @@ pay-what-you-want via Mercado Pago, Discord support), so treat the GP-200 claims
 
 | Editor | Platforms | Supports | Notes |
 |---|---|---|---|
-| [GP200_Custom_Editor](https://github.com/Goaltoday/GP200_Custom_Editor) 0.8.4 | Windows | stock + Goaltoday | Official companion of the Custom firmware; our macOS port in `editor-macos/` started from 0.8.1 |
+| [GP200_Custom_Editor](https://github.com/Goaltoday/GP200_Custom_Editor) 0.8.4 | Windows | stock + Goaltoday | Official companion of the Custom firmware; our port, GP200 Studio in `app/`, started from 0.8.1 |
 | [Live Studio](https://github.com/copperchain-labs/Live-Studio) v2.1.0 | Windows, **macOS**, Linux, Android | stock, Goaltoday (listed as 0.8.2), GP Forge, GP-Snap | Experimental; one-click flashing, backups, NAM → SnapTone converter |
 | [Preset Forge](https://preset-forge.com) | browser | stock `.prst` | The `.prst` format this repo writes |
 | [VLTN Tone Studio](https://github.com/grzmol/VLTN-Tone-Studio) | desktop | stock | Custom-firmware support planned |
@@ -57,7 +57,7 @@ pay-what-you-want via Mercado Pago, Discord support), so treat the GP-200 claims
 - The generated `.prst` files use the stock format, so they load on every option above.
 - With Goaltoday 0.8.4 each song can use up to 8 scenes instead of the A-D plan in the guides.
 - Live Studio already runs on macOS and supports the Custom firmware; test it before
-  investing more in the `editor-macos/` port, which is now three releases behind.
+  investing more in the `app/` port (GP200 Studio), which is now three releases behind.
 
 ## Sources
 

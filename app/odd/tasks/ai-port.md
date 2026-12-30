@@ -6,7 +6,7 @@ The full feature document is `../odd/tasks/song-integration.md` (T13, T18-T21, S
 ## Specs
 
 - **S1** User decision: "Portar el generador a C#" ("El editor queda autónomo, sin Node, pero duplica la validación y el análisis de audio en dos lenguajes.").
-- **S2** The C# port must satisfy the golden vectors in `../fixtures/ai` (`songs.json`, `drafts.json`, `audio.json`, see `../fixtures/ai/README.md`), exactly as `../test/contract.test.mjs` checks the JS side: same `.prst` bytes, same SC10 sizes, same error messages (verbatim), and audio features within the stated tolerance.
+- **S2** The C# port must satisfy the golden vectors in `../fixtures/ai` (`songs.json`, `drafts.json`, `audio.json`, see `../fixtures/ai/README.md`), exactly as `../tools/test/contract.test.mjs` checks the JS side: same `.prst` bytes, same SC10 sizes, same error messages (verbatim), and audio features within the stated tolerance.
 - **S3** Reference behavior is the JS source in `../tools/`. Do not change it; if a vector seems wrong, report it instead of working around it.
 - **S4** Goaltoday upstream files (Editor/, Core/, Native/, Cli/) stay untouched.
 

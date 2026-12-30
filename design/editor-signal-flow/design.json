@@ -1,7 +1,7 @@
 {
   "title": "GP-200 editor · signal flow redesign",
   "brief": "Redesign the macOS GP-200 editor so the player sees how the signal enters, flows through every block (common path, Dual Chain A/B lanes with BLEND/ALIGN/pan, FX loop SEND/RETURN) and leaves, with a polished finish; scenes BASE+A-H, library, AI preset, ES/EN and connection state. Content: 75 Chocolate (The 1975) with Dual Chain.",
-  "feature": "editor-macos/odd/tasks/macos-port.md",
+  "feature": "app/odd/tasks/macos-port.md",
   "artboards": [
     { "file": "01-pedalboard.html", "title": "Pedalboard: horizontal cable flow", "tradeoff": "Closest to a real pedalboard and to the current layout (easiest to build in Avalonia); the chain needs the full width, so the library is a narrow column", "width": 1440, "height": 900 },
     { "file": "02-signal-rack.html", "title": "Signal rack: vertical flow + scenes table", "tradeoff": "Clearest for Dual Chain and for what each scene changes (diff table from the song JSON); less like a pedalboard and the presets live in a picker instead of a list", "width": 1440, "height": 900 },

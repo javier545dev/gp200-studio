@@ -8,16 +8,20 @@ Song presets for the Valeton GP-200, generated as real `.prst` files from a JSON
 
 ## Layout
 
-Two separate git repositories live here:
+One repository (`develop`, `main`, feature branches) with one folder per concern:
 
-| Folder | Repository | What |
-|---|---|---|
-| `./` | this repo (`develop`, `main`, feature branches) | presets, `tools/` (with `tools/test/`), `docs/`, `research/`, `design/` |
-| `editor-macos/` | its own repo (ignored here), upstream Goaltoday/GP200_Custom_Editor | macOS editor app and the MCP gateway for agents (`Gateway/`) |
+| Folder | What |
+|---|---|
+| `app/` | **GP200 Studio** (Avalonia port of Goaltoday's GP200_Custom_Editor, `app/Studio`), the MCP gateway for agents (`app/Gateway`), core, upstream sources and all .NET tests |
+| `presets/` | generated `.prst` files and their song specs (`presets/songs/`) |
+| `tools/` | build/import/suggest tools and their JS tests (`tools/test/`) |
+| `fixtures/` | golden vectors shared by the JS tools and the C# port |
+| `docs/`, `research/`, `design/` | firmware and tone research, song notes, UI designs |
 
-Start with `AGENTS.md` in each repo. Feature specs and logs live in `editor-macos/odd/tasks/` and `odd/tasks/`.
-Pedal backups go to `~/Documents/GP200 Respaldos/` (`agente/` for the gateway and its journal). Work in progress by
-agents uses `editor-macos/.worktrees/`; finished worker logs are kept in `editor-macos/.artifacts/` (ignored).
+Start with `AGENTS.md` (and `app/AGENTS.md` for the app). Feature specs and logs live in `app/odd/tasks/` and
+`odd/tasks/`. Pedal backups go to `~/Documents/GP200 Respaldos/` (`agente/` for the gateway and its journal); that
+folder and the app data folders keep their historical names for compatibility. Work in progress by agents uses
+`.worktrees/` (ignored).
 
 ## Load a preset
 

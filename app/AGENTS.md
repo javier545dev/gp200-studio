@@ -1,19 +1,22 @@
-# AGENTS.md: editor-macos
+# AGENTS.md: app (GP200 Studio)
 
-macOS port (Avalonia 11.3) of Goaltoday's Windows `GP200_Custom_Editor` (forked at 0.8.1), plus an MCP gateway
-for agents. Separate git repo inside `gp-200-presets/` (whole-project rules: `../AGENTS.md`).
+**GP200 Studio**: an Avalonia 11.3 port of Goaltoday's Windows `GP200_Custom_Editor` (forked at 0.8.1; macOS first,
+not macOS-only), plus an MCP gateway for agents. It lives in `app/` of the one project repository (whole-project
+rules: `../AGENTS.md`); its history was added with `git subtree` from the former separate `editor-macos` repo.
+Siblings of `app/`: `../presets` (`.prst` and `../presets/songs`), `../tools`, `../fixtures`.
 
-- Branch: `feat/macos-port` (from local `develop`). Remote `upstream` = https://github.com/Goaltoday/GP200_Custom_Editor.
+- Branches follow the root repo (features from `develop`). Upstream = https://github.com/Goaltoday/GP200_Custom_Editor
+  (pull upstream changes with `git subtree pull --prefix app ...`).
 - Upstream macOS request (issue #4) was closed by Goaltoday: "I don't have a Mac to test" (`odd/tasks/macos-port.md` L11).
 
 ## Build and test
 
 ```sh
 eval "$(mise env -s bash)"        # dotnet 10.0.405 from mise.toml; global.json pins SDK 10.0.100 rollForward latestFeature
-dotnet build Mac                  # app, AssemblyName "GP200 Mac"
+dotnet build Studio               # app, AssemblyName/executable "GP200 Studio"
 dotnet build Gateway -c Release   # MCP server -> Gateway/bin/Release/net10.0/Gp200.Gateway.dll
 dotnet test Core.Tests
-dotnet test Mac.Tests
+dotnet test Studio.Tests
 dotnet test Ai.Tests
 dotnet test Gateway.Tests
 ```
@@ -21,8 +24,8 @@ dotnet test Gateway.Tests
 - Build and test one project at a time; `Editor/` targets `net10.0-windows` (WPF upstream) and is not built on macOS.
 - `dotnet` output on this machine may be **localized (Spanish)**: judge by the exit code and the
   passed/failed/total counts, not by English keywords.
-- Last recorded totals (`odd/tasks/agent-gateway.md` L4): Mac 481, Core 16, Ai 61, Gateway 74, 0 failures.
-- Tests never open MIDI or show dialogs: fakes everywhere; `Mac.Tests/TestAssembly.cs` redirects the connection log
+- Last recorded totals (`odd/tasks/agent-gateway.md` L4): Mac (now Studio) 481, Core 16, Ai 61, Gateway 74, 0 failures.
+- Tests never open MIDI or show dialogs: fakes everywhere; `Studio.Tests/TestAssembly.cs` redirects the connection log
   (`ConnectionLog.Path` setter, then `GP200_CONNECTION_LOG`, then default); Gateway tests redirect log and lock to temp.
 - Do not launch the app or the gateway against the real pedal unless the user asked for a hardware session.
 
@@ -34,36 +37,36 @@ dotnet test Gateway.Tests
 | `Core/` | `Gp200.Core.csproj` (net10.0) | **upstream** | links Editor Model/Transport/Services/Infrastructure + Data |
 | `Native/` | CMake | **upstream** | `Converter/`, `IR/`, `vendor/` |
 | `Cli/` | `Gp200.Cli.csproj` -> `gp200-cli` | **upstream** | read-only queries (`ports`, `identity`, `read-active`) |
-| `Mac/` | `Gp200.Mac.csproj` (Avalonia, WinExe) | ours | the macOS app |
+| `Studio/` | `Gp200.Studio.csproj` (Avalonia, WinExe, AssemblyName "GP200 Studio") | ours | the GP200 Studio app (formerly `Mac/`, "GP200 Mac"); C# namespace stays `Gp200.Replica` |
 | `Ai/` | `Gp200.Ai.csproj` | ours | C# port of `../tools/suggest.mjs`: `Song/`, `Audio/`, `Providers/` |
-| `Gateway/` | `Gp200.Gateway.csproj` (Exe) | ours | MCP server; references `Mac` (InternalsVisibleTo in `Mac/Properties/AssemblyInfo.cs`) |
-| `*.Tests/` | xunit 2.9 | ours | `Core.Tests`, `Mac.Tests`, `Ai.Tests`, `Gateway.Tests` |
+| `Gateway/` | `Gp200.Gateway.csproj` (Exe) | ours | MCP server; references `Studio` (InternalsVisibleTo in `Studio/Properties/AssemblyInfo.cs`) |
+| `*.Tests/` | xunit 2.9 | ours | `Core.Tests`, `Studio.Tests`, `Ai.Tests`, `Gateway.Tests` |
 
 ### Upstream rule
 
 `Editor/`, `Core/`, `Native/`, `Cli/` are Goaltoday upstream and stay **untouched** (repeated as a spec in
-`ai-port.md` S4, `usb-fixes.md` S7, `firmware-detection.md`, `agent-gateway.md`). Call them; put new code in `Mac/`,
+`ai-port.md` S4, `usb-fixes.md` S7, `firmware-detection.md`, `agent-gateway.md`). Call them; put new code in `Studio/`,
 `Ai/`, `Gateway/`. Only documented hardware fixes are allowed, each with a `Core.Tests` regression:
 
 | Fix | Commit | File |
 |---|---|---|
 | CoreMIDI packet lists use Apple's `pack(4)` layout (first real reply crashed) | `032aa1a` | `Editor/Source/Transport/CoreMidiBackend.cs` |
 | One shared CoreMIDI client per process (MIDIServer was stopped between queries) | `6260cfc` | same |
-| Hot-plug: client created on a background thread running `CFRunLoopRun`, kept-alive notify callback | `73c2d5e` (merge `655fe14`) | same + `Mac/Infrastructure/ConnectionLog.cs` |
+| Hot-plug: client created on a background thread running `CFRunLoopRun`, kept-alive notify callback | `73c2d5e` (merge `655fe14`) | same + `Studio/Infrastructure/ConnectionLog.cs` |
 | Stage EXP and tempo BASE values before STORE in `WritePlain` | `5570107` (merge `6356392`) | `Editor/Source/Services/Mx42PresetTransactions.cs` |
 
-## Where Mac features live
+## Where Studio features live
 
-- `Mac/UI/EditorWindow*.cs`, `ModernWorkspace.cs`, `Flow/`, `Library/`, `Scenes/`: main window (artboard
+- `Studio/UI/EditorWindow*.cs`, `ModernWorkspace.cs`, `Flow/`, `Library/`, `Scenes/`: main window (artboard
   `../design/editor-signal-flow/04-signal-flow-pro.html`).
-- `Mac/UI/Areas/<Area>/`: rail areas `Nam`, `Ir`, `SnapTone`, `FxLab`, `Footswitch`, `Drum`, `Settings`, `Profile`,
+- `Studio/UI/Areas/<Area>/`: rail areas `Nam`, `Ir`, `SnapTone`, `FxLab`, `Footswitch`, `Drum`, `Settings`, `Profile`,
   `Effects`, each `EditorWindow.<Area>.cs` + `<Area>AreaWindow.cs`; shared kit `Areas/AreaKit.cs`.
-- `Mac/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
+- `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway).
-- `Mac/UI/Eq/` (EQ curve, points, level fader), `Mac/UI/Picker/EffectPicker.cs`.
-- `Mac/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
+- `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.
+- `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
-- `Mac/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
+- `Studio/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
 - UI text: `MacText.T("<Spanish>")`, Spanish -> English pair in the area catalog (layered over upstream `UiText.T`).
   Every visible string goes through it.
 
@@ -88,13 +91,16 @@ dotnet test Gateway.Tests
 - IR/SnapTone audio cannot be read back from the pedal; the full backup stores only the slot inventory.
 - 1.7.4 -> 1.8.2 backups: 256 presets decode identical; diffs only in padding and volatile global records.
 - Log: `~/Library/Logs/GP200 Editor/conexion.log` (gateway lines start with `gateway`).
+- Data folder names are historical and kept on purpose (existing preferences, `pedal.lock`, agent socket, backups):
+  `~/Library/Application Support/GP200 Replica/`, `~/Library/Logs/GP200 Editor/`, `~/Documents/GP200 Respaldos/`.
+  The rename to GP200 Studio does not move them.
 
 ## MCP gateway (`Gateway/`, spec `odd/tasks/agent-gateway.md`)
 
 - Hand-written MCP JSON-RPC over stdio; reuses `PedalDevice`, `BankPedal` -> upstream `BankService`,
   `FullBackup.WriteAllAsync`. No own MIDI. Docs: `Gateway/README.md`.
 - Registered in `~/.pi/agent/mcp.json` as `gp200`: command `~/.local/share/mise/dotnet-root/dotnet`, arg
-  `<repo>/Gateway/bin/Release/net10.0/Gp200.Gateway.dll`. Rebuild Release and restart Pi after gateway changes.
+  `<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll`. Rebuild Release and restart Pi after gateway changes.
   Client tool timeout must exceed 120 s (approval wait).
 
 | Tool | Pedal | Branch |
@@ -118,7 +124,7 @@ dotnet test Gateway.Tests
   app shows "Pedal en uso por un agente"; both refuse if the lock is unavailable.
 - Agent mode (S16): the app serves an in-memory grant on `agent/grant.sock` (dir 0700 + socket, both owned by the
   user, `agent/grant.lock` held while serving); the gateway verifies the peer by audit token (`LOCAL_PEERTOKEN`,
-  re-read after the grant, `proc_pidpath_audittoken`) and the app-host path (`Mac/Device/AgentGrantChannel.cs`).
+  re-read after the grant, `proc_pidpath_audittoken`) and the app-host path (`Studio/Device/AgentGrantChannel.cs`).
   **Threat model: a convenience guard against accidental agent writes, not a security boundary** against a same-user
   program (it can impersonate the unsigned app or talk MIDI directly; re-verification R1/R2 accepted by the user,
   `odd/tasks/agent-gateway.md` L18).
@@ -129,8 +135,8 @@ dotnet test Gateway.Tests
 - Feature documents in `odd/tasks/<feature>.md`: header, `## Specs` (S#, verbatim user quotes), `## Tasks`
   (ID, specs, route, `Risk: item N`), `## Log` (L1 = request; evidence, commits, reviews). Investigations and
   verifier reports get their own files (`*-investigation.md`, `*-verify.md`, `*-reverify.md`, `usb-audit.md`).
-- Test-first: RED test per spec, then GREEN; UI behavior tested headless in `Mac.Tests`.
-- Work-unit commits (Conventional Commits) on worker branches, merged into `feat/macos-port` with `merge: ...`
+- Test-first: RED test per spec, then GREEN; UI behavior tested headless in `Studio.Tests`.
+- Work-unit commits (Conventional Commits) on worker branches, merged into the feature branch with `merge: ...`
   commits; ODD doc updates as `docs(odd): ...`.
 - Parallel writers run as detached Pi workers in worktrees under `.worktrees/<name>` (e.g. `w-gateway`,
   `w-gwedit`, `w-nav`, `w-eq`, `w-fx`) with disjoint edit surfaces.
