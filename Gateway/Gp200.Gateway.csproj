@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Our own (odd/tasks/agent-gateway.md S1): MCP server over stdio that gives agents guarded read/write access to the
+       GP-200. It reuses the editor's UI-free device code (Mac project) and the upstream services through Core. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Gp200.Gateway</AssemblyName>
+    <RootNamespace>Gp200.Replica.Gateway</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gp200.Gateway.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Mac/Gp200.Mac.csproj" />
+  </ItemGroup>
+</Project>
