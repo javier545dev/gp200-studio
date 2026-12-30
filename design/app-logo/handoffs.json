@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "01-cable-onda.html",
+  "handoffs": {
+    "01-cable-onda.html": {
+      "status": "implemented",
+      "queued": true,
+      "sentAt": "2026-12-30T01:05:19.085Z",
+      "startedAt": "2026-12-30T01:12:12.127Z",
+      "implementedAt": "2026-12-30T01:17:13.664Z",
+      "note": "Avalonia header: 22 px cable logo (two filled paths, amber output dot) 10 px before Presets; narrow windows (<1240 px) keep a 20 px mark and an icon-only Presets. Desktop app, no loopback URL. Commits 897810d, see feat/macos-port."
+    }
+  }
+}

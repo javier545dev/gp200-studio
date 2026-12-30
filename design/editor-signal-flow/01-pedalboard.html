@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GP-200 Editor · Pedalboard</title>
+<style>
+  :root {
+    --bg: #0d1218; --panel: #151c25; --panel-2: #1b2430; --line: #2a3644; --text: #e9eef5; --muted: #9aa9ba;
+    --accent: #3ad6c4; --a: #40cec5; --b: #b69af2; --warn: #f0b35a; --off: #556273;
+    --c-pre: #e8b84a; --c-wah: #d98d3f; --c-dst: #e2584f; --c-amp: #e07a3a; --c-nr: #8a97a6; --c-cab: #a7825d;
+    --c-eq: #4fc1a6; --c-mod: #a77ce8; --c-dly: #4f9ef0; --c-rvb: #5fd0e8; --c-vol: #dfe6ee;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); height: 900px; display: grid; grid-template-rows: 64px 1fr 30px; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Header */
+  header { display: flex; align-items: center; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .preset { display: flex; flex-direction: column; min-width: 210px; }
+  .preset strong { font-size: 17px; letter-spacing: .2px; }
+  .preset span { color: var(--muted); font-size: 12px; }
+  .scenes { display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  .scenes .lbl { color: var(--muted); font-size: 11px; padding: 0 8px; text-transform: uppercase; letter-spacing: .8px; }
+  .scenes button { border: 0; background: transparent; padding: 6px 10px; border-radius: 7px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .scenes button[aria-pressed="true"] { background: var(--accent); color: #062521; font-weight: 600; }
+  .scenes button.has { color: var(--text); }
+  .spacer { flex: 1; }
+  .conn { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .btn { border: 1px solid var(--line); background: var(--panel-2); padding: 7px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #062521; font-weight: 600; }
+  .btn.ghost { background: transparent; }
+  .menu { display: flex; gap: 6px; }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 12px; }
+  .lang button { border: 0; background: transparent; padding: 6px 9px; cursor: pointer; color: var(--muted); }
+  .lang button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
+
+  main { display: grid; grid-template-columns: 1fr 240px; min-height: 0; }
+  .stage { display: grid; grid-template-rows: 300px 1fr; min-height: 0; }
+
+  /* Signal flow */
+  .flow { position: relative; padding: 16px 20px 0; border-bottom: 1px solid var(--line);
+    background: radial-gradient(1200px 300px at 40% 0%, #16202b 0%, var(--bg) 70%); }
+  .flow h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 600; display: flex; gap: 14px; align-items: center; }
+  .legend { display: flex; gap: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  svg.cables { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .tile { position: absolute; width: 84px; height: 96px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line);
+    padding: 9px 9px 8px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; text-align: left; transition: transform .12s ease, border-color .12s; }
+  .tile::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 4px; border-radius: 12px 12px 0 0; background: var(--cat); }
+  .tile .mod { font-size: 10px; letter-spacing: .8px; color: var(--muted); }
+  .tile .fx { font-size: 13px; font-weight: 600; line-height: 1.15; }
+  .tile .state { margin-top: auto; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  .led { width: 9px; height: 9px; border-radius: 50%; background: #2f3a47; border: 1px solid #415062; }
+  .tile.on .led { background: var(--cat); border-color: var(--cat); box-shadow: 0 0 8px var(--cat); }
+  .tile.off { background: #121921; border-style: dashed; }
+  .tile.off .fx { color: var(--muted); }
+  .tile.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(58,214,196,.25), 0 10px 24px rgba(0,0,0,.35); transform: translateY(-2px); }
+  .tile:hover { border-color: #3d4b5c; }
+  .jack { position: absolute; width: 70px; text-align: center; font-size: 11px; color: var(--muted); }
+  .jack b { display: block; margin: 0 auto 6px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #3b4757; background: #0f151c;
+    box-shadow: inset 0 0 0 6px #18212b; }
+  .lane { position: absolute; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
+  .mix { position: absolute; font-size: 11px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; line-height: 1.4; }
+  .loop { position: absolute; font-size: 10px; font-weight: 700; letter-spacing: .6px; padding: 2px 6px; border-radius: 5px; background: #2a2210; color: var(--warn); border: 1px solid #5a4620; }
+
+  /* Inspector */
+  .inspector { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+  .block { padding: 18px 22px; overflow: auto; }
+  .block-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  .block-head h1 { margin: 0; font-size: 22px; }
+  .chip { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+  .switch { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .toggle { width: 42px; height: 24px; border-radius: 12px; background: var(--accent); position: relative; border: 0; cursor: pointer; }
+  .toggle::after { content: ""; position: absolute; top: 3px; left: 21px; width: 18px; height: 18px; border-radius: 50%; background: #062521; }
+  .model { display: flex; gap: 10px; align-items: center; margin: 10px 0 16px; }
+  .select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); min-width: 240px; font-size: 14px; display: flex; justify-content: space-between; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 14px; }
+  .knob { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 8px 10px; text-align: center; }
+  .knob .name { font-size: 12px; color: var(--muted); }
+  .knob .val { font-size: 15px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .knob .scene-mark { display: inline-block; margin-left: 4px; font-size: 10px; color: #062521; background: var(--accent); border-radius: 4px; padding: 0 4px; }
+  .side { border-left: 1px solid var(--line); padding: 18px; overflow: auto; background: var(--panel); }
+  .side h3 { margin: 0 0 10px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .scene-row { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .scene-row b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--panel-2); font-size: 12px; }
+  .scene-row span { color: var(--muted); font-size: 12px; display: block; }
+
+  /* Library */
+  aside.library { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .lib-head { padding: 14px 14px 8px; }
+  .lib-head h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .6px; }
+  .search { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 13px; }
+  .bank { padding: 8px 14px 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+  .item { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 6px; padding: 7px 14px; font-size: 13px; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
+  .item .pos { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .item.cur { background: rgba(58,214,196,.12); box-shadow: inset 3px 0 0 var(--accent); }
+  .item .tag { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .lib-list { overflow: auto; flex: 1; }
+
+  footer { display: flex; align-items: center; gap: 16px; padding: 0 20px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="preset"><strong>75 Chocolate</strong><span>Banco 01 · A &nbsp;·&nbsp; 100 BPM &nbsp;·&nbsp; editado •</span></div>
+  <div class="scenes" role="group" aria-label="Escenas">
+    <span class="lbl">Escenas</span>
+    <button aria-pressed="true">BASE</button>
+    <button class="has">A</button><button class="has">B</button><button class="has">C</button><button class="has">D</button>
+    <button>E</button><button>F</button><button>G</button><button>H</button>
+  </div>
+  <div class="spacer"></div>
+  <div class="conn" role="status"><span class="dot" aria-hidden="true"></span>GP-200 desconectada</div>
+  <button class="btn primary">Conectar</button>
+  <div class="menu"><button class="btn">Preset con IA</button><button class="btn ghost" aria-label="Deshacer">↶</button><button class="btn ghost" aria-label="Rehacer">↷</button><button class="btn">Guardar</button></div>
+  <div class="lang" role="group" aria-label="Idioma"><button aria-pressed="true">ES</button><button aria-pressed="false">EN</button></div>
+</header>
+
+<main>
+  <section class="stage" aria-label="Editor">
+    <div class="flow" id="flow">
+      <h2>Ruta de la señal
+        <span class="legend"><span><i style="background:var(--text)"></i>común</span><span><i style="background:var(--a)"></i>rama A</span><span><i style="background:var(--b)"></i>rama B</span><span><i style="background:var(--off);height:2px"></i>bloque apagado (la señal pasa)</span></span>
+      </h2>
+      <svg class="cables" id="cables" aria-hidden="true"></svg>
+    </div>
+
+    <div class="inspector">
+      <div class="block">
+        <div class="block-head">
+          <span class="chip">AMP · bloque 04</span>
+          <h1>J-120 CL</h1>
+          <span class="chip">rama común</span>
+          <label class="switch">Encendido <button class="toggle" role="switch" aria-checked="true" aria-label="Encender o apagar AMP"></button></label>
+        </div>
+        <div class="model">
+          <div class="select" role="button" tabindex="0" aria-label="Modelo de amplificador">J-120 CL <span aria-hidden="true">▾</span></div>
+          <span class="hint">Arrastra una perilla en vertical o usa la rueda · doble clic restaura el valor</span>
+        </div>
+        <div class="knobs" id="knobs"></div>
+      </div>
+      <div class="side">
+        <h3>Escenas de esta canción</h3>
+        <div class="scene-row"><b>A</b><div>Ritmo seco<span>MOD apagado · DLY Mix 8</span></div></div>
+        <div class="scene-row"><b>B</b><div>Línea principal<span>DST encendido · DLY Mix 25, Feedback 25</span></div></div>
+        <div class="scene-row"><b>C</b><div>Gran chorus<span>MOD Depth 65 · RVB Mix 30</span></div></div>
+        <div class="scene-row"><b>D</b><div>Solo / subida de nivel<span>VOL Volume 95</span></div></div>
+        <h3 style="margin-top:18px">Memoria de escenas</h3>
+        <div class="hint">106 de 380 bytes (estimación)</div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="library" aria-label="Biblioteca">
+    <div class="lib-head"><h2>Presets</h2><input class="search" placeholder="Buscar preset o canción" aria-label="Buscar preset"></div>
+    <div class="lib-list">
+      <div class="bank">Banco 01 · The 1975</div>
+      <button class="item cur"><span class="pos">01-A</span>75 Chocolate<span class="tag">4 esc.</span></button>
+      <button class="item"><span class="pos">01-B</span>75 The Sound<span class="tag">4 esc.</span></button>
+      <button class="item"><span class="pos">01-C</span>75 Robbers<span class="tag">4 esc.</span></button>
+      <button class="item"><span class="pos">01-D</span>75 Somebody Else<span class="tag">4 esc.</span></button>
+      <div class="bank">Banco 02 · The 1975</div>
+      <button class="item"><span class="pos">02-A</span>75 Sex</button>
+      <button class="item"><span class="pos">02-B</span>75 Girls</button>
+      <button class="item"><span class="pos">02-C</span>75 Love It If</button>
+      <button class="item"><span class="pos">02-D</span>75 Give Yourself</button>
+      <div class="bank">Borradores IA</div>
+      <button class="item"><span class="pos">—</span>Robbers (IA)<span class="tag">borrador</span></button>
+    </div>
+  </aside>
+</main>
+
+<footer><span>Sin dispositivo conectado · los cambios quedan en el documento local</span><span class="spacer"></span><span>Firmware Custom 0.8.4 · cadena doble activa</span></footer>
+
+<script>
+  // Chocolate with Dual Chain: IN = PRE..EQ, A = MOD, B = DLY RVB, OUT = VOL. Same model as Mx42ChainConfig (Start/Split/End).
+  const blocks = [
+    { m: 'PRE', fx: 'COMP', on: true, cat: '--c-pre', g: 'in' },
+    { m: 'WAH', fx: 'V-Wah', on: false, cat: '--c-wah', g: 'in' },
+    { m: 'DST', fx: 'Green OD', on: false, cat: '--c-dst', g: 'in' },
+    { m: 'AMP', fx: 'J-120 CL', on: true, cat: '--c-amp', g: 'in', sel: true },
+    { m: 'NR', fx: 'Gate 2', on: true, cat: '--c-nr', g: 'in' },
+    { m: 'CAB', fx: 'J-120', on: true, cat: '--c-cab', g: 'in' },
+    { m: 'EQ', fx: 'Guitar EQ 1', on: false, cat: '--c-eq', g: 'in' },
+    { m: 'MOD', fx: 'G-Chorus', on: true, cat: '--c-mod', g: 'a' },
+    { m: 'DLY', fx: 'Analog', on: true, cat: '--c-dly', g: 'b' },
+    { m: 'RVB', fx: 'Room', on: true, cat: '--c-rvb', g: 'b' },
+    { m: 'VOL', fx: 'Volume', on: true, cat: '--c-vol', g: 'out' },
+  ];
+  const flow = document.getElementById('flow'), svg = document.getElementById('cables');
+  const TW = 84, H = TW / 2, mid = 150, laneA = 92, laneB = 210, x0 = 92, step = 92;
+  const pos = []; let x = x0, ax = 0, bx = 0;
+  blocks.forEach((b, i) => {
+    if (b.g === 'in') { pos.push([x, mid]); x += step; }
+    else if (b.g === 'a') { if (!ax) ax = x + 40; pos.push([ax, laneA]); ax += step; }
+    else if (b.g === 'b') { if (!bx) bx = x + 40; pos.push([bx, laneB]); bx += step; }
+    else { x = Math.max(ax, bx) + 40; pos.push([x, mid]); x += step; }
+  });
+  const color = (b) => getComputedStyle(document.documentElement).getPropertyValue(b.on ? '--text' : '--off').trim();
+  let path = '';
+  const cable = (x1, y1, x2, y2, stroke, dash = '') => {
+    const c = (x2 - x1) / 2;
+    path += `<path d="M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}" fill="none" stroke="${stroke}" stroke-width="3" stroke-linecap="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
+  };
+  const centre = (i) => [pos[i][0] + H, pos[i][1] + 48];
+  // input jack -> first block
+  const inX = 26, outX = x + 10;
+  cable(inX + 50, mid + 48, centre(0)[0] - H, mid + 48, '#e9eef5');
+  for (let i = 0; i < 6; i++) cable(centre(i)[0] + H, mid + 48, centre(i + 1)[0] - H, mid + 48, blocks[i + 1].on ? '#e9eef5' : '#556273', blocks[i + 1].on ? '' : '6 6');
+  const split = centre(6)[0] + H;
+  cable(split, mid + 48, centre(7)[0] - H, laneA + 48, '#40cec5');
+  cable(split, mid + 48, centre(8)[0] - H, laneB + 48, '#b69af2');
+  cable(centre(8)[0] + H, laneB + 48, centre(9)[0] - H, laneB + 48, '#b69af2');
+  const merge = centre(10)[0] - H;
+  cable(centre(7)[0] + H, laneA + 48, merge, mid + 48, '#40cec5');
+  cable(centre(9)[0] + H, laneB + 48, merge, mid + 48, '#b69af2');
+  cable(centre(10)[0] + H, mid + 48, outX + 10, mid + 48, '#e9eef5');
+  svg.innerHTML = path;
+  flow.insertAdjacentHTML('beforeend', `<div class="jack" style="left:${inX}px;top:${mid + 24}px"><b></b>ENTRADA</div>`);
+  flow.insertAdjacentHTML('beforeend', `<div class="jack" style="left:${outX + 4}px;top:${mid + 24}px"><b></b>SALIDA</div>`);
+  flow.insertAdjacentHTML('beforeend', `<span class="lane" style="left:${centre(7)[0] - H}px;top:${laneA - 22}px;color:var(--a);background:#10302d">A · pan −30</span>`);
+  flow.insertAdjacentHTML('beforeend', `<span class="lane" style="left:${centre(8)[0] - H}px;top:${laneB + 102}px;color:var(--b);background:#261f38">B · pan +30</span>`);
+  flow.insertAdjacentHTML('beforeend', `<div class="mix" style="left:${merge - 120}px;top:${mid - 36}px">BLEND 50 · ALIGN 0<br>fase B normal</div>`);
+  flow.insertAdjacentHTML('beforeend', `<span class="loop" style="left:${split - 26}px;top:${mid + 104}px">SEND ▸ loop serie</span>`);
+  blocks.forEach((b, i) => {
+    flow.insertAdjacentHTML('beforeend',
+      `<button class="tile ${b.on ? 'on' : 'off'} ${b.sel ? 'sel' : ''}" style="--cat:var(${b.cat});left:${pos[i][0]}px;top:${pos[i][1]}px" aria-pressed="${b.sel ? 'true' : 'false'}" aria-label="${b.m} ${b.fx}, ${b.on ? 'encendido' : 'apagado'}">
+        <span class="mod">${String(i + 1).padStart(2, '0')} · ${b.m}</span><span class="fx">${b.fx}</span>
+        <span class="state"><span class="led"></span>${b.on ? 'ON' : 'OFF'}</span></button>`);
+  });
+
+  const knob = (name, val, min, max, unit = '', scene = '') => {
+    const t = (val - min) / (max - min), a = -135 + t * 270, r = 30;
+    const arc = (deg) => { const rad = (deg - 90) * Math.PI / 180; return [40 + r * Math.cos(rad), 40 + r * Math.sin(rad)]; };
+    const [sx, sy] = arc(-135), [ex, ey] = arc(a), large = (a + 135) > 180 ? 1 : 0;
+    return `<div class="knob" role="slider" tabindex="0" aria-label="${name}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${val}">
+      <svg width="80" height="80" viewBox="0 0 80 80" aria-hidden="true">
+        <path d="M${sx},${sy} A${r},${r} 0 1 1 ${arc(135)[0]},${arc(135)[1]}" fill="none" stroke="#2a3644" stroke-width="6" stroke-linecap="round"/>
+        <path d="M${sx},${sy} A${r},${r} 0 ${large} 1 ${ex},${ey}" fill="none" stroke="#3ad6c4" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="40" cy="40" r="20" fill="#1b2430" stroke="#33404f"/>
+        <line x1="40" y1="40" x2="${40 + 16 * Math.cos((a - 90) * Math.PI / 180)}" y2="${40 + 16 * Math.sin((a - 90) * Math.PI / 180)}" stroke="#e9eef5" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <div class="name">${name}${scene ? `<span class="scene-mark" title="Cambia en escenas">${scene}</span>` : ''}</div><div class="val">${val}${unit}</div></div>`;
+  };
+  document.getElementById('knobs').innerHTML =
+    knob('Gain', 40, 0, 100) + knob('Bass', 40, 0, 100) + knob('Middle', 55, 0, 100) + knob('Treble', 65, 0, 100) +
+    knob('Bright', 1, 0, 1) + knob('Volume', 50, 0, 100);
+</script>
+</body>
+</html>

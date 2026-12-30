@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GP-200 Editor · Rack vertical</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --panel-2: #1d242e; --line: #2b3440; --text: #ecf0f5; --muted: #98a4b3;
+    --accent: #f2a541; --a: #40cec5; --b: #b69af2; --off: #4d5866;
+    --c-pre: #e8b84a; --c-wah: #d98d3f; --c-dst: #e2584f; --c-amp: #e07a3a; --c-nr: #8a97a6; --c-cab: #a7825d;
+    --c-eq: #4fc1a6; --c-mod: #a77ce8; --c-dly: #4f9ef0; --c-rvb: #5fd0e8; --c-vol: #dfe6ee;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 900px; background: var(--bg); color: var(--text); display: grid; grid-template-rows: 56px 1fr; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+  .picker { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; }
+  .picker .pos { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 700; }
+  .picker strong { font-size: 15px; }
+  .picker small { color: var(--muted); }
+  .nav { display: flex; gap: 4px; }
+  .icon { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+  .spacer { flex: 1; }
+  .pill { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #2a1a02; font-weight: 600; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 12px; }
+  .seg button { border: 0; background: transparent; padding: 6px 9px; color: var(--muted); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
+
+  main { display: grid; grid-template-columns: 360px 1fr 360px; min-height: 0; }
+
+  /* Vertical signal rack */
+  .rack { border-right: 1px solid var(--line); padding: 14px 16px; overflow: auto; background: linear-gradient(180deg, #12161c, var(--bg)); }
+  .rack h2, .scenes h2 { margin: 0 0 10px; font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  .io { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); padding: 6px 4px; }
+  .io b { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #3a4553; box-shadow: inset 0 0 0 5px #1a2029; }
+  .wire { width: 3px; height: 12px; background: var(--text); margin-left: 16px; border-radius: 2px; }
+  .wire.off { background: repeating-linear-gradient(var(--off) 0 4px, transparent 4px 7px); }
+  .row { display: grid; grid-template-columns: 6px 30px 1fr auto; align-items: center; gap: 10px; height: 44px; padding: 0 10px 0 0; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--line); cursor: pointer; width: 100%; text-align: left; }
+  .row .bar { height: 100%; border-radius: 10px 0 0 10px; background: var(--cat); }
+  .row .mod { font-size: 10px; color: var(--muted); letter-spacing: .6px; }
+  .row .fx { font-size: 14px; font-weight: 600; }
+  .row .pw { width: 30px; height: 18px; border-radius: 9px; background: #2a3340; position: relative; }
+  .row .pw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #5b6676; }
+  .row.on .pw { background: color-mix(in srgb, var(--cat) 45%, #1d242e); }
+  .row.on .pw::after { left: 14px; background: var(--cat); }
+  .row.off { background: #12161c; border-style: dashed; }
+  .row.off .fx { color: var(--muted); }
+  .row.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(242,165,65,.25); }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0; position: relative; }
+  .branch { border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  .branch h4 { margin: 0 0 6px; font-size: 11px; display: flex; justify-content: space-between; }
+  .branch.a { border-color: #245c58; } .branch.a h4 { color: var(--a); }
+  .branch.b { border-color: #4b3f6b; } .branch.b h4 { color: var(--b); }
+  .branch .row { grid-template-columns: 5px 1fr auto; height: 40px; }
+  .branch .row .num { display: none; }
+  .fork { font-size: 11px; color: var(--muted); padding: 4px 0 4px 26px; }
+  .mixbox { font-size: 12px; color: var(--muted); border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; margin: 4px 0; }
+
+  /* Inspector */
+  .inspect { padding: 22px 26px; overflow: auto; }
+  .crumbs { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .title { display: flex; align-items: baseline; gap: 12px; }
+  .title h1 { margin: 0; font-size: 30px; letter-spacing: -.3px; }
+  .title .cat { font-size: 12px; padding: 3px 8px; border-radius: 6px; background: rgba(224,122,58,.15); color: var(--c-amp); }
+  .models { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0 22px; }
+  .models button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; color: var(--muted); }
+  .models button[aria-pressed="true"] { border-color: var(--c-amp); color: var(--text); background: rgba(224,122,58,.12); }
+  .group h3 { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin: 0 0 12px; }
+  .sliders { display: grid; gap: 14px; max-width: 620px; }
+  .slider { display: grid; grid-template-columns: 110px 1fr 56px; gap: 14px; align-items: center; }
+  .slider label { font-size: 14px; }
+  .track { height: 8px; border-radius: 4px; background: #262f3b; position: relative; }
+  .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--c-amp); }
+  .track b { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: #f5f7fa; transform: translate(-50%, -50%); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .slider output { font-variant-numeric: tabular-nums; text-align: right; font-size: 15px; font-weight: 600; }
+  .switches { display: flex; gap: 10px; margin-top: 18px; }
+  .note { margin-top: 26px; color: var(--muted); font-size: 12px; max-width: 620px; line-height: 1.5; }
+
+  /* Scenes diff */
+  .scenes { border-left: 1px solid var(--line); padding: 14px 16px; overflow: auto; background: var(--panel); }
+  .scene-tabs { display: grid; grid-template-columns: 1.6fr repeat(8, 1fr); gap: 3px; margin-bottom: 14px; }
+  .scene-tabs button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 6px 0; font-size: 12px; cursor: pointer; color: var(--muted); }
+  .scene-tabs button[aria-pressed="true"] { background: var(--accent); color: #2a1a02; border-color: var(--accent); font-weight: 700; }
+  .scene-tabs .has { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+  th:first-child, td:first-child { text-align: left; color: var(--muted); }
+  th { color: var(--muted); font-weight: 600; }
+  td.chg { color: var(--accent); font-weight: 600; }
+  .mem { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  .meter { height: 6px; border-radius: 3px; background: var(--bg); margin-top: 6px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 28%; background: var(--a); }
+</style>
+</head>
+<body>
+<header>
+  <button class="picker" aria-haspopup="listbox" aria-label="Elegir preset"><span class="pos">01-A</span><strong>75 Chocolate</strong><small>The 1975 · 100 BPM</small> ▾</button>
+  <div class="nav"><button class="icon" aria-label="Preset anterior">‹</button><button class="icon" aria-label="Preset siguiente">›</button></div>
+  <span class="pill">editado • sin guardar</span>
+  <div class="spacer"></div>
+  <span class="pill"><span class="dot" aria-hidden="true"></span>GP-200 desconectada</span>
+  <button class="btn primary">Conectar</button>
+  <button class="btn">Preset con IA</button>
+  <button class="btn">Guardar</button>
+  <div class="seg" role="group" aria-label="Idioma"><button aria-pressed="true">ES</button><button aria-pressed="false">EN</button></div>
+</header>
+
+<main>
+  <nav class="rack" aria-label="Ruta de la señal">
+    <h2>Ruta de la señal · de arriba a abajo</h2>
+    <div class="io"><b aria-hidden="true"></b>ENTRADA · guitarra</div>
+    <div id="common"></div>
+    <div class="fork">◆ separa en A y B (después de EQ)</div>
+    <div class="split">
+      <div class="branch a"><h4><span>Rama A</span><span>pan −30</span></h4><div id="la"></div></div>
+      <div class="branch b"><h4><span>Rama B</span><span>pan +30</span></h4><div id="lb"></div></div>
+    </div>
+    <div class="mixbox"><span>Mezcla A/B · BLEND 50</span><span>ALIGN 0 · fase B normal</span></div>
+    <div id="out"></div>
+    <div class="wire"></div>
+    <div class="io"><b aria-hidden="true"></b>SALIDA · estéreo</div>
+  </nav>
+
+  <section class="inspect" aria-label="Bloque seleccionado">
+    <div class="crumbs">Bloque 04 · común · AMP</div>
+    <div class="title"><h1>J-120 CL</h1><span class="cat">Amplificador</span></div>
+    <div class="models" role="group" aria-label="Modelos de amplificador">
+      <button aria-pressed="true">J-120 CL</button><button>Dark Twin</button><button>Silver Twin</button><button>Foxy 30N</button><button>Foxy 30TB</button><button>UK 800</button><button>Tweedy</button><button>Todos los modelos…</button>
+    </div>
+    <div class="group">
+      <h3>Tono</h3>
+      <div class="sliders" id="sliders"></div>
+      <div class="switches"><button class="btn" aria-pressed="true">Bright · ON</button><button class="btn">Restaurar valores</button></div>
+    </div>
+    <p class="note">Las barras se mueven con arrastre, rueda o flechas del teclado (Mayús = pasos finos). Los valores marcados en naranja en la tabla de escenas cambian al pasar de BASE a esa escena.</p>
+  </section>
+
+  <aside class="scenes" aria-label="Escenas">
+    <h2>Escenas · qué cambia en cada una</h2>
+    <div class="scene-tabs" role="group" aria-label="Escena activa">
+      <button aria-pressed="true">BASE</button><button class="has">A</button><button class="has">B</button><button class="has">C</button><button class="has">D</button><button>E</button><button>F</button><button>G</button><button>H</button>
+    </div>
+    <table>
+      <thead><tr><th>Parámetro</th><th>BASE</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
+      <tbody>
+        <tr><td>DST · encendido</td><td>no</td><td>no</td><td class="chg">sí</td><td>no</td><td>no</td></tr>
+        <tr><td>MOD · encendido</td><td>sí</td><td class="chg">no</td><td>sí</td><td>sí</td><td>sí</td></tr>
+        <tr><td>MOD · Depth</td><td>45</td><td>45</td><td>45</td><td class="chg">65</td><td>45</td></tr>
+        <tr><td>DLY · Mix</td><td>15</td><td class="chg">8</td><td class="chg">25</td><td>15</td><td>15</td></tr>
+        <tr><td>DLY · Feedback</td><td>15</td><td>15</td><td class="chg">25</td><td>15</td><td>15</td></tr>
+        <tr><td>RVB · Mix</td><td>20</td><td>20</td><td>20</td><td class="chg">30</td><td>20</td></tr>
+        <tr><td>VOL · Volume</td><td>85</td><td>85</td><td>85</td><td>85</td><td class="chg">95</td></tr>
+      </tbody>
+    </table>
+    <div class="mem">Memoria de escenas: 106 de 380 bytes (estimación)<div class="meter" aria-hidden="true"><i></i></div></div>
+  </aside>
+</main>
+
+<script>
+  const B = (m, fx, on, cat, sel) => ({ m, fx, on, cat, sel });
+  const common = [B('PRE', 'COMP', true, 'pre'), B('WAH', 'V-Wah', false, 'wah'), B('DST', 'Green OD', false, 'dst'), B('AMP', 'J-120 CL', true, 'amp', true), B('NR', 'Gate 2', true, 'nr'), B('CAB', 'J-120', true, 'cab'), B('EQ', 'Guitar EQ 1', false, 'eq')];
+  const a = [B('MOD', 'G-Chorus', true, 'mod')], b = [B('DLY', 'Analog', true, 'dly'), B('RVB', 'Room', true, 'rvb')], out = [B('VOL', 'Volume', true, 'vol')];
+  let n = 0;
+  const row = (x) => { n++; return `<div class="wire ${x.on ? '' : 'off'}"></div><button class="row ${x.on ? 'on' : 'off'} ${x.sel ? 'sel' : ''}" style="--cat:var(--c-${x.cat})" aria-pressed="${!!x.sel}" aria-label="${x.m} ${x.fx}, ${x.on ? 'encendido' : 'apagado'}">
+      <span class="bar"></span><span class="num mod">${String(n).padStart(2, '0')}</span><span><span class="mod">${x.m}</span><br><span class="fx">${x.fx}</span></span><span class="pw" aria-hidden="true"></span></button>`; };
+  document.getElementById('common').innerHTML = common.map(row).join('');
+  document.getElementById('la').innerHTML = a.map(row).join('');
+  document.getElementById('lb').innerHTML = b.map(row).join('');
+  document.getElementById('out').innerHTML = out.map(row).join('');
+  const s = (name, v, max = 100) => `<div class="slider"><label>${name}</label><div class="track" role="slider" tabindex="0" aria-label="${name}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${v}"><i style="width:${v / max * 100}%"></i><b style="left:${v / max * 100}%"></b></div><output>${v}</output></div>`;
+  document.getElementById('sliders').innerHTML = s('Gain', 40) + s('Bass', 40) + s('Middle', 55) + s('Treble', 65) + s('Volume', 50);
+</script>
+</body>
+</html>

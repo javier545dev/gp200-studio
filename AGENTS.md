@@ -1,0 +1,138 @@
+# AGENTS.md: gp-200-presets
+
+Entry point for coding agents. One repository with clear folders:
+
+1. **Song presets** for the Valeton GP-200: real `.prst` files generated from JSON specs (The 1975 set),
+   plus research on community firmware and tone resources (`presets/`, `tools/`, `docs/`, `research/`).
+2. **`app/`**: **GP200 Studio**, an Avalonia port of Goaltoday's Windows `GP200_Custom_Editor` (macOS first, not
+   macOS-only), with an MCP gateway for agents. Its history was added with `git subtree` (formerly the separate
+   `editor-macos` repo); read `app/AGENTS.md` before touching it.
+
+## Repo map
+
+| Path | Repo / branch | What |
+|---|---|---|
+| `/` | this repo (`develop`, `main`, feature branches) | presets, tools, docs, research, design |
+| `app/` | same repo (subtree; upstream Goaltoday/GP200_Custom_Editor) | GP200 Studio (`app/Studio`), MCP gateway (`app/Gateway`), core, upstream sources, all .NET tests, `app/odd/tasks/` |
+| `presets/songs/the-1975.json` | | song spec source for the 12 The 1975 presets |
+| `presets/songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
+| `presets/the-1975/` | | generated `.prst` (12 songs + `13-Dual-Chain-Demo.prst`) and `README.md` guide (block settings, scene plan) |
+| `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`); `data/effects.json`, `data/template.prst`; `dev/make-contract.mjs` |
+| `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `suggest`, `audio`, `contract`; `helpers/tone.mjs` |
+| `fixtures/ai/` | | golden vectors shared by the JS tools and the C# port (`app/Ai`) |
+| `docs/` | | firmware and tone research (below) |
+| `research/` | | song tone notes, community presets; `research/raw/` is git-ignored |
+| `design/` | | `editor-signal-flow/` (artboards 01-04, briefs `BRIEF-04*.md`, `REPORT-04.md`; 04 is the implemented one), `app-logo/` (cable logo chosen) |
+| `odd/tasks/song-integration.md` | | ODD feature document for presets <-> editor integration (Specs, Tasks T1-T21, Log) |
+| `fxlab/` | git-ignored | local FX Lab packages (e.g. `DropTune`) |
+
+## Preset tooling
+
+Node.js >= 22, no dependencies.
+
+```sh
+npm run build    # node tools/build.mjs presets/songs/the-1975.json -> presets/the-1975/
+npm test         # node --test "tools/test/*.test.mjs"
+node tools/build.mjs <spec.json> [--out <dir>]
+node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > presets/songs/imported.json
+node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] \
+  [--youtube <url>] [--audio <file>] [--section mm:ss-mm:ss] [--response <file>] [--out <spec.json>]
+node tools/suggest.mjs --refine presets/songs/ai/<file>.json "<feedback>" --provider <p>
+node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a rule changes on purpose
+```
+
+- **build**: validates every effect, parameter name and range against `tools/data/effects.json` before writing;
+  invalid spec -> exit 1, e.g. `error: 02-The-Sound: AMP J-120 CL: Gain=150 outside 0..100`.
+- **Spec**: per song `file`, `name` (1-16 ASCII), all 11 `blocks` `PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL`
+  (`effect`, `on`, optional `params` by display name; unset = device default). Scenes: `{ "label", "changes" }`
+  relative to BASE; build checks them against the chain and estimates memory with Goaltoday's SC10 formula
+  (380 bytes, 4 scenes).
+- **import**: `.prst` -> spec on stdout; rebuild is byte-identical for blocks. Non-presets, bad checksum or
+  non-stock effects (Custom NAM, FX Lab, Drop Tune) -> exit 1, nothing printed.
+- **suggest**: AI draft, validated with the build checks, up to 3 attempts; never overwrites (`--out` that exists
+  is refused; `--refine` writes `<name>-rN.json`). Keys only from `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` /
+  `OPENAI_API_KEY`, never written or printed. `GP200_AI_ENDPOINT` is for tests, localhost only.
+  `--provider prompt` makes no network call. Drafts are `source.type: "ai-draft"`: unverified, check by ear.
+- Contract: `fixtures/ai/*.json` must stay green in both `tools/test/contract.test.mjs` and `app/Ai.Tests`.
+
+### `.prst` format notes (`tools/lib/prst.mjs`)
+
+- 1224 bytes. Name at `0x44`, author `0x54` (16 B each), routing `0x94`, 11 blocks from `0xA0` (72 B each,
+  params at +12, 15 slots), checksum at `0x4C6`.
+- Layout from Preset Forge (phash/gp200editor, GPL-3.0, commit `c06057d`); hence this repo is GPL-3.0.
+- Header, timestamps and the **controller/EXP region are copied from `tools/data/template.prst`** (device-written).
+- Stock format: loads on stock and Custom firmware. Scene captures are not written by the generator.
+
+### EXP1 -> VOL template caveat
+
+- The template assigns **EXP1 to VOL Volume** (record `000a 0000 0000c842 00000000`: EXP1, module 10, param 0,
+  100/0), so **every built preset inherits it** (`app/odd/tasks/exp-store-investigation.md`).
+- On load the pedal applies the physical EXP position to Volume, so the stored VOL level is overridden.
+- Writing a plain `.prst` with that mapping used to fail readback (pedal STORE saves LIVE with the EXP position);
+  fixed in the editor in `5570107` (merge `6356392`, see `app/AGENTS.md`). The generator itself is unchanged.
+
+## Firmware facts
+
+Sources: `docs/custom-firmware.md`, `docs/firmware-comparison.md`, `docs/custom-firmware-research.md`,
+`app/odd/tasks/usb-audit.md`.
+
+- Target: **Goaltoday GP-200 Custom 0.8.4** (8 scenes + BASE, native NAM A2 Lite x32, universal blocks,
+  Dual Chain, FX Lab, Drop Tune). It patches a **stock 1.8.0 or 1.8.2** BIN in a browser page.
+- User pedal path: **stock 1.7.4** (identity `01 00 02 00`, no Custom HELLO) -> **stock 1.8.2** (2026-12-29,
+  presets/IR/SnapTone/footswitch identical in backups) -> **Custom 0.8.4** (presets written on 0.8.4 on 2026-12-30,
+  `app/odd/tasks/load-1975.md`).
+- Identity bytes stay `01 00 02 00` on 1.7.4 and 1.8.2: they **do not encode the version**. Custom is detected
+  only by the MXE1 HELLO.
+- BIN verification: stock 1.8.2 = 6 452 728 B, SHA-256
+  `c368618773097b07c556c951eb10792f9d57be929323366648eb6e083d0d23af`; stock 1.8.0 = 6 451 048 B (`7ea40d3e…a191f2`).
+  Generated Custom BIN: SHA-256 must match the page and the manifest `bin_sha256`; page must say "Firmware verified".
+- Before updating Custom: select a stock patch (no chains, scenes or universal blocks).
+- Recovery: bootloader is not touched; re-enter update mode and flash the Custom or verified stock 1.8.2.
+- **Never flash from tools or agents.** The editor's Firmware assistant only guides; it never writes firmware
+  (`app/odd/tasks/firmware-updates.md` S2), and the MCP gateway has no firmware tool.
+- Backups live in `~/Documents/GP200 Respaldos/` (`antes de actualizar/`, dated folders, `agente/` for the gateway).
+  The pedal cannot export IR/SnapTone audio: keep the original files.
+
+## Tone resources policy
+
+Sources: `docs/tone-upgrades-research.md`, `docs/tone-collection.md`.
+
+- **Never commit or redistribute third-party IR or NAM files.** TONE3000 terms forbid re-uploading or
+  redistributing the data files; only links, metadata and the plan go into `docs/`. Downloads stay in
+  `/tmp/gp200-tones/NN-…/`.
+- Facts are tagged `[HECHO]` / `[INFERENCIA]`; keep that convention when editing those docs.
+- Verify every file before loading it: `python3 -I tools/gp200_verify.py <file-or-folder> [...]`
+  (stdlib only, read-only, never executes inspected files; ports Goaltoday `validateLite()`/`validate()` from
+  `GP200_Custom_0.8.4_R1.html`, commit `dd3daec`).
+
+## Safety with the real pedal
+
+- **Backup before any write** (app full backup or gateway `backup_full`).
+- **App and gateway never share the pedal**: an exclusive `flock` on
+  `~/Library/Application Support/GP200 Replica/pedal.lock`. Close or disconnect the app while an agent works.
+- **Every persistent write needs the user's approval** in the native macOS dialog (gateway) or the app's
+  confirmation. Agents never bypass, auto-answer or click those dialogs.
+- **Do not click or type on the user's screen** (no synthetic input into their apps).
+- Never open MIDI from scripts, tests or ad-hoc tools; tests use fakes.
+- No raw MIDI/SysEx, firmware flashing or FX Lab install from agents.
+- Connection log: `~/Library/Logs/GP200 Editor/conexion.log`.
+- Data folder names are historical and kept for compatibility (existing preferences, `pedal.lock`, agent socket,
+  backups): `~/Library/Application Support/GP200 Replica/`, `~/Library/Logs/GP200 Editor/`,
+  `~/Documents/GP200 Respaldos/`. Do not rename them to "GP200 Studio".
+
+## Workflow
+
+- ODD: feature document `odd/tasks/<feature>.md` with `## Specs` (verbatim user quotes), `## Tasks`
+  (ID, specs, route, commit), `## Log` (L1 = original request). Record commits as evidence.
+- Branching (user global rules): features from `develop`; integrate `feat/x` -> `develop` with `git merge --no-ff`;
+  promotion is the whole `develop` -> `main`. No GitHub Actions: verify locally. Push, PRs and merges to
+  `develop`/`main` are the user's decision.
+- Conventional Commits, work-unit slices (~400 changed lines), tests and docs with the behavior.
+
+## Language
+
+- The user writes **Spanish**: reply in neutral Spanish (tú/usted, no voseo).
+- Repository artifacts (code, comments, commits, tests, these docs) in **English**. Existing Spanish research docs
+  (`docs/custom-firmware-research.md`, `docs/tone-*.md`) and Spanish ODD Logs keep their language.
+- Editor UI strings: always `MacText.T("<Spanish text>")`, with the Spanish -> English pair added to the area
+  catalog in `app/Studio/Infrastructure/Text/MacText.<Area>.cs`; never hard-code visible text.

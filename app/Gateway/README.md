@@ -1,0 +1,227 @@
+# GP-200 agent gateway (MCP)
+
+An MCP server over stdio that lets an agent (Pi, Claude Code, Claude Desktop…) read the GP-200 on your desk and write
+presets to it **only after you approve each write** in a native macOS dialog. Spec: `odd/tasks/agent-gateway.md`.
+
+It reuses GP200 Studio's own code: the same connection and firmware detection as the app (`Studio/Device/PedalDevice`),
+the same bank write path (`BankPedal` → upstream `BankService`, which also keeps its own backup before every write),
+and the same full backup (`FullBackup.WriteAllAsync`). It does not implement MIDI.
+
+## Build
+
+```sh
+eval "$(mise env -s bash)"
+dotnet build Gateway -c Release
+```
+
+The server is `Gateway/bin/Release/net10.0/Gp200.Gateway.dll`, started with `dotnet` (find its absolute path with
+`mise which dotnet`). It takes no options; stdout carries only MCP messages.
+
+## Register it
+
+Use absolute paths. `<repo>` is this checkout.
+
+**Claude Code** (user scope):
+
+```sh
+claude mcp add gp200 --scope user -- "$(mise which dotnet)" "<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"
+```
+
+**Pi / Claude Desktop / any client with an `mcpServers` JSON config** (for example Pi's MCP config or
+`~/Library/Application Support/Claude/claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "gp200": {
+      "command": "/absolute/path/to/dotnet",
+      "args": ["<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"]
+    }
+  }
+}
+```
+
+**Tool timeout: longer than 55 s.** Every guarded write waits up to **50 s**, counted from the call's arrival, for
+your answer in the dialog
+(`OsascriptApprover.DefaultSeconds`; set `GP200_APPROVAL_SECONDS` in the server's environment to a whole number from 5
+to 300 to change it) and kills a stuck `osascript` 5 s later. 50 s keeps the dialog shorter than Pi's 60 s MCP tool
+timeout (S17). If you raise it, raise the client's tool/request timeout above it; with a shorter one the client gives
+up while the dialog is still open. If the client sends `notifications/cancelled` for that call, the
+gateway writes nothing even if you press Aplicar afterwards; a client that times out without cancelling cannot be
+told apart from a slow human, so a late Aplicar would still write. A cancel that arrives after Aplicar, while the
+gateway reconnects and re-reads the slot, still stops the call; once the write itself has started it is committed and
+finishes. If the client closes the server's stdin (it quit), every call still waiting for you is cancelled: the dialog
+closes and nothing is written. Answers report an agent cancel as "El agente canceló", never as your "no".
+
+**Paths.** `prstPath` and `folder` are used as given: `~` is not expanded and a relative path is resolved against the
+gateway's working directory (the one the MCP client starts it in), so pass absolute paths. `prstPath` must be a
+regular `.prst` file (a FIFO or device is refused). `folder` must be inside your home folder after resolving symbolic
+links.
+
+**Close GP200 Studio while an agent works.** The app auto-connects every few seconds whenever the pedal is free, and
+the gateway only holds the pedal during each tool call, so with the app open an agent's next call may be refused with
+"La app GP200 está conectada".
+
+## Tools
+
+| Tool | What it does | Touches the pedal |
+| --- | --- | --- |
+| `pedal_status` | Connected?, firmware detected (`Custom` or `Stock (Custom no detectado)`) and its capabilities, catalog in use (`MX42`/`Stock`), active slot and name. | read |
+| `list_slots` | The 256 positions (`01-A` … `64-D`) with names and whether each is empty. | read |
+| `read_slot(slot, folder?)` | One preset: saved as `<pos> <name>.prst` in `folder` (only inside your home folder; never overwrites, it adds `-2`, `-3`…), or returned as base64. | read |
+| `inventory` | IR (20) and SnapTone (10) slots: occupied, name, IR sum. The audio cannot be downloaded. | read |
+| `backup_full` | Same contents as the app's full backup (256 `.prst`, identity, global settings, footswitch, IR/SnapTone inventory, manifest) into `~/Documents/GP200 Respaldos/agente/<yyyy-MM-dd HH-mm-ss>`. | read |
+| `write_preset(slot, prstPath)` | Guarded write (below). | write, after approval |
+| `edit_preset(slot, changes)` | Starts from the preset read from the pedal, changes parameters by block and name (validated against the catalog ranges of the detected firmware: number in range, or a selector option by name or value) and turns blocks on/off with the editor's own setters, then the guarded write. The dialog lists every change (`DLY Mix 25 -> 30`, `DLY apagado -> encendido`). | write, after approval |
+| `reorder_chain(slot, order?, dual?)` | `order`: the 11 blocks in their new order. `dual` (Custom with the Chain capability and the MX42 catalog only): `{pre, a, b, post}` with the 11 blocks split into Dual Chain branches, or `false` to go back to a serial chain. `dual:false` on a preset that is already serial only reorders (with `order`; without it, refused) and never touches its routing. Any routing change (Dual Chain on/off, Send/Return, loop mode) needs the Chain capability and the MX42 catalog (upstream `Mx42Policy.RequireScenes`) and is listed in the dialog (`Send/Return 2/7 -> 11/11`). Guarded write; the dialog shows `Cadena: … -> …` and the branches. | write, after approval |
+| `read_scenes(slot)` | The preset's Scene bank: count, active Scene, which parameters the Scenes own, and BASE + A-H (block on/off and owned values). Saved as `.gpscene` (the app's own Scene bundle) in `~/Documents/GP200 Respaldos/agente/escenas/`. Needs Custom with Scenes (snapshot, restore, preset admission). | read (selects the slot and returns to the active preset, as the app's export does) |
+| `write_scene(slot, scene, changes)` | Edits one Scene (`A` … `H`): owned parameter values and block on/off. A parameter the Scenes do not own is refused. Guarded write through the app's Scene import (preset and bank together). The import stores the bank's BASE as the slot: if that differs from the stored preset, the dialog lists each difference as `Preset guardado: …`. | write, after approval |
+| `live_set(changes)` | Same `changes` as `edit_preset`, applied to the active preset through the editor's live-edit path **without saving** (to audition). No approval: nothing persists; changing preset on the pedal discards it. The live readback is compared with what was sent: `verified:false` plus `differences` (sent -> read) when the pedal did not take everything. | live only |
+| `live_revert` | Sends back the active preset as read before the first `live_set`. Refused when there is nothing to revert or the active preset changed meanwhile. Checked against the live readback; an unverified revert (`verified:false`) keeps the baseline so it can be retried. | live only |
+| `undo_last_write` | Undoes strictly the newest agent write that may have changed something (bank operations, saved drum pattern, IR into an empty slot and settings included). When that newest write cannot be undone (an IR or SnapTone overwrite: the audio cannot be read back) it refuses and names it; it never skips it to undo an older write, which could revert or delete newer work. For a preset it restores the slot of the newest agent write that may have changed it (`aplicado`, `sin-verificar`, `verificacion-fallida`, `fallo` or `escenas-no-restauradas`) from the journal, and its Scene bank when the journal holds one, with the same approval and readback; the dialog warns when the slot no longer holds what the agent wrote. | write, after approval |
+| `read_drums` | Custom with Drum Live: drum tempo, the active pattern (style, meter, bars, hits and a sixteenth grid per instrument) and, with Drum Bank, the 100 stored patterns (style, meter, bars, hits, retimed, changed from factory). The bank is saved as `.gpdrums` (the drum grid's import/export format) in `~/Documents/GP200 Respaldos/agente/ritmos/`. | read |
+| `build_drum_pattern(name, steps, meter?, bars?, bpm?)` | Builds a pattern in the drum grid's format **without the pedal**: `steps` per instrument (`E-Kick`, `Kick`, `Rim / Snare`, `E-Snare`, `Clap`, `Snare`, `Closed Hi-Hat`, `Open Hi-Hat`, `Ride`) as a sixteenth grid (`X` 127, `x` 100, `o` 60, `.`/`-` rest; spaces and `\|` ignored) or a list of 0-based steps / `{step, velocity}`. Meter 1-12 quarters or eighths (`4/4`, `6/8`…), 1-16 bars; at most four instruments at once and 400 bytes (Drum Live limits). Saved as `.gpdrum` (JSON with the encoded pattern) in `agente/ritmos/`. | none |
+| `audition_drums(patternFile, slot?, bpm?, play?)` | Loads the pattern into the RAM of the active drum pattern (or of pattern `slot` 1-100, selected like the grid does) and plays it. Nothing goes to the bank and no approval is asked; choosing another pattern discards it. `bpm` changes the drum tempo like the grid's tempo box does (the result gives `previousBpm`). The selected pattern and the tempo are global records the pedal may keep across a power cycle: `drums_revert` puts them back. | live only (drum RAM, selection, tempo) |
+| `drums_revert` | Undoes `audition_drums`: selects the pattern that was active before the first audition, puts its RAM content back, restores the drum tempo and whether it was playing, then reads them back (`verified`). Nothing is stored. A `save_drum_pattern` of that pattern in between is kept. | live only |
+| `save_drum_pattern(slot, patternFile)` | Stores the pattern in drum pattern `slot` (1-100) through the grid's Drum Bank upload: the whole bank before and after goes to the journal (`antes.gpdrums`, `nuevo.gpdrums`, `despues.gpdrums`), the dialog lists `Patrón 07 «Hard Rock 1»: 4/4, 1 compás, 32 golpes -> …`, the bank is re-read before writing (refused if it changed), the upload is confirmed for exactly one changed pattern and the bank is read back. A retimed pattern needs Drum Length (refused before asking). Stop the drums and the looper first. | write, after approval |
+| `rename_preset(slot, name)` | The library's rename (1-16 printable ASCII). Guarded bank operation (below). | write, after approval |
+| `swap_presets(first, second)` | The library's swap; Scene banks travel with their presets (MX42 transactions). Guarded bank operation. | write, after approval |
+| `move_preset(source, destination)` | The library's move: the source ends empty; when the destination holds a preset the dialog says `se reemplaza «…»`. Guarded bank operation. |
+
+Bank-operation readback also reads the Scene bank of every slot expected *without* Scenes and fails (`verificacion-fallida`) when stale Scenes are left there. Input files (`wavPath`, `cloPath`, `patternFile`) must be regular files inside your home folder after resolving symbolic links, like `read_slot`'s folder.
+ write, after approval |
+| `upload_ir(slot, wavPath, name?)` | The IR area's import (`IrService.ReadWav`, stereo PCM24 uses the left channel) into USER IR `slot` (1-20). The inventory before/after and the WAV go to the journal; the dialog lists `USER IR 03: vacía -> «V30»` and the samples kept/dropped, and says `sobrescribe «…»` when the slot is occupied. The catalog read back must confirm the name with every other slot unchanged. A slot counts as empty only when the catalog says so (state 1); a stored IR without a name is occupied. Undo deletes it only when the slot was empty before. The WAV is read once: those bytes are converted, journaled and sent. | write, after approval |
+| `upload_snaptone(slot, cloPath, name)` | The SnapTone area's load of a final GP-200 `.clo` (`.nam` files are converted in the app) into slot 1-10 (1-5 AMP, 6-10 DST), with the same inventory journal, overwrite warning and catalog check. The validated bytes are uploaded from a private copy, never by re-reading your file after you approve. Cannot be undone. | write, after approval |
+| `read_footswitch` | Active footswitch template (`Preset`, `Stomp`, `User`), mode (`Wait`/`Initial`) and every template's 20 assignments (FS1-FS8 TAP/HOLD, the four combinations TAP). Scene FS assignments stay in the app. | read |
+| `set_footswitch(changes)` | `changes`: `{template, footswitch (1-8 or "FS1 + FS5"…), press (TAP/HOLD), action}`, `{activeTemplate}` or `{mode}`, sent with upstream `DeviceSettings` (each change verified by the state read after it). Guarded settings write (below). | write, after approval |
+| `read_settings` | The global settings the app edits (input/output, USB audio, MIDI, display, Auto CAB Match, EXT FS, global EQ) with value, range and options. | read |
+| `set_setting(setting, value)` | One global or global-EQ setting by its `read_settings` name; a number in range or an option name. Guarded settings write. | write, after approval |
+
+`changes` is a list of `{"module": "DLY", "parameter": "Mix", "value": 30}` and/or `{"module": "DLY", "enabled": true}`.
+`module` is the block name (`PRE`, `WAH`, `DST`, `AMP`, `NR`, `CAB`, `EQ`, `MOD`, `DLY`, `RVB`, `VOL`), the name of the
+model it holds, or its index 0-10; `parameter` is the name shown in the app. Values are the catalog's raw values (the
+range in the refusal message). A change list that changes nothing is refused.
+
+`slot` is a position string (`"01-A"` … `"64-D"`, `"1A"` also works) or an index 0-255 (0 = 01-A). Arguments a tool
+does not declare are refused (the schemas say `additionalProperties: false`). A `tools/call` sent without an `id`
+(a notification) is ignored and runs nothing.
+
+## Safety model
+
+- **You approve every write.** `write_preset`, `edit_preset`, `reorder_chain`, `write_scene`, the T3 writes below and `undo_last_write` show a macOS dialog naming the slot, the current
+  name → the new name, and the journal folder. Only **Aplicar** writes. **Cancelar**, closing the dialog, no answer
+  in 50 s (configurable, see above) or a dialog that cannot be shown writes nothing. A call the agent cancelled never
+  writes.
+- **Agent mode (S16) replaces the dialog only inside what you allowed.** In the app, Ajustes → Agentes → **Modo
+  agente** releases the pedal (the app shows "Pedal en uso por un agente" and does not connect), shows the banner
+  "Agente con permiso" with **Terminar modo agente** and the agent's actions, and keeps the grant **in memory**: the
+  allowed groups (`edit`: `edit_preset`, `reorder_chain`, `write_scene`; `write`: `write_preset`, `rename_preset`;
+  `bank`: `swap_presets`, `move_preset`, `save_drum_pattern`; `resources`: `upload_ir` into an empty slot,
+  `set_setting`, `set_footswitch`) and the allowed preset positions (default `01-A..64-D`).
+- **The grant is authenticated, never read from a file (T4 D1).** While the mode is on, the app serves the grant over a
+  Unix domain socket `agent/grant.sock` next to `pedal.lock` (`~/Library/Application Support/GP200 Replica/agent/`,
+  directory created by the app with mode 0700 and repaired if not, socket 0600; the app holds an exclusive lock on
+  `agent/grant.lock` while serving, so two apps never delete each other's socket). For **every** guarded write the
+  gateway checks that the directory is a real 0700 directory (not a link) and the socket a real socket, **both owned by
+  your user**, connects, takes the peer's **audit token** from the kernel (`getsockopt(SOL_LOCAL, LOCAL_PEERTOKEN)`:
+  uid, pid and pid version), reads the grant, takes the token again (must be identical; the app keeps the connection
+  open until the gateway closes it) and only then resolves the executable with `proc_pidpath_audittoken`, which fails
+  when the pid now belongs to another process (no pid-reuse race, T4 re-verification R3). The peer is the GP200 app only when that executable is the app host `GP200 Studio`, has
+  `GP200 Studio.dll` next to it, and lives in a known app location: this repository's `Studio/bin/…` build output (the
+  repository is found by walking up from the gateway's own folder to the one holding `Studio/Gp200.Studio.csproj`) or
+  `/Applications/GP200 Studio.app/Contents/MacOS/` / `~/Applications/GP200 Studio.app/Contents/MacOS/`
+  (`Studio/Device/AgentGrantChannel.cs`, `AppHostIdentity`). Run the app as its own executable (`dotnet run --project Studio`
+  or the built `GP200 Studio`); started as `dotnet "GP200 Studio.dll"` its executable is the shared `dotnet` host and the
+  dialog always asks. Only the grant read from that verified socket counts. Mode off, app closed or crashed, no
+  socket, a socket served by any other program, another user, a timeout (2 s), bad JSON, an action or a preset slot
+  (both slots of a bank operation) outside the grant: the normal dialog (fail closed). An `agent-grant.json` left by
+  the first version is ignored and deleted when the app starts. A second app window/instance cannot start agent mode
+  while another one serves it.
+- **Always the dialog**, with or without a grant: IR overwrite of an occupied slot, `upload_snaptone`,
+  `undo_last_write`, anything that cannot be undone (including a `write_preset` that would clear Scenes the firmware
+  cannot read, T4 D2) and **any write whose plan carries a warning** (Scenes that will be cleared, Scenes that cannot
+  be checked, drum or settings warnings, T4 D3), so you always read the warning. Validation, journal, re-read, readback
+  and undo are unchanged. The journal's `entrada.json` says who approved: `"Approval": "aprobado por permiso"` or
+  `"aprobado en el diálogo"`.
+- **A grant approval is checked again right before the write (T4 D4).** After the pedal is reopened and re-read, the
+  gateway asks the app again; if you pressed **Terminar modo agente** or narrowed the grant meanwhile, nothing is sent
+  and the journal entry is `cancelada` ("permiso retirado").
+- **The 50 s budget counts per call (T4 D5).** It starts when the call arrives (including waiting for the previous
+  call); the dialog gets only what is left, and with less than 5 s left no dialog is shown and nothing is written.
+- **Threat model: agent mode prevents writes by mistake; it is not a security boundary** (user decision 2026-12-30,
+  `odd/tasks/agent-gateway.md` L18). It stops an agent from writing outside what you allowed through the gateway. It does
+  **not** protect against a malicious program running as your user: such a program can impersonate the unsigned app
+  (a renamed binary in an accepted folder, `DOTNET_STARTUP_HOOKS`, a replaced `GP200 Studio.dll`; re-verification R1/R2)
+  or skip the gateway and talk MIDI to the pedal directly. Turn agent mode on only for agents you trust and end it when
+  done. Planned: once the signed `.app` (Hardened Runtime) is packaged, grants will count only from a peer whose audit
+  token passes the Apple code-signature check (team id via SecCode); unsigned/dev builds will then always get the dialog.
+- **The pedal is closed while you decide.** The gateway reads the slot, closes the USB session (keeping the pedal
+  lock) and only then shows the dialog. After Aplicar it reconnects, reads the slot again and refuses
+  (`posicion-cambiada`, nothing written) if it changed on the pedal meanwhile.
+- **Validation before anything is asked:** a regular `.prst` file, size (44 B – 64 KiB), checksum, it decodes as a complete
+  preset (same record counts the bank write requires), and every module's model exists in the catalog of the firmware
+  the pedal answered as. A Custom (MX42) catalog on a pedal that does not answer Custom, or the Stock catalog on a
+  Custom pedal, is refused (the write could not work).
+- **Journal:** before the dialog, the slot as it is now is saved in
+  `~/Documents/GP200 Respaldos/agente/diario/<sequence>-<local time>-<write|undo>-<pos>/` (`antes.prst`, `nuevo.prst`,
+  then `despues.prst` read back, and `entrada.json` with the outcome: `pendiente`, `escribiendo`, `aplicado`,
+  `cancelado`, `posicion-cambiada`, `fallo`, `verificacion-fallida`, `sin-verificar`). Right before the write starts
+  the entry says `escribiendo`: if the gateway is killed mid-write it stays that way and `undo_last_write` treats it
+  as possibly written; an entry still `pendiente` never wrote. The sequence number orders the entries, so the newest
+  write is found even when the clock goes back (DST).
+- **Undo is checked like a write:** the restored `antes.prst` must decode and every model must exist in the catalog of
+  the firmware the pedal answers as now (the firmware may have changed since, and journal files can be edited).
+- **Readback:** after writing, the slot is read again and compared record by record (header and name, chain, the 11
+  effects, EXP, quick and CTRL assignments), with the editor's own comparison; only what the pedal sets itself (the
+  slot index, CTRL padding, known padding bytes) is ignored. A difference is reported as an error and journaled; a
+  readback that fails is journaled `sin-verificar`. Both can be undone with `undo_last_write`.
+- **One program at a time (pedal lock):** whoever is connected keeps
+  `~/Library/Application Support/GP200 Replica/pedal.lock` open with an exclusive lock (`flock`): taking it is atomic,
+  and the system drops it when that program exits or crashes, so a crash never blocks the pedal. `pedal.lock.owner`
+  says who holds it (app or gateway, pid), only to explain a refusal. The gateway takes the lock only for the duration
+  of each tool call. While GP200 Studio is connected, every tool is refused with a clear message (disconnect in the
+  app first). While the gateway holds it, the app does not connect or auto-connect and shows "Pedal en uso por un
+  agente". If the lock cannot be taken at all (file locking disabled with `DOTNET_SYSTEM_IO_DISABLEFILELOCKING`, a
+  filesystem without `flock`, a folder that cannot be written), both refuse ("Bloqueo de la pedalera no disponible")
+  rather than run unprotected.
+- **Scenes are kept (S10).** On Custom with Scenes, every write first reads the slot's Scene bank (the app's
+  export). The app's plain preset write clears the bank, so when the preset keeps the same blocks (same model in each
+  of the 11 blocks and the same routing; the order may change) the gateway saves the bank (`antes.gpscene`), writes
+  the preset exactly as before, then puts the bank back around what the pedal stored (`nuevo.gpscene`, through the
+  app's Scene import: BASE = the stored preset, Scenes A-H keep their own values, BASE recalled) and reads both back
+  (`despues.gpscene`). When the blocks change, the dialog warns that the Scenes will be cleared. If the preset was
+  written and verified but the bank could not be put back, the entry is `escenas-no-restauradas` and
+  `undo_last_write` restores preset and Scenes. `write_preset` still writes the file exactly as before (no new
+  conversion); the bank step only runs after it. The Scene readback compares ownership masks, active Scene, block
+  switches and owned values; after a kept bank the pedal plays BASE (the dialog says which Scene was active, the
+  result has `activeScene`). On firmware that reports Scenes without the full service (snapshot, restore and preset
+  admission), the dialog warns that the Scenes cannot be kept (`scenesUnknown: true`). `undo_last_write` also warns
+  when the Scenes changed on the pedal after the agent's write.
+- **Scene reads switch presets briefly.** Reading a bank is the app's export transaction: it loads the slot, reads
+  the bank, then selects the active preset again and re-applies its unsaved edits (and the footswitch mode). So
+  `read_scenes` and every guarded write on a Scene-capable pedal do one such round trip to plan, one more after the
+  approval only when the preset has Scenes, and the import plus one read when the bank is kept. Nothing is stored by
+  a read; if one fails mid-way the error names the preset that was active, so you can check what the pedal is on.
+- **Live edits are not writes.** `live_set`/`live_revert` change the active preset in the pedal's memory only,
+  validated like `edit_preset`; any agent write to that slot forgets the pending revert.
+- **Refusals change nothing** and return their reason to the agent. Errors, refusals and writes go to the connection
+  log `~/Library/Logs/GP200 Editor/conexion.log` (lines starting with `gateway`).
+- **T3 writes keep the same flow** (`rename_preset`, `swap_presets`, `move_preset`, `save_drum_pattern`, `upload_ir`,
+  `upload_snaptone`, `set_footswitch`, `set_setting`, and their undo): a journal folder per call
+  (`diario/<seq>-<time>-<write|undo>-<target>/`) with every touched slot (`antes-01-A.prst`, `antes-01-A.gpscene`), the
+  drum bank, the IR/SnapTone inventory (`inventario-antes.json`) or the state records (`ajustes-antes.json`,
+  `cambios.json`) before anything is asked; a dialog listing each change; the pedal released while you decide; a fresh
+  read refused when the target changed (`posicion-cambiada`); the app's own write path; a readback (`despues-…`,
+  `inventario-despues.json`, `ajustes-despues.json`) that must confirm it. Bank operations read the Scene bank of each
+  touched slot (the pedal loads the slot for a moment, as `read_scenes`); on the Custom catalog they need the full
+  Scene service, as the app does.
+- **Cannot be undone:** an IR or SnapTone upload that overwrites a slot (the pedal cannot return the audio): the result's
+  `undo` field and the dialog say so; keep the original files.
+- **Not available to agents in this version:** raw MIDI/SysEx, firmware flashing, FX Lab, clearing slots and whole-bank
+  copy/move/swap, Scene FS assignments, IR/SnapTone rename or delete (except undoing an IR upload into an empty slot),
+  NAM conversion, changing a block's model (use `write_preset`), editing BASE through `write_scene` (use `edit_preset`).
+
+## Tests
+
+`dotnet test Gateway.Tests` runs everything with fakes: no MIDI is opened, no dialog is shown, and the connection log
+and the pedal lock are redirected to a temp folder.
