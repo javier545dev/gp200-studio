@@ -9,8 +9,9 @@ internal static class CoreMidiBackend
     const string CoreMidi = "/System/Library/Frameworks/CoreMIDI.framework/CoreMIDI";
     const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
     const uint Utf8 = 0x08000100;
-    // MIDIPacket is 8-byte aligned, so it follows the packet count at offset 8.
-    const int PacketListHeaderSize = 8;
+    // CoreMIDI declares MIDIPacketList/MIDIPacket under #pragma pack(4): the first packet follows the u32 count at offset 4.
+    // (Offset 8 read the timestamp as the length and crashed on the first real reply from a GP-200.)
+    const int PacketListHeaderSize = 4;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate void MidiReadProc(IntPtr packetList, IntPtr readProcRefCon, IntPtr sourceConnRefCon);
@@ -67,18 +68,9 @@ internal static class CoreMidiBackend
         {
             try
             {
-                uint packetCount = unchecked((uint)Marshal.ReadInt32(packetList));
-                IntPtr packet = IntPtr.Add(packetList, PacketListHeaderSize);
-                for (uint packetIndex = 0; packetIndex < packetCount; packetIndex++)
-                {
-                    ushort length = unchecked((ushort)Marshal.ReadInt16(packet, sizeof(ulong)));
-                    var bytes = new byte[length];
-                    Marshal.Copy(IntPtr.Add(packet, sizeof(ulong) + sizeof(ushort)), bytes, 0, bytes.Length);
+                foreach (byte[] bytes in ReadPackets(packetList))
                     lock (reassembler)
                         foreach (byte[] message in reassembler.Push(bytes)) received.Enqueue(message);
-                    int packetSize = sizeof(ulong) + sizeof(ushort) + length;
-                    packet = IntPtr.Add(packet, (packetSize + 3) & ~3);
-                }
             }
             catch (Exception error) { errors.Enqueue(error.Message); }
         };
@@ -146,18 +138,41 @@ internal static class CoreMidiBackend
         }
     }
 
-    static void Send(uint port, uint destination, byte[] frame)
+    /// <summary>The data of every packet of a CoreMIDI MIDIPacketList (pack(4): count at 0, first packet at 4; each packet is
+    /// timestamp u64, length u16, data, and the next one starts at the following 4-byte boundary).</summary>
+    internal static List<byte[]> ReadPackets(IntPtr packetList)
+    {
+        var result = new List<byte[]>();
+        uint packetCount = unchecked((uint)Marshal.ReadInt32(packetList));
+        IntPtr packet = IntPtr.Add(packetList, PacketListHeaderSize);
+        for (uint packetIndex = 0; packetIndex < packetCount; packetIndex++)
+        {
+            ushort length = unchecked((ushort)Marshal.ReadInt16(packet, sizeof(ulong)));
+            var bytes = new byte[length];
+            Marshal.Copy(IntPtr.Add(packet, sizeof(ulong) + sizeof(ushort)), bytes, 0, bytes.Length);
+            result.Add(bytes);
+            long end = packet.ToInt64() + sizeof(ulong) + sizeof(ushort) + length;
+            packet = new IntPtr((end + 3) & ~3L);
+        }
+        return result;
+    }
+
+    /// <summary>Allocates a one-packet MIDIPacketList for <paramref name="frame"/> (free it with Marshal.FreeHGlobal).</summary>
+    internal static IntPtr BuildPacketList(byte[] frame)
     {
         int length = checked(PacketListHeaderSize + sizeof(ulong) + sizeof(ushort) + frame.Length);
         IntPtr packetList = Marshal.AllocHGlobal(length);
-        try
-        {
-            Marshal.WriteInt32(packetList, 1);
-            Marshal.WriteInt64(packetList, PacketListHeaderSize, 0);
-            Marshal.WriteInt16(packetList, PacketListHeaderSize + sizeof(ulong), checked((short)frame.Length));
-            Marshal.Copy(frame, 0, IntPtr.Add(packetList, PacketListHeaderSize + sizeof(ulong) + sizeof(ushort)), frame.Length);
-            Check(MIDISend(port, destination, packetList), "Send CoreMIDI SysEx");
-        }
+        Marshal.WriteInt32(packetList, 1);
+        Marshal.WriteInt64(packetList, PacketListHeaderSize, 0);
+        Marshal.WriteInt16(packetList, PacketListHeaderSize + sizeof(ulong), checked((short)frame.Length));
+        Marshal.Copy(frame, 0, IntPtr.Add(packetList, PacketListHeaderSize + sizeof(ulong) + sizeof(ushort)), frame.Length);
+        return packetList;
+    }
+
+    static void Send(uint port, uint destination, byte[] frame)
+    {
+        IntPtr packetList = BuildPacketList(frame);
+        try { Check(MIDISend(port, destination, packetList), "Send CoreMIDI SysEx"); }
         finally { Marshal.FreeHGlobal(packetList); }
     }
 
