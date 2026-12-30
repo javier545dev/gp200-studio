@@ -90,7 +90,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         new("backup_full", "Respaldo completo como el de la app (256 presets, identidad, ajustes, footswitch, inventario IR/SnapTone y manifiesto) en ~/Documents/GP200 Respaldos/agente/<fecha>. Solo lectura de la pedalera.", Schema()),
         new("write_preset", "Escribe un .prst en una posición. Valida el archivo y los modelos contra el firmware detectado, guarda la posición actual en el diario, pide aprobación a la persona en un diálogo de macOS (Aplicar/Cancelar, 120 s) y relee para verificar.",
             Schema(("slot", "slot", SlotHelp, true), ("prstPath", "string", "Ruta del archivo .prst a escribir.", true))),
-        new("undo_last_write", "Deshace la última escritura aplicada por el agente restaurando la copia del diario (y sus escenas), con la misma aprobación y verificación.", Schema()),
+        new("undo_last_write", "Deshace la última escritura aplicada por el agente restaurando la copia del diario: preset (y sus escenas), operación de biblioteca, ritmo guardado, IR subido a una ranura vacía o ajustes; con la misma aprobación y verificación. Las subidas que sobrescriben un IR o un SnapTone no se pueden deshacer (el audio no se puede leer de la pedalera).", Schema()),
         new("edit_preset", "Cambia parámetros (por bloque y nombre, validados contra los rangos del catálogo del firmware detectado) y enciende o apaga bloques del preset leído de la pedalera. Misma escritura protegida que write_preset: diario, diálogo de aprobación con cada cambio (\"DLY Mix 25 -> 30\") y relectura. Conserva las escenas.",
             Schema(("slot", "slot", SlotHelp, true), ("changes", ChangesSchema(), "Cambios: {module, parameter, value} y/o {module, enabled}.", true))),
         new("reorder_chain", "Mueve bloques en la cadena de señal y, en firmware Custom con la capacidad Chain, define Dual Chain (ramas Pre / A / B / Post). Misma escritura protegida que write_preset. Conserva las escenas si el enrutado no cambia.",
@@ -103,6 +103,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         new("live_set", "Aplica cambios de parámetros al preset activo SIN guardar (para escuchar): no pide aprobación porque nada queda guardado; se pierde al cambiar de preset. live_revert vuelve al estado leído.",
             Schema(("changes", ChangesSchema(), "Cambios: {module, parameter, value} y/o {module, enabled}.", true))),
         new("live_revert", "Devuelve el preset activo al estado leído antes del primer live_set. No guarda nada.", Schema()),
+        .. T3Definitions(),
     ];
 
     internal async Task<ToolResult> CallAsync(string name, JsonElement arguments, CancellationToken cancel = default)
@@ -127,6 +128,19 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 "write_scene" => await WriteSceneAsync(arguments, cancel),
                 "live_set" => await LiveSetAsync(arguments),
                 "live_revert" => await LiveRevertAsync(),
+                "read_drums" => await ReadDrumsAsync(),
+                "build_drum_pattern" => await BuildDrumPatternAsync(arguments),
+                "audition_drums" => await AuditionDrumsAsync(arguments),
+                "save_drum_pattern" => await SaveDrumPatternAsync(arguments, cancel),
+                "rename_preset" => await RenamePresetAsync(arguments, cancel),
+                "swap_presets" => await SwapPresetsAsync(arguments, cancel),
+                "move_preset" => await MovePresetAsync(arguments, cancel),
+                "upload_ir" => await UploadIrAsync(arguments, cancel),
+                "upload_snaptone" => await UploadSnapToneAsync(arguments, cancel),
+                "read_footswitch" => await ReadFootswitchAsync(),
+                "set_footswitch" => await SetFootswitchAsync(arguments, cancel),
+                "read_settings" => await ReadSettingsAsync(),
+                "set_setting" => await SetSettingAsync(arguments, cancel),
                 _ => throw new ArgumentException(name),
             };
             return new(JsonSerializer.Serialize(result, Indented), false);
@@ -560,6 +574,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     {
         string folder = journal.LastUndoable() ?? throw new GatewayRefusal("No hay escrituras del agente para deshacer." + NothingSent);
         var entry = WriteJournal.Read(folder);
+        if (entry.Target is not null) return await UndoActionAsync(folder, entry, cancel);
         byte[] restore = await File.ReadAllBytesAsync(Path.Combine(folder, WriteJournal.BeforeFile));
         var document = PresetValidator.Decode(restore);
         var written = PresetValidator.Decode(await File.ReadAllBytesAsync(Path.Combine(folder, WriteJournal.NewFile)));
@@ -1066,9 +1081,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
 
     // ---------- arguments ----------
 
-    static int Slot(JsonElement arguments)
+    static int Slot(JsonElement arguments, string name = "slot")
     {
-        if (arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("slot", out var value))
+        if (arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value))
         {
             if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int index) && index is >= 0 and <= 255) return index;
             if (value.ValueKind == JsonValueKind.String && Position().Match(value.GetString()!.Trim()) is { Success: true } m)
@@ -1077,7 +1092,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 if (bank is >= 1 and <= 64) return (bank - 1) * 4 + (char.ToUpperInvariant(m.Groups[2].Value[0]) - 'A');
             }
         }
-        throw new GatewayRefusal("Posición no válida: usa \"01-A\" … \"64-D\" o un índice 0-255." + NothingSent);
+        throw new GatewayRefusal($"Posición no válida{(name == "slot" ? "" : $" en «{name}»")}: usa \"01-A\" … \"64-D\" o un índice 0-255." + NothingSent);
     }
 
     [GeneratedRegex("^(\\d{1,2})-?([A-Da-d])$")]
