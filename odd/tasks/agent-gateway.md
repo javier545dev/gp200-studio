@@ -36,3 +36,10 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
 
 - **L1** (user, 2026-12-29): "como podemos automatizar la carga presets y efectos nuevos efectos usando agentes"
 - **L2** (user, choosing the first step): "read write con mcp es lo correcto"
+- **L3** (verification, 2026-12-30): verifier defects D1-D10 fixed (`odd/tasks/agent-gateway-verify.md`).
+  291f2c5 `fix(mac): atomic pedal lock` (D1, D7: flock held for the whole hold, no delete-then-create, no pid
+  guessing; race test). 94a3012 `fix(gateway): ...` (D2 readback failure journaled `sin-verificar`; D3 undo of
+  unverified/mismatched/failed writes; D4 readback over every record; D5 approval with the USB session closed, slot
+  re-read before writing, `notifications/cancelled` honored, README client timeout > 120 s; D6 read_slot inside home,
+  never overwrites; D8 README "close the app"; D9 tools/call without id runs nothing, unknown arguments refused; D10
+  tests). Optional short lease (D8) not done. Still to confirm on the real pedal: the list in the verify report.
