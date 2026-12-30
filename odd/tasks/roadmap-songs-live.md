@@ -18,7 +18,15 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 - **S7** Pending cleanups: journal detail of unverified NAM upload; rename AiDraftWindow and keep the AI form when
   leaving the area; single header in Firmware inside Settings; `.app`/launcher that sets DOTNET_ROOT; fix the MCP
   timeout figure in app/AGENTS.md (code: >55 s).
-- **S8** Drums: to be defined with the user (L3).
+- **S8** Drums (L3), all four selected:
+  - **S8a** Drums per song: the song JSON defines a drum pattern and BPM; `load_song` leaves the pedal on that
+    pattern and tempo, with DLY sync following the tempo.
+  - **S8b** Practice mode: drums plus automatic scene changes per section (intro, verse, chorus...) with a count-in,
+    to rehearse the whole song (song-integration T11).
+  - **S8c** Step editor (grid) in the Batería area: per instrument and step, create/edit patterns, audition live
+    before saving.
+  - **S8d** AI drum patterns and a library: AI proposes a pattern from song/genre/BPM; patterns are saved as JSON in
+    the repo for reuse and versioning.
 
 ## Tasks
 
@@ -31,10 +39,14 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T5 | S5 | worker | pending | |
 | T6 | S6 | worker | pending | |
 | T7 | S7 | worker | pending | |
-| T8 | S8 | after user choice | pending | |
+| T8 | S8a | worker, after T1 | pending | |
+| T9 | S8b | worker, after T8 and T3 | pending | |
+| T10 | S8c | worker | pending | |
+| T11 | S8d | worker | pending | |
 
 ## Log
 
 - **L1** (user, 2026-12-30): "Que más hay pendiente por desarrollo? Oqe me sugieres para agregar como funcionalidad"
 - **L2** (user): "Todas son excelentes para hacer, tomamos todas y para drums qué podemos hacer?" (all six suggestions
   plus the pending cleanups are approved).
+- **L3** (user choice to "¿Qué funcionalidades de batería agregamos?"): Batería por canción, Modo práctica, Editor de pasos (grid), Patrones por IA y biblioteca.
