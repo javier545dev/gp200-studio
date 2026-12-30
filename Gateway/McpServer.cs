@@ -1,5 +1,8 @@
 // Our own (odd/tasks/agent-gateway.md S1): a minimal Model Context Protocol server over stdio. JSON-RPC 2.0, one message
 // per line: initialize, ping, tools/list and tools/call. Nothing else is offered (no resources, prompts or sampling).
+// A tools/call runs while the loop keeps reading, so notifications/cancelled can stop a write the human has not
+// approved yet (the call still answers, as an error). A tools/call without id is ignored: nothing runs.
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -13,23 +16,62 @@ internal sealed class McpServer(GatewayTools tools)
 
     internal async Task RunAsync(TextReader input, TextWriter output, CancellationToken cancel)
     {
+        var running = new ConcurrentDictionary<string, CancellationTokenSource>();
+        var calls = new List<Task>();
+        using var writing = new SemaphoreSlim(1, 1);
+
+        async Task Send(JsonObject? response)
+        {
+            if (response is null) return;
+            await writing.WaitAsync(CancellationToken.None);
+            try
+            {
+                await output.WriteLineAsync(response.ToJsonString());
+                await output.FlushAsync(CancellationToken.None);
+            }
+            finally { writing.Release(); }
+        }
+
         while (!cancel.IsCancellationRequested && await input.ReadLineAsync(cancel) is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            JsonObject? response;
+            JsonObject request;
             try
             {
-                response = JsonNode.Parse(line) is JsonObject request ? await HandleAsync(request) : Error(null, -32600, "Invalid Request");
+                if (JsonNode.Parse(line) is not JsonObject parsed) { await Send(Error(null, -32600, "Invalid Request")); continue; }
+                request = parsed;
             }
-            catch (JsonException) { response = Error(null, -32700, "Parse error"); }
-            if (response is null) continue;
-            await output.WriteLineAsync(response.ToJsonString());
-            await output.FlushAsync(cancel);
+            catch (JsonException) { await Send(Error(null, -32700, "Parse error")); continue; }
+
+            string? method = request["method"] is JsonValue m && m.TryGetValue(out string? text) ? text : null;
+            if (method == "notifications/cancelled")
+            {
+                if (request["params"]?["requestId"] is { } target && running.TryGetValue(target.ToJsonString(), out var call)) call.Cancel();
+                continue;
+            }
+            if (method == "tools/call" && request["id"] is { } id)
+            {
+                string key = id.ToJsonString();
+                var call = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                running[key] = call;
+                calls.Add(Task.Run(async () =>
+                {
+                    try { await Send(await HandleAsync(request, call.Token)); }
+                    finally
+                    {
+                        running.TryRemove(key, out _);
+                        call.Dispose();
+                    }
+                }, CancellationToken.None));
+                continue;
+            }
+            await Send(await HandleAsync(request));
         }
+        await Task.WhenAll(calls);
     }
 
     /// <summary>The response to one message, or null for a notification (no id).</summary>
-    internal async Task<JsonObject?> HandleAsync(JsonObject request)
+    internal async Task<JsonObject?> HandleAsync(JsonObject request, CancellationToken cancel = default)
     {
         JsonNode? id = request["id"]?.DeepClone();
         bool notification = !request.ContainsKey("id");
@@ -50,7 +92,7 @@ internal sealed class McpServer(GatewayTools tools)
                     ["serverInfo"] = new JsonObject { ["name"] = Name, ["version"] = Version },
                     ["instructions"] = "GP-200 en el escritorio de la persona. Lee con pedal_status, list_slots, read_slot, inventory y backup_full. "
                         + "write_preset y undo_last_write piden aprobación humana en un diálogo de macOS y pueden ser rechazadas. "
-                        + "Mientras la app GP200 esté conectada, la pasarela rechaza las llamadas: pide a la persona que la desconecte.",
+                        + "Mientras la app GP200 esté conectada, la pasarela rechaza las llamadas: pide a la persona que cierre la app mientras trabajas.",
                 });
             case "ping":
                 return Reply(new JsonObject());
@@ -65,11 +107,12 @@ internal sealed class McpServer(GatewayTools tools)
                     })]),
                 });
             case "tools/call":
+                if (notification) return null; // a call nobody can receive the answer of runs nothing
                 string? name = parameters["name"] is JsonValue n && n.TryGetValue(out string? tool) ? tool : null;
                 if (name is null || GatewayTools.Definitions.All(d => d.Name != name))
-                    return notification ? null : Error(id, -32602, $"Unknown tool: {name}");
+                    return Error(id, -32602, $"Unknown tool: {name}");
                 var arguments = parameters["arguments"] is JsonObject a ? JsonSerializer.SerializeToElement(a) : JsonSerializer.SerializeToElement(new { });
-                var result = await tools.CallAsync(name, arguments);
+                var result = await tools.CallAsync(name, arguments, cancel);
                 return Reply(new JsonObject
                 {
                     ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = result.Text }),

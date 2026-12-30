@@ -54,6 +54,8 @@ sealed class FakeBank : IPedalBank
     public byte[][] Slots { get; } = Enumerable.Range(0, 256).Select(i => Presets.Named(i < 3 ? $"Preset {i}" : "EMPTY")).ToArray();
     public List<string> Calls { get; } = [];
     public Exception? FailWrite { get; set; }
+    /// <summary>Thrown by every read after a write (the USB link dropped after the write).</summary>
+    public Exception? FailReadback { get; set; }
     /// <summary>What a read returns after a write, when the pedal stored something else.</summary>
     public byte[]? ReadbackOverride { get; set; }
 
@@ -65,6 +67,7 @@ sealed class FakeBank : IPedalBank
     public Task<byte[]> ReadAsync(int slot)
     {
         Calls.Add($"read {slot}");
+        if (FailReadback is { } failure && Wrote) throw failure;
         return Task.FromResult(ReadbackOverride is { } other && Calls.Any(c => c.StartsWith("write", StringComparison.Ordinal)) ? other : (byte[])Slots[slot].Clone());
     }
     public Task<bool> IsEmptyAsync(int slot) => Task.FromResult(slot >= 3);
@@ -122,10 +125,13 @@ sealed class FakeApprover(bool answer) : IApprover
 {
     public List<ApprovalRequest> Requests { get; } = [];
     public bool Answer { get; set; } = answer;
-    public Task<bool> ApproveAsync(ApprovalRequest request)
+    /// <summary>Runs while the dialog is "open" (the human looking at it).</summary>
+    public Func<CancellationToken, Task>? During { get; set; }
+    public async Task<bool> ApproveAsync(ApprovalRequest request, CancellationToken cancel = default)
     {
         Requests.Add(request);
-        return Task.FromResult(Answer);
+        if (During is { } during) await during(cancel);
+        return Answer;
     }
 }
 
@@ -140,13 +146,13 @@ sealed class Harness : IDisposable
     public GatewayTools Tools { get; }
     public DateTime Now { get; set; } = new(2026, 12, 29, 10, 30, 0);
 
-    public Harness()
+    public Harness(IApprover? approver = null)
     {
         Directory.CreateDirectory(Folder);
         Lock = new PedalLock(Path.Combine(Folder, "pedal.lock"));
         Link.Lock = Lock;
-        Paths = new GatewayPaths(Path.Combine(Folder, "Respaldos"));
-        Tools = new GatewayTools(Link, Lock, Approver, Paths, () => Now += TimeSpan.FromSeconds(1));
+        Paths = new GatewayPaths(Path.Combine(Folder, "Respaldos"), Folder);
+        Tools = new GatewayTools(Link, Lock, approver ?? Approver, Paths, () => Now += TimeSpan.FromSeconds(1));
     }
 
     public string File(string name, byte[] bytes)
@@ -164,6 +170,12 @@ sealed class Harness : IDisposable
     {
         App = new PedalLock(Lock.Path) { Pid = 99999 };
         Assert.True(App.TryAcquire(PedalLock.App, out _));
+    }
+
+    public async Task WaitUntil(Func<bool> condition)
+    {
+        for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
+        Assert.True(condition());
     }
 
     public Task<ToolResult> Call(string tool, object? args = null) =>

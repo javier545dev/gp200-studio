@@ -84,6 +84,48 @@ public sealed class McpServerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tools_call_without_id_is_ignored_and_runs_nothing()
+    {
+        var call = JsonSerializer.SerializeToNode(new { jsonrpc = "2.0", method = "tools/call", @params = new { name = "list_slots", arguments = new { } } })!.AsObject();
+        Assert.Null(await Server.HandleAsync(call));
+        Assert.Equal(0, harness.Link.Opened);
+    }
+
+    [Fact]
+    public async Task Run_honors_notifications_cancelled_while_the_human_is_still_deciding()
+    {
+        var input = new BlockingInput();
+        harness.Approver.During = async cancel =>
+        {
+            input.Add("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7,"reason":"timeout"}}""");
+            try { await Task.Delay(TimeSpan.FromSeconds(10), cancel); } catch (OperationCanceledException) { }
+        };
+        string prst = harness.File("n.prst", Presets.Named("Nuevo"));
+        input.Add(Request(7, "tools/call", new { name = "write_preset", arguments = new { slot = 2, prstPath = prst } }).ToJsonString());
+        var output = new StringWriter();
+        var run = Server.RunAsync(input, output, CancellationToken.None);
+        await harness.WaitUntil(() => harness.Approver.Requests.Count == 1);
+        await Task.Delay(50);
+        input.End();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(harness.Link.Bank.Wrote);
+        string line = Assert.Single(output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        var result = JsonNode.Parse(line)!["result"]!;
+        Assert.True((bool)result["isError"]!);
+        Assert.Contains("canceló", (string)result["content"]![0]!["text"]!);
+    }
+
+    /// <summary>stdin that stays open until <see cref="End"/>, like a real MCP client.</summary>
+    sealed class BlockingInput : TextReader
+    {
+        readonly System.Threading.Channels.Channel<string?> lines = System.Threading.Channels.Channel.CreateUnbounded<string?>();
+        public void Add(string line) => lines.Writer.TryWrite(line);
+        public void End() => lines.Writer.TryWrite(null);
+        public override async ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) => await lines.Reader.ReadAsync(cancellationToken);
+        public override Task<string?> ReadLineAsync() => ReadLineAsync(CancellationToken.None).AsTask();
+    }
+
+    [Fact]
     public async Task Run_reads_one_message_per_line_and_writes_one_response_per_request()
     {
         string input = string.Join("\n",

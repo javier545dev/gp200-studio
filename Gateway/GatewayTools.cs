@@ -1,5 +1,6 @@
 // Our own (odd/tasks/agent-gateway.md S2-S6): the seven tools an agent can call. Every call takes the exclusive pedal
 // lock (S5) for its whole duration and releases it afterwards; a refusal changes nothing and returns its reason (S6).
+// Writes ask the human with the USB session closed (the lock stays held) and re-read the slot before writing.
 // There is deliberately no raw MIDI, firmware or FX Lab tool.
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -51,12 +52,13 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         new("undo_last_write", "Deshace la última escritura aplicada por el agente restaurando la copia del diario, con la misma aprobación y verificación.", Schema()),
     ];
 
-    internal async Task<ToolResult> CallAsync(string name, JsonElement arguments)
+    internal async Task<ToolResult> CallAsync(string name, JsonElement arguments, CancellationToken cancel = default)
     {
         if (Definitions.All(d => d.Name != name)) throw new ArgumentException($"Herramienta desconocida: {name}");
         await one.WaitAsync();
         try
         {
+            RequireKnownArguments(name, arguments);
             object result = name switch
             {
                 "pedal_status" => await StatusAsync(),
@@ -64,8 +66,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 "read_slot" => await ReadSlotAsync(arguments),
                 "inventory" => await WithPedal(name, InventoryAsync),
                 "backup_full" => await WithPedal(name, BackupAsync),
-                "write_preset" => await WritePresetAsync(arguments),
-                "undo_last_write" => await UndoAsync(),
+                "write_preset" => await WritePresetAsync(arguments, cancel),
+                "undo_last_write" => await UndoAsync(cancel),
                 _ => throw new ArgumentException(name),
             };
             return new(JsonSerializer.Serialize(result, Indented), false);
@@ -92,19 +94,23 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         _ => "Otro programa está usando la pedalera; no se envió nada.",
     };
 
-    /// <summary>Takes the lock, connects, runs <paramref name="work"/>, disconnects and releases the lock.</summary>
-    async Task<T> WithPedal<T>(string tool, Func<IPedalSession, Task<T>> work, Func<T>? whenAbsent = null)
+    /// <summary>Takes the lock, runs <paramref name="work"/> and releases the lock.</summary>
+    async Task<T> Locked<T>(Func<Task<T>> work)
     {
         if (!pedalLock.TryAcquire(PedalLock.Gateway, out var holder)) throw new GatewayRefusal(Busy(holder));
-        try
-        {
-            if (!link.DeviceAvailable())
-                return whenAbsent is not null ? whenAbsent() : throw new GatewayRefusal(NoPedal);
-            await using var session = await link.OpenAsync();
-            return await work(session);
-        }
+        try { return await work(); }
         finally { pedalLock.Release(); }
     }
+
+    /// <summary>Takes the lock, connects, runs <paramref name="work"/>, disconnects and releases the lock.</summary>
+    Task<T> WithPedal<T>(string tool, Func<IPedalSession, Task<T>> work, Func<T>? whenAbsent = null) => Locked(async () =>
+    {
+        if (!link.DeviceAvailable() && whenAbsent is not null) return whenAbsent();
+        await using var session = await OpenAsync();
+        return await work(session);
+    });
+
+    async Task<IPedalSession> OpenAsync() => link.DeviceAvailable() ? await link.OpenAsync() : throw new GatewayRefusal(NoPedal);
 
     // ---------- read tools (S2) ----------
 
@@ -132,19 +138,44 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     {
         int slot = Slot(arguments);
         string? folder = OptionalString(arguments, "folder");
+        string? full = folder is null ? null : InsideHome(folder);
         return await WithPedal("read_slot", async session =>
         {
             byte[] bytes = await session.Bank.ReadAsync(slot);
             string name = new PresetDocument(bytes).Name;
-            if (folder is null)
+            if (full is null)
                 return (object)new { slot, position = BankService.Position(slot), name, bytes = bytes.Length, base64 = Convert.ToBase64String(bytes) };
-            string full = Path.GetFullPath(folder);
             Directory.CreateDirectory(full);
             string safe = SafeName(name), position = BankService.Position(slot);
-            string path = Path.Combine(full, safe.Length == 0 ? $"{position}.prst" : $"{position} {safe}.prst");
-            await File.WriteAllBytesAsync(path, bytes);
+            string path = await WriteNewFileAsync(full, safe.Length == 0 ? position : $"{position} {safe}", bytes);
             return new { slot, position = BankService.Position(slot), name, path };
         });
+    }
+
+    /// <summary>The folder as a full path, only when it is inside the user's home (read_slot never writes elsewhere).</summary>
+    string InsideHome(string folder)
+    {
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        string home = Path.TrimEndingDirectorySeparator(Path.GetFullPath(paths.AllowedRoot));
+        if (full != home && !full.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new GatewayRefusal($"read_slot solo guarda dentro de tu carpeta personal ({home}); no se aceptó {full}. No se leyó ni se escribió nada.");
+        return full;
+    }
+
+    /// <summary>Writes <c>name.prst</c>, or <c>name-2.prst</c>, <c>name-3.prst</c>… when it exists: never overwrites.</summary>
+    static async Task<string> WriteNewFileAsync(string folder, string name, byte[] bytes)
+    {
+        for (int n = 1; ; n++)
+        {
+            string path = Path.Combine(folder, n == 1 ? $"{name}.prst" : $"{name}-{n}.prst");
+            try
+            {
+                await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+                await file.WriteAsync(bytes);
+                return path;
+            }
+            catch (IOException) when (File.Exists(path)) { }
+        }
     }
 
     static string SafeName(string name) => UnsafeChars().Replace(name, "_").Trim();
@@ -183,7 +214,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
 
     // ---------- writes (S3, S4) ----------
 
-    async Task<object> WritePresetAsync(JsonElement arguments)
+    async Task<object> WritePresetAsync(JsonElement arguments, CancellationToken cancel)
     {
         int slot = Slot(arguments);
         string path = RequiredString(arguments, "prstPath");
@@ -195,74 +226,120 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             throw new GatewayRefusal($"Tamaño no válido para un .prst: {new FileInfo(full).Length} bytes (de {PresetValidator.MinBytes} a {PresetValidator.MaxBytes})." + NothingSent);
         byte[] incoming = await File.ReadAllBytesAsync(full);
         var document = PresetValidator.Decode(incoming);
-        return await WithPedal("write_preset", async session =>
-        {
-            PresetValidator.RequireMatchingFirmware(session.Detected, session.Catalog);
-            PresetValidator.RequireModels(document, session.Catalog);
-            return await GuardedWriteAsync(session, WriteJournal.Write, slot, incoming, full, null,
-                (position, before, folder) => new ApprovalRequest("GP-200 · Escritura del agente",
-                    $"Un agente quiere escribir el preset en la posición {position}: «{before}» -> «{document.Name}».\n\nCopia previa de la posición en:\n{folder}\n\n«{OsascriptApprover.Apply}» escribe en la pedalera; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada."));
-        });
+        return await Locked(() => GuardedWriteAsync(WriteJournal.Write, slot, incoming, full, null,
+            session =>
+            {
+                PresetValidator.RequireMatchingFirmware(session.Detected, session.Catalog);
+                PresetValidator.RequireModels(document, session.Catalog);
+            },
+            (position, before, folder) => new ApprovalRequest("GP-200 · Escritura del agente",
+                $"Un agente quiere escribir el preset en la posición {position}: «{before}» -> «{document.Name}».\n\nCopia previa de la posición en:\n{folder}\n\n«{OsascriptApprover.Apply}» escribe en la pedalera; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada."),
+            null, cancel));
     }
 
-    async Task<object> UndoAsync()
+    async Task<object> UndoAsync(CancellationToken cancel)
     {
         string folder = journal.LastUndoable() ?? throw new GatewayRefusal("No hay escrituras del agente para deshacer." + NothingSent);
         var entry = WriteJournal.Read(folder);
         byte[] restore = await File.ReadAllBytesAsync(Path.Combine(folder, WriteJournal.BeforeFile));
         var document = PresetValidator.Decode(restore);
-        byte[] written = await File.ReadAllBytesAsync(Path.Combine(folder, WriteJournal.NewFile));
-        return await WithPedal("undo_last_write", async session =>
+        var written = PresetValidator.Decode(await File.ReadAllBytesAsync(Path.Combine(folder, WriteJournal.NewFile)));
+        return await Locked(async () =>
         {
-            PresetValidator.RequireMatchingFirmware(session.Detected, session.Catalog);
-            var result = await GuardedWriteAsync(session, WriteJournal.Undo, entry.Slot, restore, folder, entry.Id,
+            var result = await GuardedWriteAsync(WriteJournal.Undo, entry.Slot, restore, folder, entry.Id,
+                session => PresetValidator.RequireMatchingFirmware(session.Detected, session.Catalog),
                 (position, before, undoFolder) => new ApprovalRequest("GP-200 · Deshacer escritura del agente",
                     $"Deshacer la escritura del agente en la posición {position}: «{before}» -> «{document.Name}».\n\nCopia previa de la posición en:\n{undoFolder}\n\n«{OsascriptApprover.Apply}» restaura; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada."),
-                current => PresetValidator.SameContent(PresetValidator.Decode(written), new PresetDocument(current)) ? null
-                    : "Atención: la posición cambió después de la escritura del agente; se perderá lo que tiene ahora (queda copiado en el diario).");
+                (current, catalog) => PresetValidator.SameContent(written, new PresetDocument(current), catalog) ? null
+                    : "Atención: la posición cambió después de la escritura del agente; se perderá lo que tiene ahora (queda copiado en el diario).",
+                cancel);
             journal.MarkUndone(folder);
             return result;
         });
     }
 
     /// <summary>
-    /// Journal first (the slot as it is now), then the human's approval, then the write through the editor's bank path,
-    /// then a readback compared with what was sent. Anything short of "Aplicar" writes nothing.
+    /// With the lock held: read the slot (short session) and journal it, ask the human with no USB session open, then
+    /// reconnect, re-read the slot and refuse if it changed meanwhile, write through the editor's bank path and read back
+    /// comparing every record. Anything short of "Aplicar" (or a call the agent cancelled) writes nothing.
     /// </summary>
-    async Task<object> GuardedWriteAsync(IPedalSession session, string kind, int slot, byte[] incoming, string source, string? undoOf,
-        Func<string, string, string, ApprovalRequest> ask, Func<byte[], string?>? warn = null)
+    async Task<object> GuardedWriteAsync(string kind, int slot, byte[] incoming, string source, string? undoOf,
+        Action<IPedalSession> check, Func<string, string, string, ApprovalRequest> ask, Func<byte[], Catalog, string?>? warn, CancellationToken cancel)
     {
         string position = BankService.Position(slot), tool = kind == WriteJournal.Write ? "write_preset" : "undo_last_write";
-        byte[] before = await session.Bank.ReadAsync(slot);
-        string beforeName = new PresetDocument(before).Name;
         var expected = new PresetDocument(incoming);
+        byte[] before;
+        string? warning;
+        await using (var session = await OpenAsync())
+        {
+            check(session);
+            before = await session.Bank.ReadAsync(slot);
+            warning = warn?.Invoke(before, session.Catalog);
+        }
+        string beforeName = new PresetDocument(before).Name;
         string folder = journal.Begin(kind, slot, before, incoming, source, now(), undoOf);
         var request = ask(position, beforeName, folder);
-        if (warn?.Invoke(before) is { } warning) request = request with { Message = warning + "\n\n" + request.Message };
+        if (warning is not null) request = request with { Message = warning + "\n\n" + request.Message };
 
-        if (!await approver.ApproveAsync(request))
+        GatewayRefusal Stop(string status, string message, string? error = null)
         {
-            journal.Finish(folder, WriteJournal.Cancelled, now());
-            throw new GatewayRefusal($"La persona no aprobó la escritura en {position} (Cancelar o sin respuesta en {OsascriptApprover.Seconds} s).{NothingSent} Diario: {folder}");
+            journal.Finish(folder, status, now(), error: error);
+            return new GatewayRefusal(message);
         }
-        try
-        {
-            await session.Bank.ReplaceManyAsync(slot, [incoming]);
-        }
+
+        if (!await approver.ApproveAsync(request, cancel))
+            throw Stop(WriteJournal.Cancelled, $"La persona no aprobó la escritura en {position} (Cancelar o sin respuesta en {OsascriptApprover.Seconds} s).{NothingSent} Diario: {folder}");
+        if (cancel.IsCancellationRequested)
+            throw Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
+
+        IPedalSession write;
+        try { write = await OpenAsync(); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            journal.Finish(folder, WriteJournal.Failed, now(), error: error.Message);
-            ConnectionLog.Write($"gateway {tool} {position}: {WriteJournal.Failed}", error);
-            throw new GatewayRefusal($"La escritura en {position} falló: {error.Message}. La copia previa de la posición está en {folder}.");
+            throw Stop(WriteJournal.Cancelled, $"No se pudo reconectar con la pedalera después de la aprobación: {error.Message}.{NothingSent} Diario: {folder}", error.Message);
         }
-        byte[] after = await session.Bank.ReadAsync(slot);
-        bool verified = PresetValidator.SameContent(expected, new PresetDocument(after));
-        string status = verified ? WriteJournal.Applied : WriteJournal.Mismatch;
-        journal.Finish(folder, status, now(), after);
-        ConnectionLog.Write($"gateway {tool} {position}: {status} «{beforeName}» -> «{expected.Name}» journal {folder}", null);
-        if (!verified)
-            throw new GatewayRefusal($"Se escribió en {position} pero la lectura posterior no coincide con el preset enviado. Revisa la pedalera; la copia previa está en {folder}.");
-        return new { slot, position, before = beforeName, after = expected.Name, verified, journal = folder };
+        await using (write)
+        {
+            try
+            {
+                check(write);
+                byte[] current = await write.Bank.ReadAsync(slot);
+                if (!PresetValidator.SameContent(new PresetDocument(before), new PresetDocument(current), write.Catalog))
+                    throw Stop(WriteJournal.Changed, $"La posición {position} cambió mientras se pedía la aprobación (ahora «{new PresetDocument(current).Name}»); vuelve a pedir la escritura.{NothingSent} Diario: {folder}");
+            }
+            catch (GatewayRefusal refusal) when (WriteJournal.Read(folder).Status == WriteJournal.Pending)
+            {
+                throw Stop(WriteJournal.Cancelled, refusal.Message, refusal.Message);
+            }
+            catch (Exception error) when (error is not (GatewayRefusal or OutOfMemoryException))
+            {
+                throw Stop(WriteJournal.Cancelled, $"No se pudo releer {position} antes de escribir: {error.Message}.{NothingSent} Diario: {folder}", error.Message);
+            }
+
+            try
+            {
+                await write.Bank.ReplaceManyAsync(slot, [incoming]);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                ConnectionLog.Write($"gateway {tool} {position}: {WriteJournal.Failed}", error);
+                throw Stop(WriteJournal.Failed, $"La escritura en {position} falló: {error.Message}. La copia previa de la posición está en {folder}; undo_last_write la restaura.", error.Message);
+            }
+            byte[] after;
+            try { after = await write.Bank.ReadAsync(slot); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                ConnectionLog.Write($"gateway {tool} {position}: {WriteJournal.Unverified}", error);
+                throw Stop(WriteJournal.Unverified, $"Se escribió en {position} pero no se pudo verificar: la lectura posterior falló ({error.Message}). Revisa la pedalera; la copia previa está en {folder} y undo_last_write la restaura.", error.Message);
+            }
+            bool verified = PresetValidator.SameContent(expected, new PresetDocument(after), write.Catalog);
+            string status = verified ? WriteJournal.Applied : WriteJournal.Mismatch;
+            journal.Finish(folder, status, now(), after);
+            ConnectionLog.Write($"gateway {tool} {position}: {status} «{beforeName}» -> «{expected.Name}» journal {folder}", null);
+            if (!verified)
+                throw new GatewayRefusal($"Se escribió en {position} pero la lectura posterior no coincide con el preset enviado. Revisa la pedalera; la copia previa está en {folder} y undo_last_write la restaura.");
+            return new { slot, position, before = beforeName, after = expected.Name, verified, journal = folder };
+        }
     }
 
     // ---------- arguments ----------
@@ -286,6 +363,16 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
 
     static string? OptionalString(JsonElement arguments, string name) =>
         arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()) ? v.GetString() : null;
+
+    /// <summary>The schemas say additionalProperties:false; an argument the tool does not know is refused, not ignored.</summary>
+    static void RequireKnownArguments(string tool, JsonElement arguments)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object) return;
+        var known = Definitions.First(d => d.Name == tool).InputSchema["properties"]!.AsObject();
+        foreach (var argument in arguments.EnumerateObject())
+            if (!known.ContainsKey(argument.Name))
+                throw new GatewayRefusal($"Argumento desconocido «{argument.Name}» para {tool}; acepta: {(known.Count == 0 ? "ninguno" : string.Join(", ", known.Select(p => p.Key)))}." + NothingSent);
+    }
 
     static string RequiredString(JsonElement arguments, string name) =>
         OptionalString(arguments, name) ?? throw new GatewayRefusal($"Falta el argumento «{name}»." + NothingSent);

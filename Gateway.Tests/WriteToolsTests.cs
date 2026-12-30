@@ -35,7 +35,7 @@ public sealed class WriteToolsTests : IDisposable
         Assert.Equal(incoming, File.ReadAllBytes(Path.Combine(journal, WriteJournal.AfterFile)));
         Assert.StartsWith(h.Paths.Journal, journal);
         Assert.Equal(WriteJournal.Applied, (string?)Entry(journal)["Status"]);
-        Assert.Equal(["read 2", "write 2", "read 2"], h.Link.Bank.Calls);
+        Assert.Equal(["read 2", "read 2", "write 2", "read 2"], h.Link.Bank.Calls); // read, ask with the pedal closed, re-read, write, read back
         Assert.Contains($"gateway write_preset 01-C: {WriteJournal.Applied}", Log);
         Assert.False(h.Lock.IsHeld);
     }
@@ -136,7 +136,7 @@ public sealed class WriteToolsTests : IDisposable
         Assert.Equal(WriteJournal.Failed, (string?)Entry(journal)["Status"]);
         Assert.Contains(journal, result.Text);
         Assert.False(h.Lock.IsHeld); // released even when the write threw
-        Assert.Equal(1, h.Link.Closed);
+        Assert.Equal(2, h.Link.Closed); // the read session and the write session
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class WriteToolsTests : IDisposable
         Assert.Contains("Deshacer", request.Title + request.Message);
         Assert.Contains("«Nuevo» -> «Preset 2»", request.Message);
         Assert.Contains((string)undo["journal"]!, request.Message);
-        Assert.Equal(["read 2", "write 2", "read 2"], h.Link.Bank.Calls);
+        Assert.Equal(["read 2", "read 2", "write 2", "read 2"], h.Link.Bank.Calls); // read, ask with the pedal closed, re-read, write, read back
         Assert.Equal(WriteJournal.Applied, (string?)Entry((string)undo["journal"]!)["Status"]);
 
         var again = await h.Call("undo_last_write");

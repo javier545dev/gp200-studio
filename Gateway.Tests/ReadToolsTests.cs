@@ -87,6 +87,34 @@ public sealed class ReadToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task Read_slot_never_overwrites_an_existing_file()
+    {
+        string folder = Path.Combine(h.Folder, "out");
+        Directory.CreateDirectory(folder);
+        string taken = Path.Combine(folder, "01-C Preset 2.prst");
+        File.WriteAllText(taken, "mine");
+        File.WriteAllText(Path.Combine(folder, "01-C Preset 2-2.prst"), "mine too");
+        var read = Json(await h.Call("read_slot", new { slot = "01-C", folder }));
+        Assert.Equal(Path.Combine(folder, "01-C Preset 2-3.prst"), (string)read["path"]!);
+        Assert.Equal("mine", File.ReadAllText(taken));
+        Assert.Equal(h.Link.Bank.Slots[2], File.ReadAllBytes((string)read["path"]!));
+    }
+
+    [Fact]
+    public async Task Read_slot_refuses_a_folder_outside_the_users_home()
+    {
+        string outside = Path.Combine(Path.GetTempPath(), $"gp200-outside-{Guid.NewGuid():N}");
+        foreach (string folder in new[] { outside, Path.Combine(h.Folder, "..", Path.GetFileName(outside)) })
+        {
+            var result = await h.Call("read_slot", new { slot = 2, folder });
+            Assert.True(result.IsError);
+            Assert.Contains("carpeta personal", result.Text);
+        }
+        Assert.False(Directory.Exists(outside));
+        Assert.Equal(0, h.Link.Opened);
+    }
+
+    [Fact]
     public async Task Read_slot_without_a_folder_returns_base64()
     {
         var read = Json(await h.Call("read_slot", new { slot = 2 }));

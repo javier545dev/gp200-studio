@@ -31,7 +31,7 @@ public sealed class ApprovalTests
     {
         string[]? seen = null;
         TimeSpan timeout = default;
-        var approver = new OsascriptApprover((args, wait) => { seen = args; timeout = wait; return Task.FromResult((0, "button returned:Aplicar, gave up:false")); });
+        var approver = new OsascriptApprover((args, wait, _) => { seen = args; timeout = wait; return Task.FromResult((0, "button returned:Aplicar, gave up:false")); });
         Assert.True(await approver.ApproveAsync(Request));
         Assert.Equal(OsascriptApprover.Arguments(Request), seen);
         Assert.True(timeout > TimeSpan.FromSeconds(OsascriptApprover.Seconds));
@@ -40,7 +40,7 @@ public sealed class ApprovalTests
     [Fact]
     public async Task A_runner_failure_or_timeout_is_a_no()
     {
-        var approver = new OsascriptApprover((_, _) => throw new TimeoutException());
+        var approver = new OsascriptApprover((_, _, _) => throw new TimeoutException());
         Assert.False(await approver.ApproveAsync(Request));
     }
 }

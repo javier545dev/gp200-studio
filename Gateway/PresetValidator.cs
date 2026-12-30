@@ -51,18 +51,33 @@ internal static class PresetValidator
             throw new GatewayRefusal("La pedalera responde como Custom pero la app usa el catálogo Stock: abre la app y reiníciala con el perfil Custom antes de escribir." + NothingSent);
     }
 
-    /// <summary>Readback check: same name and the same 11 effects (model, on/off, every parameter bit).</summary>
-    internal static bool SameContent(PresetDocument expected, PresetDocument actual)
+    /// <summary>
+    /// Readback check over every record of the preset (header, chain, 11 effects, EXP, quick, CTRL), with the editor's
+    /// own comparison (the functional one on the Custom catalog, as BankService does). Only what the pedal sets by
+    /// itself is ignored: the slot index in the header and chain records and the CTRL padding to eight assignments.
+    /// </summary>
+    internal static bool SameContent(PresetDocument expected, PresetDocument actual, Catalog catalog)
     {
-        if (expected.Name != actual.Name) return false;
-        for (int module = 0; module < PresetDocument.Modules.Length; module++)
+        try
         {
-            var a = expected.GetEffect(module);
-            var b = actual.GetEffect(module);
-            if (a.Enabled != b.Enabled || a.Code != b.Code) return false;
-            if (!a.Parameters.Select(BitConverter.SingleToInt32Bits).SequenceEqual(b.Parameters.Select(BitConverter.SingleToInt32Bits))) return false;
+            var left = Comparable(expected);
+            var right = Comparable(actual);
+            return catalog.IsMx42 ? PresetComparison.EquivalentFunctional(left, right, catalog) : PresetComparison.Equivalent(left, right);
         }
-        return true;
+        catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return false; }
+    }
+
+    static PresetDocument Comparable(PresetDocument document)
+    {
+        var records = document.SnapshotRecords().Where(r => r.Type is not (0 or 1)).Select(r => new WireRecord(r.Type, (byte[])r.Value.Clone())).ToList();
+        foreach (var record in records.Where(r => r.Type is 2 or 8 && r.Value.Length >= 2)) record.Value[0] = record.Value[1] = 0;
+        for (int index = records.Count(r => r.Type == 15); index < 8; index++)
+        {
+            byte[] blank = new byte[8];
+            blank[0] = (byte)index;
+            records.Add(new WireRecord(15, blank));
+        }
+        return PresetDocument.FromSnapshot([new WireRecord(0, new byte[4]), .. records], 0x200);
     }
 }
 
