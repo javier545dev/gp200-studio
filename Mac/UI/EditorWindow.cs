@@ -945,19 +945,22 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     Task ILibraryHost.SwitchToStockAsync() => SwitchToStockAsync();
     Task<string?> ILibraryHost.ChooseBackupAsync(IReadOnlyList<BackupChoice> choices) => LibraryDialogs.ChooseBackupAsync(this, choices);
 
-    /// <summary>Identity from this connection's detection and the state records (globals, EQ, footswitch) read now.</summary>
+    /// <summary>
+    /// Identity from this connection's detection, the state records (globals, EQ, footswitch) and the IR and SnapTone
+    /// catalogs read now, through the same catalog reads the IR and SnapTone areas use. Each read fails on its own.
+    /// </summary>
     async Task<DeviceBackupParts> ILibraryHost.ReadDevicePartsAsync()
     {
         byte[]? identity = Firmware.Detected?.Identity is { Length: > 0 } read ? read : null;
-        try
-        {
-            var settings = await DeviceSettings.ReadAsync();
-            return new(identity, settings.Records, null);
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            return new(identity, null, error.Message);
-        }
+        IReadOnlyList<WireRecord>? settings = null, ir = null, snapTone = null;
+        string? settingsError = null, irError = null, snapToneError = null;
+        try { settings = (await DeviceSettings.ReadAsync()).Records; }
+        catch (Exception error) when (error is not OutOfMemoryException) { settingsError = error.Message; }
+        try { ir = await DeviceMidi.ReadCatalogAsync(0x1009); }
+        catch (Exception error) when (error is not OutOfMemoryException) { irError = error.Message; }
+        try { snapTone = await DeviceMidi.ReadCatalogAsync(0x1012); }
+        catch (Exception error) when (error is not OutOfMemoryException) { snapToneError = error.Message; }
+        return new(identity, settings, settingsError, ir, irError, snapTone, snapToneError);
     }
 
     // ---------- presets on this Mac ----------
