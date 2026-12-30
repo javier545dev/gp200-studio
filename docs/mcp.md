@@ -7,7 +7,7 @@ edge case) is [`app/Gateway/README.md`](../app/Gateway/README.md).
 ## What it is
 
 An [MCP](https://modelcontextprotocol.io) server over stdio, built from this repository (`app/Gateway`). It exposes
-28 tools to the agent: read the pedal, change presets, Scenes, drums, IR/SnapTone, footswitches and global settings,
+29 tools to the agent: read the pedal, change presets, Scenes, drums, IR/SnapTone, footswitches and global settings,
 back everything up, and undo the last agent write.
 
 - It reuses GP200 Studio's own code (same connection and firmware detection, same bank write path, same full
@@ -96,7 +96,8 @@ Arguments a tool does not declare are refused.
 | `pedal_status` | Connected?, detected firmware (`Custom` or `Stock (Custom no detectado)`), its capabilities, catalog in use and the active slot. |
 | `list_slots` | Names of the 256 positions (`01-A` … `64-D`) and which are empty. |
 | `read_slot(slot, folder?)` | Reads one preset: saves it as `<pos> <name>.prst` in `folder` (never overwrites) or returns it as base64. |
-| `inventory` | IR (20) and SnapTone (10) slots: occupied, name, IR sum. The audio cannot be downloaded. |
+| `read_preset(slot)` | One preset, structured: name, author, chain order and routing (Dual Chain with its branches) and, per block, the model name (the detected firmware's catalog), on/off and every parameter by name with its value and range (or the selected option). A CAB that uses a user IR and an AMP that uses a NAM or SnapTone say which slot (and its name). On firmware with Scenes it adds the Scene summary: count, active Scene and what each Scene A-H changes from BASE. The Scene part is the same brief round trip as `read_scenes` (the pedal loads that slot and returns to the active preset with its unsaved edits) but saves no file. |
+| `inventory` | IR (20) and SnapTone (10) slots: occupied, name, IR sum; and, when the firmware reports NAM names (`NamNames`), the 32 NAM slots (occupied, name). The audio cannot be downloaded. |
 | `backup_full` | Full backup like the app's (256 presets, identity, global settings, footswitch, IR/SnapTone inventory, manifest) into `~/Documents/GP200 Respaldos/agente/<date>`. |
 | `read_scenes(slot)` | Reads a preset's Scene bank (BASE + A-H) and saves it as `.gpscene` in `~/Documents/GP200 Respaldos/agente/escenas/`. Needs Custom with Scenes. |
 | `read_drums` | Custom with Drum Live: drum tempo, active pattern and, with Drum Bank, the 100 stored patterns (saved as `.gpdrums` in `agente/ritmos/`). |
@@ -226,7 +227,9 @@ Ask the agent in plain language; these are the tool sequences behind it.
 **Check the pedal and read a preset**
 1. Close GP200 Studio's pedal connection (or quit the app).
 2. `pedal_status`, then `list_slots`.
-3. `read_slot` with `folder` to save the `.prst`, or `read_scenes` to save the Scene bank.
+3. `read_preset(slot)` to see its blocks, models, parameters, IR/NAM/SnapTone choices and Scene summary, `read_slot` with
+   `folder` to save the `.prst`, or `read_scenes` to save the Scene bank. `inventory` lists the IR, SnapTone and (with
+   `NamNames`) NAM slots those choices point to.
 
 **Write a preset**
 1. `backup_full`.

@@ -59,6 +59,8 @@ internal interface IPedalResources
     /// <summary>One IR record (import or delete) through the app's IR transport.</summary>
     Task SendIrAsync(WireRecord record);
     Task<IReadOnlyList<SnapToneSlot>> ReadSnapToneAsync();
+    /// <summary>The 32 installed NAM slots (occupied, name); NotSupportedException when the firmware does not report NAM names (S2 of gateway-presets-resources).</summary>
+    Task<IReadOnlyList<NamSlotName>> ReadNamAsync();
     /// <summary>Uploads a CLO (upstream SnapToneImportService confirms the catalog itself); its job folder goes under work.</summary>
     Task LoadSnapToneAsync(string clo, string work, int slot, string name);
 }
@@ -184,6 +186,7 @@ internal sealed class UsbPedalLink : IPedalLink
             finally { DeviceMidi.OperationGate.Release(); }
         }
         public async Task<IReadOnlyList<SnapToneSlot>> ReadSnapToneAsync() => SnapToneSlots.Catalog(await DeviceMidi.ReadCatalogAsync(0x1012));
+        public Task<IReadOnlyList<NamSlotName>> ReadNamAsync() => NamInventory.ReadAsync();
         public Task LoadSnapToneAsync(string clo, string work, int slot, string name) =>
             SnapToneImportService.LoadAsync(SnapToneLibrary.Archive(work, clo), slot, name);
     }

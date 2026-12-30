@@ -88,7 +88,8 @@ dotnet test Gateway.Tests
   restored at connect only for slots the list read confirms unchanged, dropped on change and after app writes (`PedalSlotsWritten`). Tests: `SceneScanTests`
   (its `[ModuleInitializer]` points `SceneBadgeFile.DefaultPath` at a temp folder for the whole test assembly).
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
-  `PedalLock` (shared with the gateway).
+  `PedalLock` (shared with the gateway), `NamInventory` (installed NAM names with the occupied flag, read like upstream
+  `ReadNamNames`; used by the gateway's `inventory` / `read_preset`).
 - `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
@@ -136,6 +137,7 @@ dotnet test Gateway.Tests
 | Tool | Pedal | Branch |
 |---|---|---|
 | `pedal_status`, `list_slots`, `read_slot(slot, folder?)`, `inventory`, `backup_full` | read | `feat/macos-port` |
+| `read_preset(slot)` (structured preset: blocks, models, parameters, CAB user IR / AMP NAM-SnapTone slot and name, Scene summary; `inventory` also lists the 32 NAM slots when the firmware reports `NamNames`) | read (Scene part = the `read_scenes` export round trip, no file saved; no approval) | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S1, S2) |
 | `write_preset(slot, prstPath)`, `undo_last_write` | write after approval | `feat/macos-port` |
 | `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | merged `d83bc37` (S8-S10) |
 | `create_scenes(slot)` | write after approval (first Scene bank, every Scene = BASE; undo removes it; agent-mode group `edit`) | `feat/gateway-create-scenes` (`odd/tasks/gateway-create-scenes.md` S2-S6) |
@@ -145,7 +147,7 @@ dotnet test Gateway.Tests
 | `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
 | `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
 | `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
-- 28 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
+- 29 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
   firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 120 s timeout = no write); pedal released
   while the user decides, slot re-read after approval (`posicion-cambiada`); journal in
@@ -180,7 +182,7 @@ dotnet test Gateway.Tests
 - **Native review blocked by reviewer model config**: review `review-8885cca2bb71ae34` (`.worktrees/t6`) is stuck;
   the reliability lens reviewer is pinned to unsupported `openai-codex/gpt-5.6-sol`. Needs the user (change the
   profile or abandon) (`visual-close.md`). Worker model lives in `~/.pi/agent/subagents.json`.
-- Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 28-tool list).
+- Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 29-tool list).
 - Require Apple code signature for agent grants when the signed .app is packaged (Hardened Runtime, team id via the
   audit token + SecCode, startup hooks disabled); unsigned/dev builds then fall back to the dialog
   (`odd/tasks/agent-gateway-t4-reverify.md` R1/R2, `agent-gateway.md` L18).

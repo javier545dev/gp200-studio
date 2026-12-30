@@ -30,7 +30,7 @@ Branch `feat/studio-ai-area` (stacked; gateway work).
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 S2 S6(docs for reads) | gentle-ai-worker (reads) | in progress | |
+| T1 | S1 S2 S6(docs for reads) | gentle-ai-worker (reads) | done | feat(gateway) read_preset |
 | T2 | S3 S4 S5 S6 | gentle-ai-worker (writes), after T1 | pending | |
 | T3 | S1-S5 | parent: verify, native review (writes), real-pedal reads then approved writes | pending | |
 
@@ -41,3 +41,34 @@ Branch `feat/studio-ai-area` (stacked; gateway work).
   assignment, NAM upload).
 - **L3** (user): "Todo eso si es posible crealo" (answer to the proposal: reads read_preset + NAM inventory first,
   then the missing writes).
+- **L4** (T1, 2026-12-30, worker): `read_preset { slot }` (S1) and the `nam` section of `inventory` (S2) implemented, read-only,
+  no approval. Files: `app/Gateway/GatewayTools.Presets.cs` (new), `GatewayTools.cs` (definition, dispatch, `nam` in
+  inventory), `PedalPort.cs` (`IPedalResources.ReadNamAsync`), `app/Studio/Device/NamInventory.cs` (new, real NAM reader),
+  `app/Gateway.Tests/ReadPresetTests.cs` (new, 35 tests), `Fakes.cs` (`FakeResources.Nam`), `McpServerTests.cs` (29 names);
+  docs: `app/Gateway/README.md`, `docs/mcp.md`, `app/AGENTS.md` (table, 29 tools).
+  - **RED**: `dotnet test Gateway.Tests --filter FullyQualifiedName~ReadPresetTests` before the tool existed:
+    exit 1, `Failed: 27, Passed: 8, Total: 35` (the 8 passes are the `NamInventory.Row` parser tests: that file was written
+    together with the fakes so they compiled, so no pre-implementation failure was observed for the parser; the tool-list
+    expectation in `McpServerTests` was updated with the implementation, not run red separately).
+  - **GREEN**: same filter exit 0, `Passed: 35`; `dotnet test Gateway.Tests` exit 0, 263 passed, 0 failed;
+    `dotnet test Studio.Tests` exit 0, 637 passed, 0 failed; `dotnet build Gateway -c Release` exit 0, 0 warnings, 0 errors.
+  - **Facts (IR / NAM / SnapTone are model codes, not parameter words)**: the block's `Effect.Code` selects them and the
+    15 parameter words are the model's own. CAB user IR n (0-19) = code `0x0a100000 + n`
+    (`app/Editor/Source/Model/Catalog.cs:85`, same code in the Stock and MX42 catalogs; the catalog name is the generic
+    "User IR" until `UpdateUserIrNames` renames it, which the app does on IR reads, the gateway does not). SnapTone n (0-9) =
+    `0x0f000000 + n`, 0-4 in AMP, 5-9 in DST (`Catalog.cs:73`, `UpdateMxName(slot.Index<5?3:2, ...)`); slot numbers are
+    n+1 as in `inventory`/`upload_snaptone`. NAM slot k (1-32) = code `0xea0b0000 | (k-1)` in the Custom catalog,
+    family 11 (`app/Editor/Source/Services/Mx42NamService.cs:109`, `Mx42Model.cs:79` identity, `Mx42Model.cs:291` `WireCode`;
+    ordinal 32 = NONE); the MX42 catalog names it from `Mx42NamLabels[ordinal]` (`Mx42Model.cs:268`).
+  - NAM names: upstream `Mx42Integration.ReadNamNames` (`app/Editor/Source/Transport/Mx42Integration.cs:90`; also run on connect,
+    `LiveEditing.cs:31`) asks service 3 op 0 per slot but folds "occupied" into the label (`NAM 05 · empty`), so a NAM
+    literally named "empty" would look empty. `NamInventory.Row` repeats the same validation and keeps the flag. Core internals
+    (`Mx42Integration`, `Mx42Capability`) are only visible to the `GP200 Studio` assembly, hence the wrapper in `Studio/Device`.
+    Gate: `DetectedFirmware.Has(FirmwareFlags.NamNames)`.
+  - **What read_preset does on the pedal**: bank read of the slot (as `read_slot`); on a Scene-capable pedal the same
+    transactional export as `read_scenes` (loads the slot briefly, returns to the active preset with its unsaved edits;
+    failure = refusal naming the active preset to check), but it saves no `.gpscene`; IR / SnapTone / NAM name catalogs are read
+    only when the preset uses one, and a failure there only nulls the name (with a `note`). A catalog that disagrees with the
+    detected firmware gives a `warning` instead of a refusal.
+  - Not done / for T3: real-pedal reads (nothing here opened MIDI). Other docs still saying 28 tools: root `README.md:133`,
+    `odd/tasks/docs-screenshots-mcp.md:14` (outside this task's edit surfaces).

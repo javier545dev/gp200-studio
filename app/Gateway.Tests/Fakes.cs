@@ -487,6 +487,15 @@ sealed class FakeResources : IPedalResources
         Calls.Add("read-snaptone");
         return Task.FromResult<IReadOnlyList<SnapToneSlot>>([.. SnapTone]);
     }
+    /// <summary>The 32 NAM slots (1-32): NAM 01 and NAM 05 occupied.</summary>
+    public List<NamSlotName> Nam { get; } = [.. Enumerable.Range(1, 32).Select(i => i is 1 or 5 ? new NamSlotName(i, true, i == 1 ? "Plexi Crunch" : "Fender Clean") : new NamSlotName(i, false, ""))];
+    public Exception? FailNam { get; set; }
+    public Task<IReadOnlyList<NamSlotName>> ReadNamAsync()
+    {
+        Calls.Add("read-nam");
+        if (FailNam is { } error) throw error;
+        return Task.FromResult<IReadOnlyList<NamSlotName>>([.. Nam]);
+    }
     /// <summary>The CLO file the upload read, and its bytes at that moment.</summary>
     public string? LoadedPath { get; private set; }
     public byte[]? LoadedClo { get; private set; }

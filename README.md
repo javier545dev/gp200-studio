@@ -130,7 +130,7 @@ GP-200 and write presets, Scenes, drums, IR/SnapTone, footswitches and settings 
 write** in a macOS dialog. Every write is journaled and read back, and `undo_last_write` restores the previous state.
 Build it with `cd app && dotnet build Gateway -c Release`, then register it in your client.
 
-- [`docs/mcp.md`](docs/mcp.md): user guide (build, register, the 28 tools, safety model, agent mode, workflows,
+- [`docs/mcp.md`](docs/mcp.md): user guide (build, register, the 29 tools, safety model, agent mode, workflows,
   troubleshooting).
 - [`app/Gateway/README.md`](app/Gateway/README.md): technical reference.
 
