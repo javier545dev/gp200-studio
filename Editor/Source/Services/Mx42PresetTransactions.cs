@@ -91,7 +91,33 @@ public sealed class Mx42PresetTransactions
         var bundle=Mx42PresetBundle.Create(before,snapshot);bundle.Validate();return bundle;
     }
     async Task<Mx42PresetBundle> Backup(int slot)
-    {var b=await Capture(slot);b.Save(Path.Combine(DirectoryPath,$"{++ordinal:0000}-{slot}-before.gpscene"));File.WriteAllBytes(Path.Combine(DirectoryPath,$"{ordinal:0000}-{slot}-stored-before.prst"),(await bank.ReadAsync(slot)).ToBytes());return b;}
+    {var b=await Capture(slot);var stored=await bank.ReadAsync(slot);b.Save(Path.Combine(DirectoryPath,$"{++ordinal:0000}-{slot}-before.gpscene"));File.WriteAllBytes(Path.Combine(DirectoryPath,$"{ordinal:0000}-{slot}-stored-before.prst"),stored.ToBytes());return WithStoredBase(b,stored);}
+    // Local hardware patch (not upstream): Capture selects the slot, so LIVE already holds the physical EXP position
+    // and clock tempo. Without a saved Scene BASE the bundle BASE is LIVE, so copy/move/swap/rename wrote and STOREd
+    // the pedal position (swap 04-B/04-C stored VOL Volume 0.787, journal 000031). Use the stored preset's values.
+    internal static Mx42PresetBundle WithStoredBase(Mx42PresetBundle bundle,PresetDocument stored)
+    {
+        var snapshot=bundle.Validate();var live=new PresetDocument(bundle.LivePreset);var corrected=WithStoredExp(live,stored);
+        if(corrected.Tempo==live.Tempo&&Mx42PresetBundle.SameWords(corrected,live))return bundle;
+        if(!Mx42PresetBundle.SameWords(corrected,live))snapshot=snapshot.WithLive(WithStoredExp(snapshot.ApplySceneWords(live,snapshot.LiveWords),stored),snapshot.Active);
+        var result=Mx42PresetBundle.Create(corrected,snapshot);result.Validate();return result;
+    }
+    // LIVE with the stored preset's EXP-controlled words and tempo (same effect only).
+    internal static PresetDocument WithStoredExp(PresetDocument live,PresetDocument stored)
+    {
+        if(live.Index!=stored.Index)throw new IOException("Active preset changed during backup. No write sent.");
+        var result=new PresetDocument(live.ToBytes());
+        foreach(var a in live.Expression.Where(a=>a.Module<11&&a.Parameter<15))
+        {
+            var effect=result.GetEffect(a.Module);var saved=stored.GetEffect(a.Module);
+            int word=live.AssignmentWord(a.Module,a.Parameter,CatalogRuntime.Current);
+            if(effect.Code!=saved.Code||BitConverter.SingleToUInt32Bits(effect.Parameters[word])==BitConverter.SingleToUInt32Bits(saved.Parameters[word]))continue;
+            effect.Parameters[word]=saved.Parameters[word];
+            result.SetEffect(a.Module,effect.Enabled,effect.Parameters);
+        }
+        if(result.Tempo!=stored.Tempo)result.SetPatchTempo(stored.Tempo);
+        return result;
+    }
     // A snapshot's LIVE section is a restore precondition. Physical EXP can
     // already have moved its targets away from the saved BASE after selection.
     internal static PresetDocument WithRuntimeExp(PresetDocument target,PresetDocument current)
