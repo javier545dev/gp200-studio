@@ -113,7 +113,7 @@ No encontramos issues públicas de «presets que no cargan» tras instalar el Cu
 ## 6. Guía para que salga bien a la primera
 
 ### Antes
-1. **Leer la versión real:** GLOBAL SETTINGS → About → Firmware Version; y la línea `Boot:` de la pantalla QC (BACK+SAVE al encender; foto de toda la pantalla). *Manual.*
+1. **Leer la versión real:** GLOBAL SETTINGS → About → Firmware Version. *Manual.* No se revisa la línea `Boot:` (decisión del usuario, 2026-12-29): en su lugar se trata cualquier cargador como Boot ≥ V0.0.5, así que solo se instalan BIN con la etiqueta de versión intacta (stock oficial o salida del generador de Goaltoday sin tocar). Si la barra empieza y se detiene sin error, ver el plan de recuperación.
 2. **Respaldo completo:** exportar todos los presets, IR, SnapTone/NAM y anotar los ajustes globales. *Automatizable en parte* en nuestra app por SysEx (lectura de presets y recursos), con un manifiesto local por tipo de dato, porque «There is no single full-backup message». El respaldo con el editor oficial sigue siendo la red de seguridad.
 3. **Entorno:** Mac (o Windows 10), cable USB de datos directo, sin hub sin alimentación, editor de Valeton y DAWs cerrados salvo el actualizador, fuente de alimentación estable. *Comprobación automatizable* (detectar el puerto USB MIDI y procesos que lo ocupan).
 4. **Descargar el stock 1.8.2 de Valeton** y verificar el tamaño (6 452 728 B) y el SHA-256 `c368618773097b07c556c951eb10792f9d57be929323366648eb6e083d0d23af` (1.8.0: 6 451 048 B, `7ea40d3e…a191f2`). *Automatizable* (el hash en `shasum -a 256`). Guardar este archivo: es el plan de vuelta atrás.
