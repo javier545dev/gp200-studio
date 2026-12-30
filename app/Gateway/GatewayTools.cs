@@ -100,6 +100,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             Schema(("slot", "slot", SlotHelp, true))),
         new("write_scene", "Cambia una escena (A-H) de un preset: valores de los parámetros que la escena guarda y bloques encendidos o apagados. Misma escritura protegida (diario con .gpscene, aprobación, relectura).",
             Schema(("slot", "slot", SlotHelp, true), ("scene", "string", "Letra de la escena: A … H.", true), ("changes", ChangesSchema(), "Cambios: {module, parameter, value} y/o {module, enabled}.", true))),
+        new("create_scenes", "Crea el banco de escenas de un preset que no tiene ninguna, como la primera captura de la app: las escenas A-H (8 en firmware Custom con Scenes Universal) empiezan como copia de BASE, sin cambiar el preset. Después write_scene puede editarlas. Misma escritura protegida (diario con .gpscene, aprobación en el diálogo de macOS, relectura del banco) y undo_last_write quita el banco. Se niega si el preset ya tiene escenas, si el firmware no las ofrece o si no caben en la memoria de escenas (380 bytes). Necesita firmware Custom con Scenes.",
+            Schema(("slot", "slot", SlotHelp, true))),
         new("live_set", "Aplica cambios de parámetros al preset activo SIN guardar (para escuchar): no pide aprobación porque nada queda guardado; se pierde al cambiar de preset. live_revert vuelve al estado leído.",
             Schema(("changes", ChangesSchema(), "Cambios: {module, parameter, value} y/o {module, enabled}.", true))),
         new("live_revert", "Devuelve el preset activo al estado leído antes del primer live_set. No guarda nada.", Schema()),
@@ -128,6 +130,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 "reorder_chain" => await ReorderChainAsync(arguments, cancel),
                 "read_scenes" => await ReadScenesAsync(arguments),
                 "write_scene" => await WriteSceneAsync(arguments, cancel),
+                "create_scenes" => await CreateScenesAsync(arguments, cancel),
                 "live_set" => await LiveSetAsync(arguments),
                 "live_revert" => await LiveRevertAsync(),
                 "read_drums" => await ReadDrumsAsync(),
@@ -326,7 +329,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// What a guarded write sends, decided with the slot just read: the preset to store, the changes for the dialog,
     /// the Scene bank to put back after the plain write (S10, same blocks) or a bank-only write (write_scene).
     /// </summary>
-    sealed record WritePlan(byte[] Incoming, IReadOnlyList<string> Lines, SceneBank? Keep = null, SceneBank? SceneOnly = null);
+    /// <param name="ExpectNoScenes">The write removes the preset's Scene bank (undo of create_scenes): the readback must find none.</param>
+    sealed record WritePlan(byte[] Incoming, IReadOnlyList<string> Lines, SceneBank? Keep = null, SceneBank? SceneOnly = null, bool ExpectNoScenes = false);
 
     static string Apply => $"«{OsascriptApprover.Apply}» escribe en la pedalera; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada.";
 
@@ -573,6 +577,39 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             null, cancel));
     }
 
+    /// <summary>
+    /// create_scenes (odd/tasks/gateway-create-scenes.md S2-S5): the first Scene bank of a preset that has none, every Scene a
+    /// copy of BASE (the app's first capture). A bank-only write through the Scene import, like write_scene.
+    /// </summary>
+    async Task<object> CreateScenesAsync(JsonElement arguments, CancellationToken cancel)
+    {
+        int slot = Slot(arguments);
+        int count = 0;
+        return await Locked(() => GuardedWriteAsync("create_scenes", WriteJournal.Write, slot, "create_scenes", null,
+            session =>
+            {
+                RequireFirmware(session);
+                if (session.Scenes is null || session.Detected.Scenes == 0) throw new GatewayRefusal(NoScenes + NothingSent);
+            },
+            (session, before, bank) =>
+            {
+                var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
+                if (bank is null) throw new GatewayRefusal(NoScenes + NothingSent);
+                if (bank.View.HasScenes)
+                    throw new GatewayRefusal($"El preset de {BankService.Position(slot)} ya tiene {bank.View.Count} escenas; para cambiarlas usa write_scene." + NothingSent);
+                PresetValidator.RequireModels(new PresetDocument(before), session.Catalog);
+                var first = scenes.CreateFirst(bank, before, session.Detected.Scenes);
+                if (first.Bytes > first.Limit)
+                    throw new GatewayRefusal($"Las escenas no caben en la memoria de escenas de la pedalera: se estiman {first.Bytes} bytes y el límite es {first.Limit}." + NothingSent);
+                count = first.Bank.View.Count;
+                string range = $"{SceneLetter(0)} … {SceneLetter(count - 1)}";
+                return new WritePlan(before, [$"Crear {count} escenas ({range}), cada una copia de BASE; el preset no cambia"], SceneOnly: first.Bank);
+            },
+            (position, before, after, folder) => new ApprovalRequest("GP-200 · Crear escenas del agente",
+                $"Un agente quiere crear las {count} escenas (A … {SceneLetter(count - 1)}) del preset «{before}» en la posición {position}, cada una como copia de BASE.\n\nCopia previa de la posición en:\n{folder}\n\n{Apply}"),
+            null, cancel));
+    }
+
     async Task<object> UndoAsync(CancellationToken cancel)
     {
         string folder = journal.LastUndoable() ?? throw new GatewayRefusal("No hay escrituras del agente para deshacer." + NothingSent);
@@ -589,6 +626,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         byte[]? savedScenes = File.Exists(scenesFile) ? await File.ReadAllBytesAsync(scenesFile) : null;
         string writtenScenesFile = Path.Combine(folder, WriteJournal.NewScenesFile);
         byte[]? writtenScenes = File.Exists(writtenScenesFile) ? await File.ReadAllBytesAsync(writtenScenesFile) : null;
+        bool removesBank = savedScenes is null && writtenScenes is not null;
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync("undo_last_write", WriteJournal.Undo, entry.Slot, folder, entry.Id,
@@ -600,8 +638,11 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     PresetValidator.RequireModels(document, session.Catalog);
                     if (savedScenes is not null && session.Scenes is null)
                         throw new GatewayRefusal("La escritura que se deshace guardó las escenas del preset, y la pedalera ya no ofrece el servicio de escenas para restaurarlas." + NothingSent);
+                    // S5: undoing create_scenes removes the bank, and that is verified by reading the bank back.
+                    if (removesBank && session.Scenes is null)
+                        throw new GatewayRefusal("La escritura que se deshace creó las escenas del preset, y la pedalera ya no ofrece el servicio de escenas para comprobar que se quitan." + NothingSent);
                 },
-                (session, before, bank) => new WritePlan(restore, [], savedScenes is null ? null : session.Scenes!.Parse(savedScenes)),
+                (session, before, bank) => new WritePlan(restore, [], savedScenes is null ? null : session.Scenes!.Parse(savedScenes), ExpectNoScenes: removesBank),
                 (position, before, after, undoFolder) => new ApprovalRequest("GP-200 · Deshacer escritura del agente",
                     $"Deshacer la escritura del agente en la posición {position}: «{before}» -> «{after}».\n\nCopia previa de la posición en:\n{undoFolder}\n\n«{OsascriptApprover.Apply}» restaura; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada."),
                 (session, current, currentBank) =>
@@ -686,7 +727,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         var request = ask(position, beforeName, expected.Name, folder);
         var extra = new List<string>();
         if (writing.Lines.Count > 0) extra.Add("Cambios:\n" + string.Join("\n", writing.Lines.Select(line => "• " + line)));
-        if (writing.Keep is { } keeping && writing.SceneOnly is null)
+        if (writing.ExpectNoScenes)
+            extra.Add("Escenas: el preset vuelve a no tener escenas (se quita el banco que creó el agente" + (hadScenes ? $"; copia en {WriteJournal.BeforeScenesFile})." : ")."));
+        else if (writing.Keep is { } keeping && writing.SceneOnly is null)
             extra.Add($"Escenas: se conservan las {keeping.View.Count} escenas del preset (copia en {WriteJournal.BeforeScenesFile})." +
                 (keeping.View.Active is >= 0 and < 8 ? $" Después la pedalera vuelve a BASE (la escena activa era {SceneLetter(keeping.View.Active)})." : ""));
         else if (scenesUnknown && writing.SceneOnly is null)
@@ -806,6 +849,21 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 }
                 after = await ReadBack();
                 if (!PresetValidator.SameContent(expected, new PresetDocument(after), write.Catalog)) throw Mismatch(after);
+            }
+            if (writing.ExpectNoScenes)
+            {
+                SceneBank left;
+                try { left = await write.Scenes!.ReadAsync(slot); }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    journal.Finish(folder, WriteJournal.Unverified, now(), after, error.Message);
+                    throw new GatewayRefusal($"Se restauró {position} pero no se pudo comprobar que se quitaron sus escenas ({error.Message}). Revisa la pedalera; la copia previa está en {folder}.");
+                }
+                if (left.View.HasScenes)
+                {
+                    journal.Finish(folder, WriteJournal.Mismatch, now(), after);
+                    throw new GatewayRefusal($"Se restauró el preset de {position}, pero {position} sigue teniendo {left.View.Count} escenas: no se quitaron. Revisa la pedalera; la copia previa está en {folder}.");
+                }
             }
             if (expectedScenes is not null)
             {

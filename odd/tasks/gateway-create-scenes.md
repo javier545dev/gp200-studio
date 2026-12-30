@@ -1,0 +1,48 @@
+# Gateway: create a scene bank on a preset that has none
+
+New MCP gateway tool so an agent can create the first scene bank of a preset (today `write_scene` refuses:
+"El preset de X no tiene escenas; créalas primero en la pedalera o en la app."). Branch `feat/gateway-create-scenes`.
+
+## Specs
+
+- **S1** User request (L1-L2): the agent must be able to create scenes itself ("pero no puedes crear escenas tu mismo?"
+  -> "agregalos"), through a new gateway tool, accepted proposal: "añadir una herramienta (por ejemplo `create_scenes`)
+  que cree el banco con los parámetros que guarda cada escena; incluir el respaldo y el diálogo de aprobación de macOS;
+  verificar releyendo y poder deshacer, igual que las demás escrituras; añadir pruebas con un pedal simulado."
+- **S2** Tool `create_scenes { slot }` (MCP name `create_scenes`, Spanish description like the other tools): on a preset
+  whose scene bank is empty, creates the bank the same way GP200 Studio does on its first capture (every scene A..H is
+  a copy of BASE, scene count from the detected firmware: 8 on Custom 0.8.4). After it, `write_scene` can edit A..H.
+- **S3** Same protected write as `write_scene`: firmware/scene capability check, journal with `.gpscene`, macOS approval
+  (rejection writes nothing), revalidation before writing, readback verification of the bank, `undo_last_write` support.
+- **S4** Refusals write nothing and end with the usual "nothing sent" text: preset that already has scenes (point to
+  `write_scene`), firmware without scenes, estimated scene memory over the 380-byte limit (same check as the app).
+- **S5** `undo_last_write` after `create_scenes` returns the preset to "no scenes" (bank removed), verified by readback.
+- **S6** Docs: `app/Gateway/README.md` tool table, `app/AGENTS.md` gateway table and tool count, MCP tool-list test.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S1-S6 | gentle-ai-worker, test-first in `app/Gateway` + `app/Gateway.Tests` | done | (this commit) |
+| T2 | S2-S5 | parent: verify (fake tests, build), native review, then real-pedal check on 01-A with user approval | in progress | |
+
+## Log
+
+- **L1** (user, 2026-12-30): "pero no puedes crear escenas tu mismo?"
+- **L2** (user, 2026-12-30): "agregalos" (answer to the proposal quoted in S1).
+- **L3** (evidence): `write_scene` on 01-A refused, nothing written; full backup
+  `~/Documents/GP200 Respaldos/agente/2026-12-30 13-41-34` (256 presets). `read_scenes 01-A`: 0 scenes, BASE present.
+- **L4** (explore map): app creation path = `SceneToolbar` right-click -> `SceneMailbox.UniversalCommand` (no scenes:
+  needs active slot == preset, mode 3, `HasBase`; `Seed().Capture(i)` copies BASE into all scenes and LIVE into the
+  captured one; rejects when `Sc10Capacity.WideSize` > 380) -> `Mx42SceneUsb.ApplyBank` (`Restore` services 2/7,
+  BEGIN/chunks/COMMIT, readback `SameBank`). Gateway: `GatewayTools.WriteSceneAsync` (~l.513) + `GuardedWriteAsync`
+  (~l.660-860), `IPedalScenes` in `Gateway/PedalPort.cs:78`, fakes `Gateway.Tests/Fakes.cs` (`FakeScenes`), model
+  test `EditToolsTests.WriteSceneEditsOneSceneWithTheGuardedFlow` (~l.303), tool list `McpServerTests.cs:44`.
+  Risks: undo has no "no scenes before" branch; LIVE must equal stored (EXP1 -> VOL staging, 5570107); a plain preset
+  write drops the bank (`WithoutScenes`, handled with `Rebase`); `Seed/Capture/WithoutScenes` are `internal` in Editor.
+- **L5** (T1, worker): `create_scenes` in `GatewayTools.CreateScenesAsync`, `IPedalScenes.CreateFirst` (`UsbScenes`, 8 scenes
+  only; 4-scene firmware refused), `SceneBanks.FirstBank` (Rebase LIVE=BASE=stored, `Seed().Capture(0).AtBase()`,
+  `Sc10Capacity.WideSize` vs 380). Undo: plain preset write drops the bank; `WritePlan.ExpectNoScenes` rereads and fails
+  with Mismatch if scenes remain. Not in any AgentActions grant group: always asks. RED: 15 failing (11 CreateScenesTests,
+  3 SceneBanksTests.FirstBank*, McpServerTests tool list). GREEN (parent rerun): Gateway.Tests 221/221, Studio.Tests
+  503/503, Core.Tests 26/26, Gateway Release and Studio builds 0 errors. Real `UsbScenes` path untested until T2.

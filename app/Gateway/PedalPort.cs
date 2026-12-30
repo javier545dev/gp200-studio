@@ -74,6 +74,9 @@ internal interface IPedalSettings
 /// <summary>A Scene bank as the gateway handles it: the .gpscene file, the stored (BASE) preset it carries, and its view.</summary>
 internal sealed record SceneBank(byte[] File, byte[] Stored, SceneBankView View);
 
+/// <summary>The first bank of a preset without Scenes (S2): the bank, the scene-memory bytes it needs and the pedal's limit (S4).</summary>
+internal sealed record FirstScenes(SceneBank Bank, int Bytes, int Limit);
+
 /// <summary>The editor's Scene bank transactions (upstream Mx42PresetTransactions export/import) and bundle helpers.</summary>
 internal interface IPedalScenes
 {
@@ -82,6 +85,11 @@ internal interface IPedalScenes
     SceneBank Parse(byte[] file);
     /// <summary>The bank rebuilt around the preset the pedal stored (same blocks): Scenes kept, BASE = stored.</summary>
     SceneBank Rebase(SceneBank bank, byte[] stored);
+    /// <summary>
+    /// The bank the app builds on its first capture for a preset without Scenes (upstream Seed + Capture, LIVE = stored):
+    /// <paramref name="count"/> Scenes, each a copy of BASE (= <paramref name="stored"/>). Nothing is sent to the pedal.
+    /// </summary>
+    FirstScenes CreateFirst(SceneBank bank, byte[] stored, int count);
     /// <summary>One Scene (0 = A) with new owned values and block switches.</summary>
     SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches);
     /// <summary>Same persisted Scenes and BASE.</summary>
@@ -193,6 +201,13 @@ internal sealed class UsbPedalLink : IPedalLink
         public async Task<SceneBank> ReadAsync(int slot) => Wrap(await new Mx42PresetTransactions("gateway-scenes-read").ExportAsync(slot));
         public SceneBank Parse(byte[] file) => Wrap(SceneBanks.Parse(file));
         public SceneBank Rebase(SceneBank bank, byte[] stored) => Wrap(SceneBanks.Rebase(SceneBanks.Parse(bank.File), new PresetDocument(stored)));
+        public FirstScenes CreateFirst(SceneBank bank, byte[] stored, int count)
+        {
+            if (count != 8)
+                throw new GatewayRefusal($"Crear escenas necesita el firmware Custom con ocho escenas (Scenes Universal); este ofrece {count}. No se escribió nada.");
+            var (bundle, bytes, limit) = SceneBanks.FirstBank(SceneBanks.Parse(bank.File), new PresetDocument(stored));
+            return new(Wrap(bundle), bytes, limit);
+        }
         public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches) =>
             Wrap(SceneBanks.WithScene(SceneBanks.Parse(bank.File), scene, values, switches));
         public bool Same(SceneBank a, SceneBank b) => SceneBanks.SameBank(SceneBanks.Parse(a.File), SceneBanks.Parse(b.File));

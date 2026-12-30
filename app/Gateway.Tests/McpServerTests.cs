@@ -39,7 +39,7 @@ public sealed class McpServerTests : IDisposable
         var response = await Server.HandleAsync(Request(2, "tools/list"));
         var tools = response!["result"]!["tools"]!.AsArray();
         var names = tools.Select(t => (string)t!["name"]!).Order().ToArray();
-        Assert.Equal(["audition_drums", "backup_full", "build_drum_pattern", "drums_revert", "edit_preset", "inventory", "list_slots", "live_revert", "live_set", "move_preset", "pedal_status",
+        Assert.Equal(["audition_drums", "backup_full", "build_drum_pattern", "create_scenes", "drums_revert", "edit_preset", "inventory", "list_slots", "live_revert", "live_set", "move_preset", "pedal_status",
             "read_drums", "read_footswitch", "read_scenes", "read_settings", "read_slot", "rename_preset", "reorder_chain", "save_drum_pattern", "set_footswitch", "set_setting",
             "swap_presets", "undo_last_write", "upload_ir", "upload_snaptone", "write_preset", "write_scene"], names);
         foreach (var tool in tools)

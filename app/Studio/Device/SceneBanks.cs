@@ -73,6 +73,21 @@ internal static class SceneBanks
         return Mx42PresetBundle.Create(stored, Sealed(p));
     }
 
+    /// <summary>
+    /// The first Scene bank of a preset that has none (odd/tasks/gateway-create-scenes.md S2): what the app builds on its first
+    /// capture (SceneMailbox.UniversalCommand: Seed, then Capture), with LIVE = BASE = the stored preset so every Scene A-H is
+    /// a copy of BASE (LIVE must equal the stored preset: EXP1 -> VOL staging, 5570107). Also the SC10 bytes the bank needs
+    /// and the pedal's limit. The bundle is what the upstream import writes; nothing here talks to the pedal.
+    /// </summary>
+    internal static (Mx42PresetBundle Bundle, int Bytes, int Limit) FirstBank(Mx42PresetBundle bundle, PresetDocument stored)
+    {
+        var rebased = new Mx42SceneSnapshot(Rebase(bundle, stored).Snapshot);
+        // Seed refuses anything but a legacy bank without Scenes and with BASE; Capture(0) widens it to eight Scenes (LIVE = BASE
+        // is copied into A) and AtBase puts it where the import leaves it: BASE recalled, no Scene active.
+        var first = rebased.Seed().Capture(0);
+        return (Mx42PresetBundle.Create(stored, first.AtBase()), Sc10Capacity.WideSize(first), SceneLayout.Sc10Capacity);
+    }
+
     /// <summary>One Scene (0 = A … 7 = H) with new owned words and block switches; BASE and LIVE stay as they are.</summary>
     internal static Mx42PresetBundle WithScene(Mx42PresetBundle bundle, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches)
     {

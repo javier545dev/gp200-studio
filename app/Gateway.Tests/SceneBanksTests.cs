@@ -91,4 +91,66 @@ public class SceneBanksTests
         Assert.Equal(30f, BitConverter.UInt32BitsToSingle(BinaryPrimitives.ReadUInt32LittleEndian(rebased.Snapshot.AsSpan(Live + 60 * Dly + 4 * Mix))));
         Assert.NotEqual(0u, BinaryPrimitives.ReadUInt32LittleEndian(rebased.Snapshot.AsSpan(Base + Bypass)) & (1u << Dly));
     }
+
+    /// <summary>The snapshot a preset without Scenes reports: four empty Scene slots, BASE present, ownership masks set.</summary>
+    static (Mx42PresetBundle Bundle, byte[] Preset) NoScenes(float live = 20)
+    {
+        byte[] preset = Presets.Named("Escenas");
+        var p = new byte[4144];
+        Put(p, 0, 0x3153424d); Put(p, 4, 1); Put(p, 8, 4144); Put(p, 16, Slot); Put(p, 20, 3); Put(p, 24, 0); Put(p, 28, 255); Put(p, 32, 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(64), Slot);
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(138 + 2 * Dly), 1 << Mix);
+        new PresetDocument(preset).Chain.CopyTo(p, Order);
+        PutFloat(p, Base + 60 * Dly + 4 * Mix, 20);
+        PutFloat(p, Live + 60 * Dly + 4 * Mix, live);
+        Put(p, 36, Crc(p));
+        return (new Mx42PresetBundle("gp200-mx42-scene-preset/v1", preset, preset, p, ""), preset);
+    }
+
+    [Fact]
+    public void FirstBankCopiesTheStoredPresetIntoEveryOneOfTheEightScenes()
+    {
+        var (bundle, preset) = NoScenes();
+
+        var (first, bytes, limit) = SceneBanks.FirstBank(bundle, new PresetDocument(preset));
+
+        var view = SceneBanks.View(SceneBanks.Parse(SceneBanks.File(first)));
+        Assert.True(view.HasScenes);
+        Assert.Equal(8, view.Count);
+        Assert.Equal(255, view.Active);
+        Assert.True(view.Owns(Dly, Mix));
+        Assert.False(view.Owns(Dly, 1));
+        for (int scene = 0; scene < 8; scene++)
+            for (int module = 0; module < 11; module++)
+            {
+                Assert.Equal(view.Base![module].Enabled, view.Scenes[scene][module].Enabled);
+                Assert.Equal(view.Base[module].Values, view.Scenes[scene][module].Values);
+            }
+        Assert.Equal(20f, view.Scenes[7][Dly].Values[Mix]);
+        Assert.Equal(6800, first.Snapshot.Length);
+        Assert.Equal(preset, first.BasePreset);
+        Assert.Equal(preset, first.LivePreset);
+        Assert.Equal(380, limit);
+        Assert.InRange(bytes, 1, limit);
+    }
+
+    [Fact]
+    public void FirstBankIgnoresAnExpPositionInLive()
+    {
+        // The pedal reports LIVE with the physical EXP position (EXP1 -> VOL, 5570107); Scenes must carry the stored value.
+        var (bundle, preset) = NoScenes(live: 55);
+
+        var (first, _, _) = SceneBanks.FirstBank(bundle, new PresetDocument(preset));
+
+        var view = SceneBanks.View(first);
+        Assert.All(view.Scenes, scene => Assert.Equal(20f, scene[Dly].Values[Mix]));
+        Assert.Equal(20f, view.Base![Dly].Values[Mix]);
+    }
+
+    [Fact]
+    public void FirstBankRefusesABankThatAlreadyHasScenes()
+    {
+        var (bundle, preset) = Bank();
+        Assert.Throws<IOException>(() => SceneBanks.FirstBank(bundle, new PresetDocument(preset)));
+    }
 }

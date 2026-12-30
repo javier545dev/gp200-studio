@@ -142,6 +142,8 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public Func<SceneBankView, SceneBankView>? StoreDifferent { get; set; }
     /// <summary>Registers a bank for <paramref name="slot"/> with this view (the human edited the Scenes on the pedal).</summary>
     public SceneBank Replace(int slot, SceneBankView view) => Banks[slot] = Register(link.Bank.Slots[slot], view);
+    /// <summary>The words each block's Scenes own, as the pedal reports them for a preset without Scenes.</summary>
+    public ushort[] EmptyOwned { get; set; } = new ushort[11];
     /// <summary>Runs on every bank read with the read count.</summary>
     public Action<int>? OnRead { get; set; }
     readonly Dictionary<string, SceneBank> files = [];
@@ -174,7 +176,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         Calls.Add($"read {slot}");
         OnRead?.Invoke(++reads);
         if (FailRead is { } failure) throw failure;
-        return Task.FromResult(Banks.TryGetValue(slot, out var bank) ? bank : Register(link.Bank.Slots[slot], new SceneBankView(false, false, 255, new ushort[11], null, [])));
+        return Task.FromResult(Banks.TryGetValue(slot, out var bank) ? bank : Register(link.Bank.Slots[slot], new SceneBankView(false, true, 255, EmptyOwned, State(link.Bank.Slots[slot]), [])));
     }
 
     public SceneBank Parse(byte[] file) => files[System.Text.Encoding.UTF8.GetString(file)];
@@ -194,6 +196,16 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     }
 
     public bool Same(SceneBank a, SceneBank b) => a.File.AsSpan().SequenceEqual(b.File);
+
+    /// <summary>The scene-memory bytes the first bank of a preset needs (the app's SC10 estimate; the pedal's limit is 380).</summary>
+    public int FirstBankBytes { get; set; } = 120;
+
+    public FirstScenes CreateFirst(SceneBank bank, byte[] stored, int count)
+    {
+        Calls.Add($"create {count}");
+        var view = new SceneBankView(true, true, 255, bank.View.Owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]);
+        return new(Register(stored, view), FirstBankBytes, 380);
+    }
 
     public Task WriteAsync(int slot, SceneBank bank)
     {
