@@ -1,6 +1,7 @@
 // Our own (odd/tasks/usb-fixes.md S5): what a full backup saves next to the 256 .prst files. Nothing is decoded or
 // invented: the records are written as the connected firmware answered them, and a part that could not be read is
-// listed in the manifest with its reason.
+// listed in the manifest with its reason. The IR and SnapTone inventory (slot, occupied, name, IR sum) is saved too:
+// the pedal cannot send the audio back, so it records what was in each slot, not the sound.
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -12,6 +13,10 @@ internal static class FullBackup
     internal const string SettingsFile = "ajustes-globales.json";
     internal const string FootswitchFile = "footswitch.json";
     internal const string ManifestFile = "manifest.json";
+    internal const string IrInventoryFile = "inventario-ir.json";
+    internal const string SnapToneInventoryFile = "inventario-snaptone.json";
+    internal const string InventoryNote = "El pedal no permite descargar el audio de los IR ni de SnapTone; guarda tus archivos originales. Este inventario sirve para saber qué había en cada ranura.";
+    const int IrSlotCount = 20, SnapToneSlotCount = 10;
     /// <summary>Footswitch templates in the state reply (DeviceSettings.Footswitch reads them).</summary>
     const ushort FootswitchRecord = 0x100e;
 
@@ -52,6 +57,29 @@ internal static class FullBackup
             missing[SettingsFile] = reason;
             missing[FootswitchFile] = reason;
         }
+
+        // IR and SnapTone: the pedal only reports slot, state, name (and the IR sum); the audio cannot be downloaded.
+        string Unread(string? error) => error ?? parts.SettingsError ?? "Sin respuesta de la pedalera.";
+        async Task Inventory<TSlot>(string file, IReadOnlyList<WireRecord>? records, string? error, string emptyReason,
+            Func<IEnumerable<WireRecord>, IReadOnlyList<TSlot>> parse, Func<TSlot, int> index, int count, Func<int, TSlot?, object> row) where TSlot : class
+        {
+            if (records is null) { missing[file] = Unread(error); return; }
+            if (records.Count == 0) { missing[file] = emptyReason; return; }
+            IReadOnlyList<TSlot> slots;
+            try { slots = parse(records); }
+            catch (Exception bad) when (bad is InvalidDataException or ArgumentException) { missing[file] = bad.Message; return; }
+            var byIndex = slots.ToDictionary(index);
+            await Write(file, new { note = MacText.T(InventoryNote), slots = Enumerable.Range(0, count).Select(i => row(i, byIndex.GetValueOrDefault(i))).ToList() });
+        }
+
+        await Inventory<IrSlot>(IrInventoryFile, parts.IrCatalog, parts.IrError, "El firmware conectado no devolvió el catálogo IR.", IrService.Catalog, s => s.Index, IrSlotCount,
+            (i, s) => s is null
+                ? (object)new { slot = i + 1, reported = false }
+                : new { slot = i + 1, reported = true, occupied = IrInventory.Occupied(s), state = (int)s.State, name = s.Name, sum = s.Checksum, sumHex = $"0x{s.Checksum:x8}" });
+        await Inventory<SnapToneSlot>(SnapToneInventoryFile, parts.SnapToneCatalog, parts.SnapToneError, "El firmware conectado no devolvió el catálogo SnapTone.", SnapToneSlots.Catalog, s => s.Index, SnapToneSlotCount,
+            (i, s) => s is null
+                ? (object)new { slot = i + 1, reported = false }
+                : new { slot = i + 1, reported = true, occupied = s.State == 0, state = (int)s.State, name = s.Name });
 
         var presets = Directory.GetFiles(folder, "*.prst").Order().Select(path => new Part(Path.GetFileName(path), (int)new FileInfo(path).Length, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))))).ToList();
         var manifest = new

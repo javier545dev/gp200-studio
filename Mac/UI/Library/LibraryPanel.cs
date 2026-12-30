@@ -41,9 +41,13 @@ internal interface IPedalBank
 
 /// <summary>
 /// What a full backup saves besides the 256 presets (usb-fixes S5): the identity bytes and the state records read on
-/// the connected firmware (globals, EQ, footswitch templates), or why they could not be read.
+/// the connected firmware (globals, EQ, footswitch templates), and the IR (0x1009) and SnapTone (0x1012) catalog records,
+/// or why each could not be read.
 /// </summary>
-internal sealed record DeviceBackupParts(byte[]? Identity, IReadOnlyList<WireRecord>? Settings, string? SettingsError);
+internal sealed record DeviceBackupParts(
+    byte[]? Identity, IReadOnlyList<WireRecord>? Settings, string? SettingsError,
+    IReadOnlyList<WireRecord>? IrCatalog = null, string? IrError = null,
+    IReadOnlyList<WireRecord>? SnapToneCatalog = null, string? SnapToneError = null);
 
 /// <summary>One complete backup folder offered by "Restaurar" (usb-fixes S6).</summary>
 internal sealed record BackupChoice(string Folder, DateTime When, bool BeforeFirmware)
