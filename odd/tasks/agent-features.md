@@ -23,15 +23,29 @@ approval or agent-mode grant, readback, undo).
   warnings when later entries touched the same slot) and a diff between two full backups (presets, IR/SnapTone,
   settings, footswitch).
 
+- **S5 Song analysis with the audio model** (user: "tus sugerencias estan buenas pero usando un modelo para audio no es
+  necesario instalaciones adicionales porque ya lo usan"): the audio-capable model already used by the generator
+  (Gemini with an audio file or YouTube URL; no Demucs or other local install) listens to the song and returns a
+  structured analysis focused on the GUITAR, not the mix: tempo (BPM) and key; sections with start/end times
+  (intro, verse, chorus, solo...); per section the guitar's gain amount, EQ tendency, and effects detected with
+  values (delay time in ms and note value, feedback, mix; reverb type and decay; modulation type and rate;
+  stereo width); and a confidence per item. The local measurement (audio.mjs / AudioAnalysis.cs) stays as a
+  cross-check. Delay times and drum tempo are computed from the detected BPM. The analysis is validated against a
+  JSON schema (same contract style as fixtures/ai) and exposed as a gateway MCP tool `analyze_song(source, sections?)`
+  so an agent maps it to pedal parameters, scenes (one per section) and a drum pattern; using it needs the model's API
+  key at call time (never stored or printed).
+
 ## Tasks
 
 - T1 S4 (history) — smallest, uses the journal that already exists.
 - T2 S2 (setlists + rehearsal).
 - T3 S1 (song builder) — depends on scenes/drums tools.
 - T4 S3 (USB listening) — needs CoreAudio capture; verify on hardware.
+- T5 S5 (song analysis) — JS + C# contract, then the gateway tool.
 
 ## Log
 
 - **L1** (user, 2026-12-30): "perfecto, que mas sugieres que le agreguemos para mejorarla? aprovechando todo lo que podemos hacer?"
 - **L2** (user choice): "Arma la canción de punta a punta, Setlists y modo ensayo, Escuchar por USB y nivelar volumen, Historial con deshacer por entrada"
 - **L3** (user, 2026-12-30): asked to expand the in-app AI integration; answer: "nada de eso es necesario teniendo el mcp" and no API key for now. Decision: AI capabilities come from the agent driving the gateway; the in-app AI panel and tools/suggest.mjs stay as they are (no new AI specs, real-API test not planned).
+- **L4** (user, 2026-12-30): "cuando hablaba de la integracion con AI era con respecto al analisis de una cancion enviada para sacar los parametros" / "usando un modelo para audio no es necesario instalaciones adicionales porque ya lo usan".
