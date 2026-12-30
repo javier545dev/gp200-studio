@@ -1,22 +1,25 @@
 // Our own (odd/tasks/agent-gateway.md S5): the app and the agent gateway never talk to the pedal at the same time (two
-// programs sharing it dropped the session). Whoever is connected holds a small lock file with its pid; a lock whose
-// pid is gone is ignored, so a crash never blocks the pedal.
+// programs sharing it dropped the session). Whoever is connected keeps pedal.lock open with FileShare.None, which .NET
+// maps to an exclusive flock(2) on macOS: taking it is atomic (no check-then-create race) and the kernel drops it when
+// the holder exits or crashes, so there is no stale-pid guessing. The lock file is never deleted. Who holds it (pid,
+// app/gateway) is written next to it in pedal.lock.owner, read only to explain a refusal.
 using System.Text.Json;
 
 namespace Gp200.Replica;
 
-/// <summary>Who holds the pedal. Pid 0: a lock file that could not be read yet (being written).</summary>
+/// <summary>Who holds the pedal. Pid 0: a holder that has not written its name yet.</summary>
 internal sealed record PedalLockHolder(int Pid, string Owner, DateTime Since);
 
-internal sealed class PedalLock(string path, Func<int, bool>? isAlive = null)
+internal sealed class PedalLock(string path) : IDisposable
 {
     internal const string App = "app", Gateway = "gateway";
     internal const string PathVariable = "GP200_PEDAL_LOCK";
     internal const string BusyByAgent = "Pedal en uso por un agente";
     internal const string BusyByOther = "Pedal en uso por otro programa";
-    /// <summary>An unreadable lock older than this is a leftover, not a write in progress.</summary>
-    static readonly TimeSpan UnreadableGrace = TimeSpan.FromSeconds(5);
     static string? overridePath;
+    readonly object gate = new();
+    FileStream? held;
+    string? heldBy;
 
     /// <summary>~/Library/Application Support/GP200 Replica/pedal.lock.</summary>
     internal static string UserPath => System.IO.Path.Combine(AppPaths.Root, "pedal.lock");
@@ -38,60 +41,98 @@ internal sealed class PedalLock(string path, Func<int, bool>? isAlive = null)
 
     internal static string BusyText(PedalLockHolder holder) => holder.Owner == Gateway ? BusyByAgent : BusyByOther;
 
-    /// <summary>Takes the pedal for <paramref name="owner"/>; false with the live holder when another process has it.</summary>
+    /// <summary>This instance holds the pedal now.</summary>
+    internal bool IsHeld { get { lock (gate) return held is not null; } }
+
+    internal string OwnerPath => path + ".owner";
+
+    /// <summary>Takes the pedal for <paramref name="owner"/>; false with the holder when another one has it.</summary>
     internal bool TryAcquire(string owner, out PedalLockHolder? holder)
     {
-        for (int attempt = 0; attempt < 3; attempt++)
+        lock (gate)
         {
-            holder = ForeignHolder();
-            if (holder is not null) return false;
-            try
+            holder = null;
+            if (held is not null)
             {
-                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-                if (File.Exists(path)) File.Delete(path); // stale, unreadable leftover or our own
-                using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                JsonSerializer.Serialize(stream, new PedalLockHolder(Pid, owner, DateTime.UtcNow));
+                if (heldBy != owner) WriteOwner(owner);
                 return true;
             }
-            catch (IOException) { /* another process created it between the check and the create: look again */ }
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            // A ForeignHolder probe from another program holds the lock for a moment: try again briefly.
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                    break;
+                }
+                catch (IOException) when (attempt < 2) { Thread.Sleep(15); }
+                catch (IOException)
+                {
+                    holder = ReadOwner();
+                    return false;
+                }
+            }
+            WriteOwner(owner);
+            return true;
         }
-        holder = ForeignHolder() ?? new PedalLockHolder(0, "", DateTime.UtcNow);
-        return false;
     }
 
-    /// <summary>The other live process holding the pedal, or null when it is free, stale or ours.</summary>
+    /// <summary>The other instance holding the pedal, or null when it is free or this instance holds it.</summary>
     internal PedalLockHolder? ForeignHolder()
     {
-        FileInfo file = new(path);
-        if (!file.Exists) return null;
-        PedalLockHolder? stored;
-        try { stored = JsonSerializer.Deserialize<PedalLockHolder>(File.ReadAllText(path)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { stored = null; }
-        if (stored is null || stored.Pid <= 0)
-            return DateTime.UtcNow - file.LastWriteTimeUtc < UnreadableGrace ? new PedalLockHolder(0, "", file.LastWriteTimeUtc) : null;
-        if (stored.Pid == Pid || !(isAlive ?? ProcessAlive)(stored.Pid)) return null;
-        return stored;
+        lock (gate)
+        {
+            if (held is not null) return null;
+            try
+            {
+                using var probe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                return null;
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
+            catch (IOException) { return ReadOwner(); }
+            catch (UnauthorizedAccessException) { return ReadOwner(); }
+        }
     }
 
-    /// <summary>Deletes the lock only when this process holds it.</summary>
+    /// <summary>Gives the pedal back when this instance holds it (closing the file drops the kernel lock).</summary>
     internal void Release()
     {
-        try
+        lock (gate)
         {
-            if (!File.Exists(path)) return;
-            var stored = JsonSerializer.Deserialize<PedalLockHolder>(File.ReadAllText(path));
-            if (stored?.Pid == Pid) File.Delete(path);
+            if (held is null) return;
+            try { File.Delete(OwnerPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            held.Dispose();
+            held = null;
+            heldBy = null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
     }
 
-    static bool ProcessAlive(int pid)
+    public void Dispose() => Release();
+
+    void WriteOwner(string owner)
+    {
+        var info = JsonSerializer.SerializeToUtf8Bytes(new PedalLockHolder(Pid, owner, DateTime.UtcNow));
+        try
+        {
+            string temporary = OwnerPath + $".{Pid}.tmp";
+            File.WriteAllBytes(temporary, info);
+            File.Move(temporary, OwnerPath, true);
+            held!.SetLength(0);
+            held.Write(info);
+            held.Flush();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the name only explains refusals */ }
+        heldBy = owner;
+    }
+
+    PedalLockHolder ReadOwner()
     {
         try
         {
-            using var process = System.Diagnostics.Process.GetProcessById(pid);
-            return !process.HasExited;
+            if (JsonSerializer.Deserialize<PedalLockHolder>(File.ReadAllText(OwnerPath)) is { Owner: not null } stored) return stored;
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+        return new PedalLockHolder(0, "", DateTime.UtcNow);
     }
 }

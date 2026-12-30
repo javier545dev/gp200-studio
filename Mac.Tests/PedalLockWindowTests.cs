@@ -10,8 +10,10 @@ public sealed class PedalLockWindowTests : IDisposable
     readonly string original = UiText.Language;
     readonly string folder = Path.Combine(Path.GetTempPath(), $"gp200-lockwin-{Guid.NewGuid():N}");
     public PedalLockWindowTests() => MacText.SetLanguage("es", persist: false);
+    PedalLock? agent;
     public void Dispose()
     {
+        agent?.Dispose();
         UiText.Language = original;
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
     }
@@ -21,11 +23,11 @@ public sealed class PedalLockWindowTests : IDisposable
 
     EditorWindow HeldByAgent(out string lockBefore)
     {
-        var agent = new PedalLock(LockPath, _ => true) { Pid = AgentPid };
+        agent = new PedalLock(LockPath) { Pid = AgentPid };
         Assert.True(agent.TryAcquire(PedalLock.Gateway, out _));
-        lockBefore = File.ReadAllText(LockPath);
+        lockBefore = File.ReadAllText(agent.OwnerPath);
         var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
-        window.PedalLock = new PedalLock(LockPath, pid => pid == AgentPid);
+        window.PedalLock = new PedalLock(LockPath);
         window.Show();
         return window;
     }
@@ -37,7 +39,7 @@ public sealed class PedalLockWindowTests : IDisposable
         await window.ConnectForTestAsync(automatic: false);
         Assert.Equal("Pedal en uso por un agente", window.StatusText);
         Assert.False(window.IsLive);
-        Assert.Equal(before, File.ReadAllText(LockPath));
+        Assert.Equal(before, File.ReadAllText(agent!.OwnerPath));
     }
 
     [AvaloniaFact]
@@ -47,7 +49,7 @@ public sealed class PedalLockWindowTests : IDisposable
         await window.AutoConnectForTestAsync();
         Assert.Equal("Pedal en uso por un agente", window.StatusText);
         Assert.False(window.IsLive);
-        Assert.Equal(before, File.ReadAllText(LockPath));
+        Assert.Equal(before, File.ReadAllText(agent!.OwnerPath));
     }
 
     [AvaloniaFact]
@@ -55,12 +57,14 @@ public sealed class PedalLockWindowTests : IDisposable
     {
         var window = HeldByAgent(out string before);
         window.ReleasePedalLockForTest();
-        Assert.Equal(before, File.ReadAllText(LockPath));
+        Assert.Equal(before, File.ReadAllText(agent!.OwnerPath));
 
-        var own = new PedalLock(LockPath, _ => false) { Pid = Environment.ProcessId };
-        Assert.True(own.TryAcquire(PedalLock.App, out _)); // the agent pid is dead now: stale lock replaced
-        window.PedalLock = new PedalLock(LockPath, _ => true);
+        Assert.True(agent!.IsHeld);
+
+        agent.Release(); // the agent is done (or its process ended)
+        Assert.True(window.PedalLock.TryAcquire(PedalLock.App, out _));
         window.ReleasePedalLockForTest();
-        Assert.False(File.Exists(LockPath));
+        Assert.False(window.PedalLock.IsHeld);
+        Assert.Null(new PedalLock(LockPath).ForeignHolder());
     }
 }

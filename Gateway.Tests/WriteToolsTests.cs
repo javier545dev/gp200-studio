@@ -37,7 +37,7 @@ public sealed class WriteToolsTests : IDisposable
         Assert.Equal(WriteJournal.Applied, (string?)Entry(journal)["Status"]);
         Assert.Equal(["read 2", "write 2", "read 2"], h.Link.Bank.Calls);
         Assert.Contains($"gateway write_preset 01-C: {WriteJournal.Applied}", Log);
-        Assert.False(File.Exists(h.Lock.Path));
+        Assert.False(h.Lock.IsHeld);
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class WriteToolsTests : IDisposable
         string journal = Assert.Single(Directory.GetDirectories(h.Paths.Journal));
         Assert.Equal(WriteJournal.Failed, (string?)Entry(journal)["Status"]);
         Assert.Contains(journal, result.Text);
-        Assert.False(File.Exists(h.Lock.Path)); // released even when the write threw
+        Assert.False(h.Lock.IsHeld); // released even when the write threw
         Assert.Equal(1, h.Link.Closed);
     }
 
@@ -154,13 +154,14 @@ public sealed class WriteToolsTests : IDisposable
     public async Task While_the_app_is_connected_the_write_is_refused_and_the_pedal_untouched()
     {
         h.AppHoldsThePedal();
-        string lockBefore = File.ReadAllText(h.Lock.Path);
+        string lockBefore = File.ReadAllText(h.Lock.OwnerPath);
         var result = await h.Call("write_preset", new { slot = 2, prstPath = h.File("n.prst", Presets.Named("Nuevo")) });
         Assert.True(result.IsError);
         Assert.Contains("La app GP200 está conectada", result.Text);
         Assert.Equal(0, h.Link.Opened);
         Assert.Empty(h.Approver.Requests);
-        Assert.Equal(lockBefore, File.ReadAllText(h.Lock.Path));
+        Assert.Equal(lockBefore, File.ReadAllText(h.Lock.OwnerPath));
+        Assert.True(h.App!.IsHeld);
         Assert.Contains("gateway write_preset: refused", Log);
     }
 

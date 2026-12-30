@@ -28,7 +28,8 @@ public sealed class ReadToolsTests : IDisposable
         Assert.Equal("01-B", (string?)status["activeSlot"]!["position"]);
         Assert.Equal("Preset 1", (string?)status["activeSlot"]!["name"]);
         Assert.Equal(1, h.Link.Closed);
-        Assert.False(File.Exists(h.Lock.Path)); // released after the call
+        Assert.False(h.Lock.IsHeld); // released after the call
+        Assert.Null(new PedalLock(h.Lock.Path).ForeignHolder());
         Assert.Contains("\"Owner\":\"gateway\"", h.Link.LockDuringSession);
     }
 
@@ -51,7 +52,7 @@ public sealed class ReadToolsTests : IDisposable
         var status = Json(await h.Call("pedal_status"));
         Assert.False((bool)status["connected"]!);
         Assert.Equal(0, h.Link.Opened);
-        Assert.False(File.Exists(h.Lock.Path));
+        Assert.False(h.Lock.IsHeld);
     }
 
     [Fact]

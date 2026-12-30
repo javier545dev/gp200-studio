@@ -20,7 +20,8 @@ internal static class Program
         var protocol = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         Console.SetOut(Console.Error);
         var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
-        var tools = new GatewayTools(new UsbPedalLink(), new PedalLock(), new OsascriptApprover(), GatewayPaths.User, () => DateTime.Now);
+        using var pedalLock = new PedalLock();
+        var tools = new GatewayTools(new UsbPedalLink(), pedalLock, new OsascriptApprover(), GatewayPaths.User, () => DateTime.Now);
         ConnectionLog.Write($"gateway started (pid {Environment.ProcessId})", null);
         try
         {
@@ -35,7 +36,7 @@ internal static class Program
         }
         finally
         {
-            new PedalLock().Release();
+            pedalLock.Release();
             ConnectionLog.Write("gateway stopped", null);
         }
     }

@@ -105,15 +105,15 @@ sealed class FakeLink : IPedalLink
     public DeviceBackupParts Parts { get; set; } = new([1, 2, 3, 4], [new WireRecord(0x1007, [0, 2])], null, [], null, [], null);
     public int Opened { get; private set; }
     public int Closed { get; set; }
-    /// <summary>The lock file content seen while the session was open (S5: held during pedal work).</summary>
+    /// <summary>The lock owner seen while the session was open (S5: held during pedal work).</summary>
     public string? LockDuringSession { get; private set; }
-    public string? LockPath { get; set; }
+    public PedalLock? Lock { get; set; }
 
     public bool DeviceAvailable() => Available;
     public Task<IPedalSession> OpenAsync()
     {
         Opened++;
-        if (LockPath is not null && File.Exists(LockPath)) LockDuringSession = File.ReadAllText(LockPath);
+        if (Lock is { IsHeld: true } held) LockDuringSession = File.ReadAllText(held.OwnerPath);
         return Task.FromResult<IPedalSession>(new FakeSession(this));
     }
 }
@@ -143,8 +143,8 @@ sealed class Harness : IDisposable
     public Harness()
     {
         Directory.CreateDirectory(Folder);
-        Lock = new PedalLock(Path.Combine(Folder, "pedal.lock"), _ => true);
-        Link.LockPath = Lock.Path;
+        Lock = new PedalLock(Path.Combine(Folder, "pedal.lock"));
+        Link.Lock = Lock;
         Paths = new GatewayPaths(Path.Combine(Folder, "Respaldos"));
         Tools = new GatewayTools(Link, Lock, Approver, Paths, () => Now += TimeSpan.FromSeconds(1));
     }
@@ -156,12 +156,23 @@ sealed class Harness : IDisposable
         return path;
     }
 
+    /// <summary>Another program (the app) holding the pedal; released on dispose.</summary>
+    public PedalLock? App { get; private set; }
+
     /// <summary>Another live process (the app) holds the pedal.</summary>
-    public void AppHoldsThePedal() =>
-        Assert.True(new PedalLock(Lock.Path, _ => true) { Pid = 99999 }.TryAcquire(PedalLock.App, out _));
+    public void AppHoldsThePedal()
+    {
+        App = new PedalLock(Lock.Path) { Pid = 99999 };
+        Assert.True(App.TryAcquire(PedalLock.App, out _));
+    }
 
     public Task<ToolResult> Call(string tool, object? args = null) =>
         Tools.CallAsync(tool, System.Text.Json.JsonSerializer.SerializeToElement(args ?? new { }));
 
-    public void Dispose() { if (Directory.Exists(Folder)) Directory.Delete(Folder, true); }
+    public void Dispose()
+    {
+        App?.Dispose();
+        Lock.Dispose();
+        if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
+    }
 }

@@ -10,79 +10,123 @@ public sealed class PedalLockTests : IDisposable
     string LockPath => Path.Combine(folder, "pedal.lock");
     public void Dispose() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
-    PedalLock Lock(int pid, params int[] alive) => new(LockPath, p => alive.Contains(p)) { Pid = pid };
+    PedalLock Lock(int pid) => new(LockPath) { Pid = pid };
 
     [Fact]
     public void A_free_lock_is_taken_and_names_its_owner_and_pid()
     {
-        var mine = Lock(10, 10);
+        using var mine = Lock(10);
         Assert.True(mine.TryAcquire(PedalLock.Gateway, out var holder));
         Assert.Null(holder);
-        var stored = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(LockPath));
+        Assert.True(mine.IsHeld);
+        var stored = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(mine.OwnerPath));
         Assert.Equal(10, stored.GetProperty("Pid").GetInt32());
         Assert.Equal("gateway", stored.GetProperty("Owner").GetString());
     }
 
     [Fact]
-    public void A_live_foreign_holder_refuses_and_leaves_its_file_untouched()
+    public void A_foreign_holder_refuses_and_leaves_its_files_untouched()
     {
-        Assert.True(Lock(10, 10).TryAcquire(PedalLock.App, out _));
-        string before = File.ReadAllText(LockPath);
+        using var app = Lock(10);
+        Assert.True(app.TryAcquire(PedalLock.App, out _));
+        string before = File.ReadAllText(app.OwnerPath);
 
-        var other = Lock(20, 10, 20);
+        using var other = Lock(20);
         Assert.False(other.TryAcquire(PedalLock.Gateway, out var holder));
         Assert.Equal(10, holder!.Pid);
         Assert.Equal(PedalLock.App, holder.Owner);
-        Assert.Equal(before, File.ReadAllText(LockPath));
+        Assert.False(other.IsHeld);
+        Assert.Equal(before, File.ReadAllText(app.OwnerPath));
         Assert.Equal(10, other.ForeignHolder()!.Pid);
+        Assert.True(app.IsHeld);
     }
 
     [Fact]
-    public void A_lock_left_by_a_dead_pid_is_ignored_and_replaced()
+    public void Release_frees_only_a_lock_this_instance_holds_and_never_deletes_the_lock_file()
     {
-        Assert.True(Lock(10, 10).TryAcquire(PedalLock.App, out _));
-        var other = Lock(20, 20); // pid 10 is dead now
-        Assert.Null(other.ForeignHolder());
-        Assert.True(other.TryAcquire(PedalLock.Gateway, out var holder));
-        Assert.Null(holder);
-        Assert.Contains("\"Pid\":20", File.ReadAllText(LockPath));
-    }
-
-    [Fact]
-    public void Release_deletes_only_a_lock_this_process_holds()
-    {
-        Assert.True(Lock(10, 10, 20).TryAcquire(PedalLock.App, out _));
-        Lock(20, 10, 20).Release();
+        using var app = Lock(10);
+        using var other = Lock(20);
+        Assert.True(app.TryAcquire(PedalLock.App, out _));
+        other.Release();
+        Assert.False(other.TryAcquire(PedalLock.Gateway, out _));
+        app.Release();
         Assert.True(File.Exists(LockPath));
-        Lock(10, 10, 20).Release();
-        Assert.False(File.Exists(LockPath));
+        Assert.False(File.Exists(app.OwnerPath));
+        Assert.Null(other.ForeignHolder());
+        Assert.True(other.TryAcquire(PedalLock.Gateway, out _));
     }
 
     [Fact]
-    public void The_same_process_can_take_its_own_lock_again()
+    public void The_same_instance_can_take_its_own_lock_again()
     {
-        var mine = Lock(10, 10);
+        using var mine = Lock(10);
         Assert.True(mine.TryAcquire(PedalLock.App, out _));
         Assert.True(mine.TryAcquire(PedalLock.App, out _));
         Assert.Null(mine.ForeignHolder());
     }
 
     [Fact]
-    public void An_unreadable_recent_file_counts_as_busy_and_an_old_one_as_stale()
+    public void A_holder_without_a_readable_name_is_busy_and_a_garbage_file_without_holder_is_free()
     {
-        Directory.CreateDirectory(folder);
-        File.WriteAllText(LockPath, "{not json");
-        Assert.False(Lock(20, 20).TryAcquire(PedalLock.Gateway, out var holder));
-        Assert.Equal(0, holder!.Pid);
-        File.SetLastWriteTimeUtc(LockPath, DateTime.UtcNow.AddMinutes(-1));
-        Assert.True(Lock(20, 20).TryAcquire(PedalLock.Gateway, out _));
+        using var holder = Lock(10);
+        Assert.True(holder.TryAcquire(PedalLock.Gateway, out _));
+        File.WriteAllText(holder.OwnerPath, "{not json");
+        using var other = Lock(20);
+        Assert.False(other.TryAcquire(PedalLock.Gateway, out var seen));
+        Assert.Equal(0, seen!.Pid);
+        Assert.Equal(PedalLock.BusyByOther, PedalLock.BusyText(seen));
+        holder.Release();
+        File.WriteAllText(other.OwnerPath, "{not json");
+        Assert.True(other.TryAcquire(PedalLock.Gateway, out _));
     }
 
     [Fact]
-    public void Busy_text_names_the_agent_when_the_gateway_holds_the_pedal()
+    public void A_holder_keeps_the_pedal_until_it_releases_whatever_its_pid_looks_like()
     {
-        Assert.Equal("Pedal en uso por un agente", PedalLock.BusyText(new PedalLockHolder(5, PedalLock.Gateway, DateTime.UtcNow)));
-        Assert.Equal("Pedal en uso por otro programa", PedalLock.BusyText(new PedalLockHolder(5, PedalLock.App, DateTime.UtcNow)));
+        using var holder = Lock(10);
+        Assert.True(holder.TryAcquire(PedalLock.App, out _));
+        using var other = Lock(20); // a pid probe would call 10 dead
+        Assert.False(other.TryAcquire(PedalLock.Gateway, out var seen));
+        Assert.Equal(10, seen!.Pid);
+        Assert.Equal(PedalLock.App, seen.Owner);
+        holder.Release();
+        Assert.True(other.TryAcquire(PedalLock.Gateway, out _));
+    }
+
+    [Fact]
+    public void A_file_left_by_a_crashed_holder_is_free_even_when_its_pid_was_reused()
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(LockPath, JsonSerializer.Serialize(new PedalLockHolder(1, PedalLock.Gateway, DateTime.UtcNow)));
+        File.WriteAllText(LockPath + ".owner", JsonSerializer.Serialize(new PedalLockHolder(1, PedalLock.Gateway, DateTime.UtcNow)));
+        var mine = Lock(20); // pid 1 belongs to another live process now
+        Assert.Null(mine.ForeignHolder());
+        Assert.True(mine.TryAcquire(PedalLock.App, out var holder));
+        Assert.Null(holder);
+    }
+
+    [Fact]
+    public void Two_instances_racing_never_hold_the_pedal_at_the_same_time()
+    {
+        int inside = 0, both = 0, wins = 0;
+        using var start = new Barrier(4);
+        void Run(PedalLock mine, string owner)
+        {
+            start.SignalAndWait();
+            for (int i = 0; i < 5000; i++)
+            {
+                if (!mine.TryAcquire(owner, out _)) continue;
+                if (Interlocked.Increment(ref inside) > 1) Interlocked.Increment(ref both);
+                Interlocked.Increment(ref wins);
+                Thread.SpinWait(50);
+                Interlocked.Decrement(ref inside);
+                mine.Release();
+            }
+        }
+        Task.WaitAll([.. Enumerable.Range(1, 4).Select(n => Task.Factory.StartNew(
+            () => Run(Lock(n), n % 2 == 0 ? PedalLock.App : PedalLock.Gateway), TaskCreationOptions.LongRunning))]);
+        Assert.True(wins > 0);
+        Assert.Equal(0, both);
     }
 
     [Fact]
