@@ -52,13 +52,25 @@ approval or agent-mode grant, readback, undo).
   Example: `want: ["drums"]` returns the tempo and one drum-pattern proposal only. Omitting `want` returns all. The
   app panel offers the same filter as chips before analyzing.
 
+- **S8 One shared core for app, MCP and future AI front ends** (user: "deberia ser transversal tanto por mcp como por
+  el mismo app poder hacerlo" / "asi si a futuro queremos que la seccion con AI ahora incluya un composer o chat AI no
+  se rompe"): a UI-free operations core (C# library) holding every pedal operation once, as a registry of typed
+  operation descriptors (name, parameter schema, read/live/write kind, guard requirements, undo support) with the
+  validation, journal, readback and undo implemented there. Adapters only: the MCP gateway publishes the registry as
+  tools; the app calls the same operations from its UI (the user's click is the approval, with the app's existing
+  confirmations); a future in-app chat or composer is another adapter over the same registry (no new pedal code).
+  The app and agents share one journal/history (S4) and one undo. The AI provider key is stored once in the macOS
+  Keychain from the app's settings and read by app and gateway (never in files, logs or env exports). Parity: a
+  table "MCP tool <-> app action" in AGENTS.md and a test that fails when an operation lacks an adapter on either side
+  (explicit opt-outs listed).
+
 ## Tasks
 
-- T1 S4 (history) — smallest, uses the journal that already exists.
-- T2 S2 (setlists + rehearsal).
-- T3 S1 (song builder) — depends on scenes/drums tools.
-- T4 S3 (USB listening) — needs CoreAudio capture; verify on hardware.
-- T5 S5-S7 (song analysis, choose what to apply, ask only for what you need) — JS + C# contract, then the gateway tool.
+- T0 S8 shared operations core (registry, journal, undo) + gateway as adapter + Keychain key; then S4 history on it.
+- T5 S5-S7 song analysis with proposals, built on the core (app panel + MCP tools at once).
+- T2 S2 setlists + rehearsal, on the core.
+- T3 S1 song builder, on the core.
+- T4 S3 USB listening + level matching (CoreAudio capture; verify on hardware).
 
 ## Log
 
@@ -68,3 +80,4 @@ approval or agent-mode grant, readback, undo).
 - **L4** (user, 2026-12-30): "cuando hablaba de la integracion con AI era con respecto al analisis de una cancion enviada para sacar los parametros" / "usando un modelo para audio no es necesario instalaciones adicionales porque ya lo usan".
 - **L5** (user, 2026-12-30): "claro agregamos todos los parametros para que el usuario pueda elegir lo que quiera".
 - **L6** (user, 2026-12-30): "perfecto de esa forma si necesitamos algo puntual como el ritmo de la bateria se solicita y no arroja un monton de output inncesarios".
+- **L7** (user, 2026-12-30): "deberia ser transversal tanto por mcp como por el mismo app poder hacerlo" / "perfecto asi si a futuro queremos que la seccion con AI ahora incluya un composer o chat AI no se rompe". Order: core first.
