@@ -22,7 +22,7 @@ Branch `feat/studio-ai-area`.
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S4 | gentle-ai-worker | done for the Library, flow, tiles and picker; Areas lists pending (L3) | |
+| T1 | S1-S4 | gentle-ai-worker | done for the Library, flow, tiles, picker and Effects model list (L4); MIDI port list location unverified | |
 
 ## Log
 
@@ -70,3 +70,21 @@ Branch `feat/studio-ai-area`.
     Borders with `PointerReleased`/`DoubleTapped`, no focus or keys). Not verified: where the MIDI port list lives (no list control found in Areas).
   - Not covered by tests (needs hardware): the live branch of `SelectPedalSlotAsync` (needs a real `LiveEditing`, which only
     `PedalDevice.ConnectAsync` creates).
+- **L4** (T1 worker, 2026-12-30, uncommitted; `Risk: item 1`): S2/S4 for the Effects area model list (the one item L3 left pending).
+  - `EffectsAreaWindow` (`UI/Areas/Effects/EffectsAreaWindow.cs`): the model list `EffectsList` ScrollViewer is `Focusable`; a left press on a
+    row focuses it (the click itself is unchanged: `Select`, card). Keys (`OnListKey`, ignored from a `TextBox` and with Ctrl/Meta/Alt):
+    Up/Down move the selected model over `Visible` (what a click does: card shown, row painted in place, scrolled into view), Home/End go
+    to the ends, PageUp/PageDown move `PageSize` rows (viewport height / 32 px row stride, at least 1; 10 before the first layout), all
+    clamped; Enter = `UseSelectedAsync()` (what a double click does, same refusals; nothing selected: nothing). With no selection
+    Down/PageDown start at the first model and Up/PageUp at the last; a selection filtered out by the search counts as none. Arrows never
+    apply a model. The handler is attached on the Tunnel route because the ScrollViewer's own PageUp/PageDown scrolling marks the key
+    handled before a Bubble handler runs (seen in the first GREEN attempt). Space is not bound (no double-click equivalent).
+  - Tests: 8 in `ListKeyboardTests` (`Effects_*`, `IEffectsHost` fake, never MIDI): Down/Up across group headers and card, Up with no
+    selection, Home/End/PageUp/PageDown with clamping, Enter vs refusal, Enter without selection, search filter + search box keys, click
+    selects and focuses (then a real `KeyPress` Down), Meta modifier ignored.
+  - RED (a `PageSize => 1` stub only, no key handling or focus): `dotnet test Studio.Tests --filter "FullyQualifiedName~ListKeyboardTests.Effects_"`
+    -> Failed 6, Passed 2, Total 8 (the 2 passes are the negative cases: Enter without selection, Meta ignored; failures are assertions:
+    not focusable, selection stays -1, page not > 1, no focus after click).
+  - GREEN: same filter -> Passed 8, Failed 0 (exit 0); with `EffectsAreaTests` 17/17 on two more runs. Full `dotnet test Studio.Tests`
+    exit 0: 582 passed, 0 failed. `dotnet build Studio` exit 0, 0 warnings, 0 errors.
+  - Not covered: the drag cursor is n/a (these rows are not drag sources); the MIDI port list location is still unverified (L3).
