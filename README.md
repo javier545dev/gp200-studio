@@ -113,6 +113,17 @@ routing and other template bytes come from this repo's template. Files that are 
 have a bad checksum or use effects outside the stock catalog (Custom firmware NAM, FX Lab,
 Drop Tune) fail with exit code 1 and print nothing.
 
+## MCP gateway
+
+`app/Gateway` is an MCP server (stdio) that lets an agent such as Pi, Claude Code or Claude Desktop read the
+GP-200 and write presets, Scenes, drums, IR/SnapTone, footswitches and settings to it **only after you approve each
+write** in a macOS dialog. Every write is journaled and read back, and `undo_last_write` restores the previous state.
+Build it with `cd app && dotnet build Gateway -c Release`, then register it in your client.
+
+- [`docs/mcp.md`](docs/mcp.md): user guide (build, register, the 28 tools, safety model, agent mode, workflows,
+  troubleshooting).
+- [`app/Gateway/README.md`](app/Gateway/README.md): technical reference.
+
 ## Credits
 
 The `.prst` layout, the effect catalog (`tools/data/effects.json`, generated from Valeton's

@@ -1,0 +1,262 @@
+# GP-200 MCP gateway
+
+How to let an AI agent (Pi, Claude Code, Claude Desktop, any MCP client) read your Valeton GP-200 and, only with
+your approval, write to it. This page is the user guide; the technical reference (every argument, journal file and
+edge case) is [`app/Gateway/README.md`](../app/Gateway/README.md).
+
+## What it is
+
+An [MCP](https://modelcontextprotocol.io) server over stdio, built from this repository (`app/Gateway`). It exposes
+28 tools to the agent: read the pedal, change presets, Scenes, drums, IR/SnapTone, footswitches and global settings,
+back everything up, and undo the last agent write.
+
+- It reuses GP200 Studio's own code (same connection and firmware detection, same bank write path, same full
+  backup). It has no MIDI implementation of its own.
+- **Every write needs your approval** in a native macOS dialog (or inside a grant you gave in the app, see
+  [Agent mode](#agent-mode)). Nothing is written without a journal copy of what was there before.
+- macOS only (the approval dialog and the agent-mode channel use macOS APIs).
+
+## Build
+
+```sh
+cd app && dotnet build Gateway -c Release
+```
+
+If .NET comes from mise, run `eval "$(mise env -s bash)"` first. The server is
+`app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll`, started with `dotnet`; it takes no options, and its stdout
+carries only MCP messages.
+
+## Register it
+
+Use absolute paths. `<repo>` is your checkout of this repository.
+
+### Pi
+
+Add a `gp200` entry to `~/.pi/agent/mcp.json`, next to your other servers:
+
+```json
+{
+  "mcpServers": {
+    "gp200": {
+      "command": "/Users/<you>/.local/share/mise/dotnet-root/dotnet",
+      "args": [
+        "<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"
+      ]
+    }
+  }
+}
+```
+
+`command` is the absolute path of your `dotnet` (`mise which dotnet` prints it; with mise it is
+`~/.local/share/mise/dotnet-root/dotnet`, written out in full because JSON does not expand `~`).
+
+### Claude Code
+
+```sh
+claude mcp add gp200 --scope user -- "$(mise which dotnet)" "<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"
+```
+
+### Any other client (stdio)
+
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`) and any client with an
+`mcpServers` JSON config use the same shape:
+
+```json
+{
+  "mcpServers": {
+    "gp200": {
+      "command": "/absolute/path/to/dotnet",
+      "args": ["<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll"]
+    }
+  }
+}
+```
+
+### Restart the connection after rebuilding
+
+Clients cache the tool list when they connect and keep the old process running. After every
+`dotnet build Gateway -c Release`, restart the client (or reconnect its MCP server) so it starts the new build.
+
+### Tool timeout
+
+Set the client's tool/request timeout **above 55 s**. A guarded write waits up to 50 s for your answer in the dialog
+(`GP200_APPROVAL_SECONDS` in the server's environment changes it, a whole number from 5 to 300; if you raise it, raise
+the client timeout too). With a shorter client timeout the client gives up while the dialog is still open.
+
+## Tools
+
+`slot` is a position string (`"01-A"` … `"64-D"`; `"1A"` also works) or an index 0-255 (0 = 01-A). Paths
+(`prstPath`, `folder`, `wavPath`, `cloPath`, `patternFile`) must be absolute; files must be inside your home folder.
+Arguments a tool does not declare are refused.
+
+### Read (and tools that touch no saved data)
+
+| Tool | What it does |
+| --- | --- |
+| `pedal_status` | Connected?, detected firmware (`Custom` or `Stock (Custom no detectado)`), its capabilities, catalog in use and the active slot. |
+| `list_slots` | Names of the 256 positions (`01-A` … `64-D`) and which are empty. |
+| `read_slot(slot, folder?)` | Reads one preset: saves it as `<pos> <name>.prst` in `folder` (never overwrites) or returns it as base64. |
+| `inventory` | IR (20) and SnapTone (10) slots: occupied, name, IR sum. The audio cannot be downloaded. |
+| `backup_full` | Full backup like the app's (256 presets, identity, global settings, footswitch, IR/SnapTone inventory, manifest) into `~/Documents/GP200 Respaldos/agente/<date>`. |
+| `read_scenes(slot)` | Reads a preset's Scene bank (BASE + A-H) and saves it as `.gpscene` in `~/Documents/GP200 Respaldos/agente/escenas/`. Needs Custom with Scenes. |
+| `read_drums` | Custom with Drum Live: drum tempo, active pattern and, with Drum Bank, the 100 stored patterns (saved as `.gpdrums` in `agente/ritmos/`). |
+| `read_footswitch` | Active footswitch template, mode and every template's assignments. |
+| `read_settings` | Global settings the app edits, with value, range and options. |
+| `build_drum_pattern(name, steps, meter?, bars?, bpm?)` | Builds a drum pattern file (`.gpdrum` in `agente/ritmos/`) **without the pedal**. |
+
+### Audition (live, nothing is saved)
+
+These change the pedal's memory only, need no approval, and are discarded by changing preset on the pedal. Each has
+a matching revert in the [undo](#undo) group.
+
+| Tool | What it does |
+| --- | --- |
+| `live_set(changes)` | Applies parameter or block on/off changes to the active preset **without saving**, to audition. Reads back and reports `verified`. |
+| `audition_drums(patternFile, slot?, bpm?, play?)` | Loads a built pattern into drum RAM and plays it. Nothing goes to the bank. |
+
+### Write (needs approval)
+
+| Tool | What it does |
+| --- | --- |
+| `write_preset(slot, prstPath)` | Writes a `.prst` file to a position. Validates the file and its models against the detected firmware. |
+| `edit_preset(slot, changes)` | Changes parameters by block and name (checked against the catalog ranges) and turns blocks on/off in the preset read from the pedal, then writes. Keeps Scenes. |
+| `reorder_chain(slot, order?, dual?)` | Reorders the signal chain and, on Custom with the Chain capability, sets or clears Dual Chain (`{pre, a, b, post}`). |
+| `write_scene(slot, scene, changes)` | Edits one Scene (`A` … `H`): owned parameter values and block on/off. |
+| `create_scenes(slot)` | Creates the first Scene bank of a preset that has none: every Scene starts as a copy of BASE, the stored preset does not change. Refused if Scenes already exist, the firmware offers none, or the 380-byte Scene memory would be exceeded. |
+| `rename_preset(slot, name)` | Renames a preset (1-16 printable ASCII). |
+| `swap_presets(first, second)` | Swaps two presets (Scene banks travel with them). |
+| `move_preset(source, destination)` | Moves a preset; the source ends empty. |
+| `save_drum_pattern(slot, patternFile)` | Stores a built pattern in drum pattern slot 1-100. |
+| `upload_ir(slot, wavPath, name?)` | Uploads a WAV into USER IR slot 1-20. |
+| `upload_snaptone(slot, cloPath, name)` | Loads a final GP-200 `.clo` into SnapTone slot 1-10. Cannot be undone. |
+| `set_footswitch(changes)` | Changes footswitch assignments, the active template or the mode. |
+| `set_setting(setting, value)` | Changes one global or global-EQ setting by its `read_settings` name. |
+
+### Undo
+
+| Tool | What it does |
+| --- | --- |
+| `undo_last_write` | Undoes the newest agent write that may have changed something, restoring the journal copy, with the same approval and readback. Refuses (and says why) when that write cannot be undone, such as an IR or SnapTone overwrite. |
+| `live_revert` | Puts the active preset back as it was read before the first `live_set`. |
+| `drums_revert` | Undoes `audition_drums`: restores the previous pattern, its RAM content, tempo and play state. |
+
+`changes` (for `edit_preset`, `write_scene`, `live_set`) is a list of `{"module": "DLY", "parameter": "Mix",
+"value": 30}` and/or `{"module": "DLY", "enabled": true}`. `module` is a block name (`PRE`, `WAH`, `DST`, `AMP`,
+`NR`, `CAB`, `EQ`, `MOD`, `DLY`, `RVB`, `VOL`), the model it holds, or its index 0-10.
+
+## Safety model
+
+Details of each point are in the [technical reference](../app/Gateway/README.md#safety-model).
+
+- **Back up first.** Ask the agent to run `backup_full` (or use the app's full backup) before a session that writes.
+  It lands in `~/Documents/GP200 Respaldos/agente/<date>`. IR/SnapTone audio cannot be exported from the pedal: keep
+  your original files.
+- **Journal.** Before any dialog, what is on the pedal is saved in
+  `~/Documents/GP200 Respaldos/agente/diario/<sequence>-<time>-<write|undo>-<pos>/` (`antes.prst`, `nuevo.prst`,
+  then `despues.prst` read back, and `entrada.json` with the outcome: `pendiente`, `escribiendo`, `aplicado`,
+  `cancelado`, `posicion-cambiada`, `fallo`, `verificacion-fallida`, `sin-verificar`).
+- **Approval dialog.** A native macOS dialog names the slot, the current name → new name and the journal folder, and
+  lists every change. Only **Aplicar** writes. **Cancelar**, closing the dialog, no answer in **50 s**, or a dialog
+  that cannot be shown writes nothing. If the agent cancels the call, nothing is written either.
+- **The pedal is closed while you decide.** The gateway reads the slot, releases the USB session, shows the dialog,
+  and after Aplicar reconnects and re-reads the slot. If it changed meanwhile it refuses (`posicion-cambiada`).
+- **Readback.** After writing, the slot is read again and compared record by record. A difference is reported and
+  journaled (`verificacion-fallida`); a readback that fails is `sin-verificar`. Both can be undone.
+- **Undo.** `undo_last_write` restores the journal copy of the newest agent write, with the same approval and
+  readback. It does not skip a newer write that cannot be undone.
+- **One program at a time (pedal lock).** The app and the gateway never share the pedal: whoever is connected holds an
+  exclusive lock on `~/Library/Application Support/GP200 Replica/pedal.lock`. The system drops it when the program
+  exits or crashes. The gateway holds it only during each tool call.
+- **What agents cannot do:** raw MIDI/SysEx, firmware flashing, FX Lab, clearing slots, whole-bank copy/move/swap,
+  Scene footswitch assignments, IR/SnapTone rename or delete, NAM conversion, changing a block's model through
+  `edit_preset` (use `write_preset`), editing BASE through `write_scene` (use `edit_preset`).
+- Errors, refusals and writes are logged in `~/Library/Logs/GP200 Editor/conexion.log` (lines starting with
+  `gateway`).
+
+### Agent mode
+
+By default every write shows the dialog. **Agent mode** lets you pre-approve a limited set of actions so the agent
+does not trigger a dialog for each one.
+
+1. Open GP200 Studio → **Ajustes → Agentes** → **Modo agente**.
+2. Pick the allowed action groups and the allowed positions (default `01-A..64-D`; format `01-A..64-D`, separated by
+   commas, for example `01-A..10-D, 20-B`).
+3. Turn it on. The app releases the pedal ("Pedal en uso por un agente"), shows the banner "Agente con permiso" with
+   the agent's actions and a **Terminar modo agente** button.
+
+| Group | Tools covered |
+| --- | --- |
+| `edit` | `edit_preset`, `reorder_chain`, `write_scene`, `create_scenes` |
+| `write` | `write_preset`, `rename_preset` |
+| `bank` | `swap_presets`, `move_preset`, `save_drum_pattern` |
+| `resources` | `upload_ir` into an empty slot, `set_setting`, `set_footswitch` |
+
+**Always the dialog, with or without a grant:** overwriting an occupied IR slot, `upload_snaptone`,
+`undo_last_write`, anything that cannot be undone, and any write whose plan carries a warning (for example Scenes
+that will be cleared). Validation, journal, readback and undo are unchanged; `entrada.json` records whether the write
+was `aprobado por permiso` or `aprobado en el diálogo`.
+
+The grant lives in memory in the app and ends when you press **Terminar modo agente**, turn the mode off or close the
+app. If you end it between the approval and the write, nothing is sent. Any write outside the allowed groups or
+positions gets the normal dialog.
+
+Agent mode prevents writes by mistake; it is **not** a security boundary against a malicious program running as your
+user. Turn it on only for agents you trust and end it when you are done.
+
+#### Launching GP200 Studio for agent mode
+
+The gateway only accepts a grant from the app when the app runs **as its own executable** (`GP200 Studio`, the built
+app host in `app/Studio/bin/…`, or `/Applications/GP200 Studio.app`). Started as `dotnet "GP200 Studio.dll"` the
+process is the shared `dotnet` host and every write asks in the dialog.
+
+When .NET comes from mise, that executable does not find the runtime by itself; point it at the mise .NET root:
+
+```sh
+cd app && dotnet build Studio
+DOTNET_ROOT=~/.local/share/mise/dotnet-root "<repo>/app/Studio/bin/Debug/net10.0/GP200 Studio"
+```
+
+`dotnet run --project Studio` (from `app/`, with mise's environment loaded) also runs it from the repository build
+output.
+
+## Typical workflows
+
+Ask the agent in plain language; these are the tool sequences behind it.
+
+**Check the pedal and read a preset**
+1. Close GP200 Studio's pedal connection (or quit the app).
+2. `pedal_status`, then `list_slots`.
+3. `read_slot` with `folder` to save the `.prst`, or `read_scenes` to save the Scene bank.
+
+**Write a preset**
+1. `backup_full`.
+2. `write_preset(slot, prstPath)` for a ready `.prst` (for example from `presets/the-1975/`), or `edit_preset(slot,
+   changes)` for small changes to what is already there. To hear a change first, use `live_set` and then
+   `live_revert`.
+3. Check the dialog (slot, old → new name, each change) and press **Aplicar**. The result reports the readback.
+
+**Create and edit Scenes** (Custom firmware with Scenes)
+1. `read_scenes(slot)` to see whether the preset already has a bank.
+2. `create_scenes(slot)` when it has none (every Scene starts as a copy of BASE).
+3. `write_scene(slot, scene, changes)` for each Scene `A` … `H` you want to change.
+
+**Undo**
+- `undo_last_write` restores the newest agent write (preset and Scene bank, library operation, saved drum pattern,
+  IR into a previously empty slot, settings) from the journal, with the same dialog and readback.
+- `live_revert` after `live_set`, `drums_revert` after `audition_drums`.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| A call is refused with "La app GP200 está conectada" | GP200 Studio holds the pedal lock. The app auto-connects every few seconds when the pedal is free, so close the app or disconnect it, or turn on agent mode (the app then releases the pedal). |
+| The app shows "Pedal en uso por un agente" and does not connect | The gateway (or agent mode) holds the pedal. It frees up when the call ends or you press **Terminar modo agente**. |
+| "Bloqueo de la pedalera no disponible" | The lock file cannot be taken (file locking disabled, a filesystem without `flock`, a folder that cannot be written). Both programs refuse rather than run unprotected. |
+| New tools or fixes do not show up after a rebuild | The client is still running the old process and cached tool list. Restart the client or reconnect its MCP server. |
+| The dialog closes on its own, or the client reports a timeout while the dialog is open | The 50 s approval budget ran out (nothing was written), or the client's timeout is shorter than the dialog. Raise the client tool timeout above 55 s and answer faster, or set `GP200_APPROVAL_SECONDS`. |
+| Agent mode is on but the dialog still appears | The write is outside the allowed groups or positions, carries a warning, or is one of the always-ask actions. The app may also have been started as `dotnet "GP200 Studio.dll"` instead of its own executable. |
+| Starting `GP200 Studio` prints "You must install .NET to run this application … Download the .NET runtime" | The executable cannot find the runtime. Set `DOTNET_ROOT` to your .NET root, for mise `DOTNET_ROOT=~/.local/share/mise/dotnet-root` (see above). |
+| `read_scenes`, `write_scene` or `create_scenes` refuse | The firmware offers no Scenes (they need Custom with Scenes), or, for `create_scenes`, the preset already has Scenes. |
+| A path is refused | Use absolute paths: `~` is not expanded and relative paths resolve against the gateway's working directory. Files and `folder` must be inside your home folder. |
+
+For anything else check `~/Library/Logs/GP200 Editor/conexion.log`.

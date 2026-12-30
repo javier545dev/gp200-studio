@@ -22,7 +22,7 @@ Branch `feat/studio-ai-area`.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 | gentle-ai-worker (screenshot tool) | in progress | |
-| T2 | S3 | gentle-ai-worker (MCP docs) | in progress | |
+| T2 | S3 | gentle-ai-worker (MCP docs) | done | docs: MCP gateway guide |
 | T3 | S2 | parent, after studio-settings-firmware T1: run the tool, add images to the READMEs | pending | |
 
 ## Log
