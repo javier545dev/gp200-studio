@@ -155,11 +155,9 @@ public sealed class Mx42PresetTransactions
         // STORE samples LIVE, which can inherit the clock tempo and physical EXP.
         // Stage the patch values only, preserving clock settings and EXP bindings.
         var live=await LiveEditing.ConnectCurrentAsync();
-        if(!baseBank.SameLive(restored)||live.Baseline.Tempo!=baseDoc.Tempo)
+        if(StageForBankStore(live.Baseline,baseDoc,baseBank.SameLive(restored)) is {} staged)
         {
-            var target=WithRuntimeExp(live.Baseline,baseDoc);
-            if(target.Tempo!=baseDoc.Tempo)target.SetPatchTempo(baseDoc.Tempo);
-            await live.ApplyCore(target);
+            await live.ApplyCore(staged);
             restored=await Mx42SceneUsb.Read();
         }
         if(restored.Slot!=slot||!baseBank.SameBank(restored)||!Same(baseDoc,await bank.ActiveAsync()))
@@ -287,6 +285,11 @@ public sealed class Mx42PresetTransactions
         if(!Same(target,stored)||finalBank.HasScenes)
         {File.WriteAllBytes(Path.Combine(DirectoryPath,"plain-expected.prst"),target.ToBytes());File.WriteAllBytes(Path.Combine(DirectoryPath,"plain-actual.prst"),stored.ToBytes());File.WriteAllBytes(Path.Combine(DirectoryPath,"plain-bank.bin"),finalBank.ToBytes());throw new IOException("Empty Scene bank/preset did not persist. Backup: "+DirectoryPath);}
     }
+    // Local hardware patch (not upstream): what Write applies to LIVE before STORE; null when nothing needs sending.
+    // Matching Scene LIVE words do not prove the EXP targets hold BASE: selecting the slot applied the physical EXP
+    // position (rename/copy/swap stored VOL Volume at the pedal position), so stage as WritePlain does.
+    internal static PresetDocument? StageForBankStore(PresetDocument live,PresetDocument baseDoc,bool sameLive)=>
+        StageForStore(live,baseDoc)??(sameLive?null:WithRuntimeExp(live,baseDoc));
     // LIVE with the target's EXP-controlled words and tempo; null when nothing differs.
     internal static PresetDocument? StageForStore(PresetDocument live,PresetDocument target)
     {
