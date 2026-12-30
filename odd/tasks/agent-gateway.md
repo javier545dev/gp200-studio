@@ -28,9 +28,24 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
 - **S7** Docs: `Gateway/README.md` (how to register it in Pi/Claude MCP config, tool list, safety model). Tests for
   every spec with fakes (no MIDI in tests).
 
+- **S8** `edit_preset(slot, changes)`: change parameters (by module and parameter name, validated against the
+  catalog ranges of the detected firmware) and turn blocks on/off, starting from the preset read from the pedal;
+  same guarded write as S3 (journal, approval dialog listing every change "DLY Mix 25 -> 30", readback).
+- **S9** `reorder_chain(slot, order, dual?)`: move blocks in the signal chain and, on Custom with the Chain
+  capability, set Dual Chain branches (Pre / A / B / Post per the protocol routing chapter); same guarded write.
+- **S10** Scenes: `read_scenes(slot)` reads the Scene bank of a preset (BASE + A-H, names, which parameters each
+  scene owns) and saves it as .gpscene in the journal/backup; `write_preset`, `edit_preset` and `reorder_chain`
+  never lose existing scenes: they save the bank first and restore it after the write when the preset keeps the
+  same blocks (otherwise the approval dialog warns that scenes will be cleared). `write_scene(slot, scene, changes)`
+  edits one scene with the same guarded flow.
+- **S11** `live_set(changes)`: apply parameter changes to the active preset without saving (to audition), with no
+  approval needed because nothing persists; `live_revert` restores the read state.
+
 ## Tasks
 
 - T1 S1-S7 (worker `.worktrees/w-gateway`). Risk: item 1 (writes to the pedal), item 4 (lock/concurrency).
+
+- T2 S8-S11 (worker `.worktrees/w-gwedit`). Risk: item 1 (persistent writes, scene bank).
 
 ## Log
 
@@ -44,3 +59,4 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   never overwrites; D8 README "close the app"; D9 tools/call without id runs nothing, unknown arguments refused; D10
   tests). Optional short lease (D8) not done. Still to confirm on the real pedal: the list in the verify report.
 - **L4** re-verification defects N1-N11 fixed (worker left them uncommitted; parent ran build + tests: Mac 481, Core 16, Ai 61, Gateway 74, then committed).
+- **L5** (user, 2026-12-30): "es posible usando el mcp modificar parametros de un preset y reordenarlo a nivel de efectos o escenas?" / "de ser posible agregamos eso como requerimiento y empezamos"
