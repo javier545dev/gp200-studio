@@ -7,7 +7,7 @@ edge case) is [`app/Gateway/README.md`](../app/Gateway/README.md).
 ## What it is
 
 An [MCP](https://modelcontextprotocol.io) server over stdio, built from this repository (`app/Gateway`). It exposes
-32 tools to the agent: read the pedal, change presets (parameters, block models, IR/NAM/SnapTone choices), Scenes, drums,
+33 tools to the agent: read the pedal, change presets (parameters, block models, IR/NAM/SnapTone choices), Scenes, drums,
 IR/SnapTone/NAM uploads, footswitches and global settings, back everything up, and undo the last agent write.
 
 - It reuses GP200 Studio's own code (same connection and firmware detection, same bank write path, same full
@@ -126,6 +126,7 @@ a matching revert in the [undo](#undo) group.
 | `set_block_model(slot, module, model)` | Changes the model of one block (for example AMP `Tweedy` → another amp), as picking it in the app does. The model is checked against the detected firmware's catalog (the ones the app's picker offers for that block); the block's parameters go to the **factory defaults of the new model** (the dialog says so and lists `AMP J-120 CL -> …`), and expression/quick assignments pointing at that block are restarted (listed, and a warning). **Scenes are cleared**: a Scene bank is tied to each block's model, so it cannot follow a model change; the dialog says so and `undo_last_write` brings the preset and its Scenes back. Refused, writing nothing, for an unknown model (the refusal lists the block's models), the model it already has, NONE (switch the block off with `edit_preset`), FX Lab / Drop Tune, and user IR / SnapTone / NAM (use `set_block_resource`). |
 | `set_block_resource(slot, module, ir \| snaptone \| nam)` | Assigns an occupied user IR to the CAB block (`ir` 1-20), a SnapTone to AMP (`snaptone` 1-5) or DST (6-10), or a NAM to AMP (`nam` 1-32). On the pedal these are the block's model, so it is the same edit, dialog, Scene rule, readback and undo as `set_block_model`. The slot must exist and be occupied according to `inventory` (empty or unknown slots are refused, nothing written); a NAM also needs Custom with the NAM-names capability. |
 | `create_scenes(slot)` | Creates the first Scene bank of a preset that has none: every Scene starts as a copy of BASE, the stored preset does not change. Refused if Scenes already exist, the firmware offers none, or the 380-byte Scene memory would be exceeded. |
+| `load_song(songsFile, song, slot, scenes?)` | **Song to pedal** in one guarded write with one dialog: builds the song's preset from a song spec file (`presets/songs/*.json`, the same validation as `tools/build.mjs`), writes it to the slot, creates its Scene bank like `create_scenes` and fills Scenes `A` … `D` from the spec's structured `scenes` (changes relative to BASE, the same mapping `write_scene` uses), then reads the preset and the bank back. `song` is the spec's `file` (`01-Chocolate`), patch `name` (`75 Chocolate`) or title (`Chocolate`). The dialog lists the preset, every scene change and the scene memory; a non-empty slot always shows the name it overwrites (and its Scene count). The journal keeps the previous preset and bank, so `undo_last_write` restores both. Refused, writing nothing, for an unknown or ambiguous song, an invalid spec (the exact build error, e.g. `Canción no válida: 01-Chocolate: AMP J-120 CL: Gain=150 outside 0..100.`), a song without scenes, scene memory over 380 bytes, a scene parameter the pedal's Scenes do not store, or firmware without Scenes (then pass `scenes: false` to write only the preset). |
 | `rename_preset(slot, name)` | Renames a preset (1-16 printable ASCII). |
 | `swap_presets(first, second)` | Swaps two presets (Scene banks travel with them). |
 | `move_preset(source, destination)` | Moves a preset; the source ends empty. |
@@ -191,7 +192,7 @@ does not trigger a dialog for each one.
 | Group | Tools covered |
 | --- | --- |
 | `edit` | `edit_preset`, `reorder_chain`, `write_scene`, `create_scenes`, `set_block_model`, `set_block_resource` |
-| `write` | `write_preset`, `rename_preset` |
+| `write` | `write_preset`, `rename_preset`, `load_song` |
 | `bank` | `swap_presets`, `move_preset`, `save_drum_pattern` |
 | `resources` | `upload_ir` into an empty slot, `upload_nam` (see below), `set_setting`, `set_footswitch` |
 
@@ -255,6 +256,12 @@ Ask the agent in plain language; these are the tool sequences behind it.
 2. `create_scenes(slot)` when it has none (every Scene starts as a copy of BASE).
 3. `write_scene(slot, scene, changes)` for each Scene `A` … `H` you want to change.
 
+**Load a song from a spec file** (Custom firmware with Scenes; presets and scenes from `presets/songs/*.json`)
+1. `backup_full`.
+2. `load_song(songsFile, song, slot)`: one dialog lists the preset, the new Scene bank and each scene's changes; a non-empty slot
+   shows the preset it overwrites. Without Scenes firmware, `load_song(..., scenes: false)` writes only the preset.
+3. Check the readback in the result; `undo_last_write` restores the previous preset and Scene bank.
+
 **Undo**
 - `undo_last_write` restores the newest agent write (preset and Scene bank, library operation, saved drum pattern,
   IR into a previously empty slot, settings, a block's model or resource) from the journal, with the same dialog and readback.
@@ -271,6 +278,7 @@ Ask the agent in plain language; these are the tool sequences behind it.
 | The dialog closes on its own, or the client reports a timeout while the dialog is open | The 50 s approval budget ran out (nothing was written), or the client's timeout is shorter than the dialog. Raise the client tool timeout above 55 s and answer faster, or set `GP200_APPROVAL_SECONDS`. |
 | Agent mode is on but the dialog still appears | The write is outside the allowed groups or positions, carries a warning, or is one of the always-ask actions. The app may also have been started as `dotnet "GP200 Studio.dll"` instead of its own executable. |
 | Starting `GP200 Studio` prints "You must install .NET to run this application … Download the .NET runtime" | The executable cannot find the runtime. Set `DOTNET_ROOT` to your .NET root, for mise `DOTNET_ROOT=~/.local/share/mise/dotnet-root` (see above). |
+| `load_song` refuses | Unknown or ambiguous `song`, an invalid spec (the refusal quotes the build error), scene memory over 380 bytes, a scene parameter the pedal's Scenes do not store, or firmware without Scenes (use `scenes: false`). Nothing is written. |
 | `read_scenes`, `write_scene` or `create_scenes` refuse | The firmware offers no Scenes (they need Custom with Scenes), or, for `create_scenes`, the preset already has Scenes. |
 | `set_block_resource` or `upload_nam` refuse a NAM | The firmware must be Custom and report the NAM names (`NamNames`); `upload_nam` also needs `NamUpload` and `NamRecovery`, a valid WaveNet A2 Lite file at 48 kHz, and a slot the active preset does not use. Nothing is sent when they refuse. |
 | A path is refused | Use absolute paths: `~` is not expanded and relative paths resolve against the gateway's working directory. Files and `folder` must be inside your home folder. |

@@ -91,6 +91,10 @@ dotnet test Gateway.Tests
   `PedalLock` (shared with the gateway), `NamInventory` (installed NAM names with the occupied flag, read like upstream
   `ReadNamNames`; used by the gateway's `inventory` / `read_preset`), `NamLoader` (the app's NAM check and upload for the gateway's
   `upload_nam`: `A2LiteModel.ParseWeights` on the bytes and `Mx42NamService.Upload`; nothing reimplemented).
+- `Studio/Songs/SongLibrary.cs` (roadmap-songs-live T1/S1, UI-free core of "song to pedal"): `SongsFile` reads a `presets/songs/*.json` spec and finds a song by `file`, patch `name` or
+  title; `SongBuilds.Build` builds one song with `Ai/Song/SongBuilder` (the C# port of `tools/build.mjs`, errors prefixed by the song file as `build.mjs` prints them) and lists its
+  scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and, later, the app use it. Tests:
+  `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`.
 - `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
@@ -144,13 +148,14 @@ dotnet test Gateway.Tests
 | `set_block_model(slot, module, model)`, `set_block_resource(slot, module, ir \| snaptone \| nam)` (change a block's model from the catalog's picker list, or put an occupied user IR / SnapTone / NAM in it: all are the block's model code; parameters go to the new model's factory defaults, assignments of the block restart, **Scenes are cleared** because the upstream bundle check ties each Scene key and mask to the block's model, undo restores everything; agent-mode group `edit`, but any Scene or assignment loss is a warning, so the dialog still shows) | write after approval | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S3, S4, S6) |
 | `upload_nam(slot, file, name?)` (NAM model to NAM slot 1-32 through `Studio/Device/NamLoader` -> upstream `Mx42NamService.Upload`; the file is checked first with upstream `A2LiteModel` (A2 Lite WaveNet 48 kHz); needs `NamUpload`+`NamRecovery`+`NamNames`; cannot be undone, so always the dialog; agent-mode group `resources`) | write after approval | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S5, S6) |
 | `create_scenes(slot)` | write after approval (first Scene bank, every Scene = BASE; undo removes it; agent-mode group `edit`) | `feat/gateway-create-scenes` (`odd/tasks/gateway-create-scenes.md` S2-S6) |
+| `load_song(songsFile, song, slot, scenes?)` (song of a `presets/songs/*.json` spec file to a slot in one guarded write and one dialog: preset + first Scene bank + Scenes A-D from the spec's `scenes`; core in `Studio/Songs/SongLibrary.cs` over `Ai/Song/SongBuilder`; a non-empty slot always shows the overwritten name; undo restores preset and bank; agent-mode group `write`) | write after approval | `feat/studio-ai-area` (`odd/tasks/roadmap-songs-live.md` T1/S1) |
 | `read_scenes(slot)` | read | merged `d83bc37` (S10) |
 | `live_set(changes)`, `live_revert` | live only, not saved | merged `d83bc37` (S11) |
 | `read_drums`, `build_drum_pattern`, `audition_drums`, `drums_revert`, `save_drum_pattern` | read / live / write after approval | merged `b7ad0d7` (S12) |
 | `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
 | `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
 | `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
-- 32 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
+- 33 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
   firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 120 s timeout = no write); pedal released
   while the user decides, slot re-read after approval (`posicion-cambiada`); journal in
@@ -185,7 +190,7 @@ dotnet test Gateway.Tests
 - **Native review blocked by reviewer model config**: review `review-8885cca2bb71ae34` (`.worktrees/t6`) is stuck;
   the reliability lens reviewer is pinned to unsupported `openai-codex/gpt-5.6-sol`. Needs the user (change the
   profile or abandon) (`visual-close.md`). Worker model lives in `~/.pi/agent/subagents.json`.
-- Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 32-tool list).
+- Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 33-tool list).
 - Require Apple code signature for agent grants when the signed .app is packaged (Hardened Runtime, team id via the
   audit token + SecCode, startup hooks disabled); unsigned/dev builds then fall back to the dialog
   (`odd/tasks/agent-gateway-t4-reverify.md` R1/R2, `agent-gateway.md` L18).
@@ -194,3 +199,6 @@ dotnet test Gateway.Tests
 - `.app` bundle packaging: not done; the app is run from `dotnet` builds.
 - License check before sharing the port with Goaltoday (upstream is GPL-3.0; see `LICENSE`,
   `THIRD_PARTY_NOTICES.md`).
+- "En vivo" rail area (`Studio/UI/Areas/Live/`, key `LiveWindow`, no Cmd+number): stage view (current/next scene,
+  BASE + A-H buttons via the scene toolbar's CC80 path, section notes from a matching song spec, F11 full screen).
+  Its arrow shortcuts are registered tunnel-phase in `OnLiveKey`, not in `OnNavigationKey`. Tests: `LiveViewTests`.

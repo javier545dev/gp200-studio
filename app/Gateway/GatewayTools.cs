@@ -110,6 +110,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         .. BlockDefinitions(),
         .. NamDefinitions(),
         .. T3Definitions(),
+        .. SongDefinitions(),
     ];
 
     internal async Task<ToolResult> CallAsync(string name, JsonElement arguments, CancellationToken cancel = default)
@@ -136,6 +137,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 "read_scenes" => await ReadScenesAsync(arguments),
                 "write_scene" => await WriteSceneAsync(arguments, cancel),
                 "create_scenes" => await CreateScenesAsync(arguments, cancel),
+                "load_song" => await LoadSongAsync(arguments, cancel),
                 "set_block_model" => await SetBlockModelAsync(arguments, cancel),
                 "set_block_resource" => await SetBlockResourceAsync(arguments, cancel),
                 "upload_nam" => await UploadNamAsync(arguments, cancel),
@@ -542,39 +544,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 var document = new PresetDocument(before);
                 var catalog = session.Catalog;
                 PresetValidator.RequireModels(document, catalog);
-                var state = bank.View.Scenes[index].Select(b => new SceneBlockState(b.Enabled, (float[])b.Values.Clone())).ToArray();
-                var values = new List<(int Module, int Slot, float Value)>();
-                var switches = new List<(int Module, bool Enabled)>();
-                var lines = new List<string>();
-                string scene = $"Escena {SceneLetter(index)}";
-                foreach (var change in changes)
-                {
-                    int module = Module(document, catalog, change.Module);
-                    string label = Label(document, catalog, module);
-                    if (change.Enabled is true) RequireNotEmpty(catalog, module, document.GetEffect(module), label);
-                    if (change.Enabled is bool on && on != state[module].Enabled)
-                    {
-                        lines.Add($"{scene}: {label} {OnOff(state[module].Enabled)} -> {OnOff(on)}");
-                        state[module] = state[module] with { Enabled = on };
-                        switches.Add((module, on));
-                    }
-                    if (change.Parameter is not { } name) continue;
-                    var effect = document.GetEffect(module);
-                    var algorithm = Known(catalog, module, effect, label);
-                    var sceneEffect = effect with { Enabled = state[module].Enabled, Parameters = state[module].Values };
-                    var (info, value) = Parameter(algorithm, sceneEffect, label, name, change.Value!.Value);
-                    if (!bank.View.Owns(module, info.Slot))
-                    {
-                        var owned = algorithm.Parameters.Where(p => bank.View.Owns(module, p.Slot)).Select(p => p.Name).ToList();
-                        throw new GatewayRefusal($"Las escenas no guardan «{info.Name}» de {label}; " +
-                            (owned.Count == 0 ? "no guardan ningún parámetro de ese bloque." : $"guardan: {string.Join(", ", owned)}.") + NothingSent);
-                    }
-                    float old = state[module].Values[info.Slot];
-                    if (BitConverter.SingleToInt32Bits(old) == BitConverter.SingleToInt32Bits(value)) continue;
-                    state[module].Values[info.Slot] = value;
-                    values.Add((module, info.Slot, value));
-                    lines.Add($"{scene}: {label} {info.Name} {Show(info, old)} -> {Show(info, value)}");
-                }
+                var (values, switches, lines) = PlanScene(bank, index, document, catalog, changes);
                 if (lines.Count == 0) throw new GatewayRefusal("Los cambios no cambian nada: la escena ya tiene esos valores." + NothingSent);
                 var edited = scenes.WithScene(bank, index, values, switches);
                 // D3: the Scene import stores the bundle's BASE as the slot; list anything it changes in the stored preset.
@@ -584,6 +554,49 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             (position, before, after, folder) => new ApprovalRequest("GP-200 · Escena del agente",
                 $"Un agente quiere cambiar la escena {sceneName} del preset «{before}» en la posición {position}.\n\nCopia previa de la posición y de sus escenas en:\n{folder}\n\n{Apply}"),
             null, cancel));
+    }
+
+    /// <summary>
+    /// What changing one Scene of <paramref name="bank"/> comes to: the owned words to set, the block switches and the "Escena A: DLY Mix 20 -> 30"
+    /// lines. write_scene and load_song share it, so a Scene change is validated and mapped the same way (catalog range, ownership of the word).
+    /// </summary>
+    static (List<(int Module, int Slot, float Value)> Values, List<(int Module, bool Enabled)> Switches, List<string> Lines) PlanScene(
+        SceneBank bank, int index, PresetDocument document, Catalog catalog, IReadOnlyList<ChangeRequest> changes)
+    {
+        var state = bank.View.Scenes[index].Select(b => new SceneBlockState(b.Enabled, (float[])b.Values.Clone())).ToArray();
+        var values = new List<(int Module, int Slot, float Value)>();
+        var switches = new List<(int Module, bool Enabled)>();
+        var lines = new List<string>();
+        string scene = $"Escena {SceneLetter(index)}";
+        foreach (var change in changes)
+        {
+            int module = Module(document, catalog, change.Module);
+            string label = Label(document, catalog, module);
+            if (change.Enabled is true) RequireNotEmpty(catalog, module, document.GetEffect(module), label);
+            if (change.Enabled is bool on && on != state[module].Enabled)
+            {
+                lines.Add($"{scene}: {label} {OnOff(state[module].Enabled)} -> {OnOff(on)}");
+                state[module] = state[module] with { Enabled = on };
+                switches.Add((module, on));
+            }
+            if (change.Parameter is not { } name) continue;
+            var effect = document.GetEffect(module);
+            var algorithm = Known(catalog, module, effect, label);
+            var sceneEffect = effect with { Enabled = state[module].Enabled, Parameters = state[module].Values };
+            var (info, value) = Parameter(algorithm, sceneEffect, label, name, change.Value!.Value);
+            if (!bank.View.Owns(module, info.Slot))
+            {
+                var owned = algorithm.Parameters.Where(p => bank.View.Owns(module, p.Slot)).Select(p => p.Name).ToList();
+                throw new GatewayRefusal($"Las escenas no guardan «{info.Name}» de {label}; " +
+                    (owned.Count == 0 ? "no guardan ningún parámetro de ese bloque." : $"guardan: {string.Join(", ", owned)}.") + NothingSent);
+            }
+            float old = state[module].Values[info.Slot];
+            if (BitConverter.SingleToInt32Bits(old) == BitConverter.SingleToInt32Bits(value)) continue;
+            state[module].Values[info.Slot] = value;
+            values.Add((module, info.Slot, value));
+            lines.Add($"{scene}: {label} {info.Name} {Show(info, old)} -> {Show(info, value)}");
+        }
+        return (values, switches, lines);
     }
 
     /// <summary>
@@ -635,7 +648,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         byte[]? savedScenes = File.Exists(scenesFile) ? await File.ReadAllBytesAsync(scenesFile) : null;
         string writtenScenesFile = Path.Combine(folder, WriteJournal.NewScenesFile);
         byte[]? writtenScenes = File.Exists(writtenScenesFile) ? await File.ReadAllBytesAsync(writtenScenesFile) : null;
-        bool removesBank = entry.Tool == "create_scenes" && savedScenes is null && writtenScenes is not null;
+        bool removesBank = entry.Tool is "create_scenes" or "load_song" && savedScenes is null && writtenScenes is not null;
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync("undo_last_write", WriteJournal.Undo, entry.Slot, folder, entry.Id,
@@ -647,7 +660,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     PresetValidator.RequireModels(document, session.Catalog);
                     if (savedScenes is not null && session.Scenes is null)
                         throw new GatewayRefusal("La escritura que se deshace guardó las escenas del preset, y la pedalera ya no ofrece el servicio de escenas para restaurarlas." + NothingSent);
-                    // S5: undoing create_scenes removes the bank, and that is verified by reading the bank back.
+                    // S5: undoing create_scenes (or load_song onto a preset without Scenes) removes the bank, and that is verified by reading the bank back.
                     if (removesBank && session.Scenes is null)
                         throw new GatewayRefusal("La escritura que se deshace creó las escenas del preset, y la pedalera ya no ofrece el servicio de escenas para comprobar que se quitan." + NothingSent);
                 },

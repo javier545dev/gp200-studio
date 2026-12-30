@@ -153,4 +153,34 @@ public class SceneBanksTests
         var (bundle, preset) = Bank();
         Assert.Throws<IOException>(() => SceneBanks.FirstBank(bundle, new PresetDocument(preset)));
     }
+
+    [Fact]
+    public void WithoutScenesDropsTheScenesKeepsBaseAndLetsAFreshFirstBankBeBuilt()
+    {
+        var (bundle, preset) = Bank();
+        Assert.True(SceneBanks.View(bundle).HasScenes);
+
+        var bare = SceneBanks.WithoutScenes(bundle);
+
+        var view = SceneBanks.View(bare);
+        Assert.False(view.HasScenes);
+        Assert.True(view.HasBase);
+        Assert.Equal(20f, view.Base![Dly].Values[Mix]);
+        Assert.True(view.Owns(Dly, Mix));
+        // load_song replaces a preset that had Scenes: the first bank is built from the stripped one.
+        var (first, bytes, limit) = SceneBanks.FirstBank(bare, new PresetDocument(preset));
+        Assert.Equal(8, SceneBanks.View(first).Count);
+        Assert.Equal((bytes, limit), SceneBanks.Size(first));
+        var filled = SceneBanks.WithScene(first, 0, [(Dly, Mix, 8.5f)], [(Dly, false)]);
+        Assert.Equal(8.5f, SceneBanks.View(filled).Scenes[0][Dly].Values[Mix]);
+        var (filledBytes, filledLimit) = SceneBanks.Size(filled);
+        Assert.InRange(filledBytes, bytes, filledLimit);
+    }
+
+    [Fact]
+    public void WithoutScenesLeavesABankThatHasNoneAsItIs()
+    {
+        var (bundle, _) = NoScenes();
+        Assert.Same(bundle, SceneBanks.WithoutScenes(bundle));
+    }
 }

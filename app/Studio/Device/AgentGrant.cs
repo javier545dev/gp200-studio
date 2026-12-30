@@ -32,6 +32,9 @@ internal static class AgentActions
         // clears Scenes or restarts assignments carries a warning, so those still show the dialog.
         ["set_block_model"] = Edit, ["set_block_resource"] = Edit,
         ["write_preset"] = Write, ["rename_preset"] = Write,
+        // load_song (odd/tasks/roadmap-songs-live.md T1): it writes a preset (and its Scenes), so it is a write; overwriting a non-empty slot
+        // carries a warning with the overwritten name, so that case always shows the dialog.
+        ["load_song"] = Write,
         ["swap_presets"] = Bank, ["move_preset"] = Bank, ["save_drum_pattern"] = Bank,
         // upload_ir only into an empty slot: an overwrite cannot be undone, so it always keeps the dialog.
         // upload_nam is in the group too (S6), but no NAM upload can be undone (the editor cannot read or delete a NAM), so the "cannot be

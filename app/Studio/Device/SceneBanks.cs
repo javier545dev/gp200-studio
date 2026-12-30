@@ -88,6 +88,19 @@ internal static class SceneBanks
         return (Mx42PresetBundle.Create(stored, first.AtBase()), Sc10Capacity.WideSize(first), SceneLayout.Sc10Capacity);
     }
 
+    /// <summary>
+    /// The bank without its Scenes (upstream WithoutScenes, what a plain write leaves), BASE kept: the legacy shape a first bank is built from.
+    /// A bank that has none is returned as is. load_song replaces a whole preset, so the old Scenes are not carried over.
+    /// </summary>
+    internal static Mx42PresetBundle WithoutScenes(Mx42PresetBundle bundle)
+    {
+        var snapshot = new Mx42SceneSnapshot(bundle.Snapshot);
+        return snapshot.HasScenes ? Mx42PresetBundle.Create(new PresetDocument(bundle.BasePreset), snapshot.WithoutScenes()) : bundle;
+    }
+
+    /// <summary>The scene memory a bank needs (upstream SC10 estimate for eight Scenes) and the pedal's limit.</summary>
+    internal static (int Bytes, int Limit) Size(Mx42PresetBundle bundle) => (Sc10Capacity.WideSize(new Mx42SceneSnapshot(bundle.Snapshot)), SceneLayout.Sc10Capacity);
+
     /// <summary>One Scene (0 = A … 7 = H) with new owned words and block switches; BASE and LIVE stay as they are.</summary>
     internal static Mx42PresetBundle WithScene(Mx42PresetBundle bundle, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches)
     {

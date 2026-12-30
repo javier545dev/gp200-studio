@@ -207,6 +207,23 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         return new(Register(stored, view), FirstBankBytes, 380);
     }
 
+    /// <summary>The scene-memory bytes a bank with filled Scenes needs (load_song); the pedal's limit is 380.</summary>
+    public int FilledBankBytes { get; set; } = 150;
+
+    public FirstScenes CreateFresh(SceneBank bank, byte[] stored, int count)
+    {
+        Calls.Add($"fresh {count}");
+        // Like the pedal: the old Scenes are dropped, but the words each block's Scenes own stay what the pedal reported.
+        var view = new SceneBankView(true, true, 255, bank.View.Owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]);
+        return new(Register(stored, view), FirstBankBytes, 380);
+    }
+
+    public (int Bytes, int Limit) Size(SceneBank bank)
+    {
+        Calls.Add("size");
+        return (FilledBankBytes, 380);
+    }
+
     public Task WriteAsync(int slot, SceneBank bank)
     {
         Calls.Add($"write {slot}");

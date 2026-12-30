@@ -97,6 +97,13 @@ internal interface IPedalScenes
     /// <paramref name="count"/> Scenes, each a copy of BASE (= <paramref name="stored"/>). Nothing is sent to the pedal.
     /// </summary>
     FirstScenes CreateFirst(SceneBank bank, byte[] stored, int count);
+    /// <summary>
+    /// <see cref="CreateFirst"/> for a preset that REPLACES the slot's: <paramref name="bank"/> may already hold Scenes (they are dropped, the
+    /// journal keeps them), and the new bank is built around <paramref name="stored"/> (load_song).
+    /// </summary>
+    FirstScenes CreateFresh(SceneBank bank, byte[] stored, int count);
+    /// <summary>The scene memory a bank needs (the app's SC10 estimate) and the pedal's limit.</summary>
+    (int Bytes, int Limit) Size(SceneBank bank);
     /// <summary>One Scene (0 = A) with new owned values and block switches.</summary>
     SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches);
     /// <summary>Same persisted Scenes and BASE.</summary>
@@ -217,6 +224,14 @@ internal sealed class UsbPedalLink : IPedalLink
             var (bundle, bytes, limit) = SceneBanks.FirstBank(SceneBanks.Parse(bank.File), new PresetDocument(stored));
             return new(Wrap(bundle), bytes, limit);
         }
+        public FirstScenes CreateFresh(SceneBank bank, byte[] stored, int count)
+        {
+            if (count != 8)
+                throw new GatewayRefusal($"Crear escenas necesita el firmware Custom con ocho escenas (Scenes Universal); este ofrece {count}. No se escribió nada.");
+            var (bundle, bytes, limit) = SceneBanks.FirstBank(SceneBanks.WithoutScenes(SceneBanks.Parse(bank.File)), new PresetDocument(stored));
+            return new(Wrap(bundle), bytes, limit);
+        }
+        public (int Bytes, int Limit) Size(SceneBank bank) => SceneBanks.Size(SceneBanks.Parse(bank.File));
         public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches) =>
             Wrap(SceneBanks.WithScene(SceneBanks.Parse(bank.File), scene, values, switches));
         public bool Same(SceneBank a, SceneBank b) => SceneBanks.SameBank(SceneBanks.Parse(a.File), SceneBanks.Parse(b.File));
