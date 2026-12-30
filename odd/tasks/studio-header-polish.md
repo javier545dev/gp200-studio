@@ -17,11 +17,19 @@ Branch `feat/studio-ai-area` (UI polish continues there).
   click; items unchanged: Importar, Guardar como, Exportar | Deshacer, Rehacer. Keyboard reachable.
 - **S5** Strings via `MacText.T` (Spanish -> English pairs); tests updated.
 
+- **S6** (L3) The connection status chip and the Conectar/Desconectar button become ONE header control with a line
+  icon (plug/USB, same style as Icons): disconnected = primary button, icon + "Conectar", status dot gray (tooltip
+  says the GP-200 is disconnected); connecting = disabled with "Conectando…" if the app has that state; connected =
+  secondary/quiet button with green status dot + icon + "GP-200 conectada", whose hover (and tooltip/automation name)
+  shows "Desconectar"; click toggles exactly as today (`ToggleLiveAsync`). Errors/reconnect states the old pill showed
+  keep a visible text. "Reiniciar ahora" stays a separate button. Strings via MacText.T.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S5 | gentle-ai-worker | done | feat(studio) header polish |
+| T2 | S6 | gentle-ai-worker | in progress | |
 
 ## Log
 
@@ -44,3 +52,4 @@ Branch `feat/studio-ai-area` (UI polish continues there).
   - S5: no new literals: every label reuses an existing `MacText.T`/`UiText.T` pair (`LanguageTests` literal scan green).
   - Left alone (outside the allowed surfaces): `MacText.cs` still holds the now-unused pair "Idioma: cambiar a inglés";
     `Buttons.cs` (UiButtons) untouched, `IconText` already covered the icon+label button.
+- **L3** (user, 2026-12-30): "ahora vamos a resolver un problema en el header con el conectado y el boton de conectar / desconectar, unifiquemos eso para que quede mejor. agregamos un icono tambien"
