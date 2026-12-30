@@ -41,10 +41,11 @@ claude mcp add gp200 --scope user -- "$(mise which dotnet)" "<repo>/Gateway/bin/
 }
 ```
 
-**Tool timeout: longer than 120 s.** `write_preset`, `edit_preset`, `reorder_chain`, `write_scene` and
-`undo_last_write` wait up to 120 s for your answer in the
-dialog. Set the client's tool/request timeout for this server above that (for example 180 s); with a shorter one the
-client gives up while the dialog is still open. If the client sends `notifications/cancelled` for that call, the
+**Tool timeout: longer than 55 s.** Every guarded write waits up to **50 s** for your answer in the dialog
+(`OsascriptApprover.DefaultSeconds`; set `GP200_APPROVAL_SECONDS` in the server's environment to a whole number from 5
+to 300 to change it) and kills a stuck `osascript` 5 s later. 50 s keeps the dialog shorter than Pi's 60 s MCP tool
+timeout (S17). If you raise it, raise the client's tool/request timeout above it; with a shorter one the client gives
+up while the dialog is still open. If the client sends `notifications/cancelled` for that call, the
 gateway writes nothing even if you press Aplicar afterwards; a client that times out without cancelling cannot be
 told apart from a slow human, so a late Aplicar would still write. A cancel that arrives after Aplicar, while the
 gateway reconnects and re-reads the slot, still stops the call; once the write itself has started it is committed and
@@ -108,7 +109,24 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
 
 - **You approve every write.** `write_preset`, `edit_preset`, `reorder_chain`, `write_scene`, the T3 writes below and `undo_last_write` show a macOS dialog naming the slot, the current
   name → the new name, and the journal folder. Only **Aplicar** writes. **Cancelar**, closing the dialog, no answer
-  in 120 s or a dialog that cannot be shown writes nothing.
+  in 50 s (configurable, see above) or a dialog that cannot be shown writes nothing. A call the agent cancelled never
+  writes.
+- **Agent mode (S16) replaces the dialog only inside what you allowed.** In the app, Ajustes → Agentes → **Modo
+  agente** releases the pedal (the app shows "Pedal en uso por un agente" and does not connect), shows the banner
+  "Agente con permiso" with **Terminar modo agente** and the agent's actions, and writes
+  `agent-grant.json` next to `pedal.lock` (`~/Library/Application Support/GP200 Replica/`, written to a temp file and
+  renamed): the allowed groups (`edit`: `edit_preset`, `reorder_chain`, `write_scene`; `write`: `write_preset`,
+  `rename_preset`; `bank`: `swap_presets`, `move_preset`, `save_drum_pattern`; `resources`: `upload_ir` into an empty
+  slot, `set_setting`, `set_footswitch`), the allowed preset positions (default `01-A..64-D`), and the app's pid and
+  process start time. On every write the gateway skips the dialog only when the file exists and parses, that pid is
+  alive **with the same start time**, the tool's group is allowed and every touched preset slot (both slots of a
+  bank operation) is inside the ranges. Anything else (no file, corrupt file, dead or reused pid, action or slot not
+  allowed) shows the normal dialog: the grant fails closed. **Always the dialog**, with or without a grant: IR
+  overwrite of an occupied slot, `upload_snaptone`, `undo_last_write` and anything that cannot be undone. Validation,
+  journal, re-read, readback and undo are unchanged. The journal's `entrada.json` says who approved: `"Approval":
+  "aprobado por permiso"` or `"aprobado en el diálogo"`. The app deletes the grant when the switch goes off or the
+  window closes, and deletes a stale one (dead app) when it starts. Limitation: the grant is a file of your user, so
+  any program running as you could forge it; turn agent mode on only for agents you trust and end it when done.
 - **The pedal is closed while you decide.** The gateway reads the slot, closes the USB session (keeping the pedal
   lock) and only then shows the dialog. After Aplicar it reconnects, reads the slot again and refuses
   (`posicion-cambiada`, nothing written) if it changed on the pedal meanwhile.

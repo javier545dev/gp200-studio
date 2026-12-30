@@ -88,7 +88,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             Schema(("slot", "slot", SlotHelp, true), ("folder", "string", "Carpeta donde guardar el .prst (opcional).", false))),
         new("inventory", "Inventario de las ranuras IR y SnapTone (ocupada, nombre, suma IR). El audio no se puede descargar. Solo lectura.", Schema()),
         new("backup_full", "Respaldo completo como el de la app (256 presets, identidad, ajustes, footswitch, inventario IR/SnapTone y manifiesto) en ~/Documents/GP200 Respaldos/agente/<fecha>. Solo lectura de la pedalera.", Schema()),
-        new("write_preset", "Escribe un .prst en una posición. Valida el archivo y los modelos contra el firmware detectado, guarda la posición actual en el diario, pide aprobación a la persona en un diálogo de macOS (Aplicar/Cancelar, 120 s) y relee para verificar.",
+        new("write_preset", "Escribe un .prst en una posición. Valida el archivo y los modelos contra el firmware detectado, guarda la posición actual en el diario, pide aprobación a la persona en un diálogo de macOS (Aplicar/Cancelar, 50 s) o usa el permiso del modo agente de la app, y relee para verificar.",
             Schema(("slot", "slot", SlotHelp, true), ("prstPath", "string", "Ruta del archivo .prst a escribir.", true))),
         new("undo_last_write", "Deshace la última escritura aplicada por el agente restaurando la copia del diario: preset (y sus escenas), operación de biblioteca, ritmo guardado, IR subido a una ranura vacía o ajustes; con la misma aprobación y verificación. Las subidas que sobrescriben un IR o un SnapTone no se pueden deshacer (el audio no se puede leer de la pedalera).", Schema()),
         new("edit_preset", "Cambia parámetros (por bloque y nombre, validados contra los rangos del catálogo del firmware detectado) y enciende o apaga bloques del preset leído de la pedalera. Misma escritura protegida que write_preset: diario, diálogo de aprobación con cada cambio (\"DLY Mix 25 -> 30\") y relectura. Conserva las escenas.",
@@ -710,7 +710,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         GatewayRefusal AgentCancelled() =>
             Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
 
-        bool approved = await approver.ApproveAsync(request, cancel);
+        bool approved = await ApproveAsync(tool, [slot], undoable: true, folder, request, cancel);
         // A cancel closes the dialog as a "no": report it as the agent's, not as the human's answer.
         if (cancel.IsCancellationRequested) throw AgentCancelled();
         if (!approved)

@@ -49,7 +49,9 @@ internal sealed partial class GatewayTools
         GatewayRefusal AgentCancelled() =>
             Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {p.Position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
 
-        bool approved = await approver.ApproveAsync(request, cancel);
+        // S16: only bank operations touch preset slots; drums, IR and settings are checked by action alone.
+        IReadOnlyCollection<int> touched = p.Target == BankTarget ? p.Slots ?? [p.Slot] : [];
+        bool approved = await ApproveAsync(tool, touched, undoable: p.NoUndo is null, folder, request, cancel);
         if (cancel.IsCancellationRequested) throw AgentCancelled();
         if (!approved)
             throw Stop(WriteJournal.Cancelled, $"La persona no aprobó la escritura en {p.Position} (Cancelar o sin respuesta en {OsascriptApprover.Seconds} s).{NothingSent} Diario: {folder}");

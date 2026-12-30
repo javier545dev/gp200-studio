@@ -6,14 +6,14 @@ public sealed class ApprovalTests
     static readonly ApprovalRequest Request = new("GP-200 · Agente", "Escribir en 01-C: «Viejo \"A\"» -> «Nuevo\\B»");
 
     [Fact]
-    public void The_dialog_offers_cancel_and_apply_defaults_to_cancel_and_gives_up_after_120_seconds()
+    public void The_dialog_offers_cancel_and_apply_defaults_to_cancel_and_gives_up_after_50_seconds()
     {
         string[] args = OsascriptApprover.Arguments(Request);
         Assert.Equal("-e", args[0]);
         string script = args[1];
         Assert.Contains("buttons {\"Cancelar\", \"Aplicar\"}", script);
         Assert.Contains("default button \"Cancelar\"", script);
-        Assert.Contains("giving up after 120", script);
+        Assert.Contains("giving up after 50", script);
         Assert.Contains("«Viejo \\\"A\\\"» -> «Nuevo\\\\B»", script); // quotes and backslashes escaped
     }
 

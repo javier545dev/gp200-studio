@@ -17,6 +17,7 @@ internal static class Program
             return 2;
         }
         UiText.Language = Language;
+        OsascriptApprover.Seconds = OsascriptApprover.SecondsFrom(Environment.GetEnvironmentVariable(OsascriptApprover.SecondsVariable));
         var protocol = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         Console.SetOut(Console.Error);
         var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
