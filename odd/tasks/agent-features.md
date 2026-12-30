@@ -34,3 +34,4 @@ approval or agent-mode grant, readback, undo).
 
 - **L1** (user, 2026-12-30): "perfecto, que mas sugieres que le agreguemos para mejorarla? aprovechando todo lo que podemos hacer?"
 - **L2** (user choice): "Arma la canción de punta a punta, Setlists y modo ensayo, Escuchar por USB y nivelar volumen, Historial con deshacer por entrada"
+- **L3** (user, 2026-12-30): asked to expand the in-app AI integration; answer: "nada de eso es necesario teniendo el mcp" and no API key for now. Decision: AI capabilities come from the agent driving the gateway; the in-app AI panel and tools/suggest.mjs stay as they are (no new AI specs, real-API test not planned).
