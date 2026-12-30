@@ -105,3 +105,16 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   drum bank upload and RAM audition on Custom 0.8.4, swap/move/rename with Scenes, IR upload into a free slot and its
   undo, SnapTone `.clo` load, footswitch/settings readback. Scene FS assignments, IR/SnapTone rename/delete and NAM
   conversion stay out.
+- L10 T3 verification defects D1-D8 fixed (`agent-gateway-t3-verify.md`), commit `3660424`. D1: `undo_last_write` is
+  strictly the newest may-have-written entry; a `NoUndo` entry (IR/SnapTone overwrite) is refused by name instead of
+  skipped, so an older write is never reverted or deleted behind it. D2/D6: input files are read once; IR and SnapTone
+  go through a private copy (mode 700, deleted afterwards) of the validated bytes, which are also the journal copy.
+  D3: `audition_drums` records the selected pattern, its RAM, the drum tempo and playing state before the first
+  audition; new tool `drums_revert` restores and reads them back (a save of that pattern in between is kept); whether
+  the pedal keeps selection/tempo across a power cycle is still a pedal check. D4: bank-operation readback reads the
+  Scene bank of slots expected without Scenes and fails on stale ones. D5: `wavPath`, `cloPath`, `patternFile` must be
+  inside home after resolving links, not a directory, size bounds checked before opening (FIFOs/devices report 0).
+  D7: one rule, an IR slot is empty only when `State == 1` (upload warning/`NoUndo`, undo, readback, `inventory`).
+  D8: `Gateway.Tests/T3DefectsTests.cs` (12 tests; RED observed: 9 failing before the fix; D6 journal bytes,
+  in-home link and partial `set_footswitch` failure + undo already held). Totals: Gateway 168, Mac 481, Core 19,
+  Ai 61, 0 failures; Mac and Gateway build 0 warnings.
