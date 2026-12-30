@@ -50,6 +50,8 @@ internal static class Icons
     internal const string Export = "M8 10V3M5 5.5l3-3 3 3M2.5 10v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V10";
     internal const string Undo = "M5.5 3.5l-3 3 3 3M2.5 6.5H9a3.5 3.5 0 0 1 0 7H6";
     internal const string Redo = "M10.5 3.5l3 3-3 3M13.5 6.5H7a3.5 3.5 0 0 0 0 7h3";
+    // Header connection button (studio-header-polish S6): a plug, two prongs, a round body and the cable. viewBox 16, 16 px.
+    internal const string Plug = "M5.5 1.5v4M10.5 1.5v4M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5v2";
 
     // App logo (design/app-logo/01-cable-onda.html, chosen): viewBox 24, fill only; shape in Text, accent in amber.
     internal const string LogoShape = "M3 12A5.25 5.25 0 0 1 13.5 12L10.5 12A2.25 2.25 0 0 0 6 12Z M10.5 12A5.25 5.25 0 0 0 21 12L18 12A2.25 2.25 0 0 1 13.5 12Z M2 12.5a2.5 2.5 0 1 1 5 0a2.5 2.5 0 1 1 -5 0Z";

@@ -67,8 +67,13 @@ dotnet test Gateway.Tests
   and is Cmd+9 (the rail order; Perfil and Ajustes have no number). "Abrir en el editor" adds the draft (`AddAiDraft`),
   returns to the editor and renders it. Tests: `AiAreaTests`, `AiDraftWindowTests`.
 - Header (`EditorWindow.BuildHeader`, `odd/tasks/studio-header-polish.md`): left = logo, Presets, slot chip, title, save
-  chip; right = connection group (pill, Conectar, Reiniciar ahora) | `HeaderSeparator` | document group (Guardar with
-  a 16 px save icon, "…" = `MoreMenu`). The "…" opens `Studio/UI/Controls/HeaderMenu.cs`, a themed `Popup` (not a
+  chip; right = connection group (`ConnectButton`, Reiniciar ahora) | `HeaderSeparator` | document group (Guardar with
+  a 16 px save icon, "…" = `MoreMenu`). `ConnectButton` is ONE control (status dot `ConnectionDot` + plug icon + label;
+  `EditorWindow.Connection.cs`, `HeaderConnectionState`): disconnected = primary "Conectar" with a gray dot; connecting =
+  disabled "Conectando…"; connected = quiet button, glowing green dot, "GP-200 conectada" that reads "Desconectar" while
+  hovered (label width reserved, no jump). The click always runs `ToggleLiveAsync`; a refusal (pedal held by an agent,
+  profile blocks connect) or a connect error only reaches the status bar and leaves the disconnected look. No
+  `ConnectionChip`/`ConnectionPill` any more. Seam: `PaintConnectionForTest(state)` (never opens MIDI). The "…" opens `Studio/UI/Controls/HeaderMenu.cs`, a themed `Popup` (not a
   native `MenuFlyout`: Escape, outside click, item click, Up/Down/Home/End/Enter). There is **no language switch in the
   header**: language changes only in Ajustes → Idioma (`SettingsAreaHost.SetLanguage` -> `SwitchLanguage`, live).
   Test seams: `ImportOverrideForTest`, `SavePathForTest`, `SettingsReadForTest`, `PersistLanguageChoice`.

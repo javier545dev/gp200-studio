@@ -104,8 +104,10 @@ public sealed class ShellLayoutTests
     public void The_header_shows_the_connection_state()
     {
         var window = Open(1440, 900);
-        var pill = Named<TextBlock>(window, "ConnectionPill");
-        Assert.Equal("GP-200 desconectada", pill.Text);
+        // studio-header-polish S6: the state lives in the one connection button (no separate pill).
+        var connect = Named<Button>(window, "ConnectButton");
+        Assert.Equal("Conectar", SceneBarTests.TextOf(connect));
+        Assert.Equal("GP-200 desconectada. Pulsa para conectar", ToolTip.GetTip(connect));
         window.Close();
     }
 

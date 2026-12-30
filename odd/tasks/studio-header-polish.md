@@ -29,7 +29,7 @@ Branch `feat/studio-ai-area` (UI polish continues there).
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S5 | gentle-ai-worker | done | feat(studio) header polish |
-| T2 | S6 | gentle-ai-worker | in progress | |
+| T2 | S6 | gentle-ai-worker | done | |
 
 ## Log
 
@@ -53,3 +53,21 @@ Branch `feat/studio-ai-area` (UI polish continues there).
   - Left alone (outside the allowed surfaces): `MacText.cs` still holds the now-unused pair "Idioma: cambiar a inglés";
     `Buttons.cs` (UiButtons) untouched, `IconText` already covered the icon+label button.
 - **L3** (user, 2026-12-30): "ahora vamos a resolver un problema en el header con el conectado y el boton de conectar / desconectar, unifiquemos eso para que quede mejor. agregamos un icono tambien"
+- **L4** (T2, gentle-ai-worker, 2026-12-30): S6 implemented test-first, not committed.
+  - RED: new `HeaderConnectionTests` (11 tests) + the updated `HeaderPolishTests`/`ShellLayoutTests` against a no-behaviour
+    `PaintConnectionForTest` skeleton (plus the `Icons.Plug` constant so the tests compile):
+    `dotnet test Studio.Tests --filter "HeaderConnectionTests|HeaderPolishTests|ShellLayoutTests"` -> Failed 9, Passed 46,
+    Total 55 (chip/pill still there, no dot/plug icon, no state texts or tooltips, no hover swap, group order test).
+  - GREEN: same filter plus `LanguageTests` -> Failed 0, Passed 57 (the old `The_header_shows_the_connection_state` pinned
+    `ConnectionPill`; rewritten against `ConnectButton`). Full: `dotnet test Studio.Tests` 551 passed / 0 failed (exit 0);
+    `dotnet build Studio` 0 warnings, 0 errors (exit 0).
+  - Design: `ConnectButton` = `UiButtons.Shape(Button, Header)` with content dot (7 px) + `Icons.Plug` (16 px, viewBox 16,
+    stroke 1.5) + label; `ConnectionChip`/`ConnectionPill` removed (nothing else used them). `PaintConnection` had only
+    connected/disconnected; the old pill never showed errors, reconnects or "held by an agent" (those only reach the status
+    bar), so the states are Disconnected / Connecting (new `connecting` flag around `PedalDevice.ConnectAsync`, disabled
+    "Conectando…") / Connected. Hover on Connected swaps the label to "Desconectar" and back on exit; both connected labels
+    share one reserved width; the tooltip/automation name say "Desconectar la GP-200"/"Desconectar" when connected.
+  - Strings: 4 new pairs in `MacText.Header.cs` ("Conectando…", "Conectando con la GP-200…", "GP-200 desconectada. Pulsa para
+    conectar", "Desconectar la GP-200"); "Conectar", "Desconectar", "GP-200 conectada" reuse existing pairs.
+  - Screenshots regenerated (`dotnet run --project tools/Screenshots -- ../docs/screenshots`, exit 0). The untracked
+    `docs/screenshots/area-ajustes.png` reappeared (byte-identical to `settings-general.png`, `cmp`): left for the parent to delete.

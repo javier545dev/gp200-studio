@@ -72,12 +72,12 @@ public sealed class HeaderPolishTests : IDisposable
         var separator = Named<Control>(window, "HeaderSeparator");
         var document = Named<Panel>(window, "HeaderDocumentGroup");
 
-        // Connection: status pill, Conectar, Reiniciar ahora; document: Guardar, the "…" button. In that order.
-        Assert.Equal(["ConnectionPill", "ConnectButton", "RestartNow"],
-            connection.GetVisualDescendants().OfType<Control>().Select(c => c.Name).Where(n => n is "ConnectionPill" or "ConnectButton" or "RestartNow").ToList());
+        // Connection: the one status + Conectar control, Reiniciar ahora; document: Guardar, the "…" button. In that order.
+        Assert.Equal(["ConnectButton", "RestartNow"],
+            connection.GetVisualDescendants().OfType<Control>().Select(c => c.Name).Where(n => n is "ConnectionChip" or "ConnectionPill" or "ConnectButton" or "RestartNow").ToList());
         Assert.Equal(["SaveButton", "MoreMenu"],
             document.GetVisualDescendants().OfType<Button>().Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList());
-        Assert.DoesNotContain(document.GetVisualDescendants().OfType<Control>(), c => c.Name is "ConnectButton" or "ConnectionPill");
+        Assert.DoesNotContain(document.GetVisualDescendants().OfType<Control>(), c => c.Name is "ConnectButton" or "ConnectionChip" or "ConnectionPill");
 
         // Left to right: connection | separator | document, the separator between them and nothing else after the document.
         Assert.True(Right(connection, header) <= Left(separator, header) + 0.5, "connection group must end before the separator");
@@ -99,14 +99,11 @@ public sealed class HeaderPolishTests : IDisposable
         };
         foreach (var button in controls) Assert.Equal(30, button.Bounds.Height, 1);
         var centre = CenterY(controls[0], header);
-        foreach (var control in controls.Concat([Named<Control>(window, "HeaderSeparator"), Named<Control>(window, "ConnectionPill")]))
+        foreach (var control in controls.Concat([Named<Control>(window, "HeaderSeparator")]))
             Assert.Equal(centre, CenterY(control, header), 1);
-        // One gap rule inside both groups: pill -> Conectar and Guardar -> "…" are the same distance.
-        var chip = Named<Control>(window, "ConnectionChip");
-        var gapConnection = Left(controls[0], header) - Right(chip, header);
+        // One gap rule inside the document group (8); the connection group is a single control + Reiniciar ahora.
         var gapDocument = Left(controls[2], header) - Right(controls[1], header);
-        Assert.True(gapDocument > 0);
-        Assert.Equal(gapDocument, gapConnection, 1);
+        Assert.Equal(8, gapDocument, 1);
         window.Close();
     }
 

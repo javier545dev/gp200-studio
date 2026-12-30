@@ -92,8 +92,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         HookUsbMeter();
         HookUpdateBanner();
         if (autoConnect) Opened += (_, _) => _ = CheckForUpdatesAsync();
-        connectionPill.Text = MacText.T("GP-200 desconectada");
-        connectionDot.Fill = UiTheme.Text3;
         // Cmd +/−/0 zoom the signal flow from anywhere in the window.
         AddHandler(KeyDownEvent, (_, e) => { if (activeArea is null && workspace?.Flow?.HandleZoomKey(e.Key, e.KeyModifiers) == true) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // S5: Cmd+1 editor, Cmd+2.. the areas in rail order, Escape back to the editor.
@@ -187,8 +185,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     // Redesign shell (odd/tasks/ui-redesign.md T1): header over the full width; icon rail | library | main; status bar.
     internal readonly ToggleButton LibraryToggle = new() { Name = "LibraryToggle", IsChecked = true };
-    readonly TextBlock connectionPill = new() { Name = "ConnectionPill", FontSize = 12, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
-    readonly Avalonia.Controls.Shapes.Ellipse connectionDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
+    // studio-header-polish S6: the parts of the one connection button (dot + plug icon + label), see PaintConnection.
+    readonly Avalonia.Controls.Shapes.Ellipse connectionDot = new() { Name = "ConnectionDot", Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock connectionLabel = UiButtons.Label("", 12.5, FontWeight.SemiBold);
     readonly TextBlock statusRight = new() { Name = "StatusRight", Foreground = UiTheme.Text2, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
     Border? libraryColumn;
     ContentControl? workspaceHost;
@@ -390,7 +389,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     readonly TextBlock saveChipText = new() { Name = "SaveChip", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
     readonly Avalonia.Controls.Shapes.Ellipse saveDot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
     readonly Border saveChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-    readonly Border connectionChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
     Control? libraryPane;
     Button? connectButton;
 
@@ -469,16 +467,19 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         // controls 30 high on one centre line: connection (pill, Conectar, Reiniciar ahora) | document (Guardar, "…").
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         var connection = new StackPanel { Name = "HeaderConnectionGroup", Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        connectionDot.Width = connectionDot.Height = 7;
-        pill.Children.Add(Detached(connectionDot));
-        connectionPill.FontSize = 11.5;
-        pill.Children.Add(Detached(connectionPill));
-        Detached(connectionChip).Child = pill;
-        connectionChip.Name = "ConnectionChip";
-        connection.Children.Add(connectionChip);
-        connectButton = HeaderButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")), primary: true);
-        connectButton.Name = "ConnectButton";
+        // S6: ONE control (status dot + plug icon + label) replaces the status chip and the Conectar/Desconectar button.
+        var connectContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        connectContent.Children.Add(Detached(connectionDot));
+        connectContent.Children.Add(Icons.Make(Icons.Plug, 16));
+        connectContent.Children.Add(Detached(connectionLabel));
+        connectButton = UiButtons.Shape(new Button { Content = connectContent, Name = "ConnectButton", VerticalAlignment = VerticalAlignment.Center }, ButtonKind.Header);
+        connectButton.Click += (_, _) =>
+        {
+            connectHover = false;
+            Guard(() => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")));
+        };
+        connectButton.PointerEntered += (_, _) => { connectHover = true; PaintConnection(CurrentConnectionState); };
+        connectButton.PointerExited += (_, _) => { connectHover = false; PaintConnection(CurrentConnectionState); };
         connection.Children.Add(connectButton);
         // S2: after a profile change the upstream catalog needs a new process.
         restartButton = HeaderButton(MacText.T("Reiniciar ahora"), () => _ = GuardAsync(RestartAsync, MacText.T("Reiniciar ahora")), primary: true);
@@ -609,16 +610,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         saveChip.Background = unsaved ? UiTheme.AccentBg : Brushes.Transparent;
     }
 
-    /// <summary>Artboard 04 .connchip and #connbtn: green chip and "Desconectar" while live.</summary>
-    void PaintConnection(bool connected)
-    {
-        connectionChip.BorderBrush = connected ? new SolidColorBrush(Color.FromArgb(0x80, 0x4A, 0xDE, 0x80)) : UiTheme.Line;
-        connectionPill.Foreground = connected ? UiTheme.Live : UiTheme.Text2;
-        // H6: the live dot glows (box-shadow 0 0 8px live).
-        connectionDot.Effect = connected ? new DropShadowEffect { BlurRadius = 8, OffsetX = 0, OffsetY = 0, Color = Color.Parse("#4ADE80"), Opacity = 1 } : null;
-        if (connectButton?.Content is TextBlock connectLabel)
-            connectLabel.Text = live is not null ? MacText.T("Desconectar") : MacText.T("Conectar");
-    }
 
     // Main window fidelity T1 (S3): artboard 04 .scenes: caption, BASE / A-H, then the one-line explanation.
     // Fable review G1: compact size set when the content area (window - rail - docked library) is under 1168 px.
@@ -762,8 +753,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     void UpdateUsbMeter(bool connected)
     {
-        connectionPill.Text = MacText.T(connected ? "GP-200 conectada" : "GP-200 desconectada");
-        connectionDot.Fill = connected ? UiTheme.Live : UiTheme.Text3;
         PaintConnection(connected);
         if (connected && usbMeter is null)
         {
@@ -1477,6 +1466,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             return;
         }
         liveBusy = true;
+        connecting = true;
+        PaintConnection(false);
         status.Text = UiText.T("Conectando y leyendo el preset activo…");
         try
         {
@@ -1502,6 +1493,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             ConnectionLog.Write("connect failed", error);
             live = null;
             liveEntry = null;
+            connecting = false;
             SetDisconnected(error.Message);
             if (!automatic)
                 await UiDialogs.ShowAsync(this, error.Message, UiText.T("Conexión GP-200"));
@@ -1509,6 +1501,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         finally
         {
             liveBusy = false;
+            connecting = false;
+            PaintConnection(live is not null);
             PumpQueuedLive();
         }
     }
