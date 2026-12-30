@@ -1,7 +1,8 @@
 // Our own (odd/tasks/agent-gateway.md S3-S4): every agent write gets a journal folder before the human is asked: the
 // slot as it was (antes.prst), what the agent sends (nuevo.prst), the readback (despues.prst) and entrada.json with the
 // outcome. undo_last_write restores the newest write that may have changed the slot (applied, unverified, failed
-// verification or failed mid-write) and was not undone yet.
+// verification, failed mid-write, or interrupted while escribiendo) and was not undone yet. Entries are numbered in
+// order, so the newest one never depends on the local clock.
 using System.Text.Json;
 
 namespace Gp200.Replica.Gateway;
@@ -18,6 +19,8 @@ internal sealed class WriteJournal(string root)
     internal const string Unverified = "sin-verificar";
     /// <summary>The slot changed on the pedal while the human was deciding: nothing was written.</summary>
     internal const string Changed = "posicion-cambiada";
+    /// <summary>Approved and the write started; the process ended before recording the outcome.</summary>
+    internal const string Writing = "escribiendo";
     internal const string Write = "write", Undo = "undo";
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -27,10 +30,16 @@ internal sealed class WriteJournal(string root)
     internal string Begin(string kind, int slot, byte[] before, byte[] incoming, string source, DateTime now, string? undoOf = null)
     {
         string position = BankService.Position(slot);
-        string id = $"{now:yyyyMMdd-HHmmss-fff}-{kind}-{position}";
-        string folder = Path.Combine(root, id);
-        for (int n = 2; Directory.Exists(folder); n++) folder = Path.Combine(root, $"{id}-{n}");
-        Directory.CreateDirectory(folder);
+        // A sequence number orders the entries (the local clock can go back at the DST change); the local time only
+        // helps a person reading the folder names.
+        string folder;
+        for (int sequence = NextSequence(); ; sequence++)
+        {
+            folder = Path.Combine(root, $"{sequence:D6}-{now:yyyyMMdd-HHmmss}-{kind}-{position}");
+            if (Directory.Exists(folder)) continue;
+            Directory.CreateDirectory(folder);
+            break;
+        }
         File.WriteAllBytes(Path.Combine(folder, BeforeFile), before);
         File.WriteAllBytes(Path.Combine(folder, NewFile), incoming);
         Save(folder, new JournalEntry(Path.GetFileName(folder), kind, slot, position, new PresetDocument(before).Name, new PresetDocument(incoming).Name, source, Pending, now, UndoOf: undoOf));
@@ -46,16 +55,31 @@ internal sealed class WriteJournal(string root)
         Save(folder, Read(folder) with { Status = status, Finished = now, Error = error });
     }
 
+    /// <summary>
+    /// Saved right before the write starts (approved, slot re-read): if the process dies mid-write the entry stays
+    /// escribiendo, which counts as may-have-written, while an entry still pendiente provably never wrote.
+    /// </summary>
+    internal void MarkWriting(string folder) => Save(folder, Read(folder) with { Status = Writing });
+
     internal void MarkUndone(string folder) => Save(folder, Read(folder) with { Undone = true });
 
     /// <summary>Statuses whose write may have reached the pedal (cancelled, refused or pending ones never did).</summary>
-    static readonly string[] MayHaveWritten = [Applied, Unverified, Mismatch, Failed];
+    static readonly string[] MayHaveWritten = [Applied, Writing, Unverified, Mismatch, Failed];
+
+    /// <summary>The entry's sequence number (the 6 leading digits of its folder name), or 0 for any other name.</summary>
+    static int Sequence(string folder)
+    {
+        string name = Path.GetFileName(folder);
+        return name.Length > 6 && name[6] == '-' && int.TryParse(name.AsSpan(0, 6), System.Globalization.NumberStyles.None, null, out int n) ? n : 0;
+    }
+
+    int NextSequence() => Directory.Exists(root) ? Directory.GetDirectories(root).Select(Sequence).DefaultIfEmpty(0).Max() + 1 : 1;
 
     /// <summary>The newest agent write that may have changed the slot and was not undone yet, or null.</summary>
     internal string? LastUndoable()
     {
         if (!Directory.Exists(root)) return null;
-        foreach (string folder in Directory.GetDirectories(root).OrderByDescending(Path.GetFileName, StringComparer.Ordinal))
+        foreach (string folder in Directory.GetDirectories(root).OrderByDescending(Sequence).ThenByDescending(Path.GetFileName, StringComparer.Ordinal))
         {
             JournalEntry entry;
             try { entry = Read(folder); }

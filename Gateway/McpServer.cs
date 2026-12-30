@@ -1,7 +1,8 @@
 // Our own (odd/tasks/agent-gateway.md S1): a minimal Model Context Protocol server over stdio. JSON-RPC 2.0, one message
 // per line: initialize, ping, tools/list and tools/call. Nothing else is offered (no resources, prompts or sampling).
 // A tools/call runs while the loop keeps reading, so notifications/cancelled can stop a write the human has not
-// approved yet (the call still answers, as an error). A tools/call without id is ignored: nothing runs.
+// approved yet (the call still answers, as an error), and closing stdin cancels every call still running. A tools/call
+// without id is ignored and one with a null or already running id is rejected: nothing runs.
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -53,7 +54,13 @@ internal sealed class McpServer(GatewayTools tools)
             {
                 string key = id.ToJsonString();
                 var call = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                running[key] = call;
+                if (!running.TryAdd(key, call))
+                {
+                    call.Dispose();
+                    await Send(Error(id.DeepClone(), -32600, "Invalid Request: a request with this id is still running"));
+                    continue;
+                }
+                calls.RemoveAll(t => t.IsCompleted);
                 calls.Add(Task.Run(async () =>
                 {
                     try { await Send(await HandleAsync(request, call.Token)); }
@@ -67,6 +74,11 @@ internal sealed class McpServer(GatewayTools tools)
             }
             await Send(await HandleAsync(request));
         }
+        // The client is gone (stdin closed): nobody can receive these answers, so a dialog still open closes as a no.
+        foreach (var call in running.Values)
+        {
+            try { call.Cancel(); } catch (ObjectDisposedException) { }
+        }
         await Task.WhenAll(calls);
     }
 
@@ -77,6 +89,8 @@ internal sealed class McpServer(GatewayTools tools)
         bool notification = !request.ContainsKey("id");
         string? method = request["method"] is JsonValue m && m.TryGetValue(out string? text) ? text : null;
         if (method is null) return notification ? null : Error(id, -32600, "Invalid Request");
+        // JSON-RPC ids are strings or numbers; a null id cannot be cancelled nor told apart, so nothing runs.
+        if (!notification && id is null) return Error(null, -32600, "Invalid Request: id must be a string or a number");
         var parameters = request["params"] as JsonObject ?? [];
 
         JsonObject? Reply(JsonNode result) => notification ? null : new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result };

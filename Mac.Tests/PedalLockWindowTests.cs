@@ -53,6 +53,20 @@ public sealed class PedalLockWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Connect_without_a_usable_lock_says_so_and_does_not_throw()
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "file"), "x");
+        var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
+        window.PedalLock = new PedalLock(Path.Combine(folder, "file", "pedal.lock"));
+        window.Show();
+        await window.ConnectForTestAsync(automatic: false);
+        Assert.Equal(PedalLock.BusyUnavailable, window.StatusText);
+        Assert.False(window.IsLive);
+        Assert.False(window.PedalLock.IsHeld);
+    }
+
+    [AvaloniaFact]
     public void Disconnected_releases_only_the_apps_own_lock()
     {
         var window = HeldByAgent(out string before);

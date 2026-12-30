@@ -91,6 +91,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     {
         { Owner: PedalLock.App } => $"La app GP200 está conectada a la pedalera (pid {holder.Pid}). Desconéctala en la app (botón Conectar) o ciérrala y vuelve a intentarlo; no se envió nada.",
         { Owner: PedalLock.Gateway } => $"Otra sesión del agente está usando la pedalera (pid {holder.Pid}); no se envió nada.",
+        { Owner: PedalLock.Unavailable } => "No se puede bloquear la pedalera en este Mac (el bloqueo de archivos no funciona: revisa que DOTNET_SYSTEM_IO_DISABLEFILELOCKING no esté definida y que la carpeta ~/Library/Application Support/GP200 Replica se pueda escribir). Sin bloqueo la app y el agente podrían usarla a la vez, así que no se envió nada.",
         _ => "Otro programa está usando la pedalera; no se envió nada.",
     };
 
@@ -157,9 +158,40 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     {
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         string home = Path.TrimEndingDirectorySeparator(Path.GetFullPath(paths.AllowedRoot));
-        if (full != home && !full.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        string? real = RealPath(full), realHome = RealPath(home);
+        if (real is null || realHome is null || (real != realHome && !real.StartsWith(realHome + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
             throw new GatewayRefusal($"read_slot solo guarda dentro de tu carpeta personal ({home}); no se aceptó {full}. No se leyó ni se escribió nada.");
         return full;
+    }
+
+    /// <summary>
+    /// <paramref name="full"/> with every symbolic link of its existing part resolved (the part that does not exist yet
+    /// is appended as is), or null when a link cannot be resolved (a loop, no permission).
+    /// </summary>
+    internal static string? RealPath(string full, int depth = 0)
+    {
+        if (depth > 40) return null;
+        string root = Path.GetPathRoot(full)!, current = root;
+        var parts = full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        try
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string next = Path.Combine(current, parts[i]);
+                FileSystemInfo info = new FileInfo(next);
+                if (info.LinkTarget is not null)
+                {
+                    var target = info.ResolveLinkTarget(returnFinalTarget: true);
+                    if (target is null) return null;
+                    next = RealPath(Path.TrimEndingDirectorySeparator(target.FullName), depth + 1) ?? throw new IOException(next);
+                }
+                else if (!info.Exists && !Directory.Exists(next))
+                    return Path.TrimEndingDirectorySeparator(Path.Combine([next, .. parts[(i + 1)..]]));
+                current = next;
+            }
+            return Path.TrimEndingDirectorySeparator(current);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Writes <c>name.prst</c>, or <c>name-2.prst</c>, <c>name-3.prst</c>… when it exists: never overwrites.</summary>
@@ -222,8 +254,10 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         if (!string.Equals(Path.GetExtension(full), ".prst", StringComparison.OrdinalIgnoreCase))
             throw new GatewayRefusal($"Solo se aceptan archivos .prst: {full}." + NothingSent);
         if (!File.Exists(full)) throw new GatewayRefusal($"No existe el archivo {full}." + NothingSent);
-        if (new FileInfo(full).Length > PresetValidator.MaxBytes)
-            throw new GatewayRefusal($"Tamaño no válido para un .prst: {new FileInfo(full).Length} bytes (de {PresetValidator.MinBytes} a {PresetValidator.MaxBytes})." + NothingSent);
+        // Only a regular file with a .prst size is opened: a FIFO or device (size 0) would block the read forever.
+        long length = new FileInfo(full).Length;
+        if (length is < PresetValidator.MinBytes or > PresetValidator.MaxBytes)
+            throw new GatewayRefusal($"Tamaño no válido para un .prst, o no es un archivo normal: {full}, {length} bytes (de {PresetValidator.MinBytes} a {PresetValidator.MaxBytes})." + NothingSent);
         byte[] incoming = await File.ReadAllBytesAsync(full);
         var document = PresetValidator.Decode(incoming);
         return await Locked(() => GuardedWriteAsync(WriteJournal.Write, slot, incoming, full, null,
@@ -247,7 +281,13 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync(WriteJournal.Undo, entry.Slot, restore, folder, entry.Id,
-                session => PresetValidator.RequireMatchingFirmware(session.Detected, session.Catalog),
+                session =>
+                {
+                    // The journal copy is a file anyone could edit, and the firmware may have changed since: same model
+                    // check as write_preset.
+                    PresetValidator.RequireMatchingFirmware(session.Detected, session.Catalog);
+                    PresetValidator.RequireModels(document, session.Catalog);
+                },
                 (position, before, undoFolder) => new ApprovalRequest("GP-200 · Deshacer escritura del agente",
                     $"Deshacer la escritura del agente en la posición {position}: «{before}» -> «{document.Name}».\n\nCopia previa de la posición en:\n{undoFolder}\n\n«{OsascriptApprover.Apply}» restaura; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada."),
                 (current, catalog) => PresetValidator.SameContent(written, new PresetDocument(current), catalog) ? null
@@ -287,10 +327,14 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             return new GatewayRefusal(message);
         }
 
-        if (!await approver.ApproveAsync(request, cancel))
+        GatewayRefusal AgentCancelled() =>
+            Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
+
+        bool approved = await approver.ApproveAsync(request, cancel);
+        // A cancel closes the dialog as a "no": report it as the agent's, not as the human's answer.
+        if (cancel.IsCancellationRequested) throw AgentCancelled();
+        if (!approved)
             throw Stop(WriteJournal.Cancelled, $"La persona no aprobó la escritura en {position} (Cancelar o sin respuesta en {OsascriptApprover.Seconds} s).{NothingSent} Diario: {folder}");
-        if (cancel.IsCancellationRequested)
-            throw Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
 
         IPedalSession write;
         try { write = await OpenAsync(); }
@@ -316,6 +360,10 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 throw Stop(WriteJournal.Cancelled, $"No se pudo releer {position} antes de escribir: {error.Message}.{NothingSent} Diario: {folder}", error.Message);
             }
 
+            // Last point where nothing was sent: a cancel during the reconnect and re-read still stops here. Once the
+            // write starts it is committed (the journal says escribiendo, so it stays undoable if the process dies).
+            if (cancel.IsCancellationRequested) throw AgentCancelled();
+            journal.MarkWriting(folder);
             try
             {
                 await write.Bank.ReplaceManyAsync(slot, [incoming]);

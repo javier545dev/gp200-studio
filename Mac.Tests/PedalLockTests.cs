@@ -8,7 +8,13 @@ public sealed class PedalLockTests : IDisposable
 {
     readonly string folder = Path.Combine(Path.GetTempPath(), $"gp200-lock-{Guid.NewGuid():N}");
     string LockPath => Path.Combine(folder, "pedal.lock");
-    public void Dispose() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    public void Dispose()
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (string entry in Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Append(folder))
+            File.SetUnixFileMode(entry, Directory.Exists(entry) ? (UnixFileMode)0b111_000_000 : (UnixFileMode)0b110_000_000);
+        Directory.Delete(folder, true);
+    }
 
     PedalLock Lock(int pid) => new(LockPath) { Pid = pid };
 
@@ -127,6 +133,72 @@ public sealed class PedalLockTests : IDisposable
             () => Run(Lock(n), n % 2 == 0 ? PedalLock.App : PedalLock.Gateway), TaskCreationOptions.LongRunning))]);
         Assert.True(wins > 0);
         Assert.Equal(0, both);
+    }
+
+    // ---------- N6: no lock means no pedal, and never an exception ----------
+
+    [Fact]
+    public void A_lock_that_excludes_nobody_is_refused_and_nothing_stays_held()
+    {
+        using var blind = new PedalLock(LockPath) { Pid = 10, Excludes = _ => false };
+        Assert.False(blind.TryAcquire(PedalLock.App, out var holder));
+        Assert.Equal(PedalLock.Unavailable, holder!.Owner);
+        Assert.Equal(PedalLock.BusyUnavailable, PedalLock.BusyText(holder));
+        Assert.False(blind.IsHeld);
+        using var other = Lock(20);
+        Assert.True(other.TryAcquire(PedalLock.Gateway, out _));
+    }
+
+    [Fact]
+    public void On_this_Mac_a_second_exclusive_open_of_the_held_file_is_refused()
+    {
+        using var mine = Lock(10);
+        Assert.True(mine.TryAcquire(PedalLock.App, out _));
+        Assert.Throws<IOException>(() => new FileStream(LockPath, FileMode.Open, FileAccess.Read, FileShare.None).Dispose());
+    }
+
+    [Fact]
+    public void A_lock_folder_that_cannot_be_created_is_refused_without_throwing()
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "file"), "x");
+        using var mine = new PedalLock(Path.Combine(folder, "file", "pedal.lock")) { Pid = 10 };
+        Assert.False(mine.TryAcquire(PedalLock.App, out var holder));
+        Assert.Equal(PedalLock.Unavailable, holder!.Owner);
+        Assert.False(mine.IsHeld);
+    }
+
+    [Fact]
+    public void A_lock_folder_without_permission_is_refused_without_throwing()
+    {
+        string locked = Path.Combine(folder, "cerrada");
+        Directory.CreateDirectory(locked);
+        File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        using var inside = new PedalLock(Path.Combine(locked, "sub", "pedal.lock")) { Pid = 10 };
+        Assert.False(inside.TryAcquire(PedalLock.App, out var holder));
+        Assert.Equal(PedalLock.Unavailable, holder!.Owner);
+
+        Directory.CreateDirectory(Path.Combine(folder, "abierta"));
+        string file = Path.Combine(folder, "abierta", "pedal.lock");
+        File.WriteAllText(file, "");
+        File.SetUnixFileMode(file, UnixFileMode.UserRead);
+        using var readOnly = new PedalLock(file) { Pid = 10 };
+        Assert.False(readOnly.TryAcquire(PedalLock.App, out holder));
+        Assert.Equal(PedalLock.Unavailable, holder!.Owner);
+        Assert.False(readOnly.IsHeld);
+    }
+
+    // ---------- N7: another program's brief ForeignHolder probe ----------
+
+    [Fact]
+    public void A_brief_probe_by_another_program_does_not_refuse_the_pedal()
+    {
+        Directory.CreateDirectory(folder);
+        var probe = new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.None);
+        var end = Task.Run(async () => { await Task.Delay(80); probe.Dispose(); });
+        using var mine = Lock(10);
+        Assert.True(mine.TryAcquire(PedalLock.Gateway, out var holder), holder?.Owner);
+        end.Wait();
     }
 
     [Fact]

@@ -43,3 +43,4 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   re-read before writing, `notifications/cancelled` honored, README client timeout > 120 s; D6 read_slot inside home,
   never overwrites; D8 README "close the app"; D9 tools/call without id runs nothing, unknown arguments refused; D10
   tests). Optional short lease (D8) not done. Still to confirm on the real pedal: the list in the verify report.
+- **L4** re-verification defects N1-N11 fixed (worker left them uncommitted; parent ran build + tests: Mac 481, Core 16, Ai 61, Gateway 74, then committed).

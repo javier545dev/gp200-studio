@@ -72,9 +72,12 @@ sealed class FakeBank : IPedalBank
     }
     public Task<bool> IsEmptyAsync(int slot) => Task.FromResult(slot >= 3);
     public Task<PedalSlot> ReadSlotAsync(int slot) => Task.FromResult(new PedalSlot(slot, new PresetDocument(Slots[slot]).Name, slot >= 3));
+    /// <summary>Runs when a write starts (before it reaches the slots).</summary>
+    public Action? OnWrite { get; set; }
     public Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets)
     {
         Calls.Add($"write {first}");
+        OnWrite?.Invoke();
         if (FailWrite is { } error) throw error;
         for (int i = 0; i < presets.Count; i++) Slots[first + i] = (byte[])presets[i].Clone();
         return Task.CompletedTask;
@@ -113,9 +116,12 @@ sealed class FakeLink : IPedalLink
     public PedalLock? Lock { get; set; }
 
     public bool DeviceAvailable() => Available;
+    /// <summary>Runs on every open with the open count (1 = first session).</summary>
+    public Action<int>? OnOpen { get; set; }
     public Task<IPedalSession> OpenAsync()
     {
         Opened++;
+        OnOpen?.Invoke(Opened);
         if (Lock is { IsHeld: true } held) LockDuringSession = File.ReadAllText(held.OwnerPath);
         return Task.FromResult<IPedalSession>(new FakeSession(this));
     }

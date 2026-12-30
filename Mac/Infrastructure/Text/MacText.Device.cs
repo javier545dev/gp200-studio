@@ -60,5 +60,6 @@ internal static partial class MacText
         // Pedal lock (odd/tasks/agent-gateway.md S5).
         ["Pedal en uso por un agente"] = "Pedal in use by an agent",
         ["Pedal en uso por otro programa"] = "Pedal in use by another program",
+        ["Bloqueo de la pedalera no disponible"] = "Pedal lock unavailable",
     };
 }

@@ -16,6 +16,28 @@ internal sealed class PedalLock(string path) : IDisposable
     internal const string PathVariable = "GP200_PEDAL_LOCK";
     internal const string BusyByAgent = "Pedal en uso por un agente";
     internal const string BusyByOther = "Pedal en uso por otro programa";
+    /// <summary>Owner of the refusal when the lock cannot be taken or does not exclude anyone (S5 cannot be kept).</summary>
+    internal const string Unavailable = "sin-bloqueo";
+    internal const string BusyUnavailable = "Bloqueo de la pedalera no disponible";
+    /// <summary>Whether a second exclusive open of the held file is refused (tests simulate a filesystem without locks).</summary>
+    internal Func<string, bool> Excludes { get; init; } = SecondOpenIsRefused;
+    const int Attempts = 10, RetryMilliseconds = 20;
+
+    static bool SecondOpenIsRefused(string path)
+    {
+        try
+        {
+            using var second = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e is IOException; }
+    }
+
+    static PedalLockHolder NotAvailable(string why)
+    {
+        ConnectionLog.Write($"pedal lock unavailable: {why}", null);
+        return new PedalLockHolder(0, Unavailable, DateTime.UtcNow);
+    }
     static string? overridePath;
     readonly object gate = new();
     FileStream? held;
@@ -39,7 +61,12 @@ internal sealed class PedalLock(string path) : IDisposable
     /// <summary>This process (tests set another one).</summary>
     internal int Pid { get; init; } = Environment.ProcessId;
 
-    internal static string BusyText(PedalLockHolder holder) => holder.Owner == Gateway ? BusyByAgent : BusyByOther;
+    internal static string BusyText(PedalLockHolder holder) => holder.Owner switch
+    {
+        Gateway => BusyByAgent,
+        Unavailable => BusyUnavailable,
+        _ => BusyByOther,
+    };
 
     /// <summary>This instance holds the pedal now.</summary>
     internal bool IsHeld { get { lock (gate) return held is not null; } }
@@ -57,21 +84,39 @@ internal sealed class PedalLock(string path) : IDisposable
                 if (heldBy != owner) WriteOwner(owner);
                 return true;
             }
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            // A ForeignHolder probe from another program holds the lock for a moment: try again briefly.
-            for (int attempt = 0; ; attempt++)
+            try
             {
-                try
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                // Another program's ForeignHolder probe holds the lock for a moment and writes no owner: try again for
+                // up to ~200 ms while nobody is named. A named holder refuses at once (no UI wait in the app).
+                for (int attempt = 1; ; attempt++)
                 {
-                    held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                    break;
+                    try
+                    {
+                        held = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                        break;
+                    }
+                    catch (IOException) when (attempt < Attempts && ReadOwner().Pid == 0) { Thread.Sleep(RetryMilliseconds); }
+                    catch (IOException) when (File.Exists(path))
+                    {
+                        holder = ReadOwner();
+                        return false;
+                    }
                 }
-                catch (IOException) when (attempt < 2) { Thread.Sleep(15); }
-                catch (IOException)
-                {
-                    holder = ReadOwner();
-                    return false;
-                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                holder = NotAvailable(e.Message);
+                return false;
+            }
+            // .NET takes flock(2) for FileShare.None unless file locking is disabled (DOTNET_SYSTEM_IO_DISABLEFILELOCKING)
+            // or the filesystem has none: then nothing would exclude the other program, so refuse instead of pretending.
+            if (!Excludes(path))
+            {
+                held.Dispose();
+                held = null;
+                holder = NotAvailable("a second exclusive open of the lock file was not refused");
+                return false;
             }
             WriteOwner(owner);
             return true;
