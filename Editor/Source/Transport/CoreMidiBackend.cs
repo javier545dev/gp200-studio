@@ -40,8 +40,29 @@ internal static class CoreMidiBackend
     internal static IReadOnlyList<(uint Id,string Name)> InputPorts() => Ports(MIDIGetNumberOfSources, MIDIGetSource, "Enumerar entrada");
     internal static IReadOnlyList<(uint Id,string Name)> OutputPorts() => Ports(MIDIGetNumberOfDestinations, MIDIGetDestination, "Enumerar salida");
 
+    static readonly object ClientGate = new();
+    static uint sharedClient;
+
+    /// <summary>
+    /// The process's single CoreMIDI client, created on first use and never disposed. macOS stops MIDIServer when no
+    /// client is open; opening and closing a client per query left the app talking to a stopped server (errors -2/-304
+    /// a few seconds after connecting, and a lost first reply while the server respawned).
+    /// </summary>
+    internal static uint SharedClient()
+    {
+        lock (ClientGate)
+        {
+            if (sharedClient != 0) return sharedClient;
+            IntPtr clientName = CreateString("GP-200 Custom Editor");
+            try { Check(MIDIClientCreate(clientName, IntPtr.Zero, IntPtr.Zero, out uint client), "Open CoreMIDI client"); sharedClient = client; }
+            finally { CFRelease(clientName); }
+            return sharedClient;
+        }
+    }
+
     static IReadOnlyList<(uint Id,string Name)> Ports(Func<uint> count, Func<uint,uint> endpoint, string operation)
     {
+        SharedClient(); // keeps MIDIServer running and this process registered before reading endpoints
         IntPtr displayName = CreateString("displayName");
         try
         {
@@ -80,9 +101,7 @@ internal static class CoreMidiBackend
         {
             uint source = MIDIGetSource(inputId), destination = MIDIGetDestination(outputId);
             if (source == 0 || destination == 0) throw new IOException("The configured CoreMIDI port is unavailable.");
-            IntPtr clientName = CreateString("GP-200 Custom Editor");
-            try { Check(MIDIClientCreate(clientName, IntPtr.Zero, IntPtr.Zero, out client), "Open CoreMIDI client"); }
-            finally { CFRelease(clientName); }
+            client = SharedClient();
             IntPtr inputName = CreateString("GP-200 input");
             try { Check(MIDIInputPortCreate(client, inputName, callback, IntPtr.Zero, out inputPort), "Open CoreMIDI input"); }
             finally { CFRelease(inputName); }
@@ -108,7 +127,6 @@ internal static class CoreMidiBackend
         {
             if (outputPort != 0) Note("close CoreMIDI output", MIDIPortDispose(outputPort), cleanup);
             if (inputPort != 0) Note("close CoreMIDI input", MIDIPortDispose(inputPort), cleanup);
-            if (client != 0) Note("close CoreMIDI client", MIDIClientDispose(client), cleanup);
             GC.KeepAlive(callback);
         }
         return new(received.ToArray(), cleanup, errors.TryPeek(out string? error) ? error : null);
@@ -123,9 +141,7 @@ internal static class CoreMidiBackend
         {
             uint destination = MIDIGetDestination(outputId);
             if (destination == 0) throw new IOException("The configured CoreMIDI port is unavailable.");
-            IntPtr clientName = CreateString("GP-200 Custom Editor");
-            try { Check(MIDIClientCreate(clientName, IntPtr.Zero, IntPtr.Zero, out client), "Open CoreMIDI client"); }
-            finally { CFRelease(clientName); }
+            client = SharedClient();
             IntPtr outputName = CreateString("GP-200 output");
             try { Check(MIDIOutputPortCreate(client, outputName, out outputPort), "Open CoreMIDI output"); }
             finally { CFRelease(outputName); }
@@ -134,7 +150,6 @@ internal static class CoreMidiBackend
         finally
         {
             if (outputPort != 0) Note("close CoreMIDI output", MIDIPortDispose(outputPort), cleanup);
-            if (client != 0) Note("close CoreMIDI client", MIDIClientDispose(client), cleanup);
         }
     }
 

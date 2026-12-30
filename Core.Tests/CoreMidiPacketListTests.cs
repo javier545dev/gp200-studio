@@ -50,4 +50,15 @@ public sealed class CoreMidiPacketListTests
         }
         finally { Marshal.FreeHGlobal(list); }
     }
+
+    // macOS stops MIDIServer when no client is open; a process that opened and closed a client per query was left with
+    // a stale server connection (garbage errors -2/-304 after ~10 s). One client stays open for the process lifetime.
+    [Fact]
+    public void One_coremidi_client_is_kept_for_the_whole_process()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        uint first = CoreMidiBackend.SharedClient(), second = CoreMidiBackend.SharedClient();
+        Assert.NotEqual(0u, first);
+        Assert.Equal(first, second);
+    }
 }
