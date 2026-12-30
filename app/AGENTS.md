@@ -77,6 +77,11 @@ dotnet test Gateway.Tests
   native `MenuFlyout`: Escape, outside click, item click, Up/Down/Home/End/Enter). There is **no language switch in the
   header**: language changes only in Ajustes → Idioma (`SettingsAreaHost.SetLanguage` -> `SwitchLanguage`, live).
   Test seams: `ImportOverrideForTest`, `SavePathForTest`, `SettingsReadForTest`, `PersistLanguageChoice`.
+- Scene badges in the pedal list (`odd/tasks/studio-scene-badges.md`): the firmware has **no per-slot scene table**
+  (`SceneLayout.Identity/Keys` are per block, the snapshot is the active preset only), so `Studio/Device/SceneBadgeStore.cs` keeps
+  one count per slot the app has read (active preset: on change, after scene commands and list reads via `SceneBadgeRead`),
+  forgets on writes/pedal-side changes/(re)connect; `ILibraryHost.SceneCounts` feeds `LibraryPanel` rows, `.gpscene` rows read
+  their own snapshot. Tests: `SceneBadgeTests` (no MIDI).
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway).
 - `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.

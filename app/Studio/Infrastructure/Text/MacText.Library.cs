@@ -57,5 +57,7 @@ internal static partial class MacText
         ["vacío"] = "empty",
         ["Acciones del banco"] = "Bank actions",
         ["Sin guardar"] = "Unsaved",
+        // Scene badge on the preset rows (studio-scene-badges.md S1): tooltip "<n> escenas".
+        ["escenas"] = "scenes",
     };
 }

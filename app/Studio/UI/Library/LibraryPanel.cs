@@ -80,6 +80,16 @@ internal interface ILibraryHost
     Task<DeviceBackupParts> ReadDevicePartsAsync();
     /// <summary>Lets the user pick one backup (newest first); null when cancelled (usb-fixes S6).</summary>
     Task<string?> ChooseBackupAsync(IReadOnlyList<BackupChoice> choices);
+    /// <summary>
+    /// Scene count (4 or 8) of the pedal slots the app knows have a Scene bank (studio-scene-badges.md S2); the panel paints a
+    /// badge on those rows. Empty when offline, on stock firmware or when nothing was read: the default for hosts without scenes.
+    /// </summary>
+    IReadOnlyDictionary<int, int> SceneCounts => SceneBadgeStore.None;
+    /// <summary>
+    /// The panel just read the whole list: the host may reread what it knows about scenes (and call RefreshSceneBadges).
+    /// <paramref name="changedOnPedal"/>: the pedal's presets changed on their own since the last read, so earlier counts are stale.
+    /// </summary>
+    void PedalListRead(bool changedOnPedal) { }
 }
 
 /// <summary>Goaltoday BankService behind <see cref="IPedalBank"/>.</summary>
@@ -107,7 +117,7 @@ internal sealed class BankPedal : IPedalBank
 /// One preset on this Mac as the panel lists it: <paramref name="Id"/> is the window's own object, <paramref name="Kind"/>
 /// the label in the slot column (".prst", "IA"), <paramref name="Draft"/> puts it under "Borradores de IA".
 /// </summary>
-internal sealed record LocalPreset(object Id, string Kind, string Name, bool Draft, DateTime? Modified, bool Unsaved);
+internal sealed record LocalPreset(object Id, string Kind, string Name, bool Draft, DateTime? Modified, bool Unsaved, int Scenes = 0);
 
 internal sealed class LibraryPanel : DockPanel
 {
@@ -314,6 +324,9 @@ internal sealed class LibraryPanel : DockPanel
         get => unsaved;
         set { if (unsaved == value) return; unsaved = value; RebuildPedalRows(); }
     }
+
+    /// <summary>The host's scene counts changed (a bank was read, created or dropped): repaint the rows.</summary>
+    internal void RefreshSceneBadges() => RebuildPedalRows();
 
     internal List<PedalSlot> PedalSlots { get; } = [];
     internal bool PedalAvailable => host.Pedal is not null;
@@ -562,7 +575,7 @@ internal sealed class LibraryPanel : DockPanel
     /// </summary>
     FuncDataTemplate<LocalPreset> LocalRowTemplate() => new((preset, _) =>
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto"), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto,Auto"), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent };
         if (preset is null) return grid;
         if (Selecting)
         {
@@ -584,11 +597,18 @@ internal sealed class LibraryPanel : DockPanel
         var more = Kebab($"{MacText.T("Acciones de")} {preset.Name}", () => LocalMenuFor(preset) ?? new MenuFlyout(), enabled: LocalMenu is not null);
         Grid.SetColumn(kind, 1);
         Grid.SetColumn(name, 2);
-        Grid.SetColumn(date, 3);
-        Grid.SetColumn(dot, 4);
-        Grid.SetColumn(more, 5);
+        Grid.SetColumn(date, 4);
+        Grid.SetColumn(dot, 5);
+        Grid.SetColumn(more, 6);
         grid.Children.Add(kind);
         grid.Children.Add(name);
+        // The file carries Scenes (a .gpscene): the same badge as on the pedal rows, in column 3 before the date.
+        if (preset.Scenes > 0)
+        {
+            var badge = LibraryLook.SceneBadge(preset.Scenes);
+            Grid.SetColumn(badge, 3);
+            grid.Children.Add(badge);
+        }
         grid.Children.Add(date);
         grid.Children.Add(dot);
         grid.Children.Add(more);
@@ -725,7 +745,7 @@ internal sealed class LibraryPanel : DockPanel
     Control SlotRow(PedalSlot slot)
     {
         bool current = Highlighted == slot.Slot;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto"), Tag = slot.Slot };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto"), Tag = slot.Slot };
         if (Selecting)
         {
             var check = new CheckBox { IsChecked = selected.Contains(slot.Slot), Classes = { "lib-check" } };
@@ -754,15 +774,22 @@ internal sealed class LibraryPanel : DockPanel
         name.Margin = new Thickness(8, 0, 4, 0);
         Grid.SetColumn(name, 2);
         grid.Children.Add(name);
+        // Scene badge: only while connected and for a preset that exists (the list offline is the remembered one, greyed).
+        if (Online && !slot.Empty && host.SceneCounts.TryGetValue(slot.Slot, out int scenes) && scenes > 0)
+        {
+            var badge = LibraryLook.SceneBadge(scenes);
+            Grid.SetColumn(badge, 3);
+            grid.Children.Add(badge);
+        }
         if (currentSlot == slot.Slot && unsaved)
         {
             var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
             ToolTip.SetTip(dot, MacText.T("Sin guardar"));
-            Grid.SetColumn(dot, 3);
+            Grid.SetColumn(dot, 4);
             grid.Children.Add(dot);
         }
         var more = Kebab($"{MacText.T("Acciones de")} {slot.Position}", () => SlotMenu(slot));
-        Grid.SetColumn(more, 4);
+        Grid.SetColumn(more, 5);
         grid.Children.Add(more);
 
         var row = new Border { Name = $"Slot{slot.Slot}", Tag = slot.Slot, Height = 26, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(0, 0, 6, 0), Child = grid, Classes = { "lib-row" } };
@@ -1026,7 +1053,10 @@ internal sealed class LibraryPanel : DockPanel
             PedalSlots.AddRange(read);
             memory.Slots = [.. read];
             memory.LastRead = DateTime.Now;
+            bool changedOnPedal = memory.Stale;
             memory.Stale = false;
+            // The host rereads what it knows about scenes (it may call RefreshSceneBadges again when that read ends).
+            host.PedalListRead(changedOnPedal);
         }
         UpdateSelectable();
         UpdateNotice();

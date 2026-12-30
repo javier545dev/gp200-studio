@@ -777,6 +777,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     Control BuildLibrarySidebar()
     {
         libraryPanel = new LibraryPanel(this);
+        HookSceneBadges();
         libraryPanel.CollapseRequested += () => LibraryToggle.IsChecked = false;
         libraryPanel.PedalSlotSelected += slot => _ = SelectPedalSlotAsync(slot);
         SyncLibraryMarks();
@@ -968,6 +969,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     internal bool SupportsBankMoveForTest => Firmware.MoveBank.Enabled;
     async Task ILibraryHost.AfterPedalWriteAsync()
     {
+        // A write can create, move or drop Scene banks anywhere: what the list knew about scenes is stale (S2).
+        sceneBadges.Forget();
         // A bank write can touch the active preset: reread it so the editor never shows stale values.
         if (live is not null) await RefreshDeviceAsync();
     }
@@ -1113,7 +1116,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 modified = added;
             }
             string kind = draft ? MacText.T("IA") : entry.DeviceSlot is int slot ? BankService.Position(slot) : ".prst";
-            return new LocalPreset(entry, kind, entry.LibraryName, draft, modified, entry.Dirty);
+            return new LocalPreset(entry, kind, entry.LibraryName, draft, modified, entry.Dirty, LocalSceneCount(entry));
         }
         libraryPanel.SetLocal([.. entries.Select(Row).OrderBy(row => row.Draft)], current);
     }
@@ -1529,6 +1532,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         {
             var connected = await PedalDevice.ConnectAsync();
             live = connected;
+            sceneBadges.Forget();
             if (!automatic)
                 autoReconnect = true;
             OpenSnapshot(connected.Baseline);
@@ -1881,7 +1885,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         {
             var result = await PollSceneStatusAsync(() => SceneMailbox.Command(slot, session.Baseline.GetEffect(10).Code, 0, null));
             if (result.HasValue && live == session && liveEntry == entry && !liveBusy && !liveEdits.Running)
+            {
                 sceneToolbar.Confirm(result);
+                await ProbeSceneBadgeAsync(session, entry, slot);
+            }
         }
         catch { sceneToolbar.Confirm(null); }
         finally { nextSceneStatus = DateTime.UtcNow.AddSeconds(2); }
@@ -1933,6 +1940,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 throw new IOException("The GP-200 did not confirm the requested Scene operation. No command was repeated.");
             session.AcceptSnapshot(after);
             entry.Document = after;
+            sceneBadges.MarkDirty(); // a capture may have created the bank: the list badge is read again at the next poll
             if (SceneMailbox.IsCapture(command))
                 entry.MarkSceneCaptured();
             liveEdits.Clear();
@@ -2338,6 +2346,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         PaintConnection(false);
         // The detection belongs to the connection; a pending restart stays offered.
         Firmware.Disconnected();
+        sceneBadges.Forget();
         ApplyFirmwareUi();
         Title = MacText.T("GP200 Studio");
         status.Text = error is null

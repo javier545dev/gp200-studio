@@ -24,6 +24,26 @@ internal static class LibraryLook
         Text = text, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 0.9, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center,
     };
 
+    /// <summary>
+    /// Scene badge of a preset row (studio-scene-badges.md S1): a small line icon and the count (4 or 8), --tx3 like the
+    /// slot code; the tooltip reads "N escenas" / "N scenes". Not hit-testable, so a click on it is a click on the row.
+    /// </summary>
+    internal static Control SceneBadge(int count)
+    {
+        var badge = new StackPanel
+        {
+            Name = "SceneBadge", Orientation = Orientation.Horizontal, Spacing = 3, Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent,
+            Children =
+            {
+                Icons.Make(Icons.Scenes, 11, 16, 1.4, UiTheme.Text3),
+                new TextBlock { Text = count.ToString(), FontSize = 10.5, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        ToolTip.SetTip(badge, $"{count} {MacText.T("escenas")}");
+        return badge;
+    }
+
     internal static Styles CreateStyles()
     {
         var styles = new Styles();
