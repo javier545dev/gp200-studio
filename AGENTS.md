@@ -116,6 +116,12 @@ dotnet test Gateway.Tests
   re-validated like a write; refusals change nothing.
 - Pedal lock: `flock` on `~/Library/Application Support/GP200 Replica/pedal.lock` (+ `.owner`), held per tool call;
   app shows "Pedal en uso por un agente"; both refuse if the lock is unavailable.
+- Agent mode (S16): the app serves an in-memory grant on `agent/grant.sock` (dir 0700 + socket, both owned by the
+  user, `agent/grant.lock` held while serving); the gateway verifies the peer by audit token (`LOCAL_PEERTOKEN`,
+  re-read after the grant, `proc_pidpath_audittoken`) and the app-host path (`Mac/Device/AgentGrantChannel.cs`).
+  **Threat model: a convenience guard against accidental agent writes, not a security boundary** against a same-user
+  program (it can impersonate the unsigned app or talk MIDI directly; re-verification R1/R2 accepted by the user,
+  `odd/tasks/agent-gateway.md` L18).
 - Not exposed: raw MIDI/SysEx, firmware flashing, FX Lab, rename/move/clear, bank operations.
 
 ## ODD workflow here
@@ -138,6 +144,9 @@ dotnet test Gateway.Tests
   the reliability lens reviewer is pinned to unsupported `openai-codex/gpt-5.6-sol`. Needs the user (change the
   profile or abandon) (`visual-close.md`). Worker model lives in `~/.pi/agent/subagents.json`.
 - Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 27-tool list).
+- Require Apple code signature for agent grants when the signed .app is packaged (Hardened Runtime, team id via the
+  audit token + SecCode, startup hooks disabled); unsigned/dev builds then fall back to the dialog
+  (`odd/tasks/agent-gateway-t4-reverify.md` R1/R2, `agent-gateway.md` L18).
 - Song-integration tasks blocked on hardware (`../odd/tasks/song-integration.md` T3-T6, T8-T11, T17).
 - Cross-platform build (Windows, macOS, Linux) requested by the user: no feature document yet.
 - `.app` bundle packaging: not done; the app is run from `dotnet` builds.

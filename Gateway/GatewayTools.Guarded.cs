@@ -49,10 +49,13 @@ internal sealed partial class GatewayTools
         GatewayRefusal AgentCancelled() =>
             Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {p.Position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
 
-        bool approved = await approver.ApproveAsync(request, cancel);
+        // S16: only bank operations touch preset slots; drums, IR and settings are checked by action alone.
+        IReadOnlyCollection<int> touched = p.Target == BankTarget ? p.Slots ?? [p.Slot] : [];
+        // T4 D3: a plan warning is for the human: it forces the dialog.
+        var approval = await ApproveAsync(tool, touched, undoable: p.NoUndo is null, warned: p.Warning is not null, folder, request, cancel);
         if (cancel.IsCancellationRequested) throw AgentCancelled();
-        if (!approved)
-            throw Stop(WriteJournal.Cancelled, $"La persona no aprobó la escritura en {p.Position} (Cancelar o sin respuesta en {OsascriptApprover.Seconds} s).{NothingSent} Diario: {folder}");
+        if (approval == Approval.Refused)
+            throw Stop(WriteJournal.Cancelled, $"{NotApproved(p.Position)}{NothingSent} Diario: {folder}");
 
         IPedalSession session2;
         try { session2 = await OpenAsync(); }
@@ -76,6 +79,8 @@ internal sealed partial class GatewayTools
                 throw Stop(WriteJournal.Cancelled, $"No se pudo releer {p.Position} antes de escribir: {error.Message}.{NothingSent} Diario: {folder}", error.Message);
             }
             if (cancel.IsCancellationRequested) throw AgentCancelled();
+            if (await GrantWithdrawnAsync(approval, tool, touched, cancel) is { } withdrawn)
+                throw Stop(WriteJournal.Cancelled, $"El permiso del modo agente ya no cubre la escritura en {p.Position} ({withdrawn}); vuelve a pedirla.{NothingSent} Diario: {folder}", "permiso retirado: " + withdrawn);
             journal.MarkWriting(folder);
             string undo = p.NoUndo ?? "undo_last_write lo deshace";
             try { await write(session2); }

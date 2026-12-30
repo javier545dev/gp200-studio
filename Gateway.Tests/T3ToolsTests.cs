@@ -293,7 +293,7 @@ public class T3ToolsTests
 
     // ---------- S14 resources ----------
 
-    static string Wav(Harness harness, string name)
+    internal static string Wav(Harness harness, string name)
     {
         const int frames = 1024;
         byte[] data = new byte[frames * 3];
@@ -308,7 +308,7 @@ public class T3ToolsTests
         return harness.File(name, [.. bytes]);
     }
 
-    static string Clo(Harness harness, string name)
+    internal static string Clo(Harness harness, string name)
     {
         byte[] bytes = new byte[0x2288];
         "VTSI"u8.CopyTo(bytes);

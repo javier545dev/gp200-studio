@@ -13,7 +13,9 @@ internal sealed record JournalEntry(
     string? Tool = null, IReadOnlyList<string>? Changes = null,
     // T3 (S12-S15): what the entry touched besides one preset (null = a preset slot), why it cannot be undone, and the
     // slots of a bank operation.
-    string? Target = null, string? NoUndo = null, IReadOnlyList<int>? Slots = null);
+    string? Target = null, string? NoUndo = null, IReadOnlyList<int>? Slots = null,
+    // S16: who approved it, "aprobado por permiso" (the app's agent-mode grant) or "aprobado en el diálogo".
+    string? Approval = null);
 
 internal sealed class WriteJournal(string root)
 {
@@ -91,6 +93,9 @@ internal sealed class WriteJournal(string root)
     /// escribiendo, which counts as may-have-written, while an entry still pendiente provably never wrote.
     /// </summary>
     internal void MarkWriting(string folder) => Save(folder, Read(folder) with { Status = Writing });
+
+    /// <summary>S16: records who approved the write (the grant or the human in the dialog).</summary>
+    internal void MarkApproval(string folder, string approval) => Save(folder, Read(folder) with { Approval = approval });
 
     internal void MarkUndone(string folder) => Save(folder, Read(folder) with { Undone = true });
 

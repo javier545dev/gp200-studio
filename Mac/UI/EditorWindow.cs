@@ -104,6 +104,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
         autoReconnect = autoConnect;
         refreshTimer.Tick += async (_, _) => await RefreshDeviceAsync();
+        // S16: a socket left by an app that crashed (and the legacy grant file) is deleted as soon as this one opens.
+        Opened += (_, _) => ClearStaleAgentGrant();
         Loaded += async (_, _) =>
         {
             refreshTimer.Start();
@@ -113,6 +115,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Closed += (_, _) =>
         {
             refreshTimer.Stop();
+            EndAgentModeOnClose();
             PedalLock.Release();
         };
     }
@@ -256,6 +259,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         var statusBorder = new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = statusBar };
         Grid.SetRow(statusBorder, 2);
         root.Children.Add(statusBorder);
+        root.Children.Add(BuildAgentBanner());
 
         HookLibraryToggle();
         ApplyView();

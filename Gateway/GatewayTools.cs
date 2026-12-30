@@ -88,7 +88,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             Schema(("slot", "slot", SlotHelp, true), ("folder", "string", "Carpeta donde guardar el .prst (opcional).", false))),
         new("inventory", "Inventario de las ranuras IR y SnapTone (ocupada, nombre, suma IR). El audio no se puede descargar. Solo lectura.", Schema()),
         new("backup_full", "Respaldo completo como el de la app (256 presets, identidad, ajustes, footswitch, inventario IR/SnapTone y manifiesto) en ~/Documents/GP200 Respaldos/agente/<fecha>. Solo lectura de la pedalera.", Schema()),
-        new("write_preset", "Escribe un .prst en una posición. Valida el archivo y los modelos contra el firmware detectado, guarda la posición actual en el diario, pide aprobación a la persona en un diálogo de macOS (Aplicar/Cancelar, 120 s) y relee para verificar.",
+        new("write_preset", "Escribe un .prst en una posición. Valida el archivo y los modelos contra el firmware detectado, guarda la posición actual en el diario, pide aprobación a la persona en un diálogo de macOS (Aplicar/Cancelar, 50 s) o usa el permiso del modo agente de la app, y relee para verificar.",
             Schema(("slot", "slot", SlotHelp, true), ("prstPath", "string", "Ruta del archivo .prst a escribir.", true))),
         new("undo_last_write", "Deshace la última escritura aplicada por el agente restaurando la copia del diario: preset (y sus escenas), operación de biblioteca, ritmo guardado, IR subido a una ranura vacía o ajustes; con la misma aprobación y verificación. Las subidas que sobrescriben un IR o un SnapTone no se pueden deshacer (el audio no se puede leer de la pedalera).", Schema()),
         new("edit_preset", "Cambia parámetros (por bloque y nombre, validados contra los rangos del catálogo del firmware detectado) y enciende o apaga bloques del preset leído de la pedalera. Misma escritura protegida que write_preset: diario, diálogo de aprobación con cada cambio (\"DLY Mix 25 -> 30\") y relectura. Conserva las escenas.",
@@ -109,9 +109,11 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     internal async Task<ToolResult> CallAsync(string name, JsonElement arguments, CancellationToken cancel = default)
     {
         if (Definitions.All(d => d.Name != name)) throw new ArgumentException($"Herramienta desconocida: {name}");
+        long arrived = Time.GetTimestamp(); // D5: the approval budget counts from the call's arrival
         await one.WaitAsync();
         try
         {
+            callStarted = arrived;
             RequireKnownArguments(name, arguments);
             object result = name switch
             {
@@ -710,11 +712,15 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         GatewayRefusal AgentCancelled() =>
             Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
 
-        bool approved = await approver.ApproveAsync(request, cancel);
+        // T4 D2: scenes that cannot be read are destroyed without a copy, so that write is not undoable.
+        bool undoable = !(scenesUnknown && writing.SceneOnly is null);
+        // T4 D3: any warning the human would read in the dialog forces the dialog.
+        bool warned = warning is not null || (writing.SceneOnly is null && (scenesUnknown || (hadScenes && writing.Keep is null)));
+        var approval = await ApproveAsync(tool, [slot], undoable, warned, folder, request, cancel);
         // A cancel closes the dialog as a "no": report it as the agent's, not as the human's answer.
         if (cancel.IsCancellationRequested) throw AgentCancelled();
-        if (!approved)
-            throw Stop(WriteJournal.Cancelled, $"La persona no aprobó la escritura en {position} (Cancelar o sin respuesta en {OsascriptApprover.Seconds} s).{NothingSent} Diario: {folder}");
+        if (approval == Approval.Refused)
+            throw Stop(WriteJournal.Cancelled, $"{NotApproved(position)}{NothingSent} Diario: {folder}");
 
         IPedalSession write;
         try { write = await OpenAsync(); }
@@ -749,6 +755,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             // Last point where nothing was sent: a cancel during the reconnect and re-read still stops here. Once the
             // write starts it is committed (the journal says escribiendo, so it stays undoable if the process dies).
             if (cancel.IsCancellationRequested) throw AgentCancelled();
+            if (await GrantWithdrawnAsync(approval, tool, [slot], cancel) is { } withdrawn)
+                throw Stop(WriteJournal.Cancelled, $"El permiso del modo agente ya no cubre la escritura en {position} ({withdrawn}); vuelve a pedirla.{NothingSent} Diario: {folder}", "permiso retirado: " + withdrawn);
             journal.MarkWriting(folder);
             // Live edits (S11) on this slot are gone once it is written: nothing left to revert.
             if (liveBaseline is not null && liveSlot == slot) liveBaseline = null;

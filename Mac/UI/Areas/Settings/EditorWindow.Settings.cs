@@ -5,7 +5,7 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
-    partial void CreateSettingsArea(ref AreaView? view) => view = new SettingsAreaWindow(new SettingsAreaHost(this));
+    partial void CreateSettingsArea(ref AreaView? view) => view = new SettingsAreaWindow(new SettingsAreaHost(this), new AgentModeHost(this));
 
     /// <summary>Production host: the upstream settings service over the session this window holds.</summary>
     sealed class SettingsAreaHost(EditorWindow editor) : ISettingsHost
