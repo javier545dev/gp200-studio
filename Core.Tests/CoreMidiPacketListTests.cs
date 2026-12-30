@@ -61,4 +61,28 @@ public sealed class CoreMidiPacketListTests
         Assert.NotEqual(0u, first);
         Assert.Equal(first, second);
     }
+
+    // CoreMIDI refreshes the client-side endpoint list through notifications on the creating thread's run loop; a client
+    // created on a thread without one never saw a GP-200 plugged in after start. The client lives on a dedicated thread
+    // that keeps running its CFRunLoop, whoever asks first.
+    [Fact]
+    public void Shared_client_is_created_on_a_dedicated_live_run_loop_thread_and_shared_across_threads()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var ids = new uint[8];
+        var callers = Enumerable.Range(0, ids.Length).Select(i => new Thread(() => ids[i] = CoreMidiBackend.SharedClient())).ToArray();
+        foreach (var t in callers) t.Start();
+        foreach (var t in callers) t.Join();
+        uint mine = CoreMidiBackend.SharedClient();
+
+        Assert.NotEqual(0u, mine);
+        Assert.All(ids, id => Assert.Equal(mine, id));
+        Thread? runLoop = CoreMidiBackend.ClientThread;
+        Assert.NotNull(runLoop);
+        Assert.DoesNotContain(runLoop, callers);
+        Assert.NotSame(Thread.CurrentThread, runLoop);
+        Thread.Sleep(200);
+        Assert.True(runLoop.IsAlive);
+        Assert.True(runLoop.IsBackground);
+    }
 }

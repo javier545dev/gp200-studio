@@ -36,26 +36,63 @@ internal static class CoreMidiBackend
     [DllImport(CoreFoundation)] static extern nint CFStringGetMaximumSizeForEncoding(nint length, uint encoding);
     [DllImport(CoreFoundation)] [return: MarshalAs(UnmanagedType.I1)] static extern bool CFStringGetCString(IntPtr handle, IntPtr buffer, nint bufferSize, uint encoding);
     [DllImport(CoreFoundation)] static extern void CFRelease(IntPtr handle);
+    [DllImport(CoreFoundation)] static extern IntPtr CFRunLoopGetCurrent();
+    [DllImport(CoreFoundation)] static extern void CFRunLoopRun();
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate void MidiNotifyProc(IntPtr message, IntPtr refCon);
 
     internal static IReadOnlyList<(uint Id,string Name)> InputPorts() => Ports(MIDIGetNumberOfSources, MIDIGetSource, "Enumerar entrada");
     internal static IReadOnlyList<(uint Id,string Name)> OutputPorts() => Ports(MIDIGetNumberOfDestinations, MIDIGetDestination, "Enumerar salida");
 
     static readonly object ClientGate = new();
     static uint sharedClient;
+    static readonly MidiNotifyProc NotifyProc = OnSetupNotification; // kept alive: CoreMIDI holds the pointer forever
+    static int setupChanges;
+
+    /// <summary>The thread that created <see cref="SharedClient"/> and runs its CFRunLoop forever.</summary>
+    internal static Thread? ClientThread { get; private set; }
+
+    /// <summary>CoreMIDI setup notifications received by the shared client (devices plugged or unplugged).</summary>
+    internal static int SetupChanges => Volatile.Read(ref setupChanges);
+
+    static void OnSetupNotification(IntPtr message, IntPtr refCon) => Interlocked.Increment(ref setupChanges);
 
     /// <summary>
     /// The process's single CoreMIDI client, created on first use and never disposed. macOS stops MIDIServer when no
     /// client is open; opening and closing a client per query left the app talking to a stopped server (errors -2/-304
     /// a few seconds after connecting, and a lost first reply while the server respawned).
+    /// The client is created on a dedicated thread that runs its CFRunLoop forever: CoreMIDI refreshes this process's
+    /// endpoint cache through notifications delivered on the creating thread's run loop, so a client made on a thread
+    /// without one never saw a GP-200 plugged in after the app started.
     /// </summary>
     internal static uint SharedClient()
     {
         lock (ClientGate)
         {
             if (sharedClient != 0) return sharedClient;
-            IntPtr clientName = CreateString("GP-200 Custom Editor");
-            try { Check(MIDIClientCreate(clientName, IntPtr.Zero, IntPtr.Zero, out uint client), "Open CoreMIDI client"); sharedClient = client; }
-            finally { CFRelease(clientName); }
+            uint created = 0;
+            Exception? failure = null;
+            using var ready = new ManualResetEventSlim();
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    CFRunLoopGetCurrent(); // ensures this thread's run loop exists before the client registers on it
+                    IntPtr clientName = CreateString("GP-200 Custom Editor");
+                    try { Check(MIDIClientCreate(clientName, Marshal.GetFunctionPointerForDelegate(NotifyProc), IntPtr.Zero, out created), "Open CoreMIDI client"); }
+                    finally { CFRelease(clientName); }
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { ready.Set(); }
+                // CFRunLoopRun returns only if the loop runs out of sources; keep the thread serving without spinning.
+                if (failure is null) while (true) { CFRunLoopRun(); Thread.Sleep(100); }
+            }) { IsBackground = true, Name = "CoreMIDI client run loop" };
+            thread.Start();
+            ready.Wait();
+            if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+            ClientThread = thread;
+            sharedClient = created;
             return sharedClient;
         }
     }
