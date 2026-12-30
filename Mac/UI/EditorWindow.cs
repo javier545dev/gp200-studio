@@ -1103,6 +1103,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     internal void ReportError(Exception error, string caption)
     {
+        ConnectionLog.Write("error shown: " + caption, error);
         status.Text = error.Message;
         if (IsVisible)
             _ = UiDialogs.ShowAsync(this, error.Message, caption);
@@ -1496,6 +1497,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         }
         catch (Exception error)
         {
+            ConnectionLog.Write("connect failed", error);
             live = null;
             liveEntry = null;
             SetDisconnected(error.Message);
@@ -1594,6 +1596,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         }
         if (live == session)
         {
+            ConnectionLog.Write("live session dropped", error);
             live = null;
             liveEntry = null;
             SetDisconnected(error.Message);
@@ -2162,6 +2165,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     void SetDisconnected(string? error = null)
     {
+        ConnectionLog.Write("disconnected" + (error is null ? "" : ": " + error), null);
         UpdateUsbMeter(connected: false);
         PaintConnection(false);
         // The detection belongs to the connection; a pending restart stays offered.
