@@ -132,16 +132,18 @@ public sealed class DrumAreaTests
     }
 
     [AvaloniaFact]
-    public async Task Refuses_to_write_while_a_live_edit_is_running()
+    public async Task Refuses_to_send_while_a_live_edit_is_running()
     {
         MacText.SetLanguage("es", persist: false);
         var (window, host) = await Open();
         var hits = ActiveHits(window).Count;
         host.Busy = true;
+        // The grid edits the local draft; only Escuchar needs the pedal.
         Click(Find<Button>(window, $"DrumCell_0_{EmptyCell(window).Column}"));
+        Click(Find<Button>(window, "DrumListen"));
         await window.Idle();
         Assert.False(Wrote(host));
-        Assert.Equal(hits, ActiveHits(window).Count);
+        Assert.Equal(hits + 1, ActiveHits(window).Count);
         Assert.Equal("Hay una edición en vivo en curso en el editor. Espera a que termine y vuelve a intentarlo.", Status(window));
     }
 
@@ -152,10 +154,12 @@ public sealed class DrumAreaTests
         var (window, host) = await Open(h => h.ConfirmAnswer = false);
         var hits = ActiveHits(window).Count;
         Click(Find<Button>(window, $"DrumCell_0_{EmptyCell(window).Column}"));
+        Assert.Empty(host.Confirmations); // editing the draft asks nothing
+        Click(Find<Button>(window, "DrumListen"));
         await window.Idle();
         Assert.Single(host.Confirmations);
         Assert.False(Wrote(host));
-        Assert.Equal(hits, ActiveHits(window).Count);
+        Assert.Equal(hits + 1, ActiveHits(window).Count);
         Assert.Equal("Cancelado: no se envió nada a la GP-200.", Status(window));
     }
 
@@ -185,12 +189,17 @@ public sealed class DrumAreaTests
 
         Click(Find<Button>(window, $"DrumCell_0_{column}"));
         await window.Idle();
+        Assert.False(Wrote(host)); // the grid alone sends nothing
+        Click(Find<Button>(window, "DrumListen"));
+        await window.Idle();
         Assert.Contains($"write {Slot}", host.Calls);
         Assert.Equal(before.Append((tick, DrumAreaWindow.Voices[0], 100)).OrderBy(h => h).ToList(), DrumAreaWindow.Hits(host.Written!).OrderBy(h => h).ToList());
         var expected = window.ActiveBytes!;
         Assert.Equal(expected, host.Written);
-        Assert.Equal("GP-200 · Patrones sin guardar: 1", Status(window));
         Assert.EndsWith(" *", window.Title);
+        Click(Find<Button>(window, "DrumStop")); // the bank cannot be saved while the drums play
+        await window.Idle();
+        Assert.Equal("GP-200 · Patrones sin guardar: 1", Status(window));
 
         Click(Find<Button>(window, "DrumTempoUp"));
         await window.Idle();
@@ -211,6 +220,7 @@ public sealed class DrumAreaTests
         MacText.SetLanguage("es", persist: false);
         var (window, host) = await Open(h => h.FailWrite = new IOException("Edición rechazada. Vuelve a leer la GP-200."));
         Click(Find<Button>(window, $"DrumCell_0_{EmptyCell(window).Column}"));
+        Click(Find<Button>(window, "DrumListen"));
         await window.Idle();
         Assert.Equal("Edición rechazada. Vuelve a leer la GP-200. Elige un patrón para reconectar.", Status(window));
         Assert.Null(window.ActiveBytes);
@@ -273,9 +283,9 @@ public sealed class DrumAreaTests
         // Header (D3, D4): short title, icon, subtitle; Play/Stop with icons and Save bank as header buttons.
         Assert.Equal("Batería", Find<TextBlock>(window, "AreaTitle").Text);
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
-        Assert.Equal("100 ritmos · «Guardar banco» los graba en la pedalera", Find<TextBlock>(window, "AreaSubtitle").Text);
+        Assert.Equal("100 ritmos · «Guardar» los graba en la pedalera", Find<TextBlock>(window, "AreaSubtitle").Text);
         var header = Find<Grid>(window, "AreaHeader");
-        foreach (var name in new[] { "DrumPlay", "DrumStop", "DrumSave" })
+        foreach (var name in new[] { "DrumListen", "DrumRevert", "DrumPlay", "DrumStop", "DrumSave" })
             Assert.Contains(header.GetLogicalDescendants().OfType<Button>(), b => b.Name == name);
         foreach (var name in new[] { "DrumPlay", "DrumStop" })
             Assert.Equal(14, Assert.Single(Find<Button>(window, name).GetLogicalDescendants().OfType<Viewbox>()).Width);
@@ -373,14 +383,18 @@ public sealed class DrumAreaTests
             var (window, _) = await Open();
             Assert.Equal("Drum grid · GP-200", window.Title);
             Assert.Equal("Play", Label(Find<Button>(window, "DrumPlay")));
-            Assert.Equal("Save bank", Find<Button>(window, "DrumSave").Content);
+            Assert.Equal("Save", Find<Button>(window, "DrumSave").Content);
+            Assert.Equal("Listen", Label(Find<Button>(window, "DrumListen")));
+            Assert.Equal("Revert", Label(Find<Button>(window, "DrumRevert")));
             Assert.Equal("GP-200 · Up to date", Status(window));
         }
         finally { MacText.SetLanguage("es", persist: false); }
         var (spanish, _) = await Open();
         Assert.Equal("Editor de ritmos · GP-200", spanish.Title);
         Assert.Equal("Reproducir", Label(Find<Button>(spanish, "DrumPlay")));
-        Assert.Equal("Guardar banco", Find<Button>(spanish, "DrumSave").Content);
+        Assert.Equal("Guardar", Find<Button>(spanish, "DrumSave").Content);
+        Assert.Equal("Escuchar", Label(Find<Button>(spanish, "DrumListen")));
+        Assert.Equal("Revertir", Label(Find<Button>(spanish, "DrumRevert")));
     }
 
     // S3: the drum view asks before leaving with an edited bank, with the text the window used when closing.
