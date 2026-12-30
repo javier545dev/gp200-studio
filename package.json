@@ -1,0 +1,11 @@
+{
+  "name": "gp-200-presets",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node tools/build.mjs songs/the-1975.json",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

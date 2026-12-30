@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logo del editor · Pedalera: pantalla y pulsadores</title>
+<style>
+  :root {
+    --bg: #0a0e13; --s1: #11171f; --s2: #161e28; --s3: #1e2834; --line: #263140; --line2: #3a4859;
+    --tx: #eef2f7; --tx2: #aab8c8; --tx3: #8797aa;
+    --acc: #f5b942; --acc-ink: #1c1400; --acc-bg: rgba(245, 185, 66, .13);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--tx); font-size: 13px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p, figure { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .cap { font-size: 10.5px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; color: var(--tx2); }
+  .spacer { flex: 1; }
+  main { width: 1440px; max-width: 100%; margin: 0 auto; padding: 28px 32px 32px; display: grid; gap: 20px; }
+  .head { display: flex; align-items: center; gap: 18px; }
+  .head .hero { width: 88px; height: 88px; border-radius: 20px; background: var(--s1); border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
+  .head h1 { font-size: 24px; line-height: 30px; font-weight: 700; }
+  .head p { color: var(--tx2); font-size: 14px; max-width: 760px; }
+  .head .n { color: var(--acc); font-weight: 700; font-size: 12px; letter-spacing: .9px; text-transform: uppercase; }
+  .word { margin-left: auto; display: flex; align-items: center; gap: 12px; padding: 14px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--s1); }
+  .word b { font-size: 22px; font-weight: 700; letter-spacing: .1px; } .word b span { color: var(--tx2); font-weight: 500; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
+  .col { display: grid; gap: 16px; min-width: 0; }
+  section > h2 { margin-bottom: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tile { border-radius: 12px; border: 1px solid var(--line); padding: 12px 16px 14px; }
+  .tile.d1 { background: #0a0e13; } .tile.d2 { background: #11171f; }
+  .tile.lt { background: #f4f6f8; border-color: #d5dbe3; color: #11171f; } .tile.lt .cap, .tile.lt figcaption { color: #3d4a5a; }
+  .row { display: flex; align-items: flex-end; gap: 22px; margin-top: 12px; min-height: 84px; }
+  figure { display: grid; justify-items: center; gap: 6px; } figcaption { font-size: 11px; color: var(--tx2); font-variant-numeric: tabular-nums; }
+  .mk { display: block; flex: none; } .mk .m { fill: currentColor; } .mk .a { fill: var(--acc); }
+  .lt .mk .a { fill: #c98a12; }
+  .mono .mk .a { fill: currentColor; }
+  /* Header at 1:1, same metrics as the editor artboard */
+  .win { border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: var(--bg); width: 100%; }
+  .win.narrow { width: 520px; max-width: 100%; }
+  .top { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 0; background: var(--s1); border-bottom: 1px solid var(--line); min-width: 0; }
+  .narrow .top { height: 48px; padding-right: 12px; }
+  .tl { width: 72px; flex: none; display: flex; gap: 8px; padding-left: 14px; } .tl i { width: 12px; height: 12px; border-radius: 50%; }
+  .narrow .tl { width: 68px; }
+  .logo { display: inline-grid; place-items: center; color: var(--tx); flex: none; }
+  .btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--s2); color: var(--tx); font-size: 12.5px; font-weight: 600; white-space: nowrap; flex: none; }
+  .btn:hover { background: var(--s3); }
+  .btn.pri { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+  .libtog { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 8px; color: var(--tx2); }
+  .narrow .libtog { padding: 0 7px; }
+  .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .slotchip { padding: 4px 8px; border-radius: 6px; background: var(--s3); border: 1px solid var(--line2); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--tx2); flex: none; }
+  .ident { min-width: 0; } .ident h3 { font-size: 19px; line-height: 22px; font-weight: 700; letter-spacing: .1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .narrow .ident h3 { font-size: 16px; }
+  .ident p { font-size: 11.5px; color: var(--tx2); white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line); font-size: 11.5px; color: var(--tx2); white-space: nowrap; flex: none; }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--tx3); }
+  .below { height: 26px; background: var(--bg); }
+  .spec { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; color: var(--tx2); font-size: 12px; }
+  .spec b { color: var(--tx); font-weight: 600; }
+  .panel { border: 1px solid var(--line); border-radius: 12px; background: var(--s1); padding: 14px 16px; }
+  .panel ul { margin: 8px 0 0; padding-left: 18px; color: var(--tx2); } .panel li + li { margin-top: 4px; }
+  .panel p { color: var(--tx2); margin-top: 6px; }
+  .big { display: flex; align-items: center; gap: 16px; }
+  .prehead { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .btn.sm { height: 24px; padding: 0 9px; font-size: 11.5px; border-radius: 6px; }
+  pre { margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--tx); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+  pre .k { color: var(--tx2); } pre .am { color: var(--acc); }
+  @media (max-width: 1100px) { .grid, .tiles { grid-template-columns: minmax(0, 1fr); } .word { display: none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <div class="hero"><svg class="mk " width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg></div>
+    <div><p class="n">Dirección 3 de 4 · Pedalera</p><h1>Pedalera: pantalla y pulsadores</h1><p>La silueta de una pedalera de piso vista desde arriba: la pantalla encendida en ámbar y tres pulsadores.</p></div>
+    
+  </header>
+  <div class="grid">
+    <div class="col">
+      <section aria-labelledby="h-sz">
+        <h2 class="cap" id="h-sz">La marca a 64, 32, 20 y 16 px</h2>
+        <div class="tiles">
+          <div class="tile d1"><span class="cap">Fondo de la app · #0A0E13</span><div class="row"><figure><svg class="mk " width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>64 px</figcaption></figure><figure><svg class="mk " width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>32 px</figcaption></figure><figure><svg class="mk " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>20 px</figcaption></figure><figure><svg class="mk " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>16 px</figcaption></figure></div></div>
+          <div class="tile d2"><span class="cap">Encabezado · #11171F</span><div class="row"><figure><svg class="mk " width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>64 px</figcaption></figure><figure><svg class="mk " width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>32 px</figcaption></figure><figure><svg class="mk " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>20 px</figcaption></figure><figure><svg class="mk " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>16 px</figcaption></figure></div></div>
+          <div class="tile lt"><span class="cap">Sobre claro · #F4F6F8</span><div class="row"><figure><svg class="mk " width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>64 px</figcaption></figure><figure><svg class="mk " width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>32 px</figcaption></figure><figure><svg class="mk " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>20 px</figcaption></figure><figure><svg class="mk " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><figcaption>16 px</figcaption></figure></div></div>
+        </div>
+      </section>
+      <section aria-labelledby="h-hd">
+        <h2 class="cap" id="h-hd">En el encabezado real · escala 1:1</h2>
+        <div class="win "><div class="top">
+  <div class="tl" aria-hidden="true"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+  <span class="logo" role="img" aria-label="Logo del editor"><svg class="mk " width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg></span>
+  <button type="button" class="btn libtog" aria-label="Lista de presets"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg><span>Presets</span></button>
+  <span class="slotchip">63-C</span>
+  <div class="ident"><h3>75 Chocolate</h3><p>The 1975 · Chocolate · 100 BPM</p></div>
+  <span class="chip"><i></i>Guardado</span>
+  <span class="spacer"></span>
+  <span class="chip"><i></i>GP-200 desconectada</span>
+  <button type="button" class="btn pri">Conectar</button>
+</div><div class="below"></div></div>
+        <div class="spec"><span><b>72 px</b> columna de los botones de ventana</span><span><b>22 px</b> marca, sin texto</span><span><b>10 px</b> de separación</span><span>botón <b>Presets</b>, slot y título sin cambios</span></div>
+      </section>
+      <section aria-labelledby="h-cp">
+        <h2 class="cap" id="h-cp">Variante compacta · ventana estrecha</h2>
+        <div class="win narrow"><div class="top">
+  <div class="tl" aria-hidden="true"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+  <span class="logo" role="img" aria-label="Logo del editor"><svg class="mk " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg></span>
+  <button type="button" class="btn libtog" aria-label="Lista de presets"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+  <span class="slotchip">63-C</span>
+  <div class="ident"><h3>75 Chocolate</h3></div>
+  
+  <span class="spacer"></span>
+  
+  <button type="button" class="btn pri">Conectar</button>
+</div><div class="below"></div></div>
+        <div class="spec"><span><b>20 px</b> marca</span><span>encabezado de <b>48 px</b></span><span>«Presets» queda solo con su icono; la marca no se oculta</span></div>
+      </section>
+    </div>
+    <aside class="col" aria-label="Detalles para desarrollo">
+      <div class="panel">
+        <h2 class="cap">Por qué esta dirección</h2>
+        <ul><li>Es una pedalera genérica: no reproduce el aspecto de ningún equipo concreto.</li><li>La pantalla ámbar enlaza con el estado «en vivo» del editor.</li><li>Contorno de 2 unidades: nítido a 20 y 22 px; a 16 px los pulsadores miden 2 px.</li></ul>
+        <p><b style="color:var(--tx)">A cambio:</b> tiene más detalle interior y a 16 px los tres pulsadores quedan en 2 px cada uno.</p>
+      </div>
+      <div class="panel">
+        <h2 class="cap">Un solo color</h2>
+        <div class="big mono" style="margin-top:10px"><svg class="mk " width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><svg class="mk " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><svg class="mk " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path class="a" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/></svg><span style="color:var(--tx2);font-size:12px">Para la barra de menús o impresión: el acento toma el color de la forma.</span></div>
+      </div>
+      <div class="panel">
+        <h2 class="cap">Geometría para Avalonia</h2>
+        <p>Lienzo de 24 × 24, solo rellenos (sin trazos). Dos geometrías: forma y acento.</p>
+        <div class="prehead"><span class="cap">Forma · relleno #EEF2F7</span><button type="button" class="btn sm" data-copy="p-main">Copiar</button></div>
+        <pre id="p-main">M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z</pre>
+        <div class="prehead"><span class="cap" style="color:var(--acc)">Acento · relleno #F5B942</span><button type="button" class="btn sm" data-copy="p-acc">Copiar</button></div>
+        <pre id="p-acc">M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z</pre>
+        <div class="prehead"><span class="cap">SVG completo</span><button type="button" class="btn sm" data-copy="p-svg">Copiar</button></div>
+        <pre id="p-svg">&lt;svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"&gt;
+  &lt;path fill="#EEF2F7" d="M5.5 4.5H18.5A3.5 3.5 0 0 1 22 8V16A3.5 3.5 0 0 1 18.5 19.5H5.5A3.5 3.5 0 0 1 2 16V8A3.5 3.5 0 0 1 5.5 4.5Z M5.5 6.5A1.5 1.5 0 0 0 4 8V16A1.5 1.5 0 0 0 5.5 17.5H18.5A1.5 1.5 0 0 0 20 16V8A1.5 1.5 0 0 0 18.5 6.5Z M6 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M10.5 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z M15 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/&gt;
+  &lt;path fill="#F5B942" d="M7.2 8.4H16.8A1 1 0 0 1 16.8 10.4H7.2A1 1 0 0 1 7.2 8.4Z"/&gt;
+&lt;/svg&gt;</pre>
+        <p aria-live="polite" id="copied" style="min-height:18px"></p>
+      </div>
+    </aside>
+  </div>
+</main>
+<script>
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = document.getElementById(b.dataset.copy).textContent, msg = document.getElementById('copied');
+      var ok = function () { msg.textContent = 'Copiado al portapapeles.'; };
+      var ko = function () { var r = document.createRange(); r.selectNodeContents(document.getElementById(b.dataset.copy)); var s = getSelection(); s.removeAllRanges(); s.addRange(r); msg.textContent = 'No se pudo copiar: el texto quedó seleccionado, usa ⌘C.'; };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, ko); else ko();
+    });
+  });
+</script>
+</body>
+</html>

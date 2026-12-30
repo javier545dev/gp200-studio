@@ -1,0 +1,1331 @@
+{
+  "request": "Chocolate - The 1975",
+  "features": {
+    "durationSec": 1.5,
+    "rmsDb": -3,
+    "peakDb": 0,
+    "crestDb": 3,
+    "centroidHz": 1000,
+    "bandsDb": {
+      "low 80-250 Hz": -40.2,
+      "lowMid 250-800 Hz": -20.5,
+      "mid 800 Hz-2 kHz": -0.1,
+      "highMid 2-5 kHz": -30,
+      "high 5-10 kHz": -55.3
+    }
+  },
+  "basePlain": "Design a Valeton GP-200 preset that recreates the main guitar tone of: Chocolate - The 1975.\nBase it on what is publicly known about the guitarist's gear and the recorded tone.\nRules:\n- Use ONLY effect names and parameter names from the catalog below, in the block they are listed under, with values inside the shown ranges (or option ids for {…} params).\n- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.\n- name: 1-16 printable ASCII characters for the patch name. file: kebab-case file name without extension.\n- scenes: up to 4 (A-D) only for sections that clearly need a different sound, each with a short label \"<section>: <changes>\". Changes use absolute values and only blocks of this preset; keep each scene small.\n- notes: one or two sentences on the tone and how to play it. Do not invent facts; say when something is an approximation.\n- Answer with a single JSON object that matches the schema. No prose.\n\nCatalog (block: effect: param min..max; ...):\nPRE:\n  - COMP: Sustain 0..100; Volume 0..100\n  - COMP4: Sustain 0..100; Attack 0..100; Volume 0..100; Clipping 0..100\n  - S-Comp: Threshold 0..100; Ratio 0..100; Volume 0..100; Attack 0..100; Release 0..100; Tone 0..100; Blend 0..100\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - AC Refiner: Shape 0..100\n  - AC Sim: Body 0..100; Top 0..100; Volume 0..100; Mode {0=Standard, 1=Jumbo, 2=Enhanced, 3=Piezo}\n  - T-Wah: Sense 0..100; Range 0..100; Q 0..100; Mix 0..100; Mode {0=Guitar, 1=Bass}\n  - A-WAH: Depth 0..100; Rate 0.1..10; Volume 0..100; Low 0..100; Q 0..100; High 0..100; Sync {0=OFF, 1=ON}\n  - Step Filter: Step 1 0..100; Step 2 0..100; Step 3 0..100; Step 4 0..100; Rate 0..100; Sync {0=OFF, 1=ON}\n  - OCTA: Low Oct 0..100; High Oct 0..100; Dry 0..100\n  - Pitch: Hi Pitch 0..24; Low Pitch -24..0; Dry 0..100; Hi Vol 0..100; Low Vol 0..100\n  - P-Bend: Hi Pitch 0..12; Low Pitch -12..0; Wet 0..100; Dry 0..100; Range 0..100\n  - Ring Mod: Mix 0..100; Freq 0..100; Fine -50..50; Tone 0..100\n  - Saturate: Saturation 0..100; Mix 0..100; Volume 0..100; High Cut 0..100\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - Harmonizer 1: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - Harmonizer 2: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval 1 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Interval 2 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nWAH:\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - V-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - S-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - B-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - C-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - P-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100; EQ {0=OFF, 1=ON}\nDST:\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - Green OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Swarm: Gain 0..100; Tone 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Scream OD: Gain 0..100; Tone 0..100; Volume 0..100; Fat {0=OFF, 1=ON}; Air {0=OFF, 1=ON}\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Force: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=LP, 1=HP}\n  - Tube: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Blues Master: Gain 0..100; Tone 0..100; Volume 0..100\n  - Master OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - TaiChi OD: Gain 0..100; Tone 0..100; Volume 0..100; Voice 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Precise OD: Gain 0..100; Tone 0..100; Volume 0..100; Attack 0..5; Gate 0..100\n  - Timmy OD: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Mode {0=I, 1=II, 2=III}\n  - Lazaro: Sustain 0..100; Tone 0..100; Volume 0..100\n  - Red Haze: Fuzz 0..100; Volume 0..100\n  - Sora Fuzz: Fuzz 0..100; Volume 0..100\n  - Plustortion: Gain 0..100; Volume 0..100\n  - SM Dist: Gain 0..100; Tone 0..100; Volume 0..100\n  - Darktale: Gain 0..100; Filter 0..100; Volume 0..100\n  - Chief: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Master Dist: Gain 0..100; Volume 0..100; Bass 0..100; Contour 0..100; Treble 0..100\n  - La Charger: Gain 0..100; Tone 0..100; Volume 0..100\n  - Revolt: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=I, 1=II, 2=III}\n  - Flex OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=Normal, 1=Scoop, 2=Edge}; Blend 0..100\n  - Bass OD: Gain 0..100; Blend 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Black Bass: Gain 0..100; Blend 0..100; Volume 0..100; Low 0..100; Lo-mid 0..100; Hi-mid 0..100; Treble 0..100; Attack {0=Cut, 1=Boost, 2=Flat}\n  - Empire OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {1=Clean, 2=OD, 3=Dist}\n  - Bass Hammer: Gain 0..100; Master 0..100; Bass 0..100; Middle 0..100; Mid Freq 0..100; Treble 0..100; Drive {0=OFF, 1=ON}\n  - Flagman Dist: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Presence 0..100; Tight 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nAMP:\n  - Tweedy: Gain 0..100; Tone 0..100; Volume 0..100\n  - Bellman 59N: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dark Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Dark DLX: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Dark Vibra: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Silver Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SUPDual CL: Gain 0..100; Tone 0..100; Volume 0..100\n  - Foxy 15TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Foxy 30N: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bright {0=OFF, 1=ON}\n  - J-120 CL: Gain 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Match CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Z38 CL: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT CL: Gain 0..100; Presence 0..100; Volume 0..100\n  - Solo100 CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bellman 59B: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Foxy 30TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Char {0=Cool, 1=Hot}\n  - SUPDual OD: Gain 1 0..100; Tone 1 0..100; Gain 2 0..100; Tone 2 0..100; Volume 0..100\n  - UK 45: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK 50: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK SLP: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 800: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice30 OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Match OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Z38 OD: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star OD: Input 0..100; Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Edge 0..100; Treble 0..100\n  - UK 900: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice R100: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - EV 51: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Presence 0..100\n  - Flagman+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Power LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+ S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Classic Bass: Gain 0..100; Bass 0..100; Middle 0..100; Midrange {0=220Hz, 1=450Hz, 2=800Hz, 3=1.6kHz, 4=3kHz}; Treble 0..100; Volume 0..100\n  - Foxy Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Mess Bass: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL+: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mini Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Bass Pre: Volume 0..100; Bright {0=OFF, 1=ON}; Bass 0..100; Middle 0..100; Treble 0..100\n  - AC Pre: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - AC Pre 2: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nNR:\n  - Gate 1: Threshold 0..100\n  - Gate 2: Threshold 0..100; Attack 0..100; Release 0..100\n  - Gate 3: Threshold 0..100; Ratio 0..100; Attack 1..500; Release 10..10000; Hold 0..1000; Hysteresis -10..0\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\nCAB:\n  - SUP ZEP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD CP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD PRC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK VIT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ROUT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BogSV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bad-KT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - D STAR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TOM OPEN: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US STO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ACE: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK G12: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Match: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - J-120: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark Twin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BOUTI: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT TWD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP Star: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Freed: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark CS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DB Rock: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Blue SK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK LD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK TD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK MD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - EV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mess: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bog: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Eagle: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Uban: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Solo: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Juice: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - H-WAY: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK Dark: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Way: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dumb: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dizz: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TRP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK 75: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - King: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - F-TOP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US BASS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - HACK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC Dream: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - OM: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - JUMBO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bird: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - GA: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Classic AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mandolin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Fretless Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Double Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\nEQ:\n  - Guitar EQ 1: 125Hz -50..50; 400Hz -50..50; 800Hz -50..50; 1.6kHz -50..50; 4kHz -50..50; Volume 0..100\n  - Guitar EQ 2: 100Hz -50..50; 500Hz -50..50; 1kHz -50..50; 3kHz -50..50; 6kHz -50..50; Volume 0..100\n  - Bass EQ 1: 33Hz -50..50; 150Hz -50..50; 600Hz -50..50; 2kHz -50..50; 8kHz -50..50; Volume 0..100\n  - Bass EQ 2: 50Hz -50..50; 120Hz -50..50; 400Hz -50..50; 800Hz -50..50; 4.5kHz -50..50; Volume 0..100\n  - Mess EQ: 80Hz -50..50; 240Hz -50..50; 750Hz -50..50; 2.2kHz -50..50; 6.6kHz -50..50\n  - Hyper EQ: 31Hz -12..12; 63Hz -12..12; 125Hz -12..12; 250Hz -12..12; 500Hz -12..12; 1kHz -12..12; 2kHz -12..12; 4kHz -12..12; 8kHz -12..12; 16kHz -12..12; Volume 0..100\nMOD:\n  - Detune: Detune -50..50; Wet 0..100; Dry 0..100\n  - Bit Smash: Mix 0..100; Krush 0..100; Bit 0..100; Hi Cut 0..100; Lo Cut 0..100\n  - A-Chorus: Depth 0..100; Rate 0.1..10; Tone 0..100; Sync {0=OFF, 1=ON}\n  - G-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - C-Chorus: Mode {0=1, 1=2, 2=3, 3=4}\n  - B-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - M-Chorus: Mix 0..100; Rate 0.1..10; Filter 0..100; Depth L 0..100; Depth C 0..100; Depth R 0..100; Sync {0=OFF, 1=ON}\n  - Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - B-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - N-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - Trem Jet: Flg Depth 0..100; Flg Rate 0.1..10; Feedback 0..100; Trm Depth 0..100; Trm Rate 0.1..10; Flg Sync {0=OFF, 1=ON}; Trm Sync {0=OFF, 1=ON}\n  - V-Roto: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Roto: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato T: Sens 0..100; Rate 0.1..10; Output 0..100; Sync {0=OFF, 1=ON}\n  - O-Phase: Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Phase: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - S-Phase: Color {0=Warm, 1=Sharp}; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Pan Phase: Phs Depth 0..100; Phs Rate 0.1..10; Pan Depth 0..100; Pan Rate 0.1..10; Phs Sync {0=OFF, 1=ON}; Pan Sync {0=OFF, 1=ON}\n  - M-Vibe: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Vibe: Depth 0..100; Rate 0.1..10; Volume 0..100; Mode {0=Chorus, 1=Vibrato}; Sync {0=OFF, 1=ON}\n  - O-Trem: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Sine Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Triangle Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Bias Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}; Bias 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nDLY:\n  - Pure: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Analog: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Dual Echo: Mix A 0..100; Time A 20..4000; Feedback A -100..100; Mix B 0..100; Time B 20..4000; Feedback B -100..100; Sync A {0=OFF, 1=ON}; Sync B {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ping Pong: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Slapback: Mix 0..100; Time 20..300; Feedback 0..100; Trail {0=OFF, 1=ON}\n  - Sweep Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sweep Depth 0..100; Sweep Rate 0..100; Sweep Sync {0=OFF, 1=ON}; Time Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ring Echo: Dly Mix 0..100; Time 20..4000; Feedback 0..100; Ring Mix 0..100; Freq 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tube: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - M-Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Tone 0..100; Mode 1..12; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Sweet Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - 999 Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Vintage Rack: Mix 0..100; Time 20..4000; Feedback 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - BBD Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Digital Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Wow & 0..100; Age {0=Past, 1=Present, 2=Future}; Scrape 0..100; Drive 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Lofi Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Crush 0..100; Bit 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Rev Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 1: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 2: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Broken Delay: Mix 0..100; Time 20..4000; Feedback 0..100; Latch 0..100; Cut 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ice Delay: Mix 0..100; Time 20..2000; Feedback 0..100; Tone 0..100; Mod 0..100; Pitch {0=-Oct, 1=-11, 2=-10, 3=-9, 4=-8, 5=-7, 6=-6, 7=-5, 8=-4, 9=-3, 10=-2, 11=-1, 12=-50 cents, 13=-20 cents, 14=0, 15=+20 cents, 16=+50 cents, 17=1, 18=2, 19=3, 20=4, 21=5, 22=6, 23=7, 24=8, 25=9, 26=10, 27=11, 28=+Oct}; Slice {0=Short, 1=Medium, 2=Long}; Direction -100..100; Blend 0..100; Smooth 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\nRVB:\n  - Room: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Hall: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Church: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Plate: Mix 0..100; Decay 0..100; High Damp 0..100; Trail {0=OFF, 1=ON}\n  - Spring: Mix 0..100; Decay 0..100; Tone 0..100; Trail {0=OFF, 1=ON}\n  - N-Star: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Deepsea: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Sweet Space: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Shimmer: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Studio: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Club: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Concert: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Arena: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Amp Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Tube Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\nVOL:\n  - Volume: Volume 0..100",
+  "baseMeasured": "Design a Valeton GP-200 preset that recreates the main guitar tone of: Chocolate - The 1975.\nListen to the attached recording and base the tone on what you hear (gain, EQ, modulation, delay, reverb), then refine it with what is known about the guitarist's gear.\nMeasured from the recording by code (section 0:01-0:02), not by listening:\n- duration: 1.5 s; level: -3 dBFS RMS, peak 0 dBFS; crest factor: 3 dB\n- spectral centroid: 1000 Hz\n- band balance (dB relative to the 80 Hz-10 kHz total): low 80-250 Hz -40.2, lowMid 250-800 Hz -20.5, mid 800 Hz-2 kHz -0.1, highMid 2-5 kHz -30, high 5-10 kHz -55.3\nHow to read it: a crest factor under about 10 dB points to heavy compression or distortion, 15 dB or more to a clean, dynamic part;\na centroid under about 1.2 kHz is dark, over about 2.5 kHz bright; use the band balance to set the amp and EQ tone controls.\nIt is a full-mix measurement unless the recording is an isolated guitar: bass, drums and vocals also move these numbers.\nRules:\n- Use ONLY effect names and parameter names from the catalog below, in the block they are listed under, with values inside the shown ranges (or option ids for {…} params).\n- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.\n- name: 1-16 printable ASCII characters for the patch name. file: kebab-case file name without extension.\n- scenes: up to 4 (A-D) only for sections that clearly need a different sound, each with a short label \"<section>: <changes>\". Changes use absolute values and only blocks of this preset; keep each scene small.\n- notes: one or two sentences on the tone and how to play it. Do not invent facts; say when something is an approximation.\n- Answer with a single JSON object that matches the schema. No prose.\n\nCatalog (block: effect: param min..max; ...):\nPRE:\n  - COMP: Sustain 0..100; Volume 0..100\n  - COMP4: Sustain 0..100; Attack 0..100; Volume 0..100; Clipping 0..100\n  - S-Comp: Threshold 0..100; Ratio 0..100; Volume 0..100; Attack 0..100; Release 0..100; Tone 0..100; Blend 0..100\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - AC Refiner: Shape 0..100\n  - AC Sim: Body 0..100; Top 0..100; Volume 0..100; Mode {0=Standard, 1=Jumbo, 2=Enhanced, 3=Piezo}\n  - T-Wah: Sense 0..100; Range 0..100; Q 0..100; Mix 0..100; Mode {0=Guitar, 1=Bass}\n  - A-WAH: Depth 0..100; Rate 0.1..10; Volume 0..100; Low 0..100; Q 0..100; High 0..100; Sync {0=OFF, 1=ON}\n  - Step Filter: Step 1 0..100; Step 2 0..100; Step 3 0..100; Step 4 0..100; Rate 0..100; Sync {0=OFF, 1=ON}\n  - OCTA: Low Oct 0..100; High Oct 0..100; Dry 0..100\n  - Pitch: Hi Pitch 0..24; Low Pitch -24..0; Dry 0..100; Hi Vol 0..100; Low Vol 0..100\n  - P-Bend: Hi Pitch 0..12; Low Pitch -12..0; Wet 0..100; Dry 0..100; Range 0..100\n  - Ring Mod: Mix 0..100; Freq 0..100; Fine -50..50; Tone 0..100\n  - Saturate: Saturation 0..100; Mix 0..100; Volume 0..100; High Cut 0..100\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - Harmonizer 1: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - Harmonizer 2: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval 1 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Interval 2 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nWAH:\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - V-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - S-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - B-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - C-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - P-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100; EQ {0=OFF, 1=ON}\nDST:\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - Green OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Swarm: Gain 0..100; Tone 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Scream OD: Gain 0..100; Tone 0..100; Volume 0..100; Fat {0=OFF, 1=ON}; Air {0=OFF, 1=ON}\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Force: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=LP, 1=HP}\n  - Tube: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Blues Master: Gain 0..100; Tone 0..100; Volume 0..100\n  - Master OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - TaiChi OD: Gain 0..100; Tone 0..100; Volume 0..100; Voice 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Precise OD: Gain 0..100; Tone 0..100; Volume 0..100; Attack 0..5; Gate 0..100\n  - Timmy OD: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Mode {0=I, 1=II, 2=III}\n  - Lazaro: Sustain 0..100; Tone 0..100; Volume 0..100\n  - Red Haze: Fuzz 0..100; Volume 0..100\n  - Sora Fuzz: Fuzz 0..100; Volume 0..100\n  - Plustortion: Gain 0..100; Volume 0..100\n  - SM Dist: Gain 0..100; Tone 0..100; Volume 0..100\n  - Darktale: Gain 0..100; Filter 0..100; Volume 0..100\n  - Chief: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Master Dist: Gain 0..100; Volume 0..100; Bass 0..100; Contour 0..100; Treble 0..100\n  - La Charger: Gain 0..100; Tone 0..100; Volume 0..100\n  - Revolt: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=I, 1=II, 2=III}\n  - Flex OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=Normal, 1=Scoop, 2=Edge}; Blend 0..100\n  - Bass OD: Gain 0..100; Blend 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Black Bass: Gain 0..100; Blend 0..100; Volume 0..100; Low 0..100; Lo-mid 0..100; Hi-mid 0..100; Treble 0..100; Attack {0=Cut, 1=Boost, 2=Flat}\n  - Empire OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {1=Clean, 2=OD, 3=Dist}\n  - Bass Hammer: Gain 0..100; Master 0..100; Bass 0..100; Middle 0..100; Mid Freq 0..100; Treble 0..100; Drive {0=OFF, 1=ON}\n  - Flagman Dist: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Presence 0..100; Tight 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nAMP:\n  - Tweedy: Gain 0..100; Tone 0..100; Volume 0..100\n  - Bellman 59N: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dark Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Dark DLX: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Dark Vibra: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Silver Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SUPDual CL: Gain 0..100; Tone 0..100; Volume 0..100\n  - Foxy 15TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Foxy 30N: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bright {0=OFF, 1=ON}\n  - J-120 CL: Gain 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Match CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Z38 CL: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT CL: Gain 0..100; Presence 0..100; Volume 0..100\n  - Solo100 CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bellman 59B: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Foxy 30TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Char {0=Cool, 1=Hot}\n  - SUPDual OD: Gain 1 0..100; Tone 1 0..100; Gain 2 0..100; Tone 2 0..100; Volume 0..100\n  - UK 45: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK 50: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK SLP: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 800: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice30 OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Match OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Z38 OD: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star OD: Input 0..100; Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Edge 0..100; Treble 0..100\n  - UK 900: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice R100: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - EV 51: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Presence 0..100\n  - Flagman+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Power LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+ S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Classic Bass: Gain 0..100; Bass 0..100; Middle 0..100; Midrange {0=220Hz, 1=450Hz, 2=800Hz, 3=1.6kHz, 4=3kHz}; Treble 0..100; Volume 0..100\n  - Foxy Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Mess Bass: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL+: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mini Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Bass Pre: Volume 0..100; Bright {0=OFF, 1=ON}; Bass 0..100; Middle 0..100; Treble 0..100\n  - AC Pre: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - AC Pre 2: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nNR:\n  - Gate 1: Threshold 0..100\n  - Gate 2: Threshold 0..100; Attack 0..100; Release 0..100\n  - Gate 3: Threshold 0..100; Ratio 0..100; Attack 1..500; Release 10..10000; Hold 0..1000; Hysteresis -10..0\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\nCAB:\n  - SUP ZEP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD CP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD PRC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK VIT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ROUT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BogSV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bad-KT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - D STAR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TOM OPEN: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US STO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ACE: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK G12: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Match: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - J-120: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark Twin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BOUTI: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT TWD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP Star: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Freed: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark CS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DB Rock: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Blue SK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK LD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK TD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK MD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - EV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mess: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bog: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Eagle: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Uban: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Solo: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Juice: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - H-WAY: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK Dark: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Way: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dumb: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dizz: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TRP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK 75: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - King: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - F-TOP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US BASS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - HACK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC Dream: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - OM: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - JUMBO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bird: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - GA: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Classic AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mandolin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Fretless Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Double Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\nEQ:\n  - Guitar EQ 1: 125Hz -50..50; 400Hz -50..50; 800Hz -50..50; 1.6kHz -50..50; 4kHz -50..50; Volume 0..100\n  - Guitar EQ 2: 100Hz -50..50; 500Hz -50..50; 1kHz -50..50; 3kHz -50..50; 6kHz -50..50; Volume 0..100\n  - Bass EQ 1: 33Hz -50..50; 150Hz -50..50; 600Hz -50..50; 2kHz -50..50; 8kHz -50..50; Volume 0..100\n  - Bass EQ 2: 50Hz -50..50; 120Hz -50..50; 400Hz -50..50; 800Hz -50..50; 4.5kHz -50..50; Volume 0..100\n  - Mess EQ: 80Hz -50..50; 240Hz -50..50; 750Hz -50..50; 2.2kHz -50..50; 6.6kHz -50..50\n  - Hyper EQ: 31Hz -12..12; 63Hz -12..12; 125Hz -12..12; 250Hz -12..12; 500Hz -12..12; 1kHz -12..12; 2kHz -12..12; 4kHz -12..12; 8kHz -12..12; 16kHz -12..12; Volume 0..100\nMOD:\n  - Detune: Detune -50..50; Wet 0..100; Dry 0..100\n  - Bit Smash: Mix 0..100; Krush 0..100; Bit 0..100; Hi Cut 0..100; Lo Cut 0..100\n  - A-Chorus: Depth 0..100; Rate 0.1..10; Tone 0..100; Sync {0=OFF, 1=ON}\n  - G-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - C-Chorus: Mode {0=1, 1=2, 2=3, 3=4}\n  - B-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - M-Chorus: Mix 0..100; Rate 0.1..10; Filter 0..100; Depth L 0..100; Depth C 0..100; Depth R 0..100; Sync {0=OFF, 1=ON}\n  - Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - B-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - N-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - Trem Jet: Flg Depth 0..100; Flg Rate 0.1..10; Feedback 0..100; Trm Depth 0..100; Trm Rate 0.1..10; Flg Sync {0=OFF, 1=ON}; Trm Sync {0=OFF, 1=ON}\n  - V-Roto: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Roto: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato T: Sens 0..100; Rate 0.1..10; Output 0..100; Sync {0=OFF, 1=ON}\n  - O-Phase: Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Phase: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - S-Phase: Color {0=Warm, 1=Sharp}; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Pan Phase: Phs Depth 0..100; Phs Rate 0.1..10; Pan Depth 0..100; Pan Rate 0.1..10; Phs Sync {0=OFF, 1=ON}; Pan Sync {0=OFF, 1=ON}\n  - M-Vibe: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Vibe: Depth 0..100; Rate 0.1..10; Volume 0..100; Mode {0=Chorus, 1=Vibrato}; Sync {0=OFF, 1=ON}\n  - O-Trem: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Sine Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Triangle Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Bias Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}; Bias 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nDLY:\n  - Pure: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Analog: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Dual Echo: Mix A 0..100; Time A 20..4000; Feedback A -100..100; Mix B 0..100; Time B 20..4000; Feedback B -100..100; Sync A {0=OFF, 1=ON}; Sync B {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ping Pong: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Slapback: Mix 0..100; Time 20..300; Feedback 0..100; Trail {0=OFF, 1=ON}\n  - Sweep Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sweep Depth 0..100; Sweep Rate 0..100; Sweep Sync {0=OFF, 1=ON}; Time Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ring Echo: Dly Mix 0..100; Time 20..4000; Feedback 0..100; Ring Mix 0..100; Freq 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tube: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - M-Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Tone 0..100; Mode 1..12; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Sweet Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - 999 Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Vintage Rack: Mix 0..100; Time 20..4000; Feedback 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - BBD Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Digital Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Wow & 0..100; Age {0=Past, 1=Present, 2=Future}; Scrape 0..100; Drive 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Lofi Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Crush 0..100; Bit 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Rev Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 1: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 2: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Broken Delay: Mix 0..100; Time 20..4000; Feedback 0..100; Latch 0..100; Cut 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ice Delay: Mix 0..100; Time 20..2000; Feedback 0..100; Tone 0..100; Mod 0..100; Pitch {0=-Oct, 1=-11, 2=-10, 3=-9, 4=-8, 5=-7, 6=-6, 7=-5, 8=-4, 9=-3, 10=-2, 11=-1, 12=-50 cents, 13=-20 cents, 14=0, 15=+20 cents, 16=+50 cents, 17=1, 18=2, 19=3, 20=4, 21=5, 22=6, 23=7, 24=8, 25=9, 26=10, 27=11, 28=+Oct}; Slice {0=Short, 1=Medium, 2=Long}; Direction -100..100; Blend 0..100; Smooth 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\nRVB:\n  - Room: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Hall: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Church: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Plate: Mix 0..100; Decay 0..100; High Damp 0..100; Trail {0=OFF, 1=ON}\n  - Spring: Mix 0..100; Decay 0..100; Tone 0..100; Trail {0=OFF, 1=ON}\n  - N-Star: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Deepsea: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Sweet Space: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Shimmer: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Studio: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Club: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Concert: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Arena: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Amp Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Tube Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\nVOL:\n  - Volume: Volume 0..100",
+  "baseYoutubeSection": "Design a Valeton GP-200 preset that recreates the main guitar tone of: Chocolate - The 1975.\nListen to the attached recording and base the tone on what you hear (gain, EQ, modulation, delay, reverb), then refine it with what is known about the guitarist's gear.\nFocus on 1:00-1:30 of the video.\nRules:\n- Use ONLY effect names and parameter names from the catalog below, in the block they are listed under, with values inside the shown ranges (or option ids for {…} params).\n- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.\n- name: 1-16 printable ASCII characters for the patch name. file: kebab-case file name without extension.\n- scenes: up to 4 (A-D) only for sections that clearly need a different sound, each with a short label \"<section>: <changes>\". Changes use absolute values and only blocks of this preset; keep each scene small.\n- notes: one or two sentences on the tone and how to play it. Do not invent facts; say when something is an approximation.\n- Answer with a single JSON object that matches the schema. No prose.\n\nCatalog (block: effect: param min..max; ...):\nPRE:\n  - COMP: Sustain 0..100; Volume 0..100\n  - COMP4: Sustain 0..100; Attack 0..100; Volume 0..100; Clipping 0..100\n  - S-Comp: Threshold 0..100; Ratio 0..100; Volume 0..100; Attack 0..100; Release 0..100; Tone 0..100; Blend 0..100\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - AC Refiner: Shape 0..100\n  - AC Sim: Body 0..100; Top 0..100; Volume 0..100; Mode {0=Standard, 1=Jumbo, 2=Enhanced, 3=Piezo}\n  - T-Wah: Sense 0..100; Range 0..100; Q 0..100; Mix 0..100; Mode {0=Guitar, 1=Bass}\n  - A-WAH: Depth 0..100; Rate 0.1..10; Volume 0..100; Low 0..100; Q 0..100; High 0..100; Sync {0=OFF, 1=ON}\n  - Step Filter: Step 1 0..100; Step 2 0..100; Step 3 0..100; Step 4 0..100; Rate 0..100; Sync {0=OFF, 1=ON}\n  - OCTA: Low Oct 0..100; High Oct 0..100; Dry 0..100\n  - Pitch: Hi Pitch 0..24; Low Pitch -24..0; Dry 0..100; Hi Vol 0..100; Low Vol 0..100\n  - P-Bend: Hi Pitch 0..12; Low Pitch -12..0; Wet 0..100; Dry 0..100; Range 0..100\n  - Ring Mod: Mix 0..100; Freq 0..100; Fine -50..50; Tone 0..100\n  - Saturate: Saturation 0..100; Mix 0..100; Volume 0..100; High Cut 0..100\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - Harmonizer 1: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - Harmonizer 2: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval 1 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Interval 2 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nWAH:\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - V-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - S-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - B-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - C-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - P-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100; EQ {0=OFF, 1=ON}\nDST:\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - Green OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Swarm: Gain 0..100; Tone 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Scream OD: Gain 0..100; Tone 0..100; Volume 0..100; Fat {0=OFF, 1=ON}; Air {0=OFF, 1=ON}\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Force: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=LP, 1=HP}\n  - Tube: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Blues Master: Gain 0..100; Tone 0..100; Volume 0..100\n  - Master OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - TaiChi OD: Gain 0..100; Tone 0..100; Volume 0..100; Voice 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Precise OD: Gain 0..100; Tone 0..100; Volume 0..100; Attack 0..5; Gate 0..100\n  - Timmy OD: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Mode {0=I, 1=II, 2=III}\n  - Lazaro: Sustain 0..100; Tone 0..100; Volume 0..100\n  - Red Haze: Fuzz 0..100; Volume 0..100\n  - Sora Fuzz: Fuzz 0..100; Volume 0..100\n  - Plustortion: Gain 0..100; Volume 0..100\n  - SM Dist: Gain 0..100; Tone 0..100; Volume 0..100\n  - Darktale: Gain 0..100; Filter 0..100; Volume 0..100\n  - Chief: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Master Dist: Gain 0..100; Volume 0..100; Bass 0..100; Contour 0..100; Treble 0..100\n  - La Charger: Gain 0..100; Tone 0..100; Volume 0..100\n  - Revolt: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=I, 1=II, 2=III}\n  - Flex OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=Normal, 1=Scoop, 2=Edge}; Blend 0..100\n  - Bass OD: Gain 0..100; Blend 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Black Bass: Gain 0..100; Blend 0..100; Volume 0..100; Low 0..100; Lo-mid 0..100; Hi-mid 0..100; Treble 0..100; Attack {0=Cut, 1=Boost, 2=Flat}\n  - Empire OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {1=Clean, 2=OD, 3=Dist}\n  - Bass Hammer: Gain 0..100; Master 0..100; Bass 0..100; Middle 0..100; Mid Freq 0..100; Treble 0..100; Drive {0=OFF, 1=ON}\n  - Flagman Dist: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Presence 0..100; Tight 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nAMP:\n  - Tweedy: Gain 0..100; Tone 0..100; Volume 0..100\n  - Bellman 59N: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dark Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Dark DLX: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Dark Vibra: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Silver Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SUPDual CL: Gain 0..100; Tone 0..100; Volume 0..100\n  - Foxy 15TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Foxy 30N: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bright {0=OFF, 1=ON}\n  - J-120 CL: Gain 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Match CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Z38 CL: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT CL: Gain 0..100; Presence 0..100; Volume 0..100\n  - Solo100 CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bellman 59B: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Foxy 30TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Char {0=Cool, 1=Hot}\n  - SUPDual OD: Gain 1 0..100; Tone 1 0..100; Gain 2 0..100; Tone 2 0..100; Volume 0..100\n  - UK 45: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK 50: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK SLP: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 800: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice30 OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Match OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Z38 OD: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star OD: Input 0..100; Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Edge 0..100; Treble 0..100\n  - UK 900: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice R100: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - EV 51: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Presence 0..100\n  - Flagman+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Power LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+ S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Classic Bass: Gain 0..100; Bass 0..100; Middle 0..100; Midrange {0=220Hz, 1=450Hz, 2=800Hz, 3=1.6kHz, 4=3kHz}; Treble 0..100; Volume 0..100\n  - Foxy Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Mess Bass: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL+: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mini Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Bass Pre: Volume 0..100; Bright {0=OFF, 1=ON}; Bass 0..100; Middle 0..100; Treble 0..100\n  - AC Pre: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - AC Pre 2: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nNR:\n  - Gate 1: Threshold 0..100\n  - Gate 2: Threshold 0..100; Attack 0..100; Release 0..100\n  - Gate 3: Threshold 0..100; Ratio 0..100; Attack 1..500; Release 10..10000; Hold 0..1000; Hysteresis -10..0\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\nCAB:\n  - SUP ZEP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD CP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD PRC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK VIT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ROUT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BogSV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bad-KT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - D STAR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TOM OPEN: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US STO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ACE: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK G12: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Match: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - J-120: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark Twin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BOUTI: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT TWD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP Star: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Freed: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark CS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DB Rock: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Blue SK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK LD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK TD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK MD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - EV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mess: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bog: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Eagle: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Uban: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Solo: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Juice: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - H-WAY: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK Dark: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Way: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dumb: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dizz: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TRP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK 75: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - King: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - F-TOP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US BASS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - HACK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC Dream: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - OM: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - JUMBO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bird: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - GA: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Classic AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mandolin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Fretless Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Double Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\nEQ:\n  - Guitar EQ 1: 125Hz -50..50; 400Hz -50..50; 800Hz -50..50; 1.6kHz -50..50; 4kHz -50..50; Volume 0..100\n  - Guitar EQ 2: 100Hz -50..50; 500Hz -50..50; 1kHz -50..50; 3kHz -50..50; 6kHz -50..50; Volume 0..100\n  - Bass EQ 1: 33Hz -50..50; 150Hz -50..50; 600Hz -50..50; 2kHz -50..50; 8kHz -50..50; Volume 0..100\n  - Bass EQ 2: 50Hz -50..50; 120Hz -50..50; 400Hz -50..50; 800Hz -50..50; 4.5kHz -50..50; Volume 0..100\n  - Mess EQ: 80Hz -50..50; 240Hz -50..50; 750Hz -50..50; 2.2kHz -50..50; 6.6kHz -50..50\n  - Hyper EQ: 31Hz -12..12; 63Hz -12..12; 125Hz -12..12; 250Hz -12..12; 500Hz -12..12; 1kHz -12..12; 2kHz -12..12; 4kHz -12..12; 8kHz -12..12; 16kHz -12..12; Volume 0..100\nMOD:\n  - Detune: Detune -50..50; Wet 0..100; Dry 0..100\n  - Bit Smash: Mix 0..100; Krush 0..100; Bit 0..100; Hi Cut 0..100; Lo Cut 0..100\n  - A-Chorus: Depth 0..100; Rate 0.1..10; Tone 0..100; Sync {0=OFF, 1=ON}\n  - G-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - C-Chorus: Mode {0=1, 1=2, 2=3, 3=4}\n  - B-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - M-Chorus: Mix 0..100; Rate 0.1..10; Filter 0..100; Depth L 0..100; Depth C 0..100; Depth R 0..100; Sync {0=OFF, 1=ON}\n  - Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - B-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - N-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - Trem Jet: Flg Depth 0..100; Flg Rate 0.1..10; Feedback 0..100; Trm Depth 0..100; Trm Rate 0.1..10; Flg Sync {0=OFF, 1=ON}; Trm Sync {0=OFF, 1=ON}\n  - V-Roto: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Roto: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato T: Sens 0..100; Rate 0.1..10; Output 0..100; Sync {0=OFF, 1=ON}\n  - O-Phase: Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Phase: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - S-Phase: Color {0=Warm, 1=Sharp}; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Pan Phase: Phs Depth 0..100; Phs Rate 0.1..10; Pan Depth 0..100; Pan Rate 0.1..10; Phs Sync {0=OFF, 1=ON}; Pan Sync {0=OFF, 1=ON}\n  - M-Vibe: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Vibe: Depth 0..100; Rate 0.1..10; Volume 0..100; Mode {0=Chorus, 1=Vibrato}; Sync {0=OFF, 1=ON}\n  - O-Trem: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Sine Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Triangle Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Bias Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}; Bias 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nDLY:\n  - Pure: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Analog: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Dual Echo: Mix A 0..100; Time A 20..4000; Feedback A -100..100; Mix B 0..100; Time B 20..4000; Feedback B -100..100; Sync A {0=OFF, 1=ON}; Sync B {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ping Pong: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Slapback: Mix 0..100; Time 20..300; Feedback 0..100; Trail {0=OFF, 1=ON}\n  - Sweep Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sweep Depth 0..100; Sweep Rate 0..100; Sweep Sync {0=OFF, 1=ON}; Time Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ring Echo: Dly Mix 0..100; Time 20..4000; Feedback 0..100; Ring Mix 0..100; Freq 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tube: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - M-Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Tone 0..100; Mode 1..12; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Sweet Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - 999 Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Vintage Rack: Mix 0..100; Time 20..4000; Feedback 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - BBD Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Digital Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Wow & 0..100; Age {0=Past, 1=Present, 2=Future}; Scrape 0..100; Drive 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Lofi Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Crush 0..100; Bit 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Rev Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 1: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 2: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Broken Delay: Mix 0..100; Time 20..4000; Feedback 0..100; Latch 0..100; Cut 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ice Delay: Mix 0..100; Time 20..2000; Feedback 0..100; Tone 0..100; Mod 0..100; Pitch {0=-Oct, 1=-11, 2=-10, 3=-9, 4=-8, 5=-7, 6=-6, 7=-5, 8=-4, 9=-3, 10=-2, 11=-1, 12=-50 cents, 13=-20 cents, 14=0, 15=+20 cents, 16=+50 cents, 17=1, 18=2, 19=3, 20=4, 21=5, 22=6, 23=7, 24=8, 25=9, 26=10, 27=11, 28=+Oct}; Slice {0=Short, 1=Medium, 2=Long}; Direction -100..100; Blend 0..100; Smooth 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\nRVB:\n  - Room: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Hall: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Church: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Plate: Mix 0..100; Decay 0..100; High Damp 0..100; Trail {0=OFF, 1=ON}\n  - Spring: Mix 0..100; Decay 0..100; Tone 0..100; Trail {0=OFF, 1=ON}\n  - N-Star: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Deepsea: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Sweet Space: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Shimmer: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Studio: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Club: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Concert: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Arena: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Amp Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Tube Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\nVOL:\n  - Volume: Volume 0..100",
+  "repair": "Design a Valeton GP-200 preset that recreates the main guitar tone of: Chocolate - The 1975.\nBase it on what is publicly known about the guitarist's gear and the recorded tone.\nRules:\n- Use ONLY effect names and parameter names from the catalog below, in the block they are listed under, with values inside the shown ranges (or option ids for {…} params).\n- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.\n- name: 1-16 printable ASCII characters for the patch name. file: kebab-case file name without extension.\n- scenes: up to 4 (A-D) only for sections that clearly need a different sound, each with a short label \"<section>: <changes>\". Changes use absolute values and only blocks of this preset; keep each scene small.\n- notes: one or two sentences on the tone and how to play it. Do not invent facts; say when something is an approximation.\n- Answer with a single JSON object that matches the schema. No prose.\n\nCatalog (block: effect: param min..max; ...):\nPRE:\n  - COMP: Sustain 0..100; Volume 0..100\n  - COMP4: Sustain 0..100; Attack 0..100; Volume 0..100; Clipping 0..100\n  - S-Comp: Threshold 0..100; Ratio 0..100; Volume 0..100; Attack 0..100; Release 0..100; Tone 0..100; Blend 0..100\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - AC Refiner: Shape 0..100\n  - AC Sim: Body 0..100; Top 0..100; Volume 0..100; Mode {0=Standard, 1=Jumbo, 2=Enhanced, 3=Piezo}\n  - T-Wah: Sense 0..100; Range 0..100; Q 0..100; Mix 0..100; Mode {0=Guitar, 1=Bass}\n  - A-WAH: Depth 0..100; Rate 0.1..10; Volume 0..100; Low 0..100; Q 0..100; High 0..100; Sync {0=OFF, 1=ON}\n  - Step Filter: Step 1 0..100; Step 2 0..100; Step 3 0..100; Step 4 0..100; Rate 0..100; Sync {0=OFF, 1=ON}\n  - OCTA: Low Oct 0..100; High Oct 0..100; Dry 0..100\n  - Pitch: Hi Pitch 0..24; Low Pitch -24..0; Dry 0..100; Hi Vol 0..100; Low Vol 0..100\n  - P-Bend: Hi Pitch 0..12; Low Pitch -12..0; Wet 0..100; Dry 0..100; Range 0..100\n  - Ring Mod: Mix 0..100; Freq 0..100; Fine -50..50; Tone 0..100\n  - Saturate: Saturation 0..100; Mix 0..100; Volume 0..100; High Cut 0..100\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - Harmonizer 1: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - Harmonizer 2: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval 1 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Interval 2 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nWAH:\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - V-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - S-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - B-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - C-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - P-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100; EQ {0=OFF, 1=ON}\nDST:\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - Green OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Swarm: Gain 0..100; Tone 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Scream OD: Gain 0..100; Tone 0..100; Volume 0..100; Fat {0=OFF, 1=ON}; Air {0=OFF, 1=ON}\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Force: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=LP, 1=HP}\n  - Tube: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Blues Master: Gain 0..100; Tone 0..100; Volume 0..100\n  - Master OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - TaiChi OD: Gain 0..100; Tone 0..100; Volume 0..100; Voice 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Precise OD: Gain 0..100; Tone 0..100; Volume 0..100; Attack 0..5; Gate 0..100\n  - Timmy OD: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Mode {0=I, 1=II, 2=III}\n  - Lazaro: Sustain 0..100; Tone 0..100; Volume 0..100\n  - Red Haze: Fuzz 0..100; Volume 0..100\n  - Sora Fuzz: Fuzz 0..100; Volume 0..100\n  - Plustortion: Gain 0..100; Volume 0..100\n  - SM Dist: Gain 0..100; Tone 0..100; Volume 0..100\n  - Darktale: Gain 0..100; Filter 0..100; Volume 0..100\n  - Chief: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Master Dist: Gain 0..100; Volume 0..100; Bass 0..100; Contour 0..100; Treble 0..100\n  - La Charger: Gain 0..100; Tone 0..100; Volume 0..100\n  - Revolt: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=I, 1=II, 2=III}\n  - Flex OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=Normal, 1=Scoop, 2=Edge}; Blend 0..100\n  - Bass OD: Gain 0..100; Blend 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Black Bass: Gain 0..100; Blend 0..100; Volume 0..100; Low 0..100; Lo-mid 0..100; Hi-mid 0..100; Treble 0..100; Attack {0=Cut, 1=Boost, 2=Flat}\n  - Empire OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {1=Clean, 2=OD, 3=Dist}\n  - Bass Hammer: Gain 0..100; Master 0..100; Bass 0..100; Middle 0..100; Mid Freq 0..100; Treble 0..100; Drive {0=OFF, 1=ON}\n  - Flagman Dist: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Presence 0..100; Tight 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nAMP:\n  - Tweedy: Gain 0..100; Tone 0..100; Volume 0..100\n  - Bellman 59N: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dark Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Dark DLX: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Dark Vibra: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Silver Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SUPDual CL: Gain 0..100; Tone 0..100; Volume 0..100\n  - Foxy 15TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Foxy 30N: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bright {0=OFF, 1=ON}\n  - J-120 CL: Gain 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Match CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Z38 CL: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT CL: Gain 0..100; Presence 0..100; Volume 0..100\n  - Solo100 CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bellman 59B: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Foxy 30TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Char {0=Cool, 1=Hot}\n  - SUPDual OD: Gain 1 0..100; Tone 1 0..100; Gain 2 0..100; Tone 2 0..100; Volume 0..100\n  - UK 45: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK 50: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK SLP: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 800: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice30 OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Match OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Z38 OD: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star OD: Input 0..100; Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Edge 0..100; Treble 0..100\n  - UK 900: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice R100: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - EV 51: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Presence 0..100\n  - Flagman+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Power LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+ S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Classic Bass: Gain 0..100; Bass 0..100; Middle 0..100; Midrange {0=220Hz, 1=450Hz, 2=800Hz, 3=1.6kHz, 4=3kHz}; Treble 0..100; Volume 0..100\n  - Foxy Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Mess Bass: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL+: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mini Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Bass Pre: Volume 0..100; Bright {0=OFF, 1=ON}; Bass 0..100; Middle 0..100; Treble 0..100\n  - AC Pre: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - AC Pre 2: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nNR:\n  - Gate 1: Threshold 0..100\n  - Gate 2: Threshold 0..100; Attack 0..100; Release 0..100\n  - Gate 3: Threshold 0..100; Ratio 0..100; Attack 1..500; Release 10..10000; Hold 0..1000; Hysteresis -10..0\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\nCAB:\n  - SUP ZEP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD CP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD PRC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK VIT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ROUT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BogSV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bad-KT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - D STAR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TOM OPEN: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US STO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ACE: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK G12: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Match: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - J-120: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark Twin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BOUTI: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT TWD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP Star: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Freed: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark CS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DB Rock: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Blue SK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK LD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK TD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK MD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - EV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mess: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bog: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Eagle: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Uban: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Solo: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Juice: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - H-WAY: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK Dark: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Way: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dumb: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dizz: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TRP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK 75: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - King: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - F-TOP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US BASS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - HACK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC Dream: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - OM: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - JUMBO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bird: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - GA: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Classic AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mandolin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Fretless Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Double Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\nEQ:\n  - Guitar EQ 1: 125Hz -50..50; 400Hz -50..50; 800Hz -50..50; 1.6kHz -50..50; 4kHz -50..50; Volume 0..100\n  - Guitar EQ 2: 100Hz -50..50; 500Hz -50..50; 1kHz -50..50; 3kHz -50..50; 6kHz -50..50; Volume 0..100\n  - Bass EQ 1: 33Hz -50..50; 150Hz -50..50; 600Hz -50..50; 2kHz -50..50; 8kHz -50..50; Volume 0..100\n  - Bass EQ 2: 50Hz -50..50; 120Hz -50..50; 400Hz -50..50; 800Hz -50..50; 4.5kHz -50..50; Volume 0..100\n  - Mess EQ: 80Hz -50..50; 240Hz -50..50; 750Hz -50..50; 2.2kHz -50..50; 6.6kHz -50..50\n  - Hyper EQ: 31Hz -12..12; 63Hz -12..12; 125Hz -12..12; 250Hz -12..12; 500Hz -12..12; 1kHz -12..12; 2kHz -12..12; 4kHz -12..12; 8kHz -12..12; 16kHz -12..12; Volume 0..100\nMOD:\n  - Detune: Detune -50..50; Wet 0..100; Dry 0..100\n  - Bit Smash: Mix 0..100; Krush 0..100; Bit 0..100; Hi Cut 0..100; Lo Cut 0..100\n  - A-Chorus: Depth 0..100; Rate 0.1..10; Tone 0..100; Sync {0=OFF, 1=ON}\n  - G-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - C-Chorus: Mode {0=1, 1=2, 2=3, 3=4}\n  - B-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - M-Chorus: Mix 0..100; Rate 0.1..10; Filter 0..100; Depth L 0..100; Depth C 0..100; Depth R 0..100; Sync {0=OFF, 1=ON}\n  - Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - B-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - N-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - Trem Jet: Flg Depth 0..100; Flg Rate 0.1..10; Feedback 0..100; Trm Depth 0..100; Trm Rate 0.1..10; Flg Sync {0=OFF, 1=ON}; Trm Sync {0=OFF, 1=ON}\n  - V-Roto: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Roto: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato T: Sens 0..100; Rate 0.1..10; Output 0..100; Sync {0=OFF, 1=ON}\n  - O-Phase: Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Phase: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - S-Phase: Color {0=Warm, 1=Sharp}; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Pan Phase: Phs Depth 0..100; Phs Rate 0.1..10; Pan Depth 0..100; Pan Rate 0.1..10; Phs Sync {0=OFF, 1=ON}; Pan Sync {0=OFF, 1=ON}\n  - M-Vibe: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Vibe: Depth 0..100; Rate 0.1..10; Volume 0..100; Mode {0=Chorus, 1=Vibrato}; Sync {0=OFF, 1=ON}\n  - O-Trem: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Sine Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Triangle Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Bias Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}; Bias 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nDLY:\n  - Pure: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Analog: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Dual Echo: Mix A 0..100; Time A 20..4000; Feedback A -100..100; Mix B 0..100; Time B 20..4000; Feedback B -100..100; Sync A {0=OFF, 1=ON}; Sync B {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ping Pong: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Slapback: Mix 0..100; Time 20..300; Feedback 0..100; Trail {0=OFF, 1=ON}\n  - Sweep Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sweep Depth 0..100; Sweep Rate 0..100; Sweep Sync {0=OFF, 1=ON}; Time Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ring Echo: Dly Mix 0..100; Time 20..4000; Feedback 0..100; Ring Mix 0..100; Freq 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tube: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - M-Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Tone 0..100; Mode 1..12; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Sweet Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - 999 Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Vintage Rack: Mix 0..100; Time 20..4000; Feedback 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - BBD Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Digital Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Wow & 0..100; Age {0=Past, 1=Present, 2=Future}; Scrape 0..100; Drive 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Lofi Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Crush 0..100; Bit 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Rev Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 1: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 2: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Broken Delay: Mix 0..100; Time 20..4000; Feedback 0..100; Latch 0..100; Cut 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ice Delay: Mix 0..100; Time 20..2000; Feedback 0..100; Tone 0..100; Mod 0..100; Pitch {0=-Oct, 1=-11, 2=-10, 3=-9, 4=-8, 5=-7, 6=-6, 7=-5, 8=-4, 9=-3, 10=-2, 11=-1, 12=-50 cents, 13=-20 cents, 14=0, 15=+20 cents, 16=+50 cents, 17=1, 18=2, 19=3, 20=4, 21=5, 22=6, 23=7, 24=8, 25=9, 26=10, 27=11, 28=+Oct}; Slice {0=Short, 1=Medium, 2=Long}; Direction -100..100; Blend 0..100; Smooth 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\nRVB:\n  - Room: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Hall: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Church: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Plate: Mix 0..100; Decay 0..100; High Damp 0..100; Trail {0=OFF, 1=ON}\n  - Spring: Mix 0..100; Decay 0..100; Tone 0..100; Trail {0=OFF, 1=ON}\n  - N-Star: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Deepsea: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Sweet Space: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Shimmer: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Studio: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Club: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Concert: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Arena: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Amp Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Tube Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\nVOL:\n  - Volume: Volume 0..100\n\nYour previous answer was:\nPREVIOUS ANSWER\n\nIt failed validation with: AMP J-120 CL: Gain=150 outside 0..100\nReturn the complete corrected JSON object.",
+  "refineDraft": {
+    "file": "01-Chocolate",
+    "name": "75 Chocolate",
+    "song": "Chocolate",
+    "album": "The 1975 (2013)",
+    "bpm": 100,
+    "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+    "notes": "Bright clean amp.",
+    "blocks": {
+      "PRE": {
+        "effect": "COMP",
+        "on": true,
+        "params": [
+          {
+            "name": "Sustain",
+            "value": 45
+          },
+          {
+            "name": "Volume",
+            "value": 55
+          }
+        ]
+      },
+      "WAH": {
+        "effect": "V-Wah",
+        "on": false,
+        "params": []
+      },
+      "DST": {
+        "effect": "Green OD",
+        "on": false,
+        "params": [
+          {
+            "name": "Gain",
+            "value": 30
+          },
+          {
+            "name": "Tone",
+            "value": 60
+          },
+          {
+            "name": "Volume",
+            "value": 60
+          }
+        ]
+      },
+      "AMP": {
+        "effect": "J-120 CL",
+        "on": true,
+        "params": [
+          {
+            "name": "Gain",
+            "value": 40
+          },
+          {
+            "name": "Bass",
+            "value": 40
+          },
+          {
+            "name": "Middle",
+            "value": 55
+          },
+          {
+            "name": "Treble",
+            "value": 65
+          },
+          {
+            "name": "Bright",
+            "value": 1
+          }
+        ]
+      },
+      "NR": {
+        "effect": "Gate 2",
+        "on": true,
+        "params": [
+          {
+            "name": "Threshold",
+            "value": 15
+          }
+        ]
+      },
+      "CAB": {
+        "effect": "J-120",
+        "on": true,
+        "params": []
+      },
+      "EQ": {
+        "effect": "Guitar EQ 1",
+        "on": false,
+        "params": []
+      },
+      "MOD": {
+        "effect": "G-Chorus",
+        "on": true,
+        "params": [
+          {
+            "name": "Depth",
+            "value": 45
+          },
+          {
+            "name": "Rate",
+            "value": 0.8
+          }
+        ]
+      },
+      "DLY": {
+        "effect": "Analog",
+        "on": true,
+        "params": [
+          {
+            "name": "Mix",
+            "value": 15
+          },
+          {
+            "name": "Time",
+            "value": 150
+          },
+          {
+            "name": "Feedback",
+            "value": 15
+          }
+        ]
+      },
+      "RVB": {
+        "effect": "Room",
+        "on": true,
+        "params": [
+          {
+            "name": "Mix",
+            "value": 20
+          },
+          {
+            "name": "Decay",
+            "value": 35
+          }
+        ]
+      },
+      "VOL": {
+        "effect": "Volume",
+        "on": true,
+        "params": [
+          {
+            "name": "Volume",
+            "value": 85
+          }
+        ]
+      }
+    },
+    "scenes": [
+      {
+        "id": "A",
+        "label": "Dry rhythm: MOD off, DLY Mix 8.",
+        "changes": [
+          {
+            "block": "MOD",
+            "on": false,
+            "params": []
+          },
+          {
+            "block": "DLY",
+            "on": null,
+            "params": [
+              {
+                "name": "Mix",
+                "value": 8
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "B",
+        "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+        "changes": [
+          {
+            "block": "DST",
+            "on": true,
+            "params": []
+          },
+          {
+            "block": "DLY",
+            "on": null,
+            "params": [
+              {
+                "name": "Mix",
+                "value": 25
+              },
+              {
+                "name": "Feedback",
+                "value": 25
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C",
+        "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+        "changes": [
+          {
+            "block": "MOD",
+            "on": null,
+            "params": [
+              {
+                "name": "Depth",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "block": "RVB",
+            "on": null,
+            "params": [
+              {
+                "name": "Mix",
+                "value": 30
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "D",
+        "label": "Solo/level boost: VOL Volume +10 over the base value.",
+        "changes": [
+          {
+            "block": "VOL",
+            "on": null,
+            "params": [
+              {
+                "name": "Volume",
+                "value": 95
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine": "Design a Valeton GP-200 preset that recreates the main guitar tone of: Chocolate - The 1975.\nBase it on what is publicly known about the guitarist's gear and the recorded tone.\nRules:\n- Use ONLY effect names and parameter names from the catalog below, in the block they are listed under, with values inside the shown ranges (or option ids for {…} params).\n- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.\n- name: 1-16 printable ASCII characters for the patch name. file: kebab-case file name without extension.\n- scenes: up to 4 (A-D) only for sections that clearly need a different sound, each with a short label \"<section>: <changes>\". Changes use absolute values and only blocks of this preset; keep each scene small.\n- notes: one or two sentences on the tone and how to play it. Do not invent facts; say when something is an approximation.\n- Answer with a single JSON object that matches the schema. No prose.\n\nCatalog (block: effect: param min..max; ...):\nPRE:\n  - COMP: Sustain 0..100; Volume 0..100\n  - COMP4: Sustain 0..100; Attack 0..100; Volume 0..100; Clipping 0..100\n  - S-Comp: Threshold 0..100; Ratio 0..100; Volume 0..100; Attack 0..100; Release 0..100; Tone 0..100; Blend 0..100\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - AC Refiner: Shape 0..100\n  - AC Sim: Body 0..100; Top 0..100; Volume 0..100; Mode {0=Standard, 1=Jumbo, 2=Enhanced, 3=Piezo}\n  - T-Wah: Sense 0..100; Range 0..100; Q 0..100; Mix 0..100; Mode {0=Guitar, 1=Bass}\n  - A-WAH: Depth 0..100; Rate 0.1..10; Volume 0..100; Low 0..100; Q 0..100; High 0..100; Sync {0=OFF, 1=ON}\n  - Step Filter: Step 1 0..100; Step 2 0..100; Step 3 0..100; Step 4 0..100; Rate 0..100; Sync {0=OFF, 1=ON}\n  - OCTA: Low Oct 0..100; High Oct 0..100; Dry 0..100\n  - Pitch: Hi Pitch 0..24; Low Pitch -24..0; Dry 0..100; Hi Vol 0..100; Low Vol 0..100\n  - P-Bend: Hi Pitch 0..12; Low Pitch -12..0; Wet 0..100; Dry 0..100; Range 0..100\n  - Ring Mod: Mix 0..100; Freq 0..100; Fine -50..50; Tone 0..100\n  - Saturate: Saturation 0..100; Mix 0..100; Volume 0..100; High Cut 0..100\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - Harmonizer 1: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - Harmonizer 2: Mix 0..100; Key {0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B}; Mode {0=Major, 1=Minor, 2=H. Minor, 3=Dorian, 4=Phrygian, 5=Lydian, 6=Mixolydian, 7=Locrian}; Interval 1 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Interval 2 {0=-Oct, 1=-7th, 2=-6th, 3=-5th, 4=-4th, 5=-3rd, 6=-2nd, 7=+2nd, 8=+3rd, 9=+4th, 10=+5th, 11=+6th, 12=+7th, 13=+Oct}; Smooth Mode {0=OFF, 1=ON}\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nWAH:\n  - Hammy: Range {0=-2 Oct, 1=-1 Oct, 2=+1 Oct, 3=+2 Oct, 4=+/-1Oct, 5=+/-2Oct}; Harmony {0=OFF, 1=ON}; Volume 0..100; Position 0..100\n  - V-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - S-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - B-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - C-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100\n  - P-Wah: Range 0..100; Q 0..100; Volume 0..100; Position 0..100; EQ {0=OFF, 1=ON}\nDST:\n  - AC Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - B-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - P-Boost: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - 14 Boost: Gain 0..100\n  - Micro Boost: Gain 0..100\n  - FAT BB: Bass 0..100; Treble 0..100; Volume 0..100; Low Cut {0=OFF, 1=ON}\n  - Boost: Gain 0..100; +3dB {0=OFF, 1=ON}; Bright {0=OFF, 1=ON}\n  - Green OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - OD 9: Gain 0..100; Tone 0..100; Volume 0..100\n  - Yellow OD: Gain 0..100; Volume 0..100\n  - Swarm: Gain 0..100; Tone 0..100; Volume 0..100\n  - Super OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Scream OD: Gain 0..100; Tone 0..100; Volume 0..100; Fat {0=OFF, 1=ON}; Air {0=OFF, 1=ON}\n  - Blues OD: Gain 0..100; Tone 0..100; Volume 0..100\n  - Force: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=LP, 1=HP}\n  - Tube: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Blues Master: Gain 0..100; Tone 0..100; Volume 0..100\n  - Master OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - TaiChi OD: Gain 0..100; Tone 0..100; Volume 0..100; Voice 0..100\n  - Penesas: Gain 0..100; Tone 0..100; Volume 0..100\n  - Precise OD: Gain 0..100; Tone 0..100; Volume 0..100; Attack 0..5; Gate 0..100\n  - Timmy OD: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Mode {0=I, 1=II, 2=III}\n  - Lazaro: Sustain 0..100; Tone 0..100; Volume 0..100\n  - Red Haze: Fuzz 0..100; Volume 0..100\n  - Sora Fuzz: Fuzz 0..100; Volume 0..100\n  - Plustortion: Gain 0..100; Volume 0..100\n  - SM Dist: Gain 0..100; Tone 0..100; Volume 0..100\n  - Darktale: Gain 0..100; Filter 0..100; Volume 0..100\n  - Chief: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Master Dist: Gain 0..100; Volume 0..100; Bass 0..100; Contour 0..100; Treble 0..100\n  - La Charger: Gain 0..100; Tone 0..100; Volume 0..100\n  - Revolt: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=I, 1=II, 2=III}\n  - Flex OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {0=Normal, 1=Scoop, 2=Edge}; Blend 0..100\n  - Bass OD: Gain 0..100; Blend 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Black Bass: Gain 0..100; Blend 0..100; Volume 0..100; Low 0..100; Lo-mid 0..100; Hi-mid 0..100; Treble 0..100; Attack {0=Cut, 1=Boost, 2=Flat}\n  - Empire OD: Gain 0..100; Tone 0..100; Volume 0..100; Mode {1=Clean, 2=OD, 3=Dist}\n  - Bass Hammer: Gain 0..100; Master 0..100; Bass 0..100; Middle 0..100; Mid Freq 0..100; Treble 0..100; Drive {0=OFF, 1=ON}\n  - Flagman Dist: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Presence 0..100; Tight 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nAMP:\n  - Tweedy: Gain 0..100; Tone 0..100; Volume 0..100\n  - Bellman 59N: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dark Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Dark DLX: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Dark Vibra: Gain 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Silver Twin: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SUPDual CL: Gain 0..100; Tone 0..100; Volume 0..100\n  - Foxy 15TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100\n  - Foxy 30N: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bright {0=OFF, 1=ON}\n  - J-120 CL: Gain 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Match CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Bright {0=OFF, 1=ON}\n  - Z38 CL: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT CL: Gain 0..100; Presence 0..100; Volume 0..100\n  - Solo100 CL: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bellman 59B: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Foxy 30TB: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Treble 0..100; Char {0=Cool, 1=Hot}\n  - SUPDual OD: Gain 1 0..100; Tone 1 0..100; Gain 2 0..100; Tone 2 0..100; Volume 0..100\n  - UK 45: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 45JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK 50: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 50JP: Gain 1 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Gain 2 0..100\n  - UK SLP: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - UK 800: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess2C+ 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - BogSV OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice30 OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog BlueM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Match OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Z38 OD: Gain 0..100; Tone Cut 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - L-Star OD: Input 0..100; Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bad-KT OD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Edge 0..100; Treble 0..100\n  - UK 900: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Juice R100: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess4 LD 3: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Solo100 LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - EV 51: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100; Presence 0..100\n  - Flagman+ 1: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Flagman+ 2: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Eagle 120+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Power LD: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mess DualM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Dizz VH+ S: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedV: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Bog RedM: Gain 0..100; Presence 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Classic Bass: Gain 0..100; Bass 0..100; Middle 0..100; Midrange {0=220Hz, 1=450Hz, 2=800Hz, 3=1.6kHz, 4=3kHz}; Treble 0..100; Volume 0..100\n  - Foxy Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Mess Bass: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights CL+: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Knights OD: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - Mini Bass: Volume 0..100; Bass 0..100; Treble 0..100\n  - Bass Pre: Volume 0..100; Bright {0=OFF, 1=ON}; Bass 0..100; Middle 0..100; Treble 0..100\n  - AC Pre: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - AC Pre 2: Volume 0..100; Tone 0..100; Balance 0..100; EQ Freq 0..100; EQ Q 0..100; EQ Gain 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\n  - SnapTone: Gain 0..100; Volume 0..100; Bass 0..100; Middle 0..100; Treble 0..100\nNR:\n  - Gate 1: Threshold 0..100\n  - Gate 2: Threshold 0..100; Attack 0..100; Release 0..100\n  - Gate 3: Threshold 0..100; Ratio 0..100; Attack 1..500; Release 10..10000; Hold 0..1000; Hysteresis -10..0\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\nCAB:\n  - SUP ZEP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD CP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD PRC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DARK VIT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ROUT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BogSV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bad-KT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - D STAR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TOM OPEN: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD LUX: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US STO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ACE: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK G12: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - FOXY 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Match: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - J-120: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark Twin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TWD SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - BOUTI: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT TWD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - SUP Star: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Freed: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dark CS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - DB Rock: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Blue SK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bellman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK LD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK TD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK MD: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK GRN 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - EV: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mess: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bog: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Eagle: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Uban: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Solo: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Juice: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - H-WAY: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK Dark: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Way: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dumb: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Dizz: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - TRP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - UK 75: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - King: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - F-TOP: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - US BASS: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - MATT: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - ADM 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 1: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Workman 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - HACK: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AMPG 2: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - AC Dream: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - OM: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - JUMBO: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Bird: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - GA: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Classic AC: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Mandolin: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Fretless Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - Double Bass: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\n  - User IR: Volume 0..100; Low Cut 19..2000; High Cut 2000..20001\nEQ:\n  - Guitar EQ 1: 125Hz -50..50; 400Hz -50..50; 800Hz -50..50; 1.6kHz -50..50; 4kHz -50..50; Volume 0..100\n  - Guitar EQ 2: 100Hz -50..50; 500Hz -50..50; 1kHz -50..50; 3kHz -50..50; 6kHz -50..50; Volume 0..100\n  - Bass EQ 1: 33Hz -50..50; 150Hz -50..50; 600Hz -50..50; 2kHz -50..50; 8kHz -50..50; Volume 0..100\n  - Bass EQ 2: 50Hz -50..50; 120Hz -50..50; 400Hz -50..50; 800Hz -50..50; 4.5kHz -50..50; Volume 0..100\n  - Mess EQ: 80Hz -50..50; 240Hz -50..50; 750Hz -50..50; 2.2kHz -50..50; 6.6kHz -50..50\n  - Hyper EQ: 31Hz -12..12; 63Hz -12..12; 125Hz -12..12; 250Hz -12..12; 500Hz -12..12; 1kHz -12..12; 2kHz -12..12; 4kHz -12..12; 8kHz -12..12; 16kHz -12..12; Volume 0..100\nMOD:\n  - Detune: Detune -50..50; Wet 0..100; Dry 0..100\n  - Bit Smash: Mix 0..100; Krush 0..100; Bit 0..100; Hi Cut 0..100; Lo Cut 0..100\n  - A-Chorus: Depth 0..100; Rate 0.1..10; Tone 0..100; Sync {0=OFF, 1=ON}\n  - G-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - C-Chorus: Mode {0=1, 1=2, 2=3, 3=4}\n  - B-Chorus: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - M-Chorus: Mix 0..100; Rate 0.1..10; Filter 0..100; Depth L 0..100; Depth C 0..100; Depth R 0..100; Sync {0=OFF, 1=ON}\n  - Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - B-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - N-Jet: Depth 0..100; Rate 0.1..10; Pre Delay 0..100; Feedback 0..100; Sync {0=OFF, 1=ON}\n  - Trem Jet: Flg Depth 0..100; Flg Rate 0.1..10; Feedback 0..100; Trm Depth 0..100; Trm Rate 0.1..10; Flg Sync {0=OFF, 1=ON}; Trm Sync {0=OFF, 1=ON}\n  - V-Roto: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Roto: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Vibrato T: Sens 0..100; Rate 0.1..10; Output 0..100; Sync {0=OFF, 1=ON}\n  - O-Phase: Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - G-Phase: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - S-Phase: Color {0=Warm, 1=Sharp}; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Pan Phase: Phs Depth 0..100; Phs Rate 0.1..10; Pan Depth 0..100; Pan Rate 0.1..10; Phs Sync {0=OFF, 1=ON}; Pan Sync {0=OFF, 1=ON}\n  - M-Vibe: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Vibe: Depth 0..100; Rate 0.1..10; Volume 0..100; Mode {0=Chorus, 1=Vibrato}; Sync {0=OFF, 1=ON}\n  - O-Trem: Depth 0..100; Rate 0.1..10; Sync {0=OFF, 1=ON}\n  - Sine Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Triangle Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}\n  - Bias Trem: Depth 0..100; Rate 0.1..10; Volume 0..100; Sync {0=OFF, 1=ON}; Bias 0..100\n  - Auto Swell: Attack 80..4000; Curve {0=Line, 1=Exp, 2=Log}\n  - Hold: Volume 0..100; Activate {0=OFF, 1=ON}\n  - Freeze: Volume 0..100; Attack 0..100; Release 0..100; Activate {0=OFF, 1=ON}\nDLY:\n  - Pure: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Analog: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Dual Echo: Mix A 0..100; Time A 20..4000; Feedback A -100..100; Mix B 0..100; Time B 20..4000; Feedback B -100..100; Sync A {0=OFF, 1=ON}; Sync B {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ping Pong: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Slapback: Mix 0..100; Time 20..300; Feedback 0..100; Trail {0=OFF, 1=ON}\n  - Sweep Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sweep Depth 0..100; Sweep Rate 0..100; Sweep Sync {0=OFF, 1=ON}; Time Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ring Echo: Dly Mix 0..100; Time 20..4000; Feedback 0..100; Ring Mix 0..100; Freq 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tube: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - M-Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Tone 0..100; Mode 1..12; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Sweet Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - 999 Echo: Mix 0..100; Time 20..4000; Feedback 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Vintage Rack: Mix 0..100; Time 20..4000; Feedback 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - BBD Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Digital Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Tape Delay S: Mix 0..100; Time 20..4000; Feedback -100..100; Time R% 1..100; Spread -100..100; Wow & 0..100; Age {0=Past, 1=Present, 2=Future}; Scrape 0..100; Drive 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Lofi Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Crush 0..100; Bit 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Rev Echo: Mix 0..100; Time 20..4000; Feedback -100..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 1: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ambience 2: Mix 0..100; Time 20..4000; Feedback 0..100; Level 0..100; Mod 0..100; Tone 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Broken Delay: Mix 0..100; Time 20..4000; Feedback 0..100; Latch 0..100; Cut 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\n  - Ice Delay: Mix 0..100; Time 20..2000; Feedback 0..100; Tone 0..100; Mod 0..100; Pitch {0=-Oct, 1=-11, 2=-10, 3=-9, 4=-8, 5=-7, 6=-6, 7=-5, 8=-4, 9=-3, 10=-2, 11=-1, 12=-50 cents, 13=-20 cents, 14=0, 15=+20 cents, 16=+50 cents, 17=1, 18=2, 19=3, 20=4, 21=5, 22=6, 23=7, 24=8, 25=9, 26=10, 27=11, 28=+Oct}; Slice {0=Short, 1=Medium, 2=Long}; Direction -100..100; Blend 0..100; Smooth 0..100; Level 0..100; Sync {0=OFF, 1=ON}; Trail {0=OFF, 1=ON}\nRVB:\n  - Room: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Hall: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Church: Mix 0..100; Pre Delay 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Plate: Mix 0..100; Decay 0..100; High Damp 0..100; Trail {0=OFF, 1=ON}\n  - Spring: Mix 0..100; Decay 0..100; Tone 0..100; Trail {0=OFF, 1=ON}\n  - N-Star: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Deepsea: Mix 0..100; Decay 0..100; Trail {0=OFF, 1=ON}\n  - Sweet Space: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Shimmer: Mix 0..100; Pre Delay 0..100; Decay 0..100; Lo End -50..50; Hi End -50..50; Trail {0=OFF, 1=ON}\n  - Studio: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Club: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Concert: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Arena: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Amp Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\n  - Tube Spring: Mix 0..100; Pre Delay 0..300; Decay 0..100; Low Damp 0..100; Hi Damp 0..100; Mod 0..100; Trail {0=OFF, 1=ON}\nVOL:\n  - Volume: Volume 0..100\n\nCurrent preset (JSON, same schema):\n{\"file\":\"01-Chocolate\",\"name\":\"75 Chocolate\",\"song\":\"Chocolate\",\"album\":\"The 1975 (2013)\",\"bpm\":100,\"guitar\":\"Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.\",\"notes\":\"Bright clean amp.\",\"blocks\":{\"PRE\":{\"effect\":\"COMP\",\"on\":true,\"params\":[{\"name\":\"Sustain\",\"value\":45},{\"name\":\"Volume\",\"value\":55}]},\"WAH\":{\"effect\":\"V-Wah\",\"on\":false,\"params\":[]},\"DST\":{\"effect\":\"Green OD\",\"on\":false,\"params\":[{\"name\":\"Gain\",\"value\":30},{\"name\":\"Tone\",\"value\":60},{\"name\":\"Volume\",\"value\":60}]},\"AMP\":{\"effect\":\"J-120 CL\",\"on\":true,\"params\":[{\"name\":\"Gain\",\"value\":40},{\"name\":\"Bass\",\"value\":40},{\"name\":\"Middle\",\"value\":55},{\"name\":\"Treble\",\"value\":65},{\"name\":\"Bright\",\"value\":1}]},\"NR\":{\"effect\":\"Gate 2\",\"on\":true,\"params\":[{\"name\":\"Threshold\",\"value\":15}]},\"CAB\":{\"effect\":\"J-120\",\"on\":true,\"params\":[]},\"EQ\":{\"effect\":\"Guitar EQ 1\",\"on\":false,\"params\":[]},\"MOD\":{\"effect\":\"G-Chorus\",\"on\":true,\"params\":[{\"name\":\"Depth\",\"value\":45},{\"name\":\"Rate\",\"value\":0.8}]},\"DLY\":{\"effect\":\"Analog\",\"on\":true,\"params\":[{\"name\":\"Mix\",\"value\":15},{\"name\":\"Time\",\"value\":150},{\"name\":\"Feedback\",\"value\":15}]},\"RVB\":{\"effect\":\"Room\",\"on\":true,\"params\":[{\"name\":\"Mix\",\"value\":20},{\"name\":\"Decay\",\"value\":35}]},\"VOL\":{\"effect\":\"Volume\",\"on\":true,\"params\":[{\"name\":\"Volume\",\"value\":85}]}},\"scenes\":[{\"id\":\"A\",\"label\":\"Dry rhythm: MOD off, DLY Mix 8.\",\"changes\":[{\"block\":\"MOD\",\"on\":false,\"params\":[]},{\"block\":\"DLY\",\"on\":null,\"params\":[{\"name\":\"Mix\",\"value\":8}]}]},{\"id\":\"B\",\"label\":\"Lead line: DST on, DLY Mix 25, Feedback 25.\",\"changes\":[{\"block\":\"DST\",\"on\":true,\"params\":[]},{\"block\":\"DLY\",\"on\":null,\"params\":[{\"name\":\"Mix\",\"value\":25},{\"name\":\"Feedback\",\"value\":25}]}]},{\"id\":\"C\",\"label\":\"Big chorus: MOD Depth 65, RVB Mix 30.\",\"changes\":[{\"block\":\"MOD\",\"on\":null,\"params\":[{\"name\":\"Depth\",\"value\":65}]},{\"block\":\"RVB\",\"on\":null,\"params\":[{\"name\":\"Mix\",\"value\":30}]}]},{\"id\":\"D\",\"label\":\"Solo/level boost: VOL Volume +10 over the base value.\",\"changes\":[{\"block\":\"VOL\",\"on\":null,\"params\":[{\"name\":\"Volume\",\"value\":95}]}]}]}\n\nRevise it with this feedback from the player: darker, less chorus\nChange only what the feedback needs and keep the rest as it is. Return the complete JSON object.",
+  "draftSchema": {
+    "type": "object",
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "song": {
+        "type": "string"
+      },
+      "album": {
+        "type": "string"
+      },
+      "bpm": {
+        "type": "number"
+      },
+      "guitar": {
+        "type": "string"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "blocks": {
+        "type": "object",
+        "properties": {
+          "PRE": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "WAH": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "DST": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "AMP": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "NR": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "CAB": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "EQ": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "MOD": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "DLY": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "RVB": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "VOL": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "PRE",
+          "WAH",
+          "DST",
+          "AMP",
+          "NR",
+          "CAB",
+          "EQ",
+          "MOD",
+          "DLY",
+          "RVB",
+          "VOL"
+        ],
+        "additionalProperties": false
+      },
+      "scenes": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "block": {
+                    "type": "string",
+                    "enum": [
+                      "PRE",
+                      "WAH",
+                      "DST",
+                      "AMP",
+                      "NR",
+                      "CAB",
+                      "EQ",
+                      "MOD",
+                      "DLY",
+                      "RVB",
+                      "VOL"
+                    ]
+                  },
+                  "on": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "params": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "block",
+                  "on",
+                  "params"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "changes"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "file",
+      "name",
+      "song",
+      "album",
+      "bpm",
+      "guitar",
+      "notes",
+      "blocks",
+      "scenes"
+    ],
+    "additionalProperties": false
+  },
+  "claudeSchema": {
+    "type": "object",
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "song": {
+        "type": "string"
+      },
+      "album": {
+        "type": "string"
+      },
+      "bpm": {
+        "type": "number"
+      },
+      "guitar": {
+        "type": "string"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "blocks": {
+        "type": "object",
+        "properties": {
+          "PRE": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "WAH": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "DST": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "AMP": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "NR": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "CAB": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "EQ": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "MOD": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "DLY": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "RVB": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          "VOL": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "effect",
+              "on",
+              "params"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "PRE",
+          "WAH",
+          "DST",
+          "AMP",
+          "NR",
+          "CAB",
+          "EQ",
+          "MOD",
+          "DLY",
+          "RVB",
+          "VOL"
+        ],
+        "additionalProperties": false
+      },
+      "scenes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "block": {
+                    "type": "string",
+                    "enum": [
+                      "PRE",
+                      "WAH",
+                      "DST",
+                      "AMP",
+                      "NR",
+                      "CAB",
+                      "EQ",
+                      "MOD",
+                      "DLY",
+                      "RVB",
+                      "VOL"
+                    ]
+                  },
+                  "on": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "params": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "block",
+                  "on",
+                  "params"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "changes"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "file",
+      "name",
+      "song",
+      "album",
+      "bpm",
+      "guitar",
+      "notes",
+      "blocks",
+      "scenes"
+    ],
+    "additionalProperties": false
+  }
+}

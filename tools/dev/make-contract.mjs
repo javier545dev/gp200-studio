@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// Regenerate fixtures/ai/*.json, the golden vectors that the JS tools and the C# port must both satisfy.
+// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { buildSong } from '../lib/song.mjs';
+import { check } from '../lib/draft.mjs';
+import { decodeAudio, describeFeatures, measureAudio, parseSection } from '../lib/audio.mjs';
+import { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } from '../lib/prompt.mjs';
+
+const root = new URL('../../', import.meta.url);
+const template = readFileSync(new URL('tools/data/template.prst', root));
+const songs = JSON.parse(readFileSync(new URL('songs/the-1975.json', root), 'utf8')).songs;
+const base = songs[0];
+const clone = (v) => structuredClone(v);
+const outcome = (fn) => {
+  try {
+    return { ok: true, ...fn() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+};
+
+// 1. Song validation (song spec -> preset bytes + SC10 estimate)
+const songCases = [
+  ...songs.map((s) => ['the-1975 ' + s.file, s]),
+  ['unknown param', (() => { const s = clone(base); s.blocks.AMP.params.Bogus = 1; return s; })()],
+  ['value out of range', (() => { const s = clone(base); s.blocks.AMP.params.Gain = 150; return s; })()],
+  ['on not boolean', (() => { const s = clone(base); s.blocks.AMP.on = 'false'; return s; })()],
+  ['unknown effect', (() => { const s = clone(base); s.blocks.DST.effect = 'Nope'; return s; })()],
+  ['name too long', (() => { const s = clone(base); s.name = 'X'.repeat(17); return s; })()],
+  ['scene unknown block', (() => { const s = clone(base); s.scenes.A.changes = { XYZ: { on: true } }; return s; })()],
+  ['scene empty', (() => { const s = clone(base); s.scenes.B.changes = {}; return s; })()],
+  ['scene id I', (() => { const s = clone(base); s.scenes.I = clone(s.scenes.A); return s; })()],
+  ['three scenes padded with BASE', (() => { const s = clone(base); delete s.scenes.D; return s; })()],
+  ['scenes E-H not estimated', (() => { const s = clone(base); s.scenes = { E: clone(base.scenes.A) }; return s; })()],
+  ['dense scenes exceed SC10', (() => {
+    const s = clone(base);
+    ['A', 'B', 'C', 'D'].forEach((id, k) => {
+      s.scenes[id] = { label: id, changes: { AMP: { params: { Gain: 40.3 + k, Bass: 40.3 + k, Middle: 55.3 + k, Treble: 65.3 + k } }, DLY: { params: { Mix: 15.3 + k, Time: 150.3 + k, Feedback: 15.3 + k } }, RVB: { params: { Mix: 20.3 + k, Decay: 35.3 + k } }, MOD: { params: { Depth: 45.3 + k, Rate: 0.83 + k / 10 } }, PRE: { params: { Sustain: 45.3 + k, Volume: 55.3 + k } }, DST: { params: { Gain: 30.3 + k, Tone: 60.3 + k, Volume: 60.3 + k } }, VOL: { params: { Volume: 85.3 + k } } } };
+    });
+    return s;
+  })()],
+];
+const songVectors = songCases.map(([name, song]) => ({
+  name,
+  song,
+  expect: outcome(() => {
+    const { buf, sceneBytes } = buildSong(song, { template, author: 'gp200-presets' });
+    return { prstBase64: buf.toString('base64'), sceneBytes };
+  }),
+}));
+
+// 2. AI draft conversion (model answer text -> song) and its rejections
+const params = (p = {}) => Object.entries(p).map(([name, value]) => ({ name, value }));
+const draftOf = (song) => ({
+  file: song.file, name: song.name, song: song.song, album: song.album, bpm: song.bpm, guitar: song.guitar, notes: 'n',
+  blocks: Object.fromEntries(Object.entries(song.blocks).map(([m, b]) => [m, { effect: b.effect, on: b.on, params: params(b.params) }])),
+  scenes: Object.entries(song.scenes).map(([id, s]) => ({ id, label: s.label, changes: Object.entries(s.changes).map(([block, c]) => ({ block, on: c.on ?? null, params: params(c.params) })) })),
+});
+const draft = draftOf(base);
+const mut = (f) => { const d = clone(draft); f(d); return JSON.stringify(d); };
+const draftCases = [
+  ['valid', JSON.stringify(draft)],
+  ['valid inside prose and fences', `Here:\n\`\`\`json\n${JSON.stringify(draft)}\n\`\`\``],
+  ['file with a path', mut((d) => { d.file = '../../evil'; })],
+  ['file with a trailing newline', mut((d) => { d.file = 'abc\n'; })],
+  ['no JSON', 'sorry, I cannot'],
+  ['broken JSON', '{"file": '],
+  ['scene E', mut((d) => { d.scenes[0].id = 'E'; })],
+  ['duplicate scene', mut((d) => { d.scenes[1].id = 'A'; })],
+  ['unknown block', mut((d) => { d.blocks.XYZ = d.blocks.AMP; })],
+  ['__proto__ param', mut((d) => { d.blocks.AMP.params.push({ name: '__proto__', value: 5 }); })],
+  ['bpm out of range', mut((d) => { d.bpm = 5; })],
+  ['name not text', mut((d) => { d.name = 7; })],
+  ['invalid param value', mut((d) => { d.blocks.AMP.params.find((p) => p.name === 'Gain').value = 150; })],
+];
+const draftVectors = draftCases.map(([name, text]) => ({
+  name,
+  text,
+  expect: outcome(() => ({ song: check(text, template) })),
+}));
+
+// 3. Audio measurement of synthetic tones (tolerances: dB +-0.3, centroid +-3%, duration +-0.02 s)
+const dir = mkdtempSync(join(tmpdir(), 'gp200-contract-'));
+const audioCases = [
+  ['sine 440', 'sine=frequency=440', 2, null],
+  ['sine 3000', 'sine=frequency=3000', 2, null],
+  ['sine 440 + 3000', 'sine=frequency=440:d=3[a];sine=frequency=3000:d=3[b];[a][b]amix', 3, null],
+  ['section 1-2.5 of 4 s', 'sine=frequency=1000', 4, '1-2.5'],
+];
+const audioVectors = audioCases.map(([name, source, seconds, section]) => {
+  const file = join(dir, `${name.replace(/\W+/g, '-')}.wav`);
+  const graph = source.includes(';') ? ['-filter_complex', source] : ['-f', 'lavfi', '-i', `${source}:d=${seconds}`];
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...graph, '-ac', '1', file]);
+  if (r.status !== 0) throw new Error(String(r.stderr));
+  return { name, ffmpeg: graph, seconds, section, expect: measureAudio(decodeAudio(file, section ? parseSection(section) : null)) };
+});
+
+// 4. Prompts and schemas sent to the models
+const request = 'Chocolate - The 1975';
+const features = { durationSec: 1.5, rmsDb: -3, peakDb: 0, crestDb: 3, centroidHz: 1000, bandsDb: { 'low 80-250 Hz': -40.2, 'lowMid 250-800 Hz': -20.5, 'mid 800 Hz-2 kHz': -0.1, 'highMid 2-5 kHz': -30, 'high 5-10 kHz': -55.3 } };
+const plain = basePrompt(request, false, null);
+const prompts = {
+  request,
+  features,
+  basePlain: plain,
+  baseMeasured: basePrompt(request, true, describeFeatures(features, '0:01-0:02')),
+  baseYoutubeSection: basePrompt(request, true, 'Focus on 1:00-1:30 of the video.'),
+  repair: repairPrompt(plain, 'PREVIOUS ANSWER', 'AMP J-120 CL: Gain=150 outside 0..100'),
+  refineDraft: toDraft(base, 'Bright clean amp.'),
+  refine: refinePrompt(plain, toDraft(base, 'Bright clean amp.'), 'darker, less chorus'),
+  draftSchema: DRAFT_SCHEMA,
+  claudeSchema: CLAUDE_SCHEMA,
+};
+
+const write = (name, data) => writeFileSync(new URL(`fixtures/ai/${name}`, root), `${JSON.stringify(data, null, 2)}\n`);
+write('songs.json', songVectors);
+write('drafts.json', draftVectors);
+write('prompts.json', prompts);
+write('audio.json', { tolerance: { db: 0.3, centroidRatio: 0.03, durationSec: 0.02 }, cases: audioVectors });
+console.log(`songs ${songVectors.length}, drafts ${draftVectors.length}, audio ${audioVectors.length}`);

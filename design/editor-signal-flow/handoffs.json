@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "04-signal-flow-pro.html",
+  "handoffs": {
+    "04-signal-flow-pro.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-29T01:41:46.146Z",
+      "startedAt": "2026-12-29T01:42:27.489Z",
+      "implementedAt": "2026-12-29T02:21:16.462Z",
+      "note": "Avalonia Mac editor: shell, signal flow (serial/dual/FX loop), zoom, drag and drop, compact inspector with scenes from song specs, preset management, USB L/R meter. editor-macos commits 7398d04..HEAD; Mac.Tests 60/60. Pedal paths not yet verified on hardware."
+    }
+  }
+}
