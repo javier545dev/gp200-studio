@@ -26,6 +26,8 @@ internal static class AgentActions
     static readonly Dictionary<string, string> Groups = new(StringComparer.Ordinal)
     {
         ["edit_preset"] = Edit, ["reorder_chain"] = Edit, ["write_scene"] = Edit,
+        // create_scenes (odd/tasks/gateway-create-scenes.md L9): the user put it in the edit group; its undo still asks.
+        ["create_scenes"] = Edit,
         ["write_preset"] = Write, ["rename_preset"] = Write,
         ["swap_presets"] = Bank, ["move_preset"] = Bank, ["save_drum_pattern"] = Bank,
         // upload_ir only into an empty slot: an overwrite cannot be undone, so it always keeps the dialog.

@@ -81,6 +81,18 @@ public sealed class AgentModeTests : IDisposable
     }
 
     [Fact]
+    public void An_edit_grant_covers_create_scenes_inside_its_slots_and_nothing_else_does()
+    {
+        var edit = new AgentGrant(AgentGrants.Version, [AgentActions.Edit], [new SlotRange(0, 9)], DateTime.UtcNow);
+        var write = new AgentGrant(AgentGrants.Version, [AgentActions.Write], [new SlotRange(0, 9)], DateTime.UtcNow);
+
+        Assert.Null(AgentGrants.Refusal(edit, "create_scenes", [5]));
+        Assert.NotNull(AgentGrants.Refusal(edit, "create_scenes", [10]));
+        Assert.NotNull(AgentGrants.Refusal(write, "create_scenes", [5]));
+        Assert.NotNull(AgentGrants.Refusal(edit, "undo_last_write", [5]));
+    }
+
+    [Fact]
     public void A_second_app_cannot_start_agent_mode_while_another_one_serves_it()
     {
         var first = new AgentMode(LockPath);

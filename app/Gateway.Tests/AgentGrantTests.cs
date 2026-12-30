@@ -388,6 +388,72 @@ public sealed class AgentGrantTests : IDisposable
         Assert.Equal(Presets.Named("Nuevo"), h.Link.Bank.Slots[2]);
     }
 
+    // ---------- odd/tasks/gateway-create-scenes.md S3, L9: create_scenes belongs to the edit group ----------
+
+    /// <summary>Slot 2 (01-C) has no Scenes; the firmware reports the words Scenes own (as in CreateScenesTests).</summary>
+    void SceneLessPreset()
+    {
+        var owned = new ushort[11];
+        owned[8] = 1; // DLY Mix
+        h.Link.Scenes!.EmptyOwned = owned;
+    }
+
+    [Fact]
+    public void Create_scenes_is_in_the_edit_group_and_undo_is_in_none()
+    {
+        Assert.Equal(AgentActions.Edit, AgentActions.GroupOf("create_scenes"));
+        Assert.Null(AgentActions.GroupOf("undo_last_write"));
+    }
+
+    [Fact]
+    public async Task Create_scenes_on_a_preset_without_scenes_is_approved_by_an_edit_grant_without_the_dialog()
+    {
+        SceneLessPreset();
+        Grant(NewGrant(actions: [AgentActions.Edit], slots: [new SlotRange(2, 2)]));
+        h.Approver.Answer = false; // a dialog would refuse: the write proves it was not asked
+
+        var json = Json(await h.Call("create_scenes", new { slot = 2 }));
+
+        Assert.Empty(h.Approver.Requests);
+        Assert.True(json["verified"]!.GetValue<bool>());
+        Assert.True(h.Link.Scenes!.Banks[2].View.HasScenes);
+        Assert.Equal("aprobado por permiso", Entry(json)["Approval"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("no-edit")]
+    [InlineData("slot-outside")]
+    public async Task Create_scenes_without_an_edit_grant_covering_the_slot_still_shows_the_dialog(string why)
+    {
+        SceneLessPreset();
+        Grant(why == "no-edit"
+            ? NewGrant(actions: [AgentActions.Write, AgentActions.Bank, AgentActions.Resources])
+            : NewGrant(actions: [AgentActions.Edit], slots: [new SlotRange(10, 20)]));
+        h.Approver.Answer = false;
+
+        var result = await h.Call("create_scenes", new { slot = 2 });
+
+        Assert.True(result.IsError);
+        Assert.Single(h.Approver.Requests);
+        Assert.False(h.Link.Scenes!.Banks.ContainsKey(2));
+    }
+
+    [Fact]
+    public async Task Undo_after_create_scenes_by_grant_still_asks_the_dialog()
+    {
+        SceneLessPreset();
+        Grant();
+        Json(await h.Call("create_scenes", new { slot = 2 }));
+        Assert.Empty(h.Approver.Requests);
+        h.Approver.Answer = false;
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.True(undo.IsError);
+        Assert.Single(h.Approver.Requests);
+        Assert.True(h.Link.Scenes!.Banks[2].View.HasScenes); // refused: the bank is still there
+    }
+
     // ---------- D2, D3: not undoable or warned -> the dialog ----------
 
     [Fact]

@@ -108,7 +108,7 @@ dotnet test Gateway.Tests
 | `pedal_status`, `list_slots`, `read_slot(slot, folder?)`, `inventory`, `backup_full` | read | `feat/macos-port` |
 | `write_preset(slot, prstPath)`, `undo_last_write` | write after approval | `feat/macos-port` |
 | `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | merged `d83bc37` (S8-S10) |
-| `create_scenes(slot)` | write after approval (first Scene bank, every Scene = BASE; undo removes it; no agent-mode group) | `feat/gateway-create-scenes` (`odd/tasks/gateway-create-scenes.md` S2-S6) |
+| `create_scenes(slot)` | write after approval (first Scene bank, every Scene = BASE; undo removes it; agent-mode group `edit`) | `feat/gateway-create-scenes` (`odd/tasks/gateway-create-scenes.md` S2-S6) |
 | `read_scenes(slot)` | read | merged `d83bc37` (S10) |
 | `live_set(changes)`, `live_revert` | live only, not saved | merged `d83bc37` (S11) |
 | `read_drums`, `build_drum_pattern`, `audition_drums`, `drums_revert`, `save_drum_pattern` | read / live / write after approval | merged `b7ad0d7` (S12) |

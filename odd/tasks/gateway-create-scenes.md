@@ -61,3 +61,13 @@ New MCP gateway tool so an agent can create the first scene bank of a preset (to
   approved (Cancel or no answer within 50 s), nothing written (journal 000036). Undo on hardware not exercised yet.
 - **L8** (T2, real pedal): retry of `write_scene 01-A A` approved: verified true, journal 000037. Readback: A MOD off,
   DLY Mix 8; BASE and B unchanged (MOD on, DLY Mix 15). Scene template for song-integration T3 now exists on 01-A.
+- **L9** (user, 2026-12-30): answer to "¿Agrego create_scenes al grupo de permisos «Editar parámetros, cadena y escenas», para que el
+  modo agente también la apruebe sin diálogo?": "Sí, al grupo edit". Supersedes the "no agent-mode group" note in L5/S3 docs.
+  `AgentActions.Groups["create_scenes"] = Edit` (`Studio/Device/AgentGrant.cs`); `undo_last_write` stays in no group (always asks).
+  RED (observed before the change, 3 failing): `AgentGrantTests.Create_scenes_is_in_the_edit_group_and_undo_is_in_none`,
+  `AgentGrantTests.Create_scenes_on_a_preset_without_scenes_is_approved_by_an_edit_grant_without_the_dialog`,
+  `AgentGrantTests.Undo_after_create_scenes_by_grant_still_asks_the_dialog` (dialog-fallback cases `Create_scenes_without_an_edit_grant_covering_the_slot_still_shows_the_dialog`
+  x2 passed already: guard tests). Studio `AgentModeTests.An_edit_grant_covers_create_scenes_inside_its_slots_and_nothing_else_does`
+  seen RED by temporarily commenting the mapping. GREEN: Gateway.Tests 228/228 (exit 0), Studio.Tests 504/504 (exit 0), `dotnet build Studio`
+  and `dotnet build Gateway -c Release` 0 warnings, 0 errors (exit 0). Docs: `Gateway/README.md` (tool row, `edit` group list), `AGENTS.md`
+  table row. Fakes only; no MIDI, pedal untouched.
