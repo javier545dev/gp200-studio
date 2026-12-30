@@ -457,4 +457,21 @@ public sealed class ShellLayoutTests
         Assert.Equal("GP-200 Editor", Avalonia.Automation.AutomationProperties.GetName(logo));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_narrow_window_keeps_a_20_px_logo_and_an_icon_only_presets_button()
+    {
+        var wide = Open(1440, 900);
+        Assert.Equal(22, Named<Control>(wide, "AppLogo").Bounds.Height, 1);
+        Assert.True(Named<Control>(wide, "LibraryLabel").IsVisible);
+        wide.Close();
+
+        var narrow = Open(1100, 760);
+        narrow.UpdateLayout(); // the header adapts on the size change; measure after that pass
+        var logo = Named<Control>(narrow, "AppLogo");
+        Assert.True(logo.IsVisible);
+        Assert.Equal(20, logo.Bounds.Height, 1);
+        Assert.False(Named<Control>(narrow, "LibraryLabel").IsVisible); // "Presets" keeps only its icon
+        narrow.Close();
+    }
 }

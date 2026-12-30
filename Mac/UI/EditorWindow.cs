@@ -217,6 +217,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         var main = new Grid { Name = "MainArea", RowDefinitions = new RowDefinitions($"{UiTheme.SceneBarHeight},*") };
         mainArea = main;
         main.SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
+        SizeChanged += (_, _) => ApplyNarrowHeader(EffectiveWidth);
+        PropertyChanged += (_, e) => { if (e.Property == WidthProperty || e.Property == ClientSizeProperty) ApplyNarrowHeader(EffectiveWidth); };
         main.Children.Add(BuildSceneBar());
         workspaceHost = new ContentControl { Tag = "workspace-host", Margin = new Thickness(16, 10, 16, 8) };
         Grid.SetRow(workspaceHost, 1);
@@ -409,11 +411,13 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), ClipToBounds = true };
         StyleLibraryToggle();
         var logo = Icons.Logo(22);
+        appLogo = logo;
         logo.Margin = new Thickness(0, 0, 10 - preset.Spacing, 0); // 10 px to the Presets button
         Avalonia.Automation.AutomationProperties.SetName(logo, "GP-200 Editor");
         ToolTip.SetTip(logo, "GP-200 Editor");
         preset.Children.Add(logo);
         preset.Children.Add(Detached(LibraryToggle));
+        ApplyNarrowHeader(EffectiveWidth);
         preset.Children.Add(new Border
         {
             Padding = new Thickness(8, 4), CornerRadius = UiTheme.RadiusSmall, Background = UiTheme.Surface3, BorderBrush = UiTheme.Line2,
@@ -500,6 +504,22 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     /// <summary>Artboard 04 .libtog: icon and label; raised with a filled pane while the library shows.</summary>
+    TextBlock? libraryLabel;
+    Control? appLogo;
+    // design/app-logo/01-cable-onda.html, compact variant: narrow windows keep a 20 px mark and an icon-only "Presets".
+    internal const double NarrowHeaderWidth = UiTheme.LibraryAutoHideWidth; // where the library already hides itself
+
+    // The narrower of the requested width and the client area (the user can shrink below a width set in code).
+    double EffectiveWidth => double.IsNaN(Width) ? ClientSize.Width : ClientSize.Width > 0 ? Math.Min(Width, ClientSize.Width) : Width;
+
+    void ApplyNarrowHeader(double width)
+    {
+        bool narrow = width < NarrowHeaderWidth;
+        if (appLogo is not null) appLogo.Width = appLogo.Height = narrow ? 20 : 22;
+        if (libraryLabel is not null) libraryLabel.IsVisible = !narrow;
+        LibraryToggle.Padding = narrow ? new Thickness(8, 0) : new Thickness(8, 0, 10, 0);
+    }
+
     void StyleLibraryToggle()
     {
         // H2: 16 px vector icon (viewBox 16, stroke 1.5); its left pane is a second, filled path shown with the library.
@@ -508,7 +528,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         var icon = new Grid { Name = "LibraryIcon", Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Children = { Icons.Make(Icons.PresetsToggle, 16), libraryPane } };
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         content.Children.Add(icon);
-        content.Children.Add(UiButtons.Label(MacText.T("Presets"), 12.5, FontWeight.SemiBold));
+        libraryLabel = UiButtons.Label(MacText.T("Presets"), 12.5, FontWeight.SemiBold);
+        libraryLabel.Name = "LibraryLabel";
+        content.Children.Add(libraryLabel);
         LibraryToggle.Content = content;
         // Section 10 rules through the factory, then the .libtog padding 0 10 0 8. ToggleButton is not matched by the
         // "ui" colour styles (exact type), so its two states keep the resources below.
