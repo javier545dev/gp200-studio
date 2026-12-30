@@ -35,13 +35,23 @@ approval or agent-mode grant, readback, undo).
   so an agent maps it to pedal parameters, scenes (one per section) and a drum pattern; using it needs the model's API
   key at call time (never stored or printed).
 
+- **S6 Choose what to apply** (user: "claro agregamos todos los parametros para que el usuario pueda elegir lo que
+  quiera"): every item of the S5 analysis is offered as a selectable proposal, never applied in bulk: tempo/key,
+  each section -> scene, gain, EQ, each detected effect with its values (delay time/feedback/mix, reverb type/decay,
+  modulation type/rate, stereo width), drum pattern at the detected tempo. In the app: a panel listing every
+  proposal with its current pedal value -> proposed value and confidence, a checkbox per item (all / none / only
+  high confidence), editable values before applying, audition of the selection live (live_set / audition_drums),
+  then "Aplicar seleccionados" through the guarded write. In the gateway: `analyze_song` returns the proposals with
+  stable ids and `apply_analysis(slot, ids, overrides?)` applies only the chosen ones (same guarded flow, one dialog
+  listing them).
+
 ## Tasks
 
 - T1 S4 (history) — smallest, uses the journal that already exists.
 - T2 S2 (setlists + rehearsal).
 - T3 S1 (song builder) — depends on scenes/drums tools.
 - T4 S3 (USB listening) — needs CoreAudio capture; verify on hardware.
-- T5 S5 (song analysis) — JS + C# contract, then the gateway tool.
+- T5 S5-S6 (song analysis + choose what to apply) — JS + C# contract, then the gateway tool.
 
 ## Log
 
@@ -49,3 +59,4 @@ approval or agent-mode grant, readback, undo).
 - **L2** (user choice): "Arma la canción de punta a punta, Setlists y modo ensayo, Escuchar por USB y nivelar volumen, Historial con deshacer por entrada"
 - **L3** (user, 2026-12-30): asked to expand the in-app AI integration; answer: "nada de eso es necesario teniendo el mcp" and no API key for now. Decision: AI capabilities come from the agent driving the gateway; the in-app AI panel and tools/suggest.mjs stay as they are (no new AI specs, real-API test not planned).
 - **L4** (user, 2026-12-30): "cuando hablaba de la integracion con AI era con respecto al analisis de una cancion enviada para sacar los parametros" / "usando un modelo para audio no es necesario instalaciones adicionales porque ya lo usan".
+- **L5** (user, 2026-12-30): "claro agregamos todos los parametros para que el usuario pueda elegir lo que quiera".
