@@ -45,3 +45,12 @@ Branch `feat/macos-port`. Evidence: `odd/tasks/firmware-detection-investigation.
   Stock: it only turns Custom features off for the session; only a valid HELLO may switch the stored profile to MX42,
   and a manual Stock/Custom override is never rewritten.
 - **L4** (fix 343f755, merged): restart only when idle with confirmation, unsaved prompt and live session released first; NotDetected never writes the stored profile; only a valid HELLO switches Automático to MX42. Mac 424/424, Ai 61/61, Core 12/12, 0 warnings. Perfil view checked on screen (Automático / Stock / Custom, card "Detectado": "Sin detectar · conecta la GP-200"). Open: hardware checks D.5 of the investigation.
+- **L5** (hardware, 2026-12-29, GP-200 on USB): (1) CoreMIDI packet lists used offset 8 instead of Apple's pack(4)
+  offset 4: the first real reply crashed the process (AccessViolation) - fixed 032aa1a with a layout test. (2) A
+  CoreMIDI client was created and disposed per query; macOS stopped MIDIServer between queries ("service inactive"),
+  leaving the app on a stale server (errors -2/-304 ~10 s after connecting, first reply lost while it respawned) -
+  fixed by one process-wide client, test added. (3) Diagnostic log at ~/Library/Logs/GP200 Editor/conexion.log. Result:
+  stable live session for minutes, 256 presets read from the pedal, USB audio meter live (-34 dB), status "EN VIVO ·
+  Custom no detectado: funciones nativas"; Custom areas disabled. Identity bytes 01000200. Open: confirm with the user
+  whether this pedal runs stock or Custom (HELLO got no valid answer); first query after the MIDI server spawns still
+  times out once (the automatic retry connects).
