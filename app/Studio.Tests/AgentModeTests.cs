@@ -311,7 +311,10 @@ public sealed class AgentModeTests : IDisposable
     {
         var (window, _) = await OpenSettings("en");
         Assert.Equal("Agents", ((ListBoxItem)Named<ListBox>(window, "SettingsNav").Items[SettingsAreaWindow.AgentsRow]!).Content);
-        Assert.Equal("Agent mode", Named<ToggleSwitch>(window, "AgentModeSwitch").Content);
+        var agentSwitch = Named<ToggleSwitch>(window, "AgentModeSwitch");
+        // The label sits in the row, left of the switch; a switch header overflowed the card.
+        Assert.Null(agentSwitch.Content);
+        Assert.Contains(((Panel)agentSwitch.Parent!).Children.OfType<TextBlock>(), label => label.Text == "Agent mode");
         Assert.Equal("Prevents writes by mistake; it does not protect against a malicious program on your Mac.", Named<TextBlock>(window, "AgentThreatModel").Text);
         window.Close();
     }

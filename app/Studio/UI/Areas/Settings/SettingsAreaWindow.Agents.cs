@@ -24,10 +24,11 @@ internal sealed partial class SettingsAreaWindow
     {
         bool on = agents!.IsOn;
         agentChoices.Clear();
-        agentSwitch = new ToggleSwitch { Name = "AgentModeSwitch", Content = MacText.T("Modo agente"), IsChecked = on };
+        // No Content: a ToggleSwitch header sits above the switch and overflowed the card (screenshot 2026-12-30).
+        agentSwitch = new ToggleSwitch { Name = "AgentModeSwitch", IsChecked = on, VerticalAlignment = VerticalAlignment.Center };
         agentSwitch.IsCheckedChanged += (_, _) => ToggleAgentMode(agentSwitch.IsChecked == true);
         var mode = card(panel, MacText.T("Modo agente"));
-        mode.Children.Add(new DockPanel { Height = 44, Children = { agentSwitch } });
+        mode.Children.Add(AreaControls.Row(MacText.T("Modo agente"), agentSwitch));
         panel.Children.Add(AreaKit.Hint(MacText.T("Mientras está activo, la app suelta la pedalera y un agente puede escribir sin el diálogo de cada escritura, solo con lo que permitas aquí. El permiso termina al apagar el modo o al cerrar la app.")));
         // Threat model (odd/tasks/agent-gateway.md L18): a convenience guard, not a security boundary.
         var threat = AreaKit.Hint(MacText.T("Evita escrituras por error; no protege contra un programa malicioso en tu Mac."));
