@@ -28,8 +28,9 @@ internal sealed partial class SettingsAreaWindow : AreaView
     internal override bool IsBusy => busy;
     internal override string BusyMessage => MacText.T("Espera a que termine la lectura o verificación en curso.");
 
-    // Navigation rows (fable-review-areas.md 2.9): the device groups, the MIDI reference, a rule, then Language.
-    const int DeviceGroups = 5, MidiList = 5, Rule = 6, Language = 7;
+    // Navigation rows (studio-ai-area.md S2): the «Pedalera» title and its pages, then the «App» title and its pages.
+    // Titles are rows too (disabled), so the row index doubles as the page index.
+    const int PedalTitle = 0, General = 1, External = 2, GlobalEq = 3, Midi = 4, MidiList = 5, Drum = 6, AppTitle = 7, Language = 8;
     /// <summary>S16: Ajustes -> Agentes, after Language (only when the app offers agent mode).</summary>
     internal const int AgentsRow = Language + 1;
 
@@ -94,21 +95,25 @@ internal sealed partial class SettingsAreaWindow : AreaView
         SetSubtitle(MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."));
         if (read.Content is StackPanel content && content.Children.OfType<TextBlock>().FirstOrDefault() is { } label) label.Text = MacText.T("Leer GP-200");
         Avalonia.Automation.AutomationProperties.SetName(read, MacText.T("Leer GP-200"));
-        int selected = Math.Max(nav.SelectedIndex, 0);
+        int selected = nav.SelectedIndex < 0 ? General : nav.SelectedIndex;
         nav.Items.Clear();
-        string[] labels = ["General", MacText.T("EXP / Footswitch externo"), MacText.T("EQ global"), "MIDI", MacText.T("Ritmos"), MacText.T("Lista MIDI")];
+        nav.Items.Add(SectionTitle(MacText.T("Pedalera")));
+        string[] labels = ["General", MacText.T("EXP / Footswitch externo"), MacText.T("EQ global"), "MIDI", MacText.T("Lista MIDI"), MacText.T("Ritmos")];
         foreach (var text in labels) nav.Items.Add(new ListBoxItem { Content = text });
-        nav.Items.Add(new ListBoxItem
-        {
-            Content = new Border { Height = 1, Background = UiTheme.Line, Margin = new Thickness(12, 6) },
-            IsEnabled = false, Focusable = false, Height = 13, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-        });
+        nav.Items.Add(SectionTitle(MacText.T("App")));
         nav.Items.Add(new ListBoxItem { Content = MacText.T("Idioma") });
         if (agents is not null) nav.Items.Add(new ListBoxItem { Content = MacText.T("Agentes") });
         ShowConnection();
         Render();
-        nav.SelectedIndex = selected == Rule ? 0 : selected;
+        nav.SelectedIndex = selected is PedalTitle or AppTitle ? selected + 1 : selected;
     }
+
+    /// <summary>A section title row: the small capital caption, neither selectable nor focusable.</summary>
+    static ListBoxItem SectionTitle(string text) => new()
+    {
+        Content = AreaKit.SectionLabel(text), IsEnabled = false, Focusable = false, Height = 28,
+        Padding = new Thickness(12, 8, 12, 0), VerticalContentAlignment = VerticalAlignment.Bottom,
+    };
 
     void ShowConnection()
     {
@@ -120,8 +125,8 @@ internal sealed partial class SettingsAreaWindow : AreaView
     void ShowPage()
     {
         int selected = nav.SelectedIndex;
-        if (selected == Rule) { nav.SelectedIndex = Language; return; }
-        bool unread = state is null && selected is >= 0 and < DeviceGroups;
+        if (selected is PedalTitle or AppTitle) { nav.SelectedIndex = selected + 1; return; }
+        bool unread = state is null && selected is >= General and <= Drum && selected != MidiList;
         if (empty is not null) empty.IsVisible = unread;
         for (int i = 0; i < page.Length; i++)
             if (page[i] is { } p) p.IsVisible = i == selected && !unread;
@@ -199,14 +204,14 @@ internal sealed partial class SettingsAreaWindow : AreaView
         StackPanel Card(StackPanel tab, string title) { var rows = Group(tab, title); cards.Add(rows); return rows; }
         if (state is { } s)
         {
-            var general = Page(0);
+            var general = Page(General);
             Globals(Card(general, MacText.T("Entrada / salida")), s, [2, 1, 3, 4]);
             Globals(Card(general, MacText.T("Audio USB")), s, [5, 6, 7, 8, 9]);
             Globals(Card(general, "Auto Cab Match"), s, [36]);
             Globals(Card(general, MacText.T("Pantalla del equipo")), s, [40]);
 
             string externalTitle = MacText.T("EXP / Footswitch externo");
-            var externalTab = Page(1);
+            var externalTab = Page(External);
             var external = Card(externalTab, externalTitle);
             Globals(external, s, [12]);
             if (s.Global(12) > 0)
@@ -216,19 +221,19 @@ internal sealed partial class SettingsAreaWindow : AreaView
             }
             externalTab.Children.Add(AreaKit.Hint(MacText.T("Las asignaciones de los footswitch del equipo están en el área Footswitch.")));
 
-            var eq = Card(Page(2), MacText.T("EQ global"));
+            var eq = Card(Page(GlobalEq), MacText.T("EQ global"));
             Globals(eq, s, [30]);
             foreach (var item in DeviceSettings.Equalizer)
                 eq.Children.Add(AreaControls.Number($"Eq{item.Selector}", UiText.T(item.Name), s.Eq(item.Selector), item.Minimum, item.Maximum, false,
                     v => Request(() => DeviceSettings.SetEq(item.Selector, v)), Reject));
 
-            var midi = Page(3);
+            var midi = Page(Midi);
             Globals(Card(midi, MacText.T("Entrada MIDI")), s, [14, 15, 16]);
             Globals(Card(midi, MacText.T("Salida MIDI")), s, [17, 18]);
             Globals(Card(midi, MacText.T("Reloj MIDI")), s, [19, 20, 21]);
             midi.Children.Add(AreaKit.Hint(MacText.T("Omni recibe en todos los canales. DIN Only, USB Only y External usan reloj externo; en esos modos TAP Tempo no controla el tempo. Clock Out habilita la salida de reloj del equipo.")));
 
-            var drumTab = Page(4);
+            var drumTab = Page(Drum);
             var drum = Card(drumTab, MacText.T("Ritmos"));
             drum.Children.Add(AreaControls.Choice("DrumPattern", MacText.T("Patrón"), DeviceSettings.DrumPatterns, s.Drum(0), 0, v => Request(() => DeviceSettings.SetDrum(0, v))));
             drum.Children.Add(AreaControls.Number("DrumVolume", MacText.T("Volumen"), s.Drum(1), 0, 100, true, v => Request(() => DeviceSettings.SetDrum(1, (int)v)), Reject));

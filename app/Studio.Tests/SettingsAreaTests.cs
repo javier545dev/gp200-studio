@@ -238,7 +238,11 @@ public sealed class SettingsAreaTests : IDisposable
     }
 
     static string[] NavLabels(Control window) =>
-        Named<ListBox>(window, "SettingsNav").Items.OfType<ListBoxItem>().Select(i => i.Content as string ?? "").ToArray();
+        Named<ListBox>(window, "SettingsNav").Items.OfType<ListBoxItem>().Select(i => i.Content as string ?? (i.Content as TextBlock)?.Text ?? "").ToArray();
+
+    static readonly string[] SpanishNav =
+        ["PEDALERA", "General", "EXP / Footswitch externo", "EQ global", "MIDI", "Lista MIDI", "Ritmos", "APP", "Idioma"];
+    static readonly int[] TitleRows = [0, 7];
 
     // odd/tasks/fable-review-areas.md 2.9 (G1-G5, G8): header, navigation pane with every group, empty state.
     [AvaloniaFact]
@@ -257,25 +261,27 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b == read);
         Assert.Equal(14, read.GetLogicalDescendants().OfType<Viewbox>().Single().Width);
 
-        // G1, G5: every group listed, then a rule, then Language last; no placeholder "Ajustes" tab.
+        // G1, G5 (S2 of studio-ai-area): the «Pedalera» section, then the «App» section with Language last; no placeholder "Ajustes" tab.
         var labels = NavLabels(window);
-        Assert.Equal(["General", "EXP / Footswitch externo", "EQ global", "MIDI", "Ritmos", "Lista MIDI", "", "Idioma"], labels);
+        Assert.Equal(SpanishNav, labels);
         var nav = Named<ListBox>(window, "SettingsNav");
-        var rule = nav.Items.OfType<ListBoxItem>().ElementAt(6);
-        Assert.False(rule.IsEnabled);
-        Assert.Equal(new Avalonia.Thickness(12, 6), ((Border)rule.Content!).Margin);
+        var title = (TextBlock)nav.Items.OfType<ListBoxItem>().ElementAt(0).Content!;
+        Assert.Equal(10.5, title.FontSize);
+        Assert.Equal(Avalonia.Media.FontWeight.Bold, title.FontWeight);
+        Assert.Equal(UiTheme.Text2, title.Foreground);
+        Assert.Equal(0.9, title.LetterSpacing);
         var pane = Named<Border>(window, "SettingsNavPane");
         Assert.Equal(UiTheme.Surface1, pane.Background);
         Assert.Equal(new Avalonia.Thickness(0, 0, 1, 0), pane.BorderThickness);
         Assert.Equal(new Avalonia.Thickness(0, 8), pane.Padding);
         Assert.Equal(200, pane.Bounds.Width, 0.5);
-        var item = nav.Items.OfType<ListBoxItem>().First();
+        var item = nav.Items.OfType<ListBoxItem>().ElementAt(1);
         Assert.Equal(30, item.Bounds.Height);
         Assert.Equal(12.5, item.FontSize);
         Assert.Equal(Avalonia.Media.FontWeight.SemiBold, item.FontWeight);
 
         // G4: empty state centred in the detail, with the amber read action (disabled while offline, K6.5).
-        Assert.Equal(0, nav.SelectedIndex);
+        Assert.Equal(1, nav.SelectedIndex); // General: a section title is never the initial selection
         var empty = Named<StackPanel>(window, "SettingsEmpty");
         Assert.True(empty.IsEffectivelyVisible);
         Assert.Contains(empty.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Ajustes no leídos");
@@ -285,7 +291,7 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Single(Controls(window).OfType<Button>(), b => b.Classes.Contains("primary"));
 
         // Language never needs the pedal.
-        nav.SelectedIndex = 7;
+        nav.SelectedIndex = 8;
         Assert.False(empty.IsEffectivelyVisible);
         Assert.True(Named<ComboBox>(window, "SettingsLanguage").IsEffectivelyVisible);
         Assert.Equal(180, Named<ComboBox>(window, "SettingsLanguage").Width);
@@ -313,7 +319,7 @@ public sealed class SettingsAreaTests : IDisposable
         var rows = (StackPanel)row.Parent!;
         Assert.Contains(rows.Children.OfType<Border>(), b => b.Height == 1 && b.Background == UiTheme.Line);
 
-        Named<ListBox>(window, "SettingsNav").SelectedIndex = 4;
+        Named<ListBox>(window, "SettingsNav").SelectedIndex = 6;
         var tempo = Named<TextBox>(window, "DrumTempo");
         Assert.Equal(88, tempo.Width);
         var host = (StackPanel)tempo.Parent!;
@@ -325,6 +331,67 @@ public sealed class SettingsAreaTests : IDisposable
 
         // G7: no action button is pinned to the left.
         Assert.NotEqual(Avalonia.Layout.HorizontalAlignment.Left, AreaControls.Action("X", "x").HorizontalAlignment);
+        window.Close();
+    }
+
+    // odd/tasks/studio-ai-area.md S2, S3: titled sections instead of a bare separator, in both languages.
+    [AvaloniaFact]
+    public async Task Nav_groups_the_pages_in_the_Pedalera_and_App_sections()
+    {
+        var (window, _) = await Open();
+        Assert.Equal(SpanishNav, NavLabels(window));
+        window.Close();
+
+        (window, _) = await Open(language: "en");
+        Assert.Equal(["PEDAL", "General", "EXP / external footswitch", "Global EQ", "MIDI", "MIDI list", "Rhythms", "APP", "Language"], NavLabels(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Nav_section_titles_are_not_selectable_and_selection_skips_them()
+    {
+        var (window, _) = await Open();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        var items = nav.Items.OfType<ListBoxItem>().ToArray();
+        foreach (int row in TitleRows)
+        {
+            Assert.False(items[row].IsEnabled);
+            Assert.False(items[row].Focusable);
+            Assert.IsType<TextBlock>(items[row].Content);
+        }
+        Assert.All(items.Where((_, i) => !TitleRows.Contains(i)), i => Assert.True(i.IsEnabled && i.Focusable));
+
+        // Forcing the selection onto a title moves it to the first item of that section.
+        nav.SelectedIndex = 7;
+        Assert.Equal(8, nav.SelectedIndex);
+        nav.SelectedIndex = 0;
+        Assert.Equal(1, nav.SelectedIndex);
+
+        // Switching the language rebuilds the list and keeps the selection on a real item.
+        nav.SelectedIndex = 6;
+        Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 0;
+        await window.Idle();
+        Assert.Equal(6, nav.SelectedIndex);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Every_nav_item_still_opens_its_own_page()
+    {
+        var (window, _) = await Open();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        (int Row, string Marker)[] expected =
+        [
+            (1, "Global2"), (2, "Global12"), (3, "Global30"), (4, "Global14"), (5, "MidiListHint"), (6, "DrumTempo"), (8, "SettingsLanguage"),
+        ];
+        foreach (var (row, marker) in expected)
+        {
+            nav.SelectedIndex = row;
+            Assert.Equal(row, nav.SelectedIndex);
+            Assert.Contains(Controls(window), c => c.IsEffectivelyVisible && (c.Name == marker
+                || (marker == "MidiListHint" && c is TextBlock { Text: { } t } && t.StartsWith("Referencia del manual", StringComparison.Ordinal))));
+            Assert.Single(Named<Grid>(window, "SettingsPages").Children, c => c.IsVisible);
+        }
         window.Close();
     }
 }

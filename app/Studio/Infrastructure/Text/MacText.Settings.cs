@@ -45,6 +45,8 @@ internal static partial class MacText
         ["Reproducir ritmo"] = "Play rhythm",
         ["El editor de patrones está en el área Batería."] = "The pattern editor is in the Drum area.",
         ["Lista MIDI"] = "MIDI list",
+        ["Pedalera"] = "Pedal",
+        ["App"] = "App",
         ["Referencia del manual suministrado, páginas PDF 76–78. Consulta; no envía mensajes MIDI."] = "Reference from the supplied manual, PDF pages 76–78. Read only; it sends no MIDI messages.",
         ["No se pudo leer la lista MIDI: "] = "The MIDI list could not be read: ",
         ["Rango"] = "Range",
