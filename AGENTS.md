@@ -104,7 +104,6 @@ dotnet test Gateway.Tests
 | `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | merged `d83bc37` (S8-S10) |
 | `read_scenes(slot)` | read | merged `d83bc37` (S10) |
 | `live_set(changes)`, `live_revert` | live only, not saved | merged `d83bc37` (S11) |
-
 | `read_drums`, `build_drum_pattern`, `audition_drums`, `drums_revert`, `save_drum_pattern` | read / live / write after approval | merged `b7ad0d7` (S12) |
 | `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
 | `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
