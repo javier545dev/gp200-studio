@@ -17,7 +17,7 @@ using Rectangle = Avalonia.Controls.Shapes.Rectangle;
 namespace Gp200.Replica;
 
 /// <summary>One of the 256 pedal positions ("01-A" … "64-D").</summary>
-internal sealed record PedalSlot(int Slot, string Name, bool Empty)
+internal sealed record PedalSlot(int Slot, string Name, bool Empty, string? Fingerprint = null)
 {
     internal string Position => BankService.Position(Slot);
 }
@@ -90,14 +90,25 @@ internal interface ILibraryHost
     /// <paramref name="changedOnPedal"/>: the pedal's presets changed on their own since the last read, so earlier counts are stale.
     /// </summary>
     void PedalListRead(bool changedOnPedal) { }
+    /// <summary>The "Buscar escenas" scan can run here: connected on Custom with Scenes (studio-scene-badges.md S4).</summary>
+    bool SceneScanAvailable => false;
+    /// <summary>
+    /// Reads the Scene bank of every non-empty slot of the list on request (selecting each, then returning to the active preset),
+    /// reporting (done, total); it refuses with a message of its own when it must not start. Null: this host has no scan.
+    /// </summary>
+    Task<SceneScanResult?> ScanScenesAsync(Action<int, int> progress, CancellationToken cancel) => Task.FromResult<SceneScanResult?>(null);
+    /// <summary>The panel is about to write these slots (also when the write fails): what was remembered about them is stale (S5).</summary>
+    void PedalSlotsWritten(IReadOnlyCollection<int> slots) { }
 }
 
 /// <summary>Goaltoday BankService behind <see cref="IPedalBank"/>.</summary>
 internal sealed class BankPedal : IPedalBank
 {
     readonly BankService bank = new();
+    /// <summary>What ties a remembered scene count to the preset it was learned on (odd/tasks/studio-scene-badges.md S5).</summary>
+    internal static string FingerprintOf(PresetDocument document) => SceneBadgeStore.Fingerprint(document.ToBytes());
     public async Task<IReadOnlyList<PedalSlot>> ReadAllAsync() =>
-        (await bank.ReadLibraryAsync()).Select(e => new PedalSlot(e.Slot, e.Document.Name, BankService.IsCleared(e.Document))).ToList();
+        (await bank.ReadLibraryAsync()).Select(e => new PedalSlot(e.Slot, e.Document.Name, BankService.IsCleared(e.Document), FingerprintOf(e.Document))).ToList();
     public async Task<byte[]> ReadAsync(int slot) => (await bank.ReadAsync(slot)).ToBytes();
     public async Task<bool> IsEmptyAsync(int slot) => BankService.IsCleared(await bank.ReadAsync(slot));
     public Task RenameAsync(int slot, string name) => bank.RenameAsync(slot, name);
@@ -109,7 +120,7 @@ internal sealed class BankPedal : IPedalBank
     public async Task<PedalSlot> ReadSlotAsync(int slot)
     {
         var document = await bank.ReadAsync(slot);
-        return new PedalSlot(slot, document.Name, BankService.IsCleared(document));
+        return new PedalSlot(slot, document.Name, BankService.IsCleared(document), FingerprintOf(document));
     }
 }
 
@@ -211,7 +222,7 @@ internal sealed class LibraryPanel : DockPanel
         UpdateStockBanner();
 
         // .lib-tools: search + Seleccionar.
-        var tools = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(12, 0) };
+        var tools = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(12, 0) };
         search = new TextBox { Name = "LibrarySearch", Watermark = MacText.T("Buscar preset o slot"), Classes = { "lib-search" } };
         Avalonia.Automation.AutomationProperties.SetName(search, MacText.T("Buscar preset o slot"));
         search.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) SearchChangedNow(); };
@@ -225,9 +236,20 @@ internal sealed class LibraryPanel : DockPanel
             RebuildPedalRows();
             RebuildLocal();
         };
-        Grid.SetColumn(selectToggle, 1);
+        Grid.SetColumn(selectToggle, 2);
         tools.Children.Add(selectToggle);
+        // studio-scene-badges.md S4: reads the Scene bank of every preset on request; progress and Cancel replace it while it runs.
+        scanButton = UiButtons.IconOnly(ButtonKind.Icon, Icons.Scenes, 14);
+        scanButton.Name = "LibraryScanScenes";
+        scanButton.Margin = new Thickness(6, 0, 0, 0);
+        ToolTip.SetTip(scanButton, MacText.T("Buscar escenas"));
+        Avalonia.Automation.AutomationProperties.SetName(scanButton, MacText.T("Buscar escenas"));
+        scanButton.Click += (_, _) => StartSceneScan();
+        Grid.SetColumn(scanButton, 1);
+        tools.Children.Add(scanButton);
         top.Children.Add(tools);
+        top.Children.Add(BuildScanBar());
+        UpdateSceneScanButton();
 
         // .selbar, under the list: how many are selected + Listo, what can be done with them, and a note.
         var done = UiButtons.Text(ButtonKind.Small, MacText.T("Listo"));
@@ -326,7 +348,90 @@ internal sealed class LibraryPanel : DockPanel
     }
 
     /// <summary>The host's scene counts changed (a bank was read, created or dropped): repaint the rows.</summary>
-    internal void RefreshSceneBadges() => RebuildPedalRows();
+    internal void RefreshSceneBadges()
+    {
+        RebuildPedalRows();
+        UpdateSceneScanButton();
+    }
+
+    // ---------- studio-scene-badges.md S4: "Buscar escenas" ----------
+
+    Button scanButton = null!;
+    Border scanBar = null!;
+    TextBlock scanProgress = null!;
+    Button scanCancel = null!;
+    CancellationTokenSource? scanCancellation;
+    Task scanTask = Task.CompletedTask;
+
+    /// <summary>A scene scan is running (the button is disabled, the bar with progress and Cancel shows).</summary>
+    internal bool Scanning => scanCancellation is not null;
+
+    /// <summary>Completes when the scan started from the button has ended (tests await it).</summary>
+    internal Task ScanFinished() => scanTask;
+
+    Border BuildScanBar()
+    {
+        scanProgress = new TextBlock { Name = "SceneScanProgress", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Foreground = UiTheme.Text2 };
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(scanProgress, Avalonia.Automation.AutomationLiveSetting.Polite);
+        scanCancel = UiButtons.Text(ButtonKind.Small, MacText.T("Cancelar"));
+        scanCancel.Name = "SceneScanCancel";
+        scanCancel.Click += (_, _) => scanCancellation?.Cancel();
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        line.Children.Add(scanProgress);
+        Grid.SetColumn(scanCancel, 1);
+        line.Children.Add(scanCancel);
+        scanBar = new Border { Name = "SceneScanBar", Margin = new Thickness(12, 0), IsVisible = false, Child = line };
+        return scanBar;
+    }
+
+    /// <summary>Shows the scan button only on the pedal list, connected, when the host can scan (Custom with Scenes).</summary>
+    internal void UpdateSceneScanButton()
+    {
+        if (scanButton is null) return;
+        scanButton.IsVisible = pedalTab.IsChecked == true && Online && host.SceneScanAvailable;
+        scanButton.IsEnabled = !Scanning;
+    }
+
+    /// <summary>The scan button was pressed: the host reads every non-empty slot while the bar shows its progress.</summary>
+    internal void StartSceneScan()
+    {
+        if (Scanning) return;
+        scanTask = RunSceneScanAsync();
+    }
+
+    async Task RunSceneScanAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        scanCancellation = cancellation;
+        scanProgress.Text = MacText.T("Escenas: ") + "0/…";
+        scanBar.IsVisible = true;
+        UpdateSceneScanButton();
+        try
+        {
+            await host.ScanScenesAsync(ReportScanProgress, cancellation.Token);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            host.Announce(MacText.T("No se pudo completar:") + $" {error.Message}");
+        }
+        finally
+        {
+            scanCancellation = null;
+            scanBar.IsVisible = false;
+            UpdateSceneScanButton();
+            RebuildPedalRows();
+        }
+    }
+
+    void ReportScanProgress(int done, int total)
+    {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => ReportScanProgress(done, total));
+            return;
+        }
+        if (Scanning) scanProgress.Text = MacText.T("Escenas: ") + $"{done}/{total}";
+    }
 
     internal List<PedalSlot> PedalSlots { get; } = [];
     internal bool PedalAvailable => host.Pedal is not null;
@@ -384,6 +489,7 @@ internal sealed class LibraryPanel : DockPanel
         bool enabled = pedalTab.IsChecked != true || Online;
         if (!enabled) selectToggle.IsChecked = false;
         selectToggle.IsEnabled = enabled;
+        UpdateSceneScanButton();
     }
 
     /// <summary>Segment (.src button): 28 high, padding 0, icon 14 + gap 6 and a centred label without LineHeight.</summary>
@@ -1064,9 +1170,10 @@ internal sealed class LibraryPanel : DockPanel
     }
 
     /// <summary>Runs one pedal write: refused while a live edit is sending, errors reported, the active preset reread afterwards.</summary>
-    async Task Run(Func<IPedalBank, Task> write, string done)
+    async Task Run(Func<IPedalBank, Task> write, string done, IReadOnlyCollection<int> slots)
     {
         if (RequirePedal() is not { } pedal) return;
+        host.PedalSlotsWritten(slots); // whatever happens next, what was remembered about these slots is stale (S5)
         try
         {
             await write(pedal);
@@ -1089,6 +1196,9 @@ internal sealed class LibraryPanel : DockPanel
             catch (Exception error) when (error is not OutOfMemoryException) { host.Announce(MacText.T("No se pudo leer la lista del pedal:") + $" {error.Message}"); }
         }
     }
+
+    /// <summary>The four slots of the bank that starts at <paramref name="first"/> (banks are addressed by their first slot).</summary>
+    static IEnumerable<int> BankSlots(int first) => Enumerable.Range(first, 4).Where(slot => slot is >= 0 and < 256);
 
     int? renaming;
     Task last = Task.CompletedTask;
@@ -1147,7 +1257,7 @@ internal sealed class LibraryPanel : DockPanel
             host.Announce(MacText.T("El nombre debe tener de 1 a 16 caracteres ASCII imprimibles."));
             return;
         }
-        await Run(p => p.RenameAsync(slot, name), $"{BankService.Position(slot)} → {name}");
+        await Run(p => p.RenameAsync(slot, name), $"{BankService.Position(slot)} → {name}", [slot]);
     }
 
     internal async Task DuplicatePedalAsync(int slot)
@@ -1157,7 +1267,7 @@ internal sealed class LibraryPanel : DockPanel
         if (!await host.Pedal!.IsEmptyAsync(destination) &&
             !await host.ConfirmAsync(Backup($"{MacText.T("Se reemplazará")} {SlotName(destination)} {MacText.T("con una copia de")} {SlotName(slot)}.")))
             return;
-        await Run(p => p.CopyAsync(slot, destination, false), $"{SlotName(slot)} → {BankService.Position(destination)}");
+        await Run(p => p.CopyAsync(slot, destination, false), $"{SlotName(slot)} → {BankService.Position(destination)}", [destination]);
     }
 
     internal async Task MovePedalAsync(int slot)
@@ -1166,7 +1276,7 @@ internal sealed class LibraryPanel : DockPanel
         await FreshNamesAsync(host.Pedal!, slot, destination);
         string replaces = await host.Pedal!.IsEmptyAsync(destination) ? "" : $" {MacText.T("Se reemplazará")} {SlotName(destination)}.";
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se moverá")} {SlotName(slot)} {MacText.T("a")} {BankService.Position(destination)} {MacText.T("y su posición quedará vacía.")}{replaces}"))) return;
-        await Run(p => p.CopyAsync(slot, destination, true), $"{SlotName(slot)} → {BankService.Position(destination)}");
+        await Run(p => p.CopyAsync(slot, destination, true), $"{SlotName(slot)} → {BankService.Position(destination)}", [slot, destination]);
     }
 
     async Task SwapWithAsync(int slot)
@@ -1180,7 +1290,7 @@ internal sealed class LibraryPanel : DockPanel
         if (RequirePedal() is not { } pedal || Same(first, second)) return;
         await FreshNamesAsync(pedal, first, second);
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se intercambiarán")} {SlotName(first)} {MacText.T("y")} {SlotName(second)}."))) return;
-        await Run(p => p.SwapAsync(first, second), $"{BankService.Position(first)} ⇄ {BankService.Position(second)}");
+        await Run(p => p.SwapAsync(first, second), $"{BankService.Position(first)} ⇄ {BankService.Position(second)}", [first, second]);
     }
 
     internal async Task ClearPedalAsync(int slot)
@@ -1188,7 +1298,7 @@ internal sealed class LibraryPanel : DockPanel
         if (RequirePedal() is not { } pedal) return;
         await FreshNamesAsync(pedal, slot);
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se vaciará")} {SlotName(slot)}."))) return;
-        await Run(p => p.ClearAsync(slot), $"{BankService.Position(slot)} " + MacText.T("vacío"));
+        await Run(p => p.ClearAsync(slot), $"{BankService.Position(slot)} " + MacText.T("vacío"), [slot]);
     }
 
     internal Task CopyBankAsync(int bank) => BankAsync(bank, move: false);
@@ -1206,7 +1316,7 @@ internal sealed class LibraryPanel : DockPanel
         if (Same(source, destination)) return;
         string what = $"{MacText.T(move ? "Se moverá el banco" : "Se copiará el banco")} {source / 4 + 1:00} {MacText.T("sobre el banco")} {destination / 4 + 1:00}.";
         if (!await host.ConfirmAsync(Backup(what))) return;
-        await Run(p => p.CopyBankAsync(source, destination, move), what);
+        await Run(p => p.CopyBankAsync(source, destination, move), what, [.. BankSlots(destination), .. move ? BankSlots(source) : Enumerable.Empty<int>()]);
     }
 
     async Task<string?> ExportAsync(int slot, bool announce = true)
@@ -1274,7 +1384,7 @@ internal sealed class LibraryPanel : DockPanel
             host.Announce(MacText.T("No hay respaldos completos para restaurar."));
             return;
         }
-        await Run(p => p.ReplaceManyAsync(0, presets), $"{MacText.T("Restaurado")} {choice.Label}");
+        await Run(p => p.ReplaceManyAsync(0, presets), $"{MacText.T("Restaurado")} {choice.Label}", [.. Enumerable.Range(0, Math.Min(presets.Count, 256))]);
     }
 
     /// <summary>Sends presets from this Mac into consecutive slots starting where the user chooses.</summary>
@@ -1288,6 +1398,6 @@ internal sealed class LibraryPanel : DockPanel
         }
         string last = BankService.Position(first + presets.Count - 1);
         if (!await host.ConfirmAsync(Backup($"{MacText.T("Se escribirán")} {presets.Count} {MacText.T("presets de")} {BankService.Position(first)} {MacText.T("a")} {last}."))) return;
-        await Run(p => p.ReplaceManyAsync(first, presets), $"{presets.Count} → {BankService.Position(first)}");
+        await Run(p => p.ReplaceManyAsync(first, presets), $"{presets.Count} → {BankService.Position(first)}", [.. Enumerable.Range(first, Math.Max(0, Math.Min(presets.Count, 256 - first)))]);
     }
 }

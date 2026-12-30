@@ -82,6 +82,11 @@ dotnet test Gateway.Tests
   one count per slot the app has read (active preset: on change, after scene commands and list reads via `SceneBadgeRead`),
   forgets on writes/pedal-side changes/(re)connect; `ILibraryHost.SceneCounts` feeds `LibraryPanel` rows, `.gpscene` rows read
   their own snapshot. Tests: `SceneBadgeTests` (no MIDI).
+  "Buscar escenas" (T2, S4): `LibraryScanScenes` button -> `ILibraryHost.ScanScenesAsync` -> `Studio/Device/SceneScan.cs` (select each non-empty slot with
+  `BankService.SelectAsync`, read via `SceneBadgeRead`, return to the original slot in every outcome; holds `liveBusy`; refuses when dirty/busy). S5: counts
+  are remembered in `scene-counts.json` under `AppPaths.Root` (`Studio/Device/SceneBadgeFile.cs`) with a SHA-256 fingerprint of each slot's preset bytes;
+  restored at connect only for slots the list read confirms unchanged, dropped on change and after app writes (`PedalSlotsWritten`). Tests: `SceneScanTests`
+  (its `[ModuleInitializer]` points `SceneBadgeFile.DefaultPath` at a temp folder for the whole test assembly).
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway).
 - `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.

@@ -45,6 +45,7 @@ public sealed partial class EditorWindow
         }
         if (workspace is not null) workspace.Firmware = Firmware;
         libraryPanel?.UpdateStockBanner();
+        libraryPanel?.UpdateSceneScanButton();
         UpdateStatusRight();
     }
 

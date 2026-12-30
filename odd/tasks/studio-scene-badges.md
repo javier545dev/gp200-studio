@@ -32,6 +32,7 @@ Branch `feat/studio-ai-area`.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S3 | gentle-ai-worker (investigate S2 source first) | implemented, tests green, not committed; hardware not exercised | |
+| T2 | S4-S5 | gentle-ai-worker (test-first, headless + fakes) | implemented, tests green, not committed; hardware not exercised | |
 
 ## Log
 
@@ -77,3 +78,30 @@ Branch `feat/studio-ai-area`.
   `Studio/UI/Icons.cs` (`Scenes` layers icon), `Studio/Infrastructure/Text/MacText.Library.cs` (`escenas` -> `scenes`).
   Not exercised: the real snapshot read on hardware (tests use the `SceneBadgeRead` fake; no MIDI opened).
 - **L5** (user choice to "¿Cómo quieres que la lista sepa qué presets tienen escenas?" with options «Así está bien» / «Botón "Buscar escenas"» / «Recordar entre sesiones»): "2 y 3 quedan bien"
+- **L6** (T2, worker, 2026-12-30, S4-S5). Design: `Studio/Device/SceneScan.cs` (`SceneScan.RunAsync`, `Refusal`, `SceneScanResult/Outcome/State`)
+  does the loop with injected `select`/`read`/`connected`/`cancel`; the window wires it (`EditorWindow.SceneBadges.cs`, `ILibraryHost.ScanScenesAsync`).
+  S4: selects each non-empty slot of the list in order with `BankService.SelectAsync` (the call `SelectPedalSlotAsync` makes; seam `SceneScanSelect`),
+  reads with the existing `SceneBadgeRead` (`Mx42SceneUsb.Read` under `DeviceMidi.OperationGate`), `SceneBadgeStore.Observe` per slot (badges repaint
+  live via `Changed`), progress "Escenas: n/total" + Cancel in `SceneScanBar` under the search row, button `LibraryScanScenes` (icon `Icons.Scenes`,
+  tooltip "Buscar escenas", visible only on the pedal list when `ILibraryHost.SceneScanAvailable` = connected + Custom with Scenes). The window holds
+  `liveBusy` for the whole scan; it returns to the original slot after done / cancel / read or select failure (no extra select when the last slot read was
+  already it) and then `AcceptSnapshot` + `ApplyPedalStateAsync` like a click on a row. Refuses (message in the status bar, nothing sent) when the open
+  preset is dirty, `liveBusy`/poll/scene poll/edit/area busy, or not connected on Scenes firmware. A snapshot of another slot than the selected one, or no
+  snapshot service, is a failure; a failure after the pedal went away is `Disconnected` (no return attempt; `HandleLiveFailure` moves the UI to offline).
+  S5: `Studio/Device/SceneBadgeFile.cs` writes `scene-counts.json` in `AppPaths.Root` (the `GP200 Replica` folder, same helper as `device-profile-mode.json`),
+  `{version, slots:{"<slot>":{fingerprint,count}}}`, atomic temp+move, <= 256 KiB, invalid entries skipped, corrupt/missing = empty, save errors only logged.
+  Fingerprint = SHA-256 hex of the slot's preset bytes (`PedalSlot.Fingerprint`, computed in `BankPedal.ReadAllAsync`). `SceneBadgeStore.Restore()` at connect
+  loads the file but shows nothing; `ListRead(slots)` (called from `PedalListRead` on every list read) restores unchanged slots and drops (also in the file)
+  changed, now-empty or missing ones; `Wrote(slots)` (`ILibraryHost.PedalSlotsWritten`, called by `LibraryPanel.Run` before every list write with the slots it
+  touches) drops them even when the bytes are identical. A count learned with no fingerprint (before any list read) is shown but never remembered.
+  Tests redirect the file with a `[ModuleInitializer]` in `SceneScanTests` (`SceneBadgeFile.DefaultPath`), so no test window can write the real folder.
+  RED: first build failed to compile (new types missing, expected); with behaviorless stubs `dotnet test Studio.Tests --filter SceneScanTests` (3 UI tests that
+  wait on the stubbed panel excluded to avoid a hang) exit 1, **Failed 34, Passed 4, Total 38** (the 4 passes are trivially true on stubs).
+  GREEN: same filter exit 0, **Passed 41/41** (42 after adding the panel-write test); full `dotnet test Studio.Tests` exit 0, **Passed 637/637** (was 595);
+  `dotnet test Gateway.Tests` exit 0, **Passed 228/228**; `dotnet build Studio` exit 0, 0 warnings, 0 errors. No `app/Editor/**` change.
+  Files: `Studio/Device/{SceneScan,SceneBadgeFile,SceneBadgeStore}.cs`, `Studio/UI/{EditorWindow,EditorWindow.SceneBadges,EditorWindow.Firmware}.cs`,
+  `Studio/UI/Library/LibraryPanel.cs`, `Studio/Infrastructure/Text/MacText.Library.cs`, `Studio.Tests/SceneScanTests.cs`.
+  Not exercised: a real scan on hardware (select + snapshot read of up to 256 slots is audible on the pedal and loses unsaved edits made on the pedal itself,
+  which `BankService.SelectAsync` backs up like a row click); no MIDI opened by tests.
+  Known limits: a bank created or removed by another tool (gateway, pedal buttons) without changing the slot's preset bytes keeps its remembered count until
+  that slot is the active preset (the active probe corrects it) or a scan runs; the file is per Mac, not per pedal (fingerprints guard a swapped pedal).

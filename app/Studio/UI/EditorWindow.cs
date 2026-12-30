@@ -1533,6 +1533,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             var connected = await PedalDevice.ConnectAsync();
             live = connected;
             sceneBadges.Forget();
+            sceneBadges.Restore(); // S5: the remembered counts wait for the list read to say which slots are unchanged
             if (!automatic)
                 autoReconnect = true;
             OpenSnapshot(connected.Baseline);

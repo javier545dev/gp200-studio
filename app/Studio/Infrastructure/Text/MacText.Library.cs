@@ -59,5 +59,19 @@ internal static partial class MacText
         ["Sin guardar"] = "Unsaved",
         // Scene badge on the preset rows (studio-scene-badges.md S1): tooltip "<n> escenas".
         ["escenas"] = "scenes",
+        // "Buscar escenas" scan of the pedal list (studio-scene-badges.md S4).
+        ["Buscar escenas"] = "Search scenes",
+        ["Escenas: "] = "Scenes: ",
+        ["La GP-200 no ofrece la lectura de escenas."] = "The GP-200 does not offer the scene read.",
+        ["La GP-200 respondió con otro preset al leer las escenas."] = "The GP-200 answered with another preset while reading the scenes.",
+        ["Conecta la GP-200 con firmware Custom para buscar escenas."] = "Connect the GP-200 with Custom firmware to search for scenes.",
+        ["Guarda o descarta los cambios del preset abierto antes de buscar escenas."] = "Save or discard the open preset's changes before searching for scenes.",
+        ["Búsqueda de escenas terminada:"] = "Scene search finished:",
+        ["presets con escenas"] = "presets with scenes",
+        ["Búsqueda de escenas cancelada"] = "Scene search cancelled",
+        ["No se pudo completar la búsqueda de escenas:"] = "The scene search could not be completed:",
+        ["La GP-200 se desconectó: búsqueda de escenas detenida."] = "The GP-200 disconnected: scene search stopped.",
+        ["No hay presets en la lista para buscar escenas. Actualiza la lista."] = "There are no presets in the list to search. Refresh the list.",
+        ["No se pudo volver al preset activo:"] = "Could not return to the active preset:",
     };
 }
