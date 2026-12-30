@@ -6,6 +6,16 @@ Song presets for the Valeton GP-200, generated as real `.prst` files from a JSON
   the scene plan for each song.
 - `docs/custom-firmware.md` - community firmwares (Scenes, NAM, Dual Chain) and how to use them.
 
+## Screenshots
+
+GP200 Studio (`app/`), rendered offscreen. Every section: [docs/screenshots](docs/screenshots/README.md).
+
+| Editor | AI draft |
+|---|---|
+| ![Editor](docs/screenshots/area-editor.png) | ![AI](docs/screenshots/area-ia.png) |
+| **Effects** | **Settings → Firmware** |
+| ![Effects](docs/screenshots/area-efectos.png) | ![Firmware](docs/screenshots/settings-firmware.png) |
+
 ## Layout
 
 One repository (`develop`, `main`, feature branches) with one folder per concern:
