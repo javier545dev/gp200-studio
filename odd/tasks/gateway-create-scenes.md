@@ -59,3 +59,5 @@ New MCP gateway tool so an agent can create the first scene bank of a preset (to
   `create_scenes 01-A` approved by the user: verified true, 8 scenes, active BASE, journal `diario/000035-...-write-01-A`.
   `read_scenes 01-A`: 8 scenes, A-H each equal to BASE. Follow-up `write_scene 01-A A` (MOD off, DLY Mix 8) was not
   approved (Cancel or no answer within 50 s), nothing written (journal 000036). Undo on hardware not exercised yet.
+- **L8** (T2, real pedal): retry of `write_scene 01-A A` approved: verified true, journal 000037. Readback: A MOD off,
+  DLY Mix 8; BASE and B unchanged (MOD on, DLY Mix 15). Scene template for song-integration T3 now exists on 01-A.
