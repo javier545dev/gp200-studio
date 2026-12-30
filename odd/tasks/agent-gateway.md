@@ -86,3 +86,22 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   refused; D10 tests `Gateway.Tests/T2DefectsTests.cs` (21, RED observed: 17 failing before the fix). Totals:
   Gateway 129, Mac 481, Core 19, Ai 61, 0 failures; Mac and Gateway build 0 warnings. Still on-pedal checks: the
   list in the T2 verify report.
+- **L9** S12-S15 implemented (worker `.worktrees/w-gwt3`, branch `w-gwt3`) in 22e03bf `feat(gateway): drums, library
+  bank operations, IR/SnapTone uploads and device settings (S12-S15)` (one slice, ~1 900 authored lines: the tool
+  dispatch and the shared guarded flow tie the four specs together). S12 `read_drums`, `build_drum_pattern` (no pedal,
+  `.gpdrum` with the grid's encoded pattern), `audition_drums` (drum RAM + tempo like the grid, no approval),
+  `save_drum_pattern` (Drum Bank upload, whole bank journaled, confirm exactly one changed pattern, bank readback, undo);
+  S13 `rename_preset`, `swap_presets`, `move_preset` via `IPedalBank` (MX42 Scene-aware transactions; refused on MX42
+  without the full Scene service, as upstream `Mx42Policy.RequireSceneBankAccess`), every touched slot and Scene bank
+  journaled, readback incl. Scenes, undo restores every slot; S14 `upload_ir` (`IrService.ReadWav`), `upload_snaptone`
+  (final `.clo`, `SnapToneImportService`), inventory before/after, `sobrescribe «…»` in the dialog, catalog readback;
+  undo only for an IR put into an empty slot (overwrites have `NoUndo`, skipped by `undo_last_write`); S15
+  `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` via upstream `DeviceSettings`, state records
+  journaled, verified, undo applies previous values. Shared `GuardedActionAsync` (journal -> dialog -> re-read ->
+  write -> readback), journal entries gain `Target`/`NoUndo`/`Slots`; `Mac/Device/DrumPatterns.cs` (UI-free) exposes the
+  grid's helpers (Core internals are only visible to the Mac assembly). Tests `Gateway.Tests/T3ToolsTests.cs` (27,
+  RED observed: 26 failing before the implementation; the MX42-without-Scenes refusal test was added with its fix).
+  Totals: Gateway 156, Mac 481, Core 19, Ai 61, 0 failures; Mac and Gateway build 0 warnings. Still on-pedal checks:
+  drum bank upload and RAM audition on Custom 0.8.4, swap/move/rename with Scenes, IR upload into a free slot and its
+  undo, SnapTone `.clo` load, footswitch/settings readback. Scene FS assignments, IR/SnapTone rename/delete and NAM
+  conversion stay out.
