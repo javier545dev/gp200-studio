@@ -66,6 +66,12 @@ dotnet test Gateway.Tests
   `Studio/UI/Areas/Ai/EditorWindow.Ai.cs`. It sits last of the top rail group (after Firmware, before Perfil/Ajustes)
   and has no Cmd+number shortcut, so Cmd+1..9 keep their order. "Abrir en el editor" adds the draft (`AddAiDraft`),
   returns to the editor and renders it. Tests: `AiAreaTests`, `AiDraftWindowTests`.
+- Header (`EditorWindow.BuildHeader`, `odd/tasks/studio-header-polish.md`): left = logo, Presets, slot chip, title, save
+  chip; right = connection group (pill, Conectar, Reiniciar ahora) | `HeaderSeparator` | document group (Guardar with
+  a 16 px save icon, "…" = `MoreMenu`). The "…" opens `Studio/UI/Controls/HeaderMenu.cs`, a themed `Popup` (not a
+  native `MenuFlyout`: Escape, outside click, item click, Up/Down/Home/End/Enter). There is **no language switch in the
+  header**: language changes only in Ajustes → Idioma (`SettingsAreaHost.SetLanguage` -> `SwitchLanguage`, live).
+  Test seams: `ImportOverrideForTest`, `SavePathForTest`, `SettingsReadForTest`, `PersistLanguageChoice`.
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway).
 - `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.

@@ -58,7 +58,7 @@ public sealed class LanguageTests : IDisposable
         window.Show();
         Assert.DoesNotContain(Buttons(window), b => b == "Preset con IA");
         Assert.Equal("IA", RailLabel(window));
-        Assert.Equal("EN", SceneBarTests.TextOf(window.LanguageButton));
+        Assert.Equal("Guardar", SceneBarTests.TextOf(HeaderButton(window, "SaveButton")));
 
         window.SwitchLanguageForTest();
 
@@ -66,12 +66,15 @@ public sealed class LanguageTests : IDisposable
         window.UpdateLayout();
         Assert.DoesNotContain(Buttons(window), b => b == "AI preset");
         Assert.Equal("AI", RailLabel(window));
-        Assert.Equal("ES", SceneBarTests.TextOf(window.LanguageButton));
+        Assert.Equal("Save", SceneBarTests.TextOf(HeaderButton(window, "SaveButton")));
         var panel = new AiDraftWindow();
         Assert.Equal("Generate", panel.GenerateButton.Content);
         Assert.Equal("Copy prompt", panel.PromptButton.Content);
         window.Close();
     }
+
+    static Button HeaderButton(Window window, string name) =>
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
 
     static string? RailLabel(Window window)
     {

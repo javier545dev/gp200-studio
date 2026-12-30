@@ -21,8 +21,26 @@ Branch `feat/studio-ai-area` (UI polish continues there).
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S5 | gentle-ai-worker | in progress | |
+| T1 | S1-S5 | gentle-ai-worker | done | feat(studio) header polish |
 
 ## Log
 
 - **L1** (user, 2026-12-30): "tambien pulimos la barra del header para que este mejor organizada, el boton guardar le ponemos un icono  el idioma lo mvemos para setting y acomodamos el ... para que abra un dropdown custom y no el nativo que se ve horrible"
+- **L2** (T1, gentle-ai-worker, 2026-12-30): S1-S5 implemented test-first, not committed.
+  - RED: `HeaderPolishTests` (new, 20 tests) + the updated `ShellLayoutTests` header test and `LanguageTests` switch test
+    against a no-behaviour `HeaderMenu` skeleton: `dotnet test Studio.Tests --filter "HeaderPolishTests|ShellLayoutTests|LanguageTests"`
+    -> Failed 22, Passed 25, Total 47 (no `HeaderConnectionGroup`/`HeaderDocumentGroup`/`SaveButton`, header still showed ES/EN,
+    `MoreMenu` still had a `MenuFlyout`, the dropdown never opened).
+  - GREEN: same filter -> Failed 0, Passed 47. Full runs: `dotnet test Studio.Tests` 531 passed / 0 failed (exit 0);
+    `dotnet test Ai.Tests` 61 / 0 (exit 0); `dotnet build Studio` 0 warnings, 0 errors (exit 0).
+  - S1: `actions` = connection group (`ConnectionChip`, `ConnectButton`, `RestartNow`; gap 8) | `HeaderSeparator` (12 px each
+    side) | document group (`SaveButton`, `MoreMenu`; gap 8); all 30 high on one centre line.
+  - S2: `SaveButton` = `UiButtons.IconText(Header, Icons.Save, "Guardar", 16, gap 6)`; new `Icons.Save/Import/Export/Undo/Redo`.
+  - S3: `BuildLanguageSwitch`, `LanguageButton`, `HookLanguageButton` removed; Ajustes -> Idioma (`SettingsLanguage`) unchanged and
+    verified live through the real `SettingsAreaHost` (`PersistLanguageChoice`/`SettingsReadForTest` keep prefs and MIDI out of tests).
+  - S4: `Studio/UI/Controls/HeaderMenu.cs` (Popup, light dismiss, Surface1, Line2 border, radius 10, shadow, 30 px rows, hover/
+    pressed from the theme, separator, Escape/Up/Down/Home/End/Enter, bottom-right anchor). No shortcut hints: none of the five
+    actions has a real shortcut (only Cmd+1..9 and zoom keys exist), the `Hint` field stays unused.
+  - S5: no new literals: every label reuses an existing `MacText.T`/`UiText.T` pair (`LanguageTests` literal scan green).
+  - Left alone (outside the allowed surfaces): `MacText.cs` still holds the now-unused pair "Idioma: cambiar a inglés";
+    `Buttons.cs` (UiButtons) untouched, `IconText` already covered the icon+label button.

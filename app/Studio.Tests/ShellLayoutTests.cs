@@ -21,6 +21,8 @@ public sealed class ShellLayoutTests
         return window;
     }
 
+    static void Click(Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
     static T Named<T>(Window window, string name) where T : Control =>
         window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
 
@@ -130,23 +132,25 @@ public sealed class ShellLayoutTests
         window.Close();
     }
 
+    // odd/tasks/studio-header-polish.md S1-S4: Conectar | separator | Guardar + "…"; the language switch left the header.
     [AvaloniaFact]
-    public void The_header_right_side_has_connect_ai_save_the_language_switch_and_a_more_menu_with_file_and_history()
+    public void The_header_right_side_has_connect_save_and_a_more_menu_with_file_and_history()
     {
         var window = Open(1440, 900);
         var header = Named<Control>(window, "HeaderBar");
         var visible = header.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible && b is not ToggleButton).ToList();
         var buttons = visible.Select(SceneBarTests.TextOf).OfType<string>().ToList();
-        Assert.Equal(["Conectar", "Guardar", "EN"], buttons);
-        // Fable review H10: "More" is an icon button placed before the language switch, which stays last.
-        Assert.Equal("MoreMenu", visible[^2].Name);
-        Assert.Same(window.LanguageButton, visible[^1]);
+        Assert.Equal(["Conectar", "Guardar"], buttons);
+        // Fable review H10: "More" is an icon button; it is now the last control of the header.
+        Assert.Equal("MoreMenu", visible[^1].Name);
         Assert.DoesNotContain("Archivo", buttons);
-        Assert.Contains(header.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "ES");
+        Assert.DoesNotContain(header.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is "ES" or "EN");
         Assert.Single(header.GetVisualDescendants().OfType<Control>(), c => c.Name == "HeaderSeparator");
         var more = Named<Button>(window, "MoreMenu");
-        var items = ((MenuFlyout)more.Flyout!).Items.OfType<MenuItem>().Select(i => i.Header as string).ToList();
-        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer"], items);
+        Assert.Null(more.Flyout); // the dropdown is custom, not a native MenuFlyout (HeaderPolishTests)
+        Click(more);
+        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer"],
+            window.MoreMenuControl!.Rows.Select(r => r.GetVisualDescendants().OfType<TextBlock>().First().Text).ToList());
         window.Close();
     }
 
@@ -424,23 +428,6 @@ public sealed class ShellLayoutTests
         var viewbox = Assert.Single(more.GetVisualDescendants().OfType<Viewbox>());
         Assert.Equal(16, viewbox.Bounds.Width, 1);
         Assert.NotNull(Assert.Single(more.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()).Fill);
-        window.Close();
-    }
-
-    // Fable review H9: the language segment has a 1 px line2 border, radius 7, clipped; each half is 22 high.
-    [AvaloniaFact]
-    public void The_language_switch_is_a_bordered_segment_of_22_px_halves()
-    {
-        var window = Open(1440, 900);
-        var segment = (Border)window.LanguageButton.Parent!.Parent!;
-        Assert.Equal(new Thickness(1), segment.BorderThickness);
-        Assert.Same(UiTheme.Line2, segment.BorderBrush);
-        Assert.Equal(new CornerRadius(7), segment.CornerRadius);
-        Assert.True(segment.ClipToBounds);
-        Assert.Equal(24, segment.Bounds.Height, 1);
-        foreach (var half in ((Panel)segment.Child!).Children)
-            Assert.Equal(22, half.Bounds.Height, 1);
-        Assert.Equal(22, window.LanguageButton.MinHeight);
         window.Close();
     }
 

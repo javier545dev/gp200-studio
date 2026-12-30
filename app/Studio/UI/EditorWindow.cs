@@ -49,6 +49,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     DateTime nextSceneStatus;
     DateTime lastSceneCommand;
     internal string? SavePathForTest { get; set; }
+    /// <summary>Replaces the Import file picker in tests (the picker is a native dialog).</summary>
+    internal Func<Task>? ImportOverrideForTest { get; set; }
+    /// <summary>The custom dropdown behind the header's "…" button (odd/tasks/studio-header-polish.md S4).</summary>
+    internal HeaderMenu? MoreMenuControl { get; private set; }
 
     public EditorWindow(string[] paths, bool autoConnect = true)
     {
@@ -85,7 +89,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (entries.Count == 0)
             LoadBundledPreset();
 
-        HookLanguageButton();
         HookUsbMeter();
         HookUpdateBanner();
         if (autoConnect) Opened += (_, _) => _ = CheckForUpdatesAsync();
@@ -462,28 +465,40 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Grid.SetColumn(preset, 1);
         header.Children.Add(preset);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        // studio-header-polish S1: two groups split by one rule, 8 px inside a group and 12 px around the separator, all
+        // controls 30 high on one centre line: connection (pill, Conectar, Reiniciar ahora) | document (Guardar, "…").
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var connection = new StackPanel { Name = "HeaderConnectionGroup", Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         connectionDot.Width = connectionDot.Height = 7;
         pill.Children.Add(Detached(connectionDot));
         connectionPill.FontSize = 11.5;
         pill.Children.Add(Detached(connectionPill));
         Detached(connectionChip).Child = pill;
-        actions.Children.Add(connectionChip);
+        connectionChip.Name = "ConnectionChip";
+        connection.Children.Add(connectionChip);
         connectButton = HeaderButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")), primary: true);
         connectButton.Name = "ConnectButton";
-        actions.Children.Add(connectButton);
+        connection.Children.Add(connectButton);
         // S2: after a profile change the upstream catalog needs a new process.
         restartButton = HeaderButton(MacText.T("Reiniciar ahora"), () => _ = GuardAsync(RestartAsync, MacText.T("Reiniciar ahora")), primary: true);
         restartButton.Name = "RestartNow";
         restartButton.IsVisible = Firmware.RestartPending;
         if (Firmware.RestartMessage is { } restartTip) ToolTip.SetTip(restartButton, restartTip);
-        actions.Children.Add(restartButton);
+        connection.Children.Add(restartButton);
+        actions.Children.Add(connection);
         actions.Children.Add(new Border { Name = "HeaderSeparator", Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center });
-        actions.Children.Add(HeaderButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
+
+        var document = new StackPanel { Name = "HeaderDocumentGroup", Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // S2: a 16 px save line icon before the label (icon + text button, gap 6 in the header).
+        var saveButton = UiButtons.IconText(ButtonKind.Header, Icons.Save, UiText.T("Guardar"), iconSize: 16, gap: 6);
+        saveButton.Name = "SaveButton";
+        saveButton.VerticalAlignment = VerticalAlignment.Center;
+        saveButton.Click += (_, _) => Guard(() => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar")));
+        document.Children.Add(saveButton);
 
         // File and undo/redo leave the header (S2): same operations, in the More menu. H10: a 30x30 icon button with a
-        // 16 px three-dot vector, placed before the language switch so the switch stays last as in the artboard.
+        // 16 px three-dot vector. S4: it opens a custom themed dropdown (HeaderMenu), never the native MenuFlyout.
         var more = UiButtons.IconOnly(ButtonKind.Header, Icons.More, 16, filled: true);
         more.Width = more.MinWidth = 30;
         more.Padding = new Thickness(0);
@@ -491,21 +506,20 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         more.Name = "MoreMenu";
         Avalonia.Automation.AutomationProperties.SetName(more, MacText.T("Más acciones"));
         ToolTip.SetTip(more, MacText.T("Más acciones: archivo, deshacer y rehacer"));
-        more.Flyout = new MenuFlyout
-        {
-            Placement = PlacementMode.BottomEdgeAlignedRight,
-            Items =
-            {
-                Menu(MacText.T("Importar"), () => _ = GuardAsync(ImportAsync, MacText.T("Importar"))),
-                Menu(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))),
-                Menu(MacText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))),
-                new Separator(),
-                Menu(UiText.T("Deshacer"), () => Guard(() => UndoLastChange())),
-                Menu(UiText.T("Rehacer"), () => Guard(() => RedoLastChange())),
-            },
-        };
-        actions.Children.Add(more);
-        actions.Children.Add(BuildLanguageSwitch());
+        MoreMenuControl = new HeaderMenu(more,
+        [
+            new(MacText.T("Importar"), Icons.Import, () => _ = GuardAsync(() => ImportOverrideForTest?.Invoke() ?? ImportAsync(), MacText.T("Importar"))),
+            new(UiText.T("Guardar como"), Icons.Save, () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))),
+            new(MacText.T("Exportar"), Icons.Export, () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))),
+            HeaderMenuItem.Separator,
+            new(UiText.T("Deshacer"), Icons.Undo, () => Guard(() => UndoLastChange())),
+            new(UiText.T("Rehacer"), Icons.Redo, () => Guard(() => RedoLastChange())),
+        ], MacText.T("Más acciones"));
+        var menu = MoreMenuControl;
+        more.Click += (_, _) => menu.Toggle();
+        // The popup is a logical child next to its button (it takes no layout space).
+        document.Children.Add(new Grid { Name = "MoreMenuHost", Children = { more, menu.Popup } });
+        actions.Children.Add(document);
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
         PaintSaveChip(current?.Dirty == true);
@@ -576,43 +590,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         ToolTip.SetTip(LibraryToggle, open ? MacText.T("Ocultar la lista de presets") : MacText.T("Mostrar la lista de presets"));
     }
 
-    /// <summary>Artboard 04 .seg: ES | EN, the current language raised; the other one is the switch button.</summary>
-    Control BuildLanguageSwitch()
-    {
-        bool english = UiText.Language == "en";
-        // H9: each half 22 high (+ the segment's 1 px border = 24), padding 0 9, 11.5 px, centred label.
-        LanguageButton.Content = UiButtons.Label(english ? "ES" : "EN", 11.5, FontWeight.Normal);
-        LanguageButton.MinWidth = 0;
-        LanguageButton.Height = LanguageButton.MinHeight = 22;
-        LanguageButton.Padding = new Thickness(9, 0);
-        LanguageButton.FontSize = 11.5;
-        LanguageButton.HorizontalContentAlignment = HorizontalAlignment.Center;
-        LanguageButton.Background = Brushes.Transparent;
-        LanguageButton.Foreground = UiTheme.Text2;
-        LanguageButton.BorderThickness = new Thickness(0);
-        LanguageButton.CornerRadius = new CornerRadius(0);
-        LanguageButton.VerticalAlignment = VerticalAlignment.Center;
-        LanguageButton.VerticalContentAlignment = VerticalAlignment.Center;
-        LanguageButton.Resources["ButtonBackgroundPointerOver"] = UiTheme.Surface2;
-        LanguageButton.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
-        ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
-        var active = new Border
-        {
-            Background = UiTheme.Surface3, Padding = new Thickness(9, 0), Height = 22,
-            Child = new TextBlock { Text = english ? "EN" : "ES", FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center },
-        };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        if (english) { row.Children.Add(Detached(LanguageButton)); row.Children.Add(active); }
-        else { row.Children.Add(active); row.Children.Add(Detached(LanguageButton)); }
-        var segment = new Border
-        {
-            BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), ClipToBounds = true,
-            VerticalAlignment = VerticalAlignment.Center, Child = row,
-        };
-        Avalonia.Automation.AutomationProperties.SetName(segment, MacText.T("Idioma"));
-        return segment;
-    }
-
     /// <summary>Artboard 04 .savechip: grey when saved, amber while there are unsaved changes.</summary>
     /// <summary>Highlights the active preset's pedal slot (when it was read from the pedal) and its unsaved dot in the library.</summary>
     void SyncLibraryMarks()
@@ -641,13 +618,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         connectionDot.Effect = connected ? new DropShadowEffect { BlurRadius = 8, OffsetX = 0, OffsetY = 0, Color = Color.Parse("#4ADE80"), Opacity = 1 } : null;
         if (connectButton?.Content is TextBlock connectLabel)
             connectLabel.Text = live is not null ? MacText.T("Desconectar") : MacText.T("Conectar");
-    }
-
-    static MenuItem Menu(string header, Action action)
-    {
-        var item = new MenuItem { Header = header };
-        item.Click += (_, _) => action();
-        return item;
     }
 
     // Main window fidelity T1 (S3): artboard 04 .scenes: caption, BASE / A-H, then the one-line explanation.
@@ -1139,10 +1109,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         UpdateStatusRight();
     }
 
-    /// <summary>ES/EN switch: saves the choice and rebuilds the shell in the new language.</summary>
-    internal readonly Button LanguageButton = new() { MinWidth = 40 };
-    bool languageHooked;
-
+    /// <summary>Language switch (Ajustes → Idioma, studio-header-polish S3): saves the choice and rebuilds the shell in the new language.</summary>
     void SwitchLanguage(bool persist)
     {
         MacText.SetLanguage(UiText.Language == "en" ? "es" : "en", persist);
@@ -1179,13 +1146,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     internal void SwitchLanguageForTest() => SwitchLanguage(persist: false);
-
-    void HookLanguageButton()
-    {
-        if (languageHooked) return;
-        languageHooked = true;
-        LanguageButton.Click += (_, _) => SwitchLanguage(persist: true);
-    }
 
     internal void RenderDocumentForTests() => RenderDocument();
 
