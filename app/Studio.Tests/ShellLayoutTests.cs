@@ -78,7 +78,7 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Perfil", "Ajustes"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -302,7 +302,7 @@ public sealed class ShellLayoutTests
         var rail = Named<Control>(window, "AreaRail");
         double Top(Control c) => c.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
         Assert.Equal(6, Top(Area(rail, "Editor")), 1);
-        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Perfil", "Ajustes"];
+        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Perfil", "Ajustes"];
         for (int i = 1; i < order.Length; i++) Assert.True(Top(Area(rail, order[i])) > Top(Area(rail, order[i - 1])), order[i]);
         foreach (var name in order)
         {
@@ -322,7 +322,7 @@ public sealed class ShellLayoutTests
         // User (L7 of visual-close, again 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         Assert.Equal(rail.Bounds.Height - 6, Top(Area(rail, "Ajustes")) + 50, 1);
         Assert.Equal(Top(Area(rail, "Ajustes")) - 2, Top(Area(rail, "Perfil")) + 50, 1);
-        Assert.True(Top(Area(rail, "Perfil")) - Bottom("En vivo") > 40, "Perfil and Ajustes are not apart from the editing areas");
+        Assert.True(Top(Area(rail, "Perfil")) - Bottom("Historial") > 40, "Perfil and Ajustes are not apart from the editing areas");
         window.Close();
     }
 

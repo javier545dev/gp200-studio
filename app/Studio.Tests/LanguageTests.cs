@@ -21,7 +21,7 @@ public sealed class LanguageTests : IDisposable
     }
 
     // Literals that are the same in both languages (names, units, symbols).
-    static readonly HashSet<string> SameInBoth = ["GP-200", "BASE", "IA", "AI", "MIDI", "USB", "NAM", "IR", "FX Lab", "", "OK", "GP200 Replica", "GP200 Studio", "PRESETS", "Presets", "Editor", "SnapTone", "Footswitch", "Footswitches", "normal", "LOCAL", "App"];
+    static readonly HashSet<string> SameInBoth = ["GP-200", "BASE", "IA", "AI", "MIDI", "USB", "NAM", "IR", "FX Lab", "", "OK", "GP200 Replica", "GP200 Studio", "PRESETS", "Presets", "Editor", "SnapTone", "Footswitch", "Footswitches", "normal", "LOCAL", "App", "{0} preset", "{0} presets"];
 
     static string In(string language, Func<string> text)
     {
@@ -86,6 +86,29 @@ public sealed class LanguageTests : IDisposable
         window.UpdateLayout();
         Assert.Equal("Live", LiveRailLabel(window));
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_switch_translates_the_Historial_rail_item()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var window = new EditorWindow([], autoConnect: false);
+        window.Show();
+        Assert.Equal("Historial", RailLabelOf(window, "Historial"));
+
+        window.SwitchLanguageForTest();
+
+        window.UpdateLayout();
+        Assert.Equal("History", RailLabelOf(window, "Historial"));
+        window.Close();
+    }
+
+    // The rail button keeps its Spanish automation name in both languages; its visible label is the translated one.
+    static string? RailLabelOf(Window window, string automationName)
+    {
+        var rail = window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "AreaRail");
+        var item = rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == automationName);
+        return item.GetVisualDescendants().OfType<TextBlock>().Single().Text;
     }
 
     static string? LiveRailLabel(Window window)

@@ -36,9 +36,9 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T2 | S2 | worker, after T1 | MCP tool `load_setlist` done (uncommitted); app action pending | |
 | T3 | S3 | worker | done | fe86bab |
 | T4 | S4 | needs real-pedal evidence first | blocked | |
-| T5 | S5 | worker | pending | |
-| T6 | S6 | worker | pending | |
-| T7 | S7 | worker | pending | |
+| T5 | S5 | worker (History area, Diario A/B) | done | feat(studio) history |
+| T6 | S6 | worker (History area, Respaldos) | done | feat(studio) history |
+| T7 | S7 | worker | done | 8ebd401 |
 | T8 | S8a | worker, after T1 | pending | |
 | T9 | S8b | worker, after T8 and T3 | pending | |
 | T10 | S8c | worker | done | ddadb03 |
@@ -96,3 +96,4 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   GREEN: Gateway.Tests 434/434 (exit 0; 37 new `LoadSetlistTests`, 7 new in `LoadSongTests`), `dotnet build Gateway -c Release` 0 warnings 0 errors, Studio.Tests 755/756: the one failure is `HistoryAreaTests.Journal_entries_are_parsed_from_entrada_json_newest_first_by_sequence`
   (another worker's untracked S6 work, not touched here); `SongLibraryTests` 31/31. Not verified on the real pedal: a multi-slot Scene import run (each slot is a separate Scene import transaction, the pedal switches presets while it reads/writes), the
   scene memory the pedal accepts across many presets, and the undo of a run that wrote Scenes into slots with old banks; do the first run with `backup_full` and 2-3 empty slots.
+- **L5** (parent): follow-ups from reviews: load_setlist reports a failed slot as unwritten without rereading it (review-3f3649333e3812d7 R3-001/R4); History restore clears Scenes (no .gpscene restore).

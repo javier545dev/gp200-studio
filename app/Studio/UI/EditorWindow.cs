@@ -308,6 +308,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         ("IA", Icons.Ai, AiDraftWindow.WindowKey),
         // odd/tasks/roadmap-songs-live.md S3: the stage view closes the top group after IA; like IA it takes no Cmd+number.
         ("En vivo", Icons.Live, LiveStageView.WindowKey),
+        // odd/tasks/roadmap-songs-live.md S5/S6: backups and the agent journal close the top group after En vivo, no Cmd+number either.
+        ("Historial", Icons.History, HistoryAreaView.WindowKey),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, SettingsArea),
     ];
@@ -465,6 +467,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         save.Children.Add(Detached(saveChipText));
         Detached(saveChip).Child = save;
         preset.Children.Add(saveChip);
+        preset.Children.Add(Detached(abSwitch)); // roadmap-songs-live.md S5: visible only while an A/B comparison is open
         Grid.SetColumn(preset, 1);
         header.Children.Add(preset);
 
@@ -529,6 +532,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
         PaintSaveChip(current?.Dirty == true);
+        PaintAbSwitch();
         PaintConnection(live is not null);
         return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
     }
@@ -981,7 +985,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
     string ILibraryHost.BackupRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Respaldos");
     Task<bool> ILibraryHost.ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(this, message);
-    Task<int?> ILibraryHost.AskSlotAsync(string title) => LibraryDialogs.AskSlotAsync(this, title);
+    // A history restore (odd/tasks/roadmap-songs-live.md S6) answers the slot question itself, once; any other caller is asked as usual.
+    Task<int?> ILibraryHost.AskSlotAsync(string title) => historySlotAnswer.Take() is int restoreSlot ? Task.FromResult<int?>(restoreSlot) : LibraryDialogs.AskSlotAsync(this, title);
     void ILibraryHost.Announce(string message) => status.Text = message;
     bool ILibraryHost.SuggestStock => Firmware.SuggestStock;
     Task ILibraryHost.SwitchToStockAsync() => SwitchToStockAsync();
@@ -1229,6 +1234,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             saveChip.IsVisible = true;
             (slotChip.Parent as Control)!.IsVisible = true;
             PaintSaveChip(current.Dirty);
+            PaintAbSwitch();
             // S2: "<artist> · <song> · <bpm> BPM" from the song spec when known, else where the preset lives.
             subtitle.Text = songCaptions.GetValueOrDefault(current)
                 ?? $"{(current == liveEntry && live is not null ? MacText.T("EN VIVO") : MacText.T("LOCAL"))} · {slot} · {document.Tempo} BPM";
@@ -2120,6 +2126,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case EffectsAreaWindow.WindowKey: CreateEffectsArea(ref view); break;
             case AiDraftWindow.WindowKey: CreateAiArea(ref view); break;
             case LiveStageView.WindowKey: CreateLiveArea(ref view); break;
+            case HistoryAreaView.WindowKey: CreateHistoryArea(ref view); break;
         }
         return view;
     }
@@ -2135,6 +2142,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     partial void CreateEffectsArea(ref AreaView? view);
     partial void CreateAiArea(ref AreaView? view);
     partial void CreateLiveArea(ref AreaView? view);
+    partial void CreateHistoryArea(ref AreaView? view);
 
     // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
     AreaView? activeArea;

@@ -205,3 +205,9 @@ dotnet test Gateway.Tests
   Its arrow shortcuts are registered tunnel-phase in `OnLiveKey`, not in `OnNavigationKey`. Tests: `LiveViewTests`.
 - Launch scripts (`app/scripts/README.md`): `run-studio.sh` builds if needed and starts `GP200 Studio` as its own
   executable with `DOTNET_ROOT` resolved (mise or system); `make-app.sh` assembles an unsigned local `app/bin/GP200 Studio.app`.
+- "Historial" rail area (`Studio/History/` + `Studio/UI/Areas/History/`, key `HistoryWindow`, no Cmd+number, after
+  "En vivo"): Respaldos (full backups newest first, 256 slot names, open as local document, "Restaurar en la GP-200"
+  through `LibraryPanel.SendToPedalAsync` with the slot answered once by `HistorySlotAnswer`) and Diario (agent journal
+  entries by sequence, "Comparar A/B" opens antes/despues as local documents with the header `AbSwitch`). Restore is a
+  plain preset write, so it clears that slot's Scenes (no .gpscene restore yet). Seams: `HistoryRootForTest`,
+  `HistoryStore.DefaultRoot`, `HistorySlotAnswerForTest`. Tests: `HistoryAreaTests`.

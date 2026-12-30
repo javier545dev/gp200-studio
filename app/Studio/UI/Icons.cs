@@ -25,6 +25,8 @@ internal static class Icons
     internal const string Effects = "M6 4h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM15 4h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM6 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM13 15h7M13 18.5h5";
     // Live (roadmap-songs-live.md S3): a broadcast dot with two pairs of waves.
     internal const string Live = "M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2";
+    // History (roadmap-songs-live.md S5/S6): a clock with a counter-clockwise arrow.
+    internal const string History = "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7.5V12l3 2";
     internal const string Firmware = "M12 15V4M7.5 8.5L12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3";
     // AI: a four-point spark with two small ones (one path, like the other rail icons).
     internal const string Ai = "M10 5c.6 4.2 1.8 5.4 6 6-4.2.6-5.4 1.8-6 6-.6-4.2-1.8-5.4-6-6 4.2-.6 5.4-1.8 6-6zM18.5 3v4M16.5 5h4M18.5 16v3.5M16.75 17.75h3.5";

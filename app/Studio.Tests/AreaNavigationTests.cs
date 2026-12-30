@@ -229,6 +229,23 @@ public sealed class AreaNavigationTests
         window.Close();
     }
 
+    // roadmap-songs-live.md S5/S6: "Historial" follows "En vivo" (still above Perfil and Ajustes) and takes no Cmd+number either.
+    [AvaloniaFact]
+    public void The_Historial_rail_entry_opens_the_history_area_and_has_no_cmd_number()
+    {
+        var shell = new Shell();
+        var window = shell.Window;
+        Click(Entry(window, "Historial"));
+        Assert.Equal("HistoryWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Assert.Equal(["Historial"], MarkedEntries(window));
+        Press(window, Key.Escape);
+        Press(window, Key.D9, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Press(window, Key.D0, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Each_area_has_one_view_at_a_time_and_a_fresh_one_each_visit()
     {
