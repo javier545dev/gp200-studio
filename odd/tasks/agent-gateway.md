@@ -53,12 +53,27 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   template) and `read_settings` / `set_setting` (global settings the app edits), guarded, with backup of the
   previous values. FX Lab install and firmware stay out of the gateway.
 
+- **S16** Agent permissions in the app (user decision 2026-12-30) instead of a dialog per write. App area Ajustes ->
+  "Agentes": a "Modo agente" switch that (a) releases the pedal (the app stays open, no auto-connect, visible banner
+  "Agente con permiso" with a button to end it), (b) writes a grant file next to pedal.lock with: allowed actions
+  (checkboxes, all four groups chosen by the user: edit params/chain/scenes; write_preset + rename; swap/move + save
+  drum pattern; upload_ir to EMPTY slots + set_setting/set_footswitch), allowed slots (default all 256, editable
+  ranges), the app pid and start time, (c) dies with the app: the gateway treats the grant as valid only while that
+  app process is alive (pid + start time), and the app deletes it when the switch goes off or the app closes.
+  The gateway skips the macOS dialog only when a valid grant covers the action and every touched slot; everything else
+  keeps the dialog. Never skipped: IR/SnapTone overwrite of an occupied slot, upload_snaptone, anything not undoable.
+  Unchanged with a grant: validation, journal, readback, undo. Every grant-approved write is journaled as
+  "aprobado por permiso" and the app shows the list of agent actions while the mode is on.
+- **S17** Align approval timing with MCP clients: Pi's MCP client times out at 60 s, so the dialog gives up at 50 s
+  (configurable), and a cancelled call never writes.
+
 ## Tasks
 
 - T1 S1-S7 (worker `.worktrees/w-gateway`). Risk: item 1 (writes to the pedal), item 4 (lock/concurrency).
 
 - T2 S8-S11 (worker `.worktrees/w-gwedit`). Risk: item 1 (persistent writes, scene bank).
 - T3 S12-S15 after T2 merges (same files). Risk: item 1.
+- T4 S16-S17 (worker `.worktrees/w-agentperm`). Risk: item 2 (permission/guard), item 4 (cross-process grant).
 
 ## Log
 
@@ -121,3 +136,4 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
 - **L11** (2026-12-30, real pedal): edit_preset 01-C DLY Mix 22 -> 30 approved and verified (journal 000016); undo_last_write approved and verified (000017); readback equals the source preset (Mix 22). read_scenes, read_drums, read_footswitch, live_set/live_revert also confirmed on the pedal.
 - **L12** (2026-12-30, real pedal, each approved and undone, all verified): reorder_chain 04-B (000020/21), set_setting USB Monitor 0 -> -1 (000022/23), upload_ir into empty USER IR 20 (000024/25), build_drum_pattern + save_drum_pattern 100 (000026/27). rename_preset 04-B stored the EXP pedal position in VOL Volume (000018, restored 000019): bank operations lack the EXP/tempo staging, fix in progress (w-renamefix).
 - **L13** (2026-12-30, real pedal): after c891a40, rename_preset 04-B verified (000028) and undone (000030; first undo cancelled by the 60 s MCP client timeout while the dialog waited, 000029). swap_presets 04-B<->04-C still stored VOL Volume at the EXP position in one slot (000031, undone 000032); fix in progress (w-swapfix). Note: Pi's MCP client times out tool calls at 60 s, shorter than the 120 s approval dialog.
+- **L14** (user, 2026-12-30): "porque en vez de ese dialogo agregamos los permisos en el app y asi bypasseas ese permiso" / choices: all four action groups; duration "Hasta cerrar la app (sesión)".
