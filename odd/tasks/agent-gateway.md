@@ -60,3 +60,11 @@ Pedal on the user's desk runs Goaltoday Custom 0.8.4 (detected), previously stoc
   tests). Optional short lease (D8) not done. Still to confirm on the real pedal: the list in the verify report.
 - **L4** re-verification defects N1-N11 fixed (worker left them uncommitted; parent ran build + tests: Mac 481, Core 16, Ai 61, Gateway 74, then committed).
 - **L5** (user, 2026-12-30): "es posible usando el mcp modificar parametros de un preset y reordenarlo a nivel de efectos o escenas?" / "de ser posible agregamos eso como requerimiento y empezamos"
+- **L6** (worker `.worktrees/w-gwedit`, 2026-12-30): S8-S11 implemented in 3fea705 `feat(gateway): ...` (one slice,
+  ~1.3k lines incl. tests; slice boundary = this commit). Tools edit_preset, reorder_chain, read_scenes, write_scene,
+  live_set, live_revert; Scene bank saved (antes.gpscene) and put back after the unchanged plain write via the app's
+  Scene import when blocks stay the same (new journal status escenas-no-restauradas; undo restores the bank too);
+  UI-free helpers Mac/Device/SceneBanks.cs, ChainEdits.cs. Tests: RED observed (28 new failing), then Mac 481, Core 16,
+  Ai 61, Gateway 104 green; builds 0 warnings. To confirm on the real pedal: Scene restore after a plain write (Rebase:
+  BASE = stored, order patched at snapshot byte 77), write_scene import, Dual Chain readback after STORE normalization,
+  live_set/live_revert via LiveEditing, and the extra USB work (Scene export per write on Custom).
