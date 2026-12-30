@@ -19,11 +19,15 @@ GP200 Studio UI changes requested on 2026-12-30. Branch `feat/studio-ai-area` (s
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 S3 | gentle-ai-worker (EditorWindow rail + AI area) | in progress | |
-| T2 | S2 S3 | gentle-ai-worker (Settings nav) | in progress | |
+| T1 | S1 S3 | gentle-ai-worker (EditorWindow rail + AI area) | done | feat(studio) AI rail area |
+| T2 | S2 S3 | gentle-ai-worker (Settings nav) | done | feat(studio) grouped settings |
 
 ## Log
 
 - **L1** (user): "tambien el boton de preset con Ai lo movemos a la barra vertical con un logo y nombre AI de modo que la ventana ya no es externa [Image#2] y reordenamos ese menu para que esta completa esa seccion"
 - **L2** (image #2): Settings menu: General, EXP / Footswitch externo, EQ global, MIDI, Ritmos, Lista MIDI, separator, Idioma, Agentes (selected).
 - **L3** (user choice): "Agrupar con títulos" = sections with titles: «Pedalera» (General, EXP, EQ, MIDI, Lista MIDI, Ritmos) and «App» (Idioma, Agentes).
+- **L4** (T1+T2 evidence, parent rerun): Studio.Tests 512/512, Ai.Tests 61/61, Gateway.Tests 228/228, Studio build 0 errors.
+  T1: IA rail item after Firmware (no Cmd+number), AiDraftWindow is now an AreaView hosted in the main window; "Abrir en
+  el editor" returns to the editor; the form resets when leaving the area (draft file kept in GP200 AI drafts).
+  T2: Settings nav sections «Pedalera»/«App» as disabled, non-focusable rows; AgentsRow = 9.

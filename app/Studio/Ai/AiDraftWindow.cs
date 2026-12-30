@@ -1,4 +1,5 @@
 // Our own panel (not a Goaltoday port): AI draft of a song preset, refine, preview and open in the editor.
+// odd/tasks/studio-ai-area.md S1: an area view of the rail ("IA"), shown in the main window like the other areas.
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
@@ -10,11 +11,14 @@ using Gp200.Ai.Song;
 
 namespace Gp200.Replica;
 
-internal sealed class AiDraftWindow : Window
+internal sealed class AiDraftWindow : AreaView
 {
-    static readonly IBrush Panel = Brush.Parse("#19212C");
-    static readonly IBrush Muted = Brush.Parse("#91A1B4");
-    static readonly IBrush ErrorBrush = Brush.Parse("#FF8A80");
+    /// <summary>Rail key of the area.</summary>
+    internal const string WindowKey = "AiDraftWindow";
+
+    static readonly IBrush Panel = UiTheme.Surface2;
+    static readonly IBrush Muted = UiTheme.Text2;
+    static readonly IBrush ErrorBrush = UiTheme.Danger;
     static readonly string[] ProviderIds = ["gemini", "claude", "openai", "prompt"];
 
     readonly AiDraftService service;
@@ -41,14 +45,12 @@ internal sealed class AiDraftWindow : Window
     internal DraftResult? Current { get; private set; }
 
     internal AiDraftWindow(AiDraftService? service = null, string? songsDirectory = null, Action<byte[], string>? openInEditor = null)
+        : base(MacText.T("Preset con IA"), MacText.T("Genera un borrador de preset a partir de una canción. Pruébalo de oído."), 860, 760, Icons.Ai)
     {
         this.service = service ?? new AiDraftService();
         this.songsDirectory = songsDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 AI drafts");
         this.openInEditor = openInEditor;
         Title = MacText.T("Preset con IA");
-        Width = 860;
-        Height = 760;
-        Background = Brush.Parse("#10151C");
 
         var browse = new Button { Content = MacText.T("Elegir audio…") };
         browse.Click += async (_, _) => await BrowseAudioAsync();
@@ -77,7 +79,11 @@ internal sealed class AiDraftWindow : Window
             },
         };
         FeedbackBox.MinWidth = 420;
-        Content = new ScrollViewer { Content = new Border { Padding = new Thickness(16), Child = form } };
+        AreaKit.Primary(GenerateButton);
+        AreaKit.Primary(OpenButton);
+        ScrollBody(form);
+        SetFooter(null, OpenButton);
+        UseStatus(Status);
     }
 
     sealed class Row : StackPanel
@@ -152,7 +158,7 @@ internal sealed class AiDraftWindow : Window
         foreach (var (module, block) in song["blocks"]!.AsObject())
         {
             var parameters = string.Join(", ", (block!["params"] as JsonObject ?? []).Select(p => $"{p.Key} {p.Value}"));
-            Preview.Children.Add(new TextBlock { Text = $"{module}  {block["effect"]}  {(block["on"]!.GetValue<bool>() ? "on" : "off")}  {parameters}", Foreground = block["on"]!.GetValue<bool>() ? Brushes.White : Muted });
+            Preview.Children.Add(new TextBlock { Text = $"{module}  {block["effect"]}  {(block["on"]!.GetValue<bool>() ? "on" : "off")}  {parameters}", Foreground = block["on"]!.GetValue<bool>() ? UiTheme.Text : Muted });
         }
         foreach (var (id, scene) in song["scenes"] as JsonObject ?? [])
             Preview.Children.Add(new TextBlock { Text = $"{MacText.T("Escena")} {id}: {scene!["label"]}", Foreground = Muted });
@@ -187,7 +193,7 @@ internal sealed class AiDraftWindow : Window
         try
         {
             string text = PromptText();
-            if (GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
+            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
             ProviderBox.SelectedItem = "prompt";
             Status.Foreground = Muted;
             Status.Text = $"{MacText.T("Prompt copiado")} ({text.Length / 1024} KB). {MacText.T("Pégalo en cualquier chat y pega la respuesta arriba; luego pulsa Generar.")}";
@@ -200,7 +206,7 @@ internal sealed class AiDraftWindow : Window
 
     async Task BrowseAudioAsync()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await OwnerWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = MacText.T("Audio de referencia"),
             AllowMultiple = false,

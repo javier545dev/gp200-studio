@@ -76,7 +76,7 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "IA", "Perfil", "Ajustes"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -137,7 +137,7 @@ public sealed class ShellLayoutTests
         var header = Named<Control>(window, "HeaderBar");
         var visible = header.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible && b is not ToggleButton).ToList();
         var buttons = visible.Select(SceneBarTests.TextOf).OfType<string>().ToList();
-        Assert.Equal(["Conectar", "Preset con IA", "Guardar", "EN"], buttons);
+        Assert.Equal(["Conectar", "Guardar", "EN"], buttons);
         // Fable review H10: "More" is an icon button placed before the language switch, which stays last.
         Assert.Equal("MoreMenu", visible[^2].Name);
         Assert.Same(window.LanguageButton, visible[^1]);
@@ -296,7 +296,7 @@ public sealed class ShellLayoutTests
         var rail = Named<Control>(window, "AreaRail");
         double Top(Control c) => c.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
         Assert.Equal(6, Top(Area(rail, "Editor")), 1);
-        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"];
+        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "IA", "Perfil", "Ajustes"];
         for (int i = 1; i < order.Length; i++) Assert.True(Top(Area(rail, order[i])) > Top(Area(rail, order[i - 1])), order[i]);
         foreach (var name in order)
         {
@@ -397,7 +397,7 @@ public sealed class ShellLayoutTests
     {
         var window = Open(1440, 900);
         var header = Named<Control>(window, "HeaderBar");
-        foreach (var label in new[] { "Conectar", "Preset con IA", "Guardar" })
+        foreach (var label in new[] { "Conectar", "Guardar" })
         {
             var button = header.GetVisualDescendants().OfType<Button>().Single(b => SceneBarTests.TextOf(b) == label);
             Assert.Equal(30, button.Bounds.Height, 1);

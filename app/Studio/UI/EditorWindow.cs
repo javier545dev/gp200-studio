@@ -298,6 +298,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         ("Editor", Icons.Editor, null), ("NAM", Icons.Nam, "Mx42NamWindow"), ("IR", Icons.Ir, "IrWindow"), ("SnapTone", Icons.SnapTone, "SnapToneImportWindow"),
         ("FX Lab", Icons.FxLab, "FxLabWindow"), ("Footswitch", Icons.Footswitch, "SceneFootswitchSettings"), ("Batería", Icons.Drums, "DrumGridWindow"),
         ("Efectos", Icons.Effects, EffectsAreaWindow.WindowKey), ("Firmware", Icons.Firmware, FirmwareArea),
+        // odd/tasks/studio-ai-area.md S1: the AI draft is an area (it was the header button "Preset con IA"). It closes the
+        // editing group without taking a Cmd+number: Cmd+1..9 keep the order they had.
+        ("IA", Icons.Ai, AiDraftWindow.WindowKey),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, "SettingsWindow"),
     ];
@@ -477,7 +480,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (Firmware.RestartMessage is { } restartTip) ToolTip.SetTip(restartButton, restartTip);
         actions.Children.Add(restartButton);
         actions.Children.Add(new Border { Name = "HeaderSeparator", Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center });
-        actions.Children.Add(HeaderButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddAiDraft(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddAiDraft(bytes, name, song); RenderDocument(); } }.Show(this)));
         actions.Children.Add(HeaderButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
 
         // File and undo/redo leave the header (S2): same operations, in the More menu. H10: a 30x30 icon button with a
@@ -2084,6 +2086,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case "DeviceProfilePanel": CreateProfileArea(ref view); break;
             case EffectsAreaWindow.WindowKey: CreateEffectsArea(ref view); break;
             case FirmwareArea: view = CreateFirmwareArea(); break;
+            case AiDraftWindow.WindowKey: CreateAiArea(ref view); break;
         }
         return view;
     }
@@ -2097,6 +2100,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     partial void CreateSettingsArea(ref AreaView? view);
     partial void CreateProfileArea(ref AreaView? view);
     partial void CreateEffectsArea(ref AreaView? view);
+    partial void CreateAiArea(ref AreaView? view);
 
     // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
     AreaView? activeArea;

@@ -61,6 +61,11 @@ dotnet test Gateway.Tests
   `../design/editor-signal-flow/04-signal-flow-pro.html`).
 - `Studio/UI/Areas/<Area>/`: rail areas `Nam`, `Ir`, `SnapTone`, `FxLab`, `Footswitch`, `Drum`, `Settings`, `Profile`,
   `Effects`, each `EditorWindow.<Area>.cs` + `<Area>AreaWindow.cs`; shared kit `Areas/AreaKit.cs`.
+- AI draft = rail area **IA** (`odd/tasks/studio-ai-area.md` S1; it was the header button "Preset con IA"): the view is
+  `Studio/Ai/AiDraftWindow.cs` (an `AreaView`, key `AiDraftWindow`, not a `Window`), hosted by
+  `Studio/UI/Areas/Ai/EditorWindow.Ai.cs`. It sits last of the top rail group (after Firmware, before Perfil/Ajustes)
+  and has no Cmd+number shortcut, so Cmd+1..9 keep their order. "Abrir en el editor" adds the draft (`AddAiDraft`),
+  returns to the editor and renders it. Tests: `AiAreaTests`, `AiDraftWindowTests`.
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway).
 - `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.

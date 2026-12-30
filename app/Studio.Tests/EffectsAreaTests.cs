@@ -51,7 +51,7 @@ public sealed class EffectsAreaTests : IDisposable
         window.UpdateLayout();
         var rail = window.GetVisualDescendants().OfType<Control>().First(c => c.Name == "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "IA", "Perfil", "Ajustes"], labels);
         window.Close();
     }
 

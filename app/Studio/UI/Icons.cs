@@ -24,6 +24,8 @@ internal static class Icons
     internal const string Profile = "M5 7h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM7 11h4M7 14h2M14.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0";
     internal const string Effects = "M6 4h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM15 4h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM6 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM13 15h7M13 18.5h5";
     internal const string Firmware = "M12 15V4M7.5 8.5L12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3";
+    // AI: a four-point spark with two small ones (one path, like the other rail icons).
+    internal const string Ai = "M10 5c.6 4.2 1.8 5.4 6 6-4.2.6-5.4 1.8-6 6-.6-4.2-1.8-5.4-6-6 4.2-.6 5.4-1.8 6-6zM18.5 3v4M16.5 5h4M18.5 16v3.5M16.75 17.75h3.5";
 
     // Header and library, viewBox 16 (presets toggle 16 px; library/buttons 14 px; stroke 1.5)
     internal const string PresetsToggle = "M3.5 2.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6 2.5v11";

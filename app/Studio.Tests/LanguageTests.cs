@@ -21,7 +21,7 @@ public sealed class LanguageTests : IDisposable
     }
 
     // Literals that are the same in both languages (names, units, symbols).
-    static readonly HashSet<string> SameInBoth = ["GP-200", "BASE", "IA", "AI", "MIDI", "USB", "NAM", "IR", "FX Lab", "", "OK", "GP200 Replica", "GP200 Studio", "PRESETS", "Presets", "Editor", "SnapTone", "Footswitch", "Footswitches", "normal", "LOCAL"];
+    static readonly HashSet<string> SameInBoth = ["GP-200", "BASE", "IA", "AI", "MIDI", "USB", "NAM", "IR", "FX Lab", "", "OK", "GP200 Replica", "GP200 Studio", "PRESETS", "Presets", "Editor", "SnapTone", "Footswitch", "Footswitches", "normal", "LOCAL", "App"];
 
     static string In(string language, Func<string> text)
     {
@@ -56,18 +56,28 @@ public sealed class LanguageTests : IDisposable
         MacText.SetLanguage("es", persist: false);
         var window = new EditorWindow([], autoConnect: false);
         window.Show();
-        Assert.Contains(Buttons(window), b => b == "Preset con IA");
+        Assert.DoesNotContain(Buttons(window), b => b == "Preset con IA");
+        Assert.Equal("IA", RailLabel(window));
         Assert.Equal("EN", SceneBarTests.TextOf(window.LanguageButton));
 
         window.SwitchLanguageForTest();
 
         Assert.Equal("en", UiText.Language);
-        Assert.Contains(Buttons(window), b => b == "AI preset");
+        window.UpdateLayout();
+        Assert.DoesNotContain(Buttons(window), b => b == "AI preset");
+        Assert.Equal("AI", RailLabel(window));
         Assert.Equal("ES", SceneBarTests.TextOf(window.LanguageButton));
         var panel = new AiDraftWindow();
         Assert.Equal("Generate", panel.GenerateButton.Content);
         Assert.Equal("Copy prompt", panel.PromptButton.Content);
         window.Close();
+    }
+
+    static string? RailLabel(Window window)
+    {
+        var rail = window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "AreaRail");
+        var item = rail.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) is "IA" or "AI");
+        return item.GetVisualDescendants().OfType<TextBlock>().Single().Text;
     }
 
     static List<string> Buttons(Window window) =>
