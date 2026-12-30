@@ -120,10 +120,13 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
   `set_setting`, `set_footswitch`) and the allowed preset positions (default `01-A..64-D`).
 - **The grant is authenticated, never read from a file (T4 D1).** While the mode is on, the app serves the grant over a
   Unix domain socket `agent/grant.sock` next to `pedal.lock` (`~/Library/Application Support/GP200 Replica/agent/`,
-  directory created by the app with mode 0700 and repaired if not, socket 0600). For **every** guarded write the
-  gateway checks that the directory is a real 0700 directory (not a link), connects, asks the kernel who is on the other
-  end (`getsockopt(SOL_LOCAL, LOCAL_PEERCRED)`: same uid; `LOCAL_PEERPID`: the pid) and resolves that pid's executable
-  with `proc_pidpath`. The peer is the GP200 app only when that executable is the app host `GP200 Mac`, has
+  directory created by the app with mode 0700 and repaired if not, socket 0600; the app holds an exclusive lock on
+  `agent/grant.lock` while serving, so two apps never delete each other's socket). For **every** guarded write the
+  gateway checks that the directory is a real 0700 directory (not a link) and the socket a real socket, **both owned by
+  your user**, connects, takes the peer's **audit token** from the kernel (`getsockopt(SOL_LOCAL, LOCAL_PEERTOKEN)`:
+  uid, pid and pid version), reads the grant, takes the token again (must be identical; the app keeps the connection
+  open until the gateway closes it) and only then resolves the executable with `proc_pidpath_audittoken`, which fails
+  when the pid now belongs to another process (no pid-reuse race, T4 re-verification R3). The peer is the GP200 app only when that executable is the app host `GP200 Mac`, has
   `GP200 Mac.dll` next to it, and lives in a known app location: this repository's `Mac/bin/…` build output (the
   repository is found by walking up from the gateway's own folder to the one holding `Mac/Gp200.Mac.csproj`) or
   `/Applications/GP200 Mac.app/Contents/MacOS/` / `~/Applications/GP200 Mac.app/Contents/MacOS/`
@@ -145,9 +148,13 @@ does not declare are refused (the schemas say `additionalProperties: false`). A 
   and the journal entry is `cancelada` ("permiso retirado").
 - **The 50 s budget counts per call (T4 D5).** It starts when the call arrives (including waiting for the previous
   call); the dialog gets only what is left, and with less than 5 s left no dialog is shown and nothing is written.
-- **Limitation.** The socket check proves the grant comes from a process running the GP200 app host from a known
-  location; a program running as your user that can rebuild or replace that app binary in place is outside what the
-  gateway can tell apart (no code signature yet). Turn agent mode on only for agents you trust and end it when done.
+- **Threat model: agent mode prevents writes by mistake; it is not a security boundary** (user decision 2026-12-30,
+  `odd/tasks/agent-gateway.md` L18). It stops an agent from writing outside what you allowed through the gateway. It does
+  **not** protect against a malicious program running as your user: such a program can impersonate the unsigned app
+  (a renamed binary in an accepted folder, `DOTNET_STARTUP_HOOKS`, a replaced `GP200 Mac.dll`; re-verification R1/R2)
+  or skip the gateway and talk MIDI to the pedal directly. Turn agent mode on only for agents you trust and end it when
+  done. Planned: once the signed `.app` (Hardened Runtime) is packaged, grants will count only from a peer whose audit
+  token passes the Apple code-signature check (team id via SecCode); unsigned/dev builds will then always get the dialog.
 - **The pedal is closed while you decide.** The gateway reads the slot, closes the USB session (keeping the pedal
   lock) and only then shows the dialog. After Aplicar it reconnects, reads the slot again and refuses
   (`posicion-cambiada`, nothing written) if it changed on the pedal meanwhile.
