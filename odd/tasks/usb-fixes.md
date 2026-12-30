@@ -29,3 +29,4 @@ Branch `feat/macos-port`. Evidence: `odd/tasks/usb-audit.md` (sections 1-7).
 ## Log
 
 - **L1** (user, 2026-12-29): "Ok sigue" after the proposal of the six fixes.
+- **L2** (merged): S1-S6 implemented with tests (UsbFixesTests: 17); Mac 451/451, Ai 61/61, Core 15/15. The worker backgrounded its checks and exited; the parent ran build/tests and committed. Needs the pedal: the "Pasar a Stock y reiniciar" flow, conflict reload, list refresh after saving on the pedal, full backup contents on this firmware.
