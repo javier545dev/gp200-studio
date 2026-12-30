@@ -71,6 +71,17 @@ internal static class PresetValidator
         catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return false; }
     }
 
+    /// <summary>
+    /// A copy of <paramref name="expected"/> with the pedal's VOL CHAIN words 13/14 when SameContent accepts that
+    /// normalization (Custom, expected without a saved config, actual with one); otherwise an unchanged copy.
+    /// </summary>
+    internal static PresetDocument WithChainNormalization(PresetDocument expected, PresetDocument actual, Catalog catalog)
+    {
+        var copy = new PresetDocument(expected.ToBytes());
+        if (catalog.IsMx42 && SavedChain(copy) is null && SavedChain(actual) is { } normalized) normalized.Write(copy);
+        return copy;
+    }
+
     /// <summary>The saved MX42 CHAIN config (VOL words 13/14), or null: the rule of Mx42ChainUsb.HasSavedConfig.</summary>
     static Mx42ChainConfig? SavedChain(PresetDocument document)
     {

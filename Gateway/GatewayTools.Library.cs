@@ -154,8 +154,8 @@ internal sealed partial class GatewayTools
                         if (!await session.Bank.IsEmptyAsync(slot)) problems.Add($"{position} debía quedar vacía y tiene «{Name(after)}»");
                         continue;
                     }
-                    if (!PresetValidator.SameContent(new PresetDocument(expect.Preset!), new PresetDocument(after), session.Catalog))
-                        problems.Add($"{position} tiene «{Name(after)}», se esperaba «{Name(expect.Preset!)}»");
+                    if (BankMismatch(new PresetDocument(expect.Preset!), new PresetDocument(after), session.Catalog) is { } mismatch)
+                        problems.Add($"{position} {mismatch}");
                     else if (session.Scenes is { } service)
                     {
                         // D4 (T3): a slot expected without Scenes is read too, so stale Scenes left behind are caught.
@@ -171,6 +171,17 @@ internal sealed partial class GatewayTools
                 return new ActionCheck(problems.Count == 0, string.Join("; ", problems), files);
             },
             null, cancel);
+    }
+
+    /// <summary>
+    /// Readback of one bank slot: null when it matches (PresetValidator.SameContent, which accepts only the documented
+    /// CHAIN words 13/14 normalization), else the differing modules and parameters ("VOL Volume 85 -> 39").
+    /// </summary>
+    internal static string? BankMismatch(PresetDocument expected, PresetDocument actual, Catalog catalog)
+    {
+        if (PresetValidator.SameContent(expected, actual, catalog)) return null;
+        var lines = Differences(PresetValidator.WithChainNormalization(expected, actual, catalog), actual, catalog);
+        return $"(«{actual.Name}») difiere de lo esperado: {string.Join("; ", lines)}";
     }
 
     async Task<BankState> ReadBankState(IPedalSession session, int[] slots)
