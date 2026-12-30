@@ -1,7 +1,7 @@
 # Song integration: presets repo + macOS editor
 
-Connects the song preset generator (this repo) to the Goaltoday 0.8.4 engine ported in `editor-macos/`.
-Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); editor work goes on `editor-macos` `feat/macos-port`. Workers read until `## Log`.
+Connects the song preset generator (this repo) to the Goaltoday 0.8.4 engine ported in `app/` (GP200 Studio; formerly the separate `editor-macos` repo).
+Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); app work now lives in `app/` of this repo. Workers read until `## Log`.
 
 ## Specs
 

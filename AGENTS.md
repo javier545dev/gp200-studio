@@ -1,24 +1,25 @@
 # AGENTS.md: gp-200-presets
 
-Entry point for coding agents. Two things live here:
+Entry point for coding agents. One repository with clear folders:
 
 1. **Song presets** for the Valeton GP-200: real `.prst` files generated from JSON specs (The 1975 set),
-   plus research on community firmware and tone resources.
-2. **`editor-macos/`**: a macOS (Avalonia) port of Goaltoday's Windows `GP200_Custom_Editor`, with an MCP
-   gateway for agents. It is a **separate git repo**; read `editor-macos/AGENTS.md` before touching it.
+   plus research on community firmware and tone resources (`presets/`, `tools/`, `docs/`, `research/`).
+2. **`app/`**: **GP200 Studio**, an Avalonia port of Goaltoday's Windows `GP200_Custom_Editor` (macOS first, not
+   macOS-only), with an MCP gateway for agents. Its history was added with `git subtree` (formerly the separate
+   `editor-macos` repo); read `app/AGENTS.md` before touching it.
 
 ## Repo map
 
 | Path | Repo / branch | What |
 |---|---|---|
-| `/` | this repo; working branch `feat/song-integration` (stacked on `feat/the-1975-presets`; `develop`, `main` exist) | presets, tools, docs, research, design |
-| `editor-macos/` | own git repo, branch `feat/macos-port`, remote `upstream` = Goaltoday/GP200_Custom_Editor; ignored here (`.gitignore: /editor-macos/`) | macOS editor + MCP gateway |
-| `songs/the-1975.json` | | song spec source for the 12 The 1975 presets |
-| `songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
+| `/` | this repo (`develop`, `main`, feature branches) | presets, tools, docs, research, design |
+| `app/` | same repo (subtree; upstream Goaltoday/GP200_Custom_Editor) | GP200 Studio (`app/Studio`), MCP gateway (`app/Gateway`), core, upstream sources, all .NET tests, `app/odd/tasks/` |
+| `presets/songs/the-1975.json` | | song spec source for the 12 The 1975 presets |
+| `presets/songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
 | `presets/the-1975/` | | generated `.prst` (12 songs + `13-Dual-Chain-Demo.prst`) and `README.md` guide (block settings, scene plan) |
 | `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`); `data/effects.json`, `data/template.prst`; `dev/make-contract.mjs` |
-| `test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `suggest`, `audio`, `contract`; `helpers/tone.mjs` |
-| `fixtures/ai/` | | golden vectors shared by the JS tools and the C# port (`editor-macos/Ai`) |
+| `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `suggest`, `audio`, `contract`; `helpers/tone.mjs` |
+| `fixtures/ai/` | | golden vectors shared by the JS tools and the C# port (`app/Ai`) |
 | `docs/` | | firmware and tone research (below) |
 | `research/` | | song tone notes, community presets; `research/raw/` is git-ignored |
 | `design/` | | `editor-signal-flow/` (artboards 01-04, briefs `BRIEF-04*.md`, `REPORT-04.md`; 04 is the implemented one), `app-logo/` (cable logo chosen) |
@@ -30,13 +31,13 @@ Entry point for coding agents. Two things live here:
 Node.js >= 22, no dependencies.
 
 ```sh
-npm run build    # node tools/build.mjs songs/the-1975.json -> presets/the-1975/
-npm test         # node --test "test/*.test.mjs"
+npm run build    # node tools/build.mjs presets/songs/the-1975.json -> presets/the-1975/
+npm test         # node --test "tools/test/*.test.mjs"
 node tools/build.mjs <spec.json> [--out <dir>]
-node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > songs/imported.json
+node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > presets/songs/imported.json
 node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] \
   [--youtube <url>] [--audio <file>] [--section mm:ss-mm:ss] [--response <file>] [--out <spec.json>]
-node tools/suggest.mjs --refine songs/ai/<file>.json "<feedback>" --provider <p>
+node tools/suggest.mjs --refine presets/songs/ai/<file>.json "<feedback>" --provider <p>
 node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a rule changes on purpose
 ```
 
@@ -52,7 +53,7 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   is refused; `--refine` writes `<name>-rN.json`). Keys only from `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` /
   `OPENAI_API_KEY`, never written or printed. `GP200_AI_ENDPOINT` is for tests, localhost only.
   `--provider prompt` makes no network call. Drafts are `source.type: "ai-draft"`: unverified, check by ear.
-- Contract: `fixtures/ai/*.json` must stay green in both `test/contract.test.mjs` and `editor-macos/Ai.Tests`.
+- Contract: `fixtures/ai/*.json` must stay green in both `tools/test/contract.test.mjs` and `app/Ai.Tests`.
 
 ### `.prst` format notes (`tools/lib/prst.mjs`)
 
@@ -65,21 +66,21 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
 ### EXP1 -> VOL template caveat
 
 - The template assigns **EXP1 to VOL Volume** (record `000a 0000 0000c842 00000000`: EXP1, module 10, param 0,
-  100/0), so **every built preset inherits it** (`editor-macos/odd/tasks/exp-store-investigation.md`).
+  100/0), so **every built preset inherits it** (`app/odd/tasks/exp-store-investigation.md`).
 - On load the pedal applies the physical EXP position to Volume, so the stored VOL level is overridden.
 - Writing a plain `.prst` with that mapping used to fail readback (pedal STORE saves LIVE with the EXP position);
-  fixed in the editor in `5570107` (merge `6356392`, see `editor-macos/AGENTS.md`). The generator itself is unchanged.
+  fixed in the editor in `5570107` (merge `6356392`, see `app/AGENTS.md`). The generator itself is unchanged.
 
 ## Firmware facts
 
 Sources: `docs/custom-firmware.md`, `docs/firmware-comparison.md`, `docs/custom-firmware-research.md`,
-`editor-macos/odd/tasks/usb-audit.md`.
+`app/odd/tasks/usb-audit.md`.
 
 - Target: **Goaltoday GP-200 Custom 0.8.4** (8 scenes + BASE, native NAM A2 Lite x32, universal blocks,
   Dual Chain, FX Lab, Drop Tune). It patches a **stock 1.8.0 or 1.8.2** BIN in a browser page.
 - User pedal path: **stock 1.7.4** (identity `01 00 02 00`, no Custom HELLO) -> **stock 1.8.2** (2026-12-29,
   presets/IR/SnapTone/footswitch identical in backups) -> **Custom 0.8.4** (presets written on 0.8.4 on 2026-12-30,
-  `editor-macos/odd/tasks/load-1975.md`).
+  `app/odd/tasks/load-1975.md`).
 - Identity bytes stay `01 00 02 00` on 1.7.4 and 1.8.2: they **do not encode the version**. Custom is detected
   only by the MXE1 HELLO.
 - BIN verification: stock 1.8.2 = 6 452 728 B, SHA-256
@@ -88,7 +89,7 @@ Sources: `docs/custom-firmware.md`, `docs/firmware-comparison.md`, `docs/custom-
 - Before updating Custom: select a stock patch (no chains, scenes or universal blocks).
 - Recovery: bootloader is not touched; re-enter update mode and flash the Custom or verified stock 1.8.2.
 - **Never flash from tools or agents.** The editor's Firmware assistant only guides; it never writes firmware
-  (`editor-macos/odd/tasks/firmware-updates.md` S2), and the MCP gateway has no firmware tool.
+  (`app/odd/tasks/firmware-updates.md` S2), and the MCP gateway has no firmware tool.
 - Backups live in `~/Documents/GP200 Respaldos/` (`antes de actualizar/`, dated folders, `agente/` for the gateway).
   The pedal cannot export IR/SnapTone audio: keep the original files.
 
@@ -115,8 +116,11 @@ Sources: `docs/tone-upgrades-research.md`, `docs/tone-collection.md`.
 - Never open MIDI from scripts, tests or ad-hoc tools; tests use fakes.
 - No raw MIDI/SysEx, firmware flashing or FX Lab install from agents.
 - Connection log: `~/Library/Logs/GP200 Editor/conexion.log`.
+- Data folder names are historical and kept for compatibility (existing preferences, `pedal.lock`, agent socket,
+  backups): `~/Library/Application Support/GP200 Replica/`, `~/Library/Logs/GP200 Editor/`,
+  `~/Documents/GP200 Respaldos/`. Do not rename them to "GP200 Studio".
 
-## Workflow (both repos)
+## Workflow
 
 - ODD: feature document `odd/tasks/<feature>.md` with `## Specs` (verbatim user quotes), `## Tasks`
   (ID, specs, route, commit), `## Log` (L1 = original request). Record commits as evidence.
@@ -131,4 +135,4 @@ Sources: `docs/tone-upgrades-research.md`, `docs/tone-collection.md`.
 - Repository artifacts (code, comments, commits, tests, these docs) in **English**. Existing Spanish research docs
   (`docs/custom-firmware-research.md`, `docs/tone-*.md`) and Spanish ODD Logs keep their language.
 - Editor UI strings: always `MacText.T("<Spanish text>")`, with the Spanish -> English pair added to the area
-  catalog in `editor-macos/Mac/Infrastructure/Text/MacText.<Area>.cs`; never hard-code visible text.
+  catalog in `app/Studio/Infrastructure/Text/MacText.<Area>.cs`; never hard-code visible text.

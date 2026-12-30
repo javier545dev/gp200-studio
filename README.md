@@ -8,16 +8,20 @@ Song presets for the Valeton GP-200, generated as real `.prst` files from a JSON
 
 ## Layout
 
-Two separate git repositories live here:
+One repository (`develop`, `main`, feature branches) with one folder per concern:
 
-| Folder | Repository | What |
-|---|---|---|
-| `./` | this repo (`develop`, `main`, feature branches) | presets, `tools/`, `test/`, `docs/`, `research/`, `design/` |
-| `editor-macos/` | its own repo (ignored here), upstream Goaltoday/GP200_Custom_Editor | macOS editor app and the MCP gateway for agents (`Gateway/`) |
+| Folder | What |
+|---|---|
+| `app/` | **GP200 Studio** (Avalonia port of Goaltoday's GP200_Custom_Editor, `app/Studio`), the MCP gateway for agents (`app/Gateway`), core, upstream sources and all .NET tests |
+| `presets/` | generated `.prst` files and their song specs (`presets/songs/`) |
+| `tools/` | build/import/suggest tools and their JS tests (`tools/test/`) |
+| `fixtures/` | golden vectors shared by the JS tools and the C# port |
+| `docs/`, `research/`, `design/` | firmware and tone research, song notes, UI designs |
 
-Start with `AGENTS.md` in each repo. Feature specs and logs live in `editor-macos/odd/tasks/` and `odd/tasks/`.
-Pedal backups go to `~/Documents/GP200 Respaldos/` (`agente/` for the gateway and its journal). Work in progress by
-agents uses `editor-macos/.worktrees/`; finished worker logs are kept in `editor-macos/.artifacts/` (ignored).
+Start with `AGENTS.md` (and `app/AGENTS.md` for the app). Feature specs and logs live in `app/odd/tasks/` and
+`odd/tasks/`. Pedal backups go to `~/Documents/GP200 Respaldos/` (`agente/` for the gateway and its journal); that
+folder and the app data folders keep their historical names for compatibility. Work in progress by agents uses
+`.worktrees/` (ignored).
 
 ## Load a preset
 
@@ -30,7 +34,7 @@ adjust gain, EQ and the VOL level to your guitar and monitoring.
 Requires Node.js 22 or newer, no dependencies.
 
 ```sh
-npm run build   # node tools/build.mjs songs/the-1975.json -> presets/the-1975/
+npm run build   # node tools/build.mjs presets/songs/the-1975.json -> presets/the-1975/
 npm test        # node --test
 ```
 
@@ -55,13 +59,13 @@ ANTHROPIC_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider cla
 OPENAI_API_KEY=... node tools/suggest.mjs "Robbers - The 1975" --provider openai
 node tools/suggest.mjs "Robbers - The 1975" --provider prompt > prompt.txt   # paste into any chat
 node tools/suggest.mjs "Robbers - The 1975" --provider prompt --response answer.json
-node tools/suggest.mjs --refine songs/ai/robbers.json "darker, less chorus" --provider claude
-node tools/build.mjs songs/ai/<file>.json
+node tools/suggest.mjs --refine presets/songs/ai/robbers.json "darker, less chorus" --provider claude
+node tools/build.mjs presets/songs/ai/<file>.json
 ```
 
 `node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>]
 [--youtube <url>] [--audio <file>] [--response <file>] [--out <spec.json>]` asks a model for a
-preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never overwritten).
+preset draft and writes a one-song spec (default `presets/songs/ai/<file>.json`, never overwritten).
 
 - The prompt carries the whole effect catalog (about 41 KB, roughly 10k tokens), and the answer
   must match a JSON schema. Every draft goes through the same checks as the build (effects,
@@ -83,7 +87,7 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
   printed. `GP200_AI_ENDPOINT` replaces the provider URL for the tests and is accepted only on
   localhost. Each call is billed by the provider and times out after 3 minutes.
 - AI drafts use scenes A-D only; `on` must be `true` or `false`; an explicit `--out` that already exists is
-  refused before any request; the default `songs/ai/<file>.json` is only known after the answer,
+  refused before any request; the default `presets/songs/ai/<file>.json` is only known after the answer,
   so a clash there is refused at write time (the call is already billed).
 - Default models follow the providers' docs as of 2026-12 (`gemini-helium`, `claude-opus-5-6`,
   `gpt-6.3-astra`); use `--model` to change them.
@@ -98,7 +102,7 @@ preset draft and writes a one-song spec (default `songs/ai/<file>.json`, never o
 ## Import
 
 ```sh
-node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > songs/imported.json
+node tools/import.mjs presets/the-1975/*.prst --artist "The 1975" > presets/songs/imported.json
 ```
 
 `node tools/import.mjs <file.prst>... [--artist <name>]` turns `.prst` files (for example ones

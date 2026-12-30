@@ -41,7 +41,7 @@ La cadena ocupa todo el ancho de la ventana y es la protagonista: la señal entr
 
 - La vista por defecto es el enrutamiento real de 75 Chocolate: cadena en serie, cadena doble OFF, sin loop.
 - El ejemplo con cadena doble (A = MOD, B = DLY + RVB, BLEND 50, pan −30/+30, loop en serie entre NR y CAB) lleva la etiqueta "Ejemplo de cadena doble" y la nota "No es el dato de la canción".
-- Bloques, efectos, valores y cambios de las escenas A-D salen de `songs/the-1975.json`. Rangos, tipos y nombres de modelos salen de `tools/data/effects.json`.
+- Bloques, efectos, valores y cambios de las escenas A-D salen de `presets/songs/the-1975.json`. Rangos, tipos y nombres de modelos salen de `tools/data/effects.json`.
 - No hay medidores de DSP ni de nivel, ni afinador.
 
 Cuatro cosas que conviene saber, porque no vienen tal cual de los datos:
