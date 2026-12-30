@@ -135,3 +135,7 @@ if(!Same(target,await bank.ActiveAsync()))throw new IOException("Active preset d
 ## Estado del pedal
 
 El slot 01-A contiene «75 Chocolate» con Volume 0.7871. En la práctica suena igual que con 85, porque el pedal EXP fija Volume al cargar el preset. El resto de módulos coincide con lo esperado. La copia de fábrica está en el diario y en `0001-0-stored-before.prst` de la carpeta de backup.
+
+## Log
+
+- L1 (2026-12-30): arreglo A aplicado como parche local de hardware en `Mx42PresetTransactions.WritePlain`: tras vaciar Scenes y proyectar CHAIN, `StageForStore(live.Baseline,target)` (reutiliza `WithRuntimeExp` + `SetPatchTempo`, igual que `Write`) y `live.ApplyCore` antes del STORE; sin cambios si LIVE ya coincide. Tests: `Core.Tests/PlainStoreStagingTests.cs` (RED por helper inexistente, luego GREEN).
