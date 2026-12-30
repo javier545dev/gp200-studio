@@ -15,6 +15,18 @@ Branch `feat/studio-ai-area`.
   for slots whose bank the app has already read.
 - **S3** Offline / stock firmware without Scenes: no badges, no errors. Strings via MacText.T; tests (headless, fakes).
 
+- **S4** (L5, option 2) A «Buscar escenas» action in the pedal preset list (icon button with tooltip, Spanish label
+  via MacText) reads the Scene bank of every non-empty slot on request: it selects each slot, reads its snapshot
+  (`Mx42SceneUsb.Read` under the operation gate), updates the badges live with a progress text ("Escenas: 37/256") and
+  a Cancel, and returns to the preset that was active at the start. It writes nothing. It refuses to start (clear
+  message, nothing changes) while the open preset has unsaved changes or while another device operation runs, and it
+  stops cleanly on disconnect. Only when connected with Custom firmware with Scenes.
+- **S5** (L5, option 3) Scene counts are remembered on this Mac between sessions: a small file in the app data folder
+  (`~/Library/Application Support/GP200 Replica/`, historical name kept) keyed by slot with a fingerprint of that
+  slot's preset bytes; on reconnect the badges come back for slots whose preset is unchanged and are dropped for slots
+  that changed (detected when the pedal list is read) or after a write the app makes to that slot. Corrupt or missing
+  file = start empty, no error.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -64,3 +76,4 @@ Branch `feat/studio-ai-area`.
   badge column on pedal and Mac rows, `RefreshSceneBadges`, `LocalPreset.Scenes`), `Studio/UI/Library/LibraryLook.cs` (`SceneBadge`),
   `Studio/UI/Icons.cs` (`Scenes` layers icon), `Studio/Infrastructure/Text/MacText.Library.cs` (`escenas` -> `scenes`).
   Not exercised: the real snapshot read on hardware (tests use the `SceneBadgeRead` fake; no MIDI opened).
+- **L5** (user choice to "¿Cómo quieres que la lista sepa qué presets tienen escenas?" with options «Así está bien» / «Botón "Buscar escenas"» / «Recordar entre sesiones»): "2 y 3 quedan bien"
