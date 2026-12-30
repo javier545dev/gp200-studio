@@ -141,6 +141,7 @@ internal sealed class ChainBlock : Button
         Apply(TileMetrics.Default);
         ApplyLook();
         DragDrop.SetAllowDrop(this, true);
+        DragCursor.Apply(this);
         AddHandler(PointerPressedEvent, OnPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(PointerReleasedEvent, OnPointerReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);

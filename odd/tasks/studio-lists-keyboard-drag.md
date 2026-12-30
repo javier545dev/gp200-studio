@@ -22,7 +22,7 @@ Branch `feat/studio-ai-area`.
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S4 | gentle-ai-worker | in progress | |
+| T1 | S1-S4 | gentle-ai-worker | done for the Library, flow, tiles and picker; Areas lists pending (L3) | |
 
 ## Log
 
@@ -33,3 +33,40 @@ Branch `feat/studio-ai-area`.
   Borders without keys. Drag sources: LibraryPanel rows (no cursor), `UI/Flow/SignalFlowView.cs:1186-1199` (Hand),
   `UI/WorkspaceControls.cs:94-276` (Hand); no shared cursor helper. No pedal-row selection event exists in git history
   since the subtree import (0866081), so this is a missing feature of the port, not a regression from today's commits.
+- **L3** (T1 worker, 2026-12-30, uncommitted; `Risk: item 1`): S1-S4 for the surfaces outside `UI/Areas/**`.
+  - **S1** `LibraryPanel` rows: press/move/release instead of an immediate `DoDragDropAsync`; the drag starts after
+    `LibraryPanel.DragThreshold` (4 px, either axis) through the seam `BeginDrag`; a release without that movement is a click
+    (`ChooseRow`): non-empty row -> `PedalSlotSelected(slot)` (only while the pedal is connected; offline the row is only marked,
+    `PickedSlot`); empty slots do nothing. Double click on the name renames from the row's own press (`ClickCount == 2`), not
+    from `DoubleTapped` on the name, because the first click may rebuild the rows. In select mode a click toggles the check box.
+    Window: `EditorWindow.SelectPedalSlotAsync` = `new BankService().SelectAsync(slot)` (the upstream selection primitive used by
+    `EditorWorkspace.SelectDevicePreset`, which backs up unsaved pedal state, sends the selection and reads it back) then
+    `session.AcceptSnapshot` + `ApplyPedalStateAsync` (the path the 1.5 s poll already uses when the pedal changes preset by
+    itself; it keeps a dirty working copy in `departed-working`). No new MIDI path, no interface change (`ILibraryHost`
+    untouched: the panel raises an event). Guards: not connected -> status text, busy -> status text, same slot -> only shows it.
+  - **S2** pedal list `PedalList` is focusable (a row press focuses it); Up/Down/Home/End pick over the visible non-empty rows
+    (bank headers and empty slots skipped), Enter/Space choose the picked row; keys are ignored from a `TextBox`. The picked row is
+    painted in place (no rebuild). Effect picker already had Up/Down/Enter; added PageUp/PageDown and Home/End (Home/End only while
+    the search box is empty, otherwise they stay the caret keys).
+  - **S3** `Studio/UI/Controls/DragCursor.cs`: `DragCursor.Apply/Shared/Kind`. macOS = `StandardCursorType.DragMove`: in
+    `libAvaloniaNative.dylib` 11.3.22 the cursor switch lists `dragCopyCursor`, `openHandCursor`, `dragLinkCursor` in the
+    DragCopy, DragMove, DragLink order of the enum, so DragMove is, by inference from the disassembly (not seen on a screen), the system open (grab) hand; other platforms keep `Hand`
+    (no grab hand in the standard set). Applied to pedal rows (online only: offline they cannot be dragged), `ChainBlock`
+    tiles (`WorkspaceControls.cs`; the bypass area keeps its click hand) and the SEND/RETURN pills (`SignalFlowView.cs`).
+    Only three `DoDragDropAsync` sources exist in `Studio/` (grep), all covered.
+  - **S4** tests: `ListKeyboardTests` (click, below/above threshold, empty slot, offline, double click, Up/Down/Home/End/Enter/Space,
+    focus after click, search box keys, window without pedal), `DragCursorTests` (helper, tiles, pills, rows online/offline,
+    bypass area), `EffectPickerTests.Home_End_and_the_page_keys...`. Strings via `MacText.Library.cs`.
+  - RED (before the implementation, stubs only): `dotnet test Studio.Tests --filter "ListKeyboardTests|DragCursorTests|Home_End_and_the_page"`
+    -> Failed 15, Passed 3, Total 18 (assertion failures: no selection event, no drag/click split, no `PedalList`, cursor not applied).
+  - GREEN: same filter -> Passed 18, Failed 0 (three consecutive runs). `dotnet build Studio` exit 0, 0 warnings. Full
+    `dotnet test Studio.Tests`: 572 passed, 2 failed (`FirmwareWindowTests.The_assistant_uses_the_area_window_chrome` and
+    `Firmware_is_a_versions_card_and_one_list_of_four_steps`, "Sequence contains no matching element": they come from the other
+    worker's uncommitted edit of `Studio/Updates/FirmwareWindow.cs`, not from this task).
+  - Lists inside `UI/Areas/**` (not touched, for the next round; "works" = by control type, not exercised by a test): Settings nav
+    `SettingsNav` ListBox (Up/Down native), IR list ListBox (native), FX Lab `FxLabList` ListBox (native), Profile mode ListBox
+    (native), Effects types ListBox (native), `AreaKit.Tabs` ListBox (native), NAM/SnapTone destination, drum patterns/voice/meter/bars and
+    Settings combos are ComboBoxes (native Up/Down). **Needs work:** the Effects model rows (`Areas/Effects/EffectsAreaWindow.cs:245-254`,
+    Borders with `PointerReleased`/`DoubleTapped`, no focus or keys). Not verified: where the MIDI port list lives (no list control found in Areas).
+  - Not covered by tests (needs hardware): the live branch of `SelectPedalSlotAsync` (needs a real `LiveEditing`, which only
+    `PedalDevice.ConnectAsync` creates).

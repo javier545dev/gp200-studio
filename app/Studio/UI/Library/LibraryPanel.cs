@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -136,6 +137,8 @@ internal sealed class LibraryPanel : DockPanel
     readonly SortedSet<int> selected = [];
     readonly Memory memory;
     int? currentSlot;
+    int? picked;
+    readonly List<PedalSlot> visibleSlots = [];
     bool unsaved;
 
     /// <summary>
@@ -251,7 +254,9 @@ internal sealed class LibraryPanel : DockPanel
         DockPanel.SetDock(top, Dock.Top);
         Children.Add(top);
         Children.Add(body);
-        pedalList = new ScrollViewer { Content = pedalRows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        pedalList = new ScrollViewer { Name = "PedalList", Content = pedalRows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = true };
+        Avalonia.Automation.AutomationProperties.SetName(pedalList, MacText.T("Presets de la GP-200"));
+        pedalList.KeyDown += OnPedalKey;
         localList = new ScrollViewer { Content = localRows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         // L3: open on the source chosen last (the GP-200 by default) and never switch it automatically; the pedal is
         // read here only if it never was (the window rereads it on connect).
@@ -265,11 +270,42 @@ internal sealed class LibraryPanel : DockPanel
     /// <summary>The search box text changed; the panel filters the pedal rows and the list on this Mac itself.</summary>
     internal event Action<string>? SearchChanged;
 
+    /// <summary>
+    /// A non-empty pedal row was chosen (click, Enter/Space, arrows) while the pedal is connected: the window switches the
+    /// pedal to that slot the way the upstream editor does. Offline the row is only marked (<see cref="PickedSlot"/>).
+    /// </summary>
+    internal event Action<int>? PedalSlotSelected;
+
+    /// <summary>The row the user chose in the list (click or keyboard); the window's active preset takes over once it follows.</summary>
+    internal int? PickedSlot => picked;
+
+    /// <summary>The window could not switch to the chosen row: the mark goes back to the active preset.</summary>
+    internal void ClearPicked()
+    {
+        if (picked is null) return;
+        picked = null;
+        PaintHighlight();
+    }
+
+    /// <summary>Starts the drag of a slot (tests replace it: a headless drag has no operating system behind it).</summary>
+    internal Func<PointerEventArgs, int, Task> BeginDrag { get; set; } = static async (e, slot) =>
+    {
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.CreateText($"slot:{slot}"));
+        await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
+    };
+
+    /// <summary>The pointer has to travel this far (px, either axis) before a press on a row becomes a drag.</summary>
+    internal const double DragThreshold = 4;
+
+    /// <summary>Gives the pedal list the keyboard focus (a click on a row does it too).</summary>
+    internal void FocusPedalList() => pedalList.Focus();
+
     /// <summary>The window's active preset when it came from the pedal: that row is highlighted.</summary>
     internal int? CurrentSlot
     {
         get => currentSlot;
-        set { if (currentSlot == value) return; currentSlot = value; RebuildPedalRows(); }
+        set { if (currentSlot == value) return; currentSlot = value; picked = null; RebuildPedalRows(); }
     }
 
     /// <summary>The active preset has unsaved edits: the current row shows an amber dot.</summary>
@@ -626,6 +662,7 @@ internal sealed class LibraryPanel : DockPanel
     void BuildRows()
     {
         pedalRows.Children.Clear();
+        visibleSlots.Clear();
         for (int bank = 0; bank * 4 < PedalSlots.Count; bank++)
         {
             var slots = PedalSlots.Skip(bank * 4).Take(4).ToList();
@@ -635,7 +672,7 @@ internal sealed class LibraryPanel : DockPanel
             bool open = IsOpen(bank, used);
             pedalRows.Children.Add(BankHeader(bank, used, open));
             if (open)
-                foreach (var slot in shown) pedalRows.Children.Add(SlotRow(slot));
+                foreach (var slot in shown) { visibleSlots.Add(slot); pedalRows.Children.Add(SlotRow(slot)); }
         }
     }
 
@@ -687,7 +724,7 @@ internal sealed class LibraryPanel : DockPanel
 
     Control SlotRow(PedalSlot slot)
     {
-        bool current = currentSlot == slot.Slot;
+        bool current = Highlighted == slot.Slot;
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto"), Tag = slot.Slot };
         if (Selecting)
         {
@@ -713,12 +750,11 @@ internal sealed class LibraryPanel : DockPanel
             else if (current) { text.Foreground = UiTheme.Text; text.FontWeight = FontWeight.Bold; }
             else text.Classes.Add("nm");
             name = text;
-            if (!slot.Empty && Online) name.DoubleTapped += (_, e) => { e.Handled = true; BeginRename(slot.Slot); };
         }
         name.Margin = new Thickness(8, 0, 4, 0);
         Grid.SetColumn(name, 2);
         grid.Children.Add(name);
-        if (current && unsaved)
+        if (currentSlot == slot.Slot && unsaved)
         {
             var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
             ToolTip.SetTip(dot, MacText.T("Sin guardar"));
@@ -736,13 +772,42 @@ internal sealed class LibraryPanel : DockPanel
         row.ContextRequested += (_, e) => { e.Handled = true; if (Online) SlotMenu(slot).ShowAt(row, showAtPointer: true); };
         // Drag a slot onto another to swap them (that is how presets are reordered on the pedal).
         DragDrop.SetAllowDrop(row, true);
-        row.PointerPressed += async (_, e) =>
+        if (Online) DragCursor.Apply(row);
+        // A press is a click until the pointer travels DragThreshold: only then the drag starts, so a click is never swallowed.
+        Point? pressedAt = null;
+        bool dragging = false;
+        row.PointerPressed += (_, e) =>
         {
-            if (!Online || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
-            var transfer = new DataTransfer();
-            transfer.Add(DataTransferItem.CreateText($"slot:{slot.Slot}"));
-            await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            pedalList.Focus();
+            pressedAt = null;
+            if (e.ClickCount == 2)
+            {
+                // Double click on the name renames. Decided here (not by DoubleTapped on the name) because the first click may
+                // have rebuilt the rows, and a double tap needs the very control that got the first press.
+                if (Online && !slot.Empty && renaming != slot.Slot && OverName(row, e)) { e.Handled = true; BeginRename(slot.Slot); }
+                return;
+            }
+            if (e.ClickCount == 1) { pressedAt = e.GetPosition(row); dragging = false; }
         };
+        row.PointerMoved += async (_, e) =>
+        {
+            if (pressedAt is not Point origin || dragging || !Online || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            var now = e.GetPosition(row);
+            if (Math.Abs(now.X - origin.X) < DragThreshold && Math.Abs(now.Y - origin.Y) < DragThreshold) return;
+            pressedAt = null;
+            dragging = true;
+            try { await BeginDrag(e, slot.Slot); }
+            catch (Exception error) when (error is not OutOfMemoryException) { host.Announce(MacText.T("No se pudo completar:") + $" {error.Message}"); }
+            finally { dragging = false; }
+        };
+        row.PointerReleased += (_, e) =>
+        {
+            bool click = e.InitialPressMouseButton == MouseButton.Left && pressedAt is not null && !dragging && new Rect(row.Bounds.Size).Contains(e.GetPosition(row));
+            pressedAt = null;
+            if (click) ChooseRow(slot);
+        };
+        row.PointerCaptureLost += (_, _) => pressedAt = null;
         row.AddHandler(DragDrop.DragEnterEvent, (_, _) => row.Classes.Add("drop"));
         row.AddHandler(DragDrop.DragLeaveEvent, (_, _) => row.Classes.Remove("drop"));
         row.AddHandler(DragDrop.DragOverEvent, (_, e) => { e.DragEffects = DragDropEffects.Move; e.Handled = true; });
@@ -757,6 +822,79 @@ internal sealed class LibraryPanel : DockPanel
             }
         });
         return row;
+    }
+
+    /// <summary>Whether the press landed on the preset's name (its cell, not only the glyphs).</summary>
+    static bool OverName(Border row, PointerPressedEventArgs press)
+    {
+        var name = row.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Parent is Grid && Grid.GetColumn(t) == 2);
+        return name is not null && new Rect(name.Bounds.Size).Contains(press.GetPosition(name));
+    }
+
+    // ---------- choosing a row: click, Enter/Space, arrows ----------
+
+    /// <summary>The row painted as the chosen one: what the user just picked, otherwise the window's active preset.</summary>
+    int? Highlighted => picked ?? currentSlot;
+
+    /// <summary>A click or Enter/Space on a row. Empty slots never load; in select mode the row toggles its check box.</summary>
+    void ChooseRow(PedalSlot slot)
+    {
+        if (slot.Empty) return;
+        if (Selecting)
+        {
+            if (RowOf(slot.Slot)?.GetLogicalDescendants().OfType<CheckBox>().FirstOrDefault() is { } check) check.IsChecked = check.IsChecked != true;
+            return;
+        }
+        Pick(slot.Slot, load: true);
+    }
+
+    Border? RowOf(int slot) => pedalRows.Children.OfType<Border>().FirstOrDefault(r => r.Tag is int n && n == slot);
+
+    /// <summary>Marks <paramref name="slot"/> as the chosen row and, when the pedal is connected, asks the window to switch to it.</summary>
+    void Pick(int slot, bool load)
+    {
+        picked = slot;
+        PaintHighlight();
+        RowOf(slot)?.BringIntoView();
+        if (load && Online) PedalSlotSelected?.Invoke(slot);
+    }
+
+    /// <summary>Moves the chosen-row look in place (rebuilding here would replace the row under a double click).</summary>
+    void PaintHighlight()
+    {
+        foreach (var row in pedalRows.Children.OfType<Border>())
+        {
+            if (row.Tag is not int slot) continue;
+            bool on = Highlighted == slot;
+            row.Classes.Set("cur", on);
+            if (row.Child is not Grid grid || grid.Children.OfType<TextBlock>().FirstOrDefault(t => Grid.GetColumn(t) == 2 && t.FontStyle != FontStyle.Italic) is not { } name) continue;
+            name.Classes.Set("nm", !on);
+            if (on) { name.Foreground = UiTheme.Text; name.FontWeight = FontWeight.Bold; }
+            else { name.ClearValue(TextBlock.ForegroundProperty); name.ClearValue(TextBlock.FontWeightProperty); }
+        }
+    }
+
+    /// <summary>Up/Down move the chosen row over the presets that can load (bank headers and empty slots are skipped), Home/End go to the ends.</summary>
+    void OnPedalKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || args.Source is TextBox || (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Alt)) != 0) return;
+        var loadable = visibleSlots.Where(s => !s.Empty).ToList();
+        int? anchor = Highlighted;
+        PedalSlot? target;
+        switch (args.Key)
+        {
+            case Key.Down: target = anchor is { } below ? loadable.FirstOrDefault(s => s.Slot > below) : loadable.FirstOrDefault(); break;
+            case Key.Up: target = anchor is { } above ? loadable.LastOrDefault(s => s.Slot < above) : loadable.LastOrDefault(); break;
+            case Key.Home: target = loadable.FirstOrDefault(); break;
+            case Key.End: target = loadable.LastOrDefault(); break;
+            case Key.Enter or Key.Space:
+                args.Handled = true;
+                if (anchor is { } chosen && loadable.FirstOrDefault(s => s.Slot == chosen) is { } same) ChooseRow(same);
+                return;
+            default: return;
+        }
+        args.Handled = true;
+        if (target is not null) Pick(target.Slot, load: !Selecting);
     }
 
     MenuFlyout BankMenu(int bank) => new()

@@ -1183,9 +1183,9 @@ internal sealed class SignalFlowView : Grid
         var pill = new Border
         {
             Name = "Loop" + label, Width = item.Box.Width, Height = 20, Background = UiTheme.Surface2, BorderBrush = UiTheme.Cable, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10),
-            Cursor = new Cursor(StandardCursorType.Hand),
             Child = new TextBlock { Text = label, FontSize = 9, FontWeight = FontWeight.ExtraBold, LetterSpacing = 0.4, Foreground = UiTheme.Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
+        DragCursor.Apply(pill);
         Canvas.SetLeft(pill, item.Box.X);
         Canvas.SetTop(pill, item.Box.Y + m.Thru - 10);
         Avalonia.Automation.AutomationProperties.SetName(pill, label);

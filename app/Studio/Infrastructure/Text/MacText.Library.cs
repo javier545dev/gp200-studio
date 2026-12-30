@@ -6,6 +6,8 @@ internal static partial class MacText
     static readonly Dictionary<string, string> CatalogLibrary = new()
     {
         ["Ocultar la biblioteca"] = "Hide the library",
+        ["Presets de la GP-200"] = "GP-200 presets",
+        ["Conecta la GP-200 para seleccionar este preset."] = "Connect the GP-200 to select this preset.",
         ["Cambiar el ancho de la lista de presets"] = "Resize the preset list",
         ["Arrastra para cambiar el ancho · doble clic: ancho inicial"] = "Drag to resize · double-click: initial width",
         ["en este Mac"] = "on this Mac",

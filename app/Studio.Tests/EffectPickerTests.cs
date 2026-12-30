@@ -243,4 +243,28 @@ public sealed class EffectPickerTests
             window.Close();
         }
     }
+
+    [AvaloniaFact]
+    public void Home_End_and_the_page_keys_jump_through_the_list_without_stealing_the_search_caret()
+    {
+        var window = Open();
+        var picker = OpenOnTile(window, out var module);
+        var models = CatalogRuntime.Current.ForModule(module);
+
+        Key(picker.Search, Avalonia.Input.Key.End);
+        Assert.Equal(models[^1].Code, picker.Highlighted!.Code);
+        Key(picker.Search, Avalonia.Input.Key.Home);
+        Assert.Equal(models[0].Code, picker.Highlighted!.Code);
+        Key(picker.Search, Avalonia.Input.Key.PageDown);
+        Assert.Equal(models[Math.Min(EffectPicker.PageStep, models.Length - 1)].Code, picker.Highlighted!.Code);
+        Key(picker.Search, Avalonia.Input.Key.PageUp);
+        Assert.Equal(models[0].Code, picker.Highlighted!.Code);
+
+        // With text in the search box Home and End belong to the caret: the highlight stays.
+        picker.Search.Text = models[0].Name[..1];
+        var before = picker.Highlighted!.Code;
+        Key(picker.Search, Avalonia.Input.Key.End);
+        Assert.Equal(before, picker.Highlighted!.Code);
+        window.Close();
+    }
 }

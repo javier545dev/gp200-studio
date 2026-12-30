@@ -719,10 +719,66 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     LibraryPanel? libraryPanel;
 
+    internal const string SelectNeedsPedalText = "Conecta la GP-200 para seleccionar este preset.";
+
+    /// <summary>
+    /// A click (or Enter, or an arrow) on a pedal row of the library: the pedal switches to that slot through the one selection
+    /// primitive the upstream editor uses (<see cref="BankService.SelectAsync"/>: it keeps unsaved pedal state in a backup, sends
+    /// the selection and reads the slot back), then the window follows it exactly as it does when the pedal changes preset by
+    /// itself (<see cref="ApplyPedalStateAsync"/>: an unsaved working copy is kept apart, the new preset opens).
+    /// </summary>
+    async Task SelectPedalSlotAsync(int slot)
+    {
+        if (live is not { } session || liveEntry is not { } entry)
+        {
+            status.Text = MacText.T(SelectNeedsPedalText);
+            libraryPanel?.ClearPicked();
+            return;
+        }
+        if (liveBusy || polling || sceneStatusPolling || liveEdits.Running || liveEdits.Pending is not null || LiveEditRefusal() is not null)
+        {
+            status.Text = MacText.T("Espera a que termine la operación en curso con la GP-200.");
+            libraryPanel?.ClearPicked();
+            return;
+        }
+        if (entry.DeviceSlot == slot)
+        {
+            // Already the pedal's preset: show it if a file of this Mac was open instead.
+            if (current != entry) { current = entry; RenderDocument(); }
+            return;
+        }
+        liveBusy = true;
+        try
+        {
+            var actual = await new BankService().SelectAsync(slot);
+            if (live != session) return;
+            session.AcceptSnapshot(actual);
+            await ApplyPedalStateAsync(entry, actual);
+            devicePollSchedule.Complete(DateTime.UtcNow, true);
+            status.Text = UiText.T("Preset activo · cambios directos, guardar es una acción separada.");
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Like the upstream editor: a selection that was not confirmed is reported, the session stays (the next poll
+            // reports a real disconnection).
+            ConnectionLog.Write("select preset failed", error);
+            status.Text = error.Message;
+            libraryPanel?.ClearPicked();
+        }
+        finally
+        {
+            liveBusy = false;
+            PumpQueuedLive();
+        }
+    }
+
+    internal Task SelectPedalSlotForTestAsync(int slot) => SelectPedalSlotAsync(slot);
+
     Control BuildLibrarySidebar()
     {
         libraryPanel = new LibraryPanel(this);
         libraryPanel.CollapseRequested += () => LibraryToggle.IsChecked = false;
+        libraryPanel.PedalSlotSelected += slot => _ = SelectPedalSlotAsync(slot);
         SyncLibraryMarks();
         libraryPanel.LocalOpened += opened => { if (!rendering && opened is LibraryEntry entry) OpenLocal(entry); };
         libraryPanel.LocalMenu = item => item is LibraryEntry entry ? LocalActions(entry) : [];
