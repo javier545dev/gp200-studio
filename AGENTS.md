@@ -1,0 +1,145 @@
+# AGENTS.md: editor-macos
+
+macOS port (Avalonia 11.3) of Goaltoday's Windows `GP200_Custom_Editor` (forked at 0.8.1), plus an MCP gateway
+for agents. Separate git repo inside `gp-200-presets/` (whole-project rules: `../AGENTS.md`).
+
+- Branch: `feat/macos-port` (from local `develop`). Remote `upstream` = https://github.com/Goaltoday/GP200_Custom_Editor.
+- Upstream macOS request (issue #4) was closed by Goaltoday: "I don't have a Mac to test" (`odd/tasks/macos-port.md` L11).
+
+## Build and test
+
+```sh
+eval "$(mise env -s bash)"        # dotnet 10.0.405 from mise.toml; global.json pins SDK 10.0.100 rollForward latestFeature
+dotnet build Mac                  # app, AssemblyName "GP200 Mac"
+dotnet build Gateway -c Release   # MCP server -> Gateway/bin/Release/net10.0/Gp200.Gateway.dll
+dotnet test Core.Tests
+dotnet test Mac.Tests
+dotnet test Ai.Tests
+dotnet test Gateway.Tests
+```
+
+- Build and test one project at a time; `Editor/` targets `net10.0-windows` (WPF upstream) and is not built on macOS.
+- `dotnet` output on this machine may be **localized (Spanish)**: judge by the exit code and the
+  passed/failed/total counts, not by English keywords.
+- Last recorded totals (`odd/tasks/agent-gateway.md` L4): Mac 481, Core 16, Ai 61, Gateway 74, 0 failures.
+- Tests never open MIDI or show dialogs: fakes everywhere; `Mac.Tests/TestAssembly.cs` redirects the connection log
+  (`ConnectionLog.Path` setter, then `GP200_CONNECTION_LOG`, then default); Gateway tests redirect log and lock to temp.
+- Do not launch the app or the gateway against the real pedal unless the user asked for a hardware session.
+
+## Layout
+
+| Project | csproj | Owner | Notes |
+|---|---|---|---|
+| `Editor/` | `Gp200.Replica.csproj` (net10.0-windows) | **upstream** | WPF app, `Editor/Source/{Transport,Services,Model,...}`, `Editor/Data` |
+| `Core/` | `Gp200.Core.csproj` (net10.0) | **upstream** | links Editor Model/Transport/Services/Infrastructure + Data |
+| `Native/` | CMake | **upstream** | `Converter/`, `IR/`, `vendor/` |
+| `Cli/` | `Gp200.Cli.csproj` -> `gp200-cli` | **upstream** | read-only queries (`ports`, `identity`, `read-active`) |
+| `Mac/` | `Gp200.Mac.csproj` (Avalonia, WinExe) | ours | the macOS app |
+| `Ai/` | `Gp200.Ai.csproj` | ours | C# port of `../tools/suggest.mjs`: `Song/`, `Audio/`, `Providers/` |
+| `Gateway/` | `Gp200.Gateway.csproj` (Exe) | ours | MCP server; references `Mac` (InternalsVisibleTo in `Mac/Properties/AssemblyInfo.cs`) |
+| `*.Tests/` | xunit 2.9 | ours | `Core.Tests`, `Mac.Tests`, `Ai.Tests`, `Gateway.Tests` |
+
+### Upstream rule
+
+`Editor/`, `Core/`, `Native/`, `Cli/` are Goaltoday upstream and stay **untouched** (repeated as a spec in
+`ai-port.md` S4, `usb-fixes.md` S7, `firmware-detection.md`, `agent-gateway.md`). Call them; put new code in `Mac/`,
+`Ai/`, `Gateway/`. Only documented hardware fixes are allowed, each with a `Core.Tests` regression:
+
+| Fix | Commit | File |
+|---|---|---|
+| CoreMIDI packet lists use Apple's `pack(4)` layout (first real reply crashed) | `032aa1a` | `Editor/Source/Transport/CoreMidiBackend.cs` |
+| One shared CoreMIDI client per process (MIDIServer was stopped between queries) | `6260cfc` | same |
+| Hot-plug: client created on a background thread running `CFRunLoopRun`, kept-alive notify callback | `73c2d5e` (merge `655fe14`) | same + `Mac/Infrastructure/ConnectionLog.cs` |
+| Stage EXP and tempo BASE values before STORE in `WritePlain` | `5570107` (merge `6356392`) | `Editor/Source/Services/Mx42PresetTransactions.cs` |
+
+## Where Mac features live
+
+- `Mac/UI/EditorWindow*.cs`, `ModernWorkspace.cs`, `Flow/`, `Library/`, `Scenes/`: main window (artboard
+  `../design/editor-signal-flow/04-signal-flow-pro.html`).
+- `Mac/UI/Areas/<Area>/`: rail areas `Nam`, `Ir`, `SnapTone`, `FxLab`, `Footswitch`, `Drum`, `Settings`, `Profile`,
+  `Effects`, each `EditorWindow.<Area>.cs` + `<Area>AreaWindow.cs`; shared kit `Areas/AreaKit.cs`.
+- `Mac/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
+  `PedalLock` (shared with the gateway).
+- `Mac/UI/Eq/` (EQ curve, points, level fader), `Mac/UI/Picker/EffectPicker.cs`.
+- `Mac/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
+  `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
+- `Mac/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
+- UI text: `MacText.T("<Spanish>")`, Spanish -> English pair in the area catalog (layered over upstream `UiText.T`).
+  Every visible string goes through it.
+
+## Hardware learnings
+
+- **CoreMIDI**: the three upstream fixes above; without them replies crash, sessions drop, or a pedal plugged in
+  after launch is invisible.
+- **Custom detection = MXE1 HELLO 0/0** (500 ms, one retry): valid -> Custom (MX42 layout, flags); timeout ->
+  "Custom no detectado", native features only. Also 7/7 (8 scenes) and 6/9 (FX Lab). Upstream discards the Probe
+  result, so the Mac layer (`FirmwareDetection`) decides; a NotDetected profile is never persisted (`343f755`).
+- **Identity `0x2001` is four opaque bytes**: `01 00 02 00` on stock 1.7.4 and 1.8.2. Not a version; log it as a
+  fingerprint only.
+- **EXP at STORE** (`odd/tasks/exp-store-investigation.md`): native STORE saves LIVE; selecting the slot applies the
+  physical EXP position to the assigned param (EXP1 -> VOL Volume in most presets), so readback mismatched. Fixed by
+  staging EXP/tempo BASE values before STORE (`5570107`).
+- **CHAIN words normalization**: on Custom, STORE upgrades legacy Stock CHAIN metadata to MX42 VOL words 13/14.
+  Gateway readback accepts it only when the expected preset has no saved CHAIN config (`90e5aaa`, merge `e05c330`,
+  fixtures in `Gateway.Tests/Fixtures/`).
+- **Scene bank is cleared by a plain preset write** (upstream `WritePlain`). The gateway (branch `w-gwedit`) saves
+  and restores the bank around plain writes when the blocks are unchanged.
+- **IR sum reads 0** in the IR inventory on the user's pedal (backups from stock 1.7.4 onward): not a content check.
+- IR/SnapTone audio cannot be read back from the pedal; the full backup stores only the slot inventory.
+- 1.7.4 -> 1.8.2 backups: 256 presets decode identical; diffs only in padding and volatile global records.
+- Log: `~/Library/Logs/GP200 Editor/conexion.log` (gateway lines start with `gateway`).
+
+## MCP gateway (`Gateway/`, spec `odd/tasks/agent-gateway.md`)
+
+- Hand-written MCP JSON-RPC over stdio; reuses `PedalDevice`, `BankPedal` -> upstream `BankService`,
+  `FullBackup.WriteAllAsync`. No own MIDI. Docs: `Gateway/README.md`.
+- Registered in `~/.pi/agent/mcp.json` as `gp200`: command `~/.local/share/mise/dotnet-root/dotnet`, arg
+  `<repo>/Gateway/bin/Release/net10.0/Gp200.Gateway.dll`. Rebuild Release and restart Pi after gateway changes.
+  Client tool timeout must exceed 120 s (approval wait).
+
+| Tool | Pedal | Branch |
+|---|---|---|
+| `pedal_status`, `list_slots`, `read_slot(slot, folder?)`, `inventory`, `backup_full` | read | `feat/macos-port` |
+| `write_preset(slot, prstPath)`, `undo_last_write` | write after approval | `feat/macos-port` |
+| `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | `w-gwedit` (S8-S10) |
+| `read_scenes(slot)` | read | `w-gwedit` (S10) |
+| `live_set(changes)`, `live_revert` | live only, not saved | `w-gwedit` (S11) |
+
+- `w-gwedit` (`3fea705`, docs `b6eaffd`, worktree `.worktrees/w-gwedit`) is **not merged** into `feat/macos-port`
+  yet; its `Gateway/README.md` documents the extra tools.
+- Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
+  firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 120 s timeout = no write); pedal released
+  while the user decides, slot re-read after approval (`posicion-cambiada`); journal in
+  `~/Documents/GP200 Respaldos/agente/diario/<seq>-<time>-<write|undo>-<pos>/`; record-by-record readback; undo
+  re-validated like a write; refusals change nothing.
+- Pedal lock: `flock` on `~/Library/Application Support/GP200 Replica/pedal.lock` (+ `.owner`), held per tool call;
+  app shows "Pedal en uso por un agente"; both refuse if the lock is unavailable.
+- Not exposed: raw MIDI/SysEx, firmware flashing, FX Lab, rename/move/clear, bank operations.
+
+## ODD workflow here
+
+- Feature documents in `odd/tasks/<feature>.md`: header, `## Specs` (S#, verbatim user quotes), `## Tasks`
+  (ID, specs, route, `Risk: item N`), `## Log` (L1 = request; evidence, commits, reviews). Investigations and
+  verifier reports get their own files (`*-investigation.md`, `*-verify.md`, `*-reverify.md`, `usb-audit.md`).
+- Test-first: RED test per spec, then GREEN; UI behavior tested headless in `Mac.Tests`.
+- Work-unit commits (Conventional Commits) on worker branches, merged into `feat/macos-port` with `merge: ...`
+  commits; ODD doc updates as `docs(odd): ...`.
+- Parallel writers run as detached Pi workers in worktrees under `.worktrees/<name>` (e.g. `w-gateway`,
+  `w-gwedit`, `w-nav`, `w-eq`, `w-fx`) with disjoint edit surfaces.
+- Risky writes (pedal writes, lock/concurrency) get an independent verifier; defects are fixed and re-verified
+  (`agent-gateway-verify.md` D1-D10, `agent-gateway-reverify.md` N1-N11).
+- Hardware checks happen only in user-run sessions; record results in the Log with backup folder names.
+
+## Open items
+
+- **Native review blocked by reviewer model config**: review `review-8885cca2bb71ae34` (`.worktrees/t6`) is stuck;
+  the reliability lens reviewer is pinned to unsupported `openai-codex/gpt-5.6-sol`. Needs the user (change the
+  profile or abandon) (`visual-close.md`). Worker model lives in `~/.pi/agent/subagents.json`.
+- **Gateway T3, S12-S15** after `w-gwedit` merges: drums (`read_drums`, ...), library actions (`rename_preset`,
+  `swap_presets`/`move_preset`), resources (`upload_ir`, `upload_snaptone`), footswitch and device settings.
+- Merge `w-gwedit` (S8-S11) into `feat/macos-port`, then rebuild and re-register the gateway.
+- Song-integration tasks blocked on hardware (`../odd/tasks/song-integration.md` T3-T6, T8-T11, T17).
+- Cross-platform build (Windows, macOS, Linux) requested by the user: no feature document yet.
+- `.app` bundle packaging: not done; the app is run from `dotnet` builds.
+- License check before sharing the port with Goaltoday (upstream is GPL-3.0; see `LICENSE`,
+  `THIRD_PARTY_NOTICES.md`).
