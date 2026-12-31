@@ -52,7 +52,7 @@ internal sealed partial class GatewayTools
             Schema(("slot", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 10 }, "Ranura SnapTone 1-10 (1-5 AMP, 6-10 DST).", true), ("cloPath", "string", "Archivo .clo.", true),
                 ("name", "string", "Nombre en la pedalera (1-16 ASCII).", true))),
         new("read_footswitch", "Lee la asignación de footswitch: plantilla activa (Preset, Stomp, User), modo (Wait/Initial) y las acciones TAP/HOLD de cada plantilla. Con el firmware Custom 0.8.5 incluye en «colors» el color ON y OFF de FS1-FS8 (comunes a todos los modos) y la paleta; en 0.8.4 «colors.supported» es false. Solo lectura.", Schema()),
-        new("set_footswitch", "Cambia asignaciones de footswitch (TAP/HOLD de una plantilla), la plantilla activa, el modo o, con el firmware Custom 0.8.5, los colores ON/OFF de un footswitch ({footswitch, onColor, offColor}; en 0.8.4 se rechaza sin enviar nada). Escritura protegida: copia de los ajustes en el diario, aprobación con cada cambio, verificación leída; undo_last_write vuelve a los valores previos.",
+        new("set_footswitch", "Cambia asignaciones de footswitch (TAP/HOLD de una plantilla), la plantilla activa, el modo o, con el firmware Custom 0.8.5, los colores ON/OFF de un footswitch ({footswitch, onColor, offColor}; en 0.8.4 se rechaza sin enviar nada; los colores van en una llamada aparte de las asignaciones, plantilla o modo). Escritura protegida: copia de los ajustes en el diario, aprobación con cada cambio, verificación leída; undo_last_write vuelve a los valores previos.",
             Schema(("changes", new JsonObject
             {
                 ["type"] = "array", ["minItems"] = 1,

@@ -58,10 +58,43 @@ public class FootswitchColorsToolsTests : IDisposable
 
         var colors = json["colors"]!;
         Assert.False(colors["supported"]!.GetValue<bool>());
+        Assert.False(colors["available"]!.GetValue<bool>());
         Assert.Contains("0.8.5", colors["reason"]!.GetValue<string>());
+        Assert.DoesNotContain("No se pudieron leer", colors["reason"]!.GetValue<string>()); // a firmware without colors is an answer, not an error
         Assert.Null(colors["footswitches"]);
         Assert.Equal(3, json["templates"]!.AsArray().Count);
         Assert.Equal("Wait", json["mode"]!.GetValue<string>());
+        Assert.Equal(1, Pedal.LedReads); // one asking, no retry
+    }
+
+    // R3-001/R4-004: the color query is an extra round trip; whatever it does, the assignments are returned as before.
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(TimeoutException))]
+    [InlineData(typeof(InvalidDataException))]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(OperationCanceledException))]
+    [InlineData(typeof(NotSupportedException))]
+    public async Task ReadFootswitchKeepsTheAssignmentsWhenTheColorQueryFails(Type failure)
+    {
+        Firmware085(0x12);
+        Pedal.FailLedRead = (Exception)Activator.CreateInstance(failure, "la lectura de colores murió")!;
+        var result = await h.Call("read_footswitch");
+
+        var json = Json(result);
+        Assert.Equal("Preset", json["activeTemplate"]!.GetValue<string>());
+        Assert.Equal("Wait", json["mode"]!.GetValue<string>());
+        var templates = json["templates"]!.AsArray();
+        Assert.Equal(3, templates.Count);
+        Assert.All(templates, t => Assert.Equal(20, t!["assignments"]!.AsArray().Count));
+        Assert.Equal("CTRL 1", templates[0]!["assignments"]![0]!["action"]!.GetValue<string>());
+        var colors = json["colors"]!;
+        Assert.Null(colors["supported"]); // unknown, not "no"
+        Assert.False(colors["available"]!.GetValue<bool>());
+        Assert.Contains("No se pudieron leer los colores", colors["reason"]!.GetValue<string>());
+        Assert.Contains("la lectura de colores murió", colors["reason"]!.GetValue<string>());
+        Assert.Null(colors["footswitches"]);
+        Assert.Equal(1, Pedal.LedReads);
     }
 
     [Fact]
@@ -261,6 +294,54 @@ public class FootswitchColorsToolsTests : IDisposable
         Assert.Equal(0x12, Pedal.Leds![0]);
     }
 
+    // R4-001 tail: nothing moved after the agent's write, so the undo dialog carries no "something changed" warning.
+    [Theory]
+    [InlineData(0x12, "White", null)]
+    [InlineData(0x12, null, "Magenta")]
+    [InlineData(0x00, "Red", "Blue")]
+    public async Task UndoOfAColorOnlyEntryDoesNotWarnWhenNothingChangedAfterTheWrite(int start, string? on, string? off)
+    {
+        Firmware085((byte)start, 0x34);
+        var item = new Dictionary<string, object> { ["footswitch"] = 1 };
+        if (on is not null) item["onColor"] = on;
+        if (off is not null) item["offColor"] = off;
+        Json(await h.Call("set_footswitch", new { changes = new object[] { item } }));
+        Json(await h.Call("undo_last_write"));
+
+        string undoDialog = h.Approver.Requests[1].Message;
+        Assert.DoesNotContain("Atención", undoDialog);
+        Assert.DoesNotContain("cambió después", undoDialog);
+        Assert.Contains("deshacer", undoDialog);
+        Assert.Equal(new byte[] { (byte)start, 0x34, 0, 0, 0, 0, 0, 0 }, Pedal.Leds);
+    }
+
+    // The pedal's automatic OFF color can be replaced but never chosen again (upstream Model/FootswitchColors.cs:27-28), so that write cannot be undone:
+    // say so in the dialog and in undo_last_write instead of promising a restore that upstream's own range check would refuse.
+    [Fact]
+    public async Task ReplacingAnAutoOffColorIsDeclaredNotUndoableBeforeAskingAndUndoExplainsWhy()
+    {
+        Firmware085(0x92);
+        var json = Json(await h.Call("set_footswitch", new { changes = new object[] { new { footswitch = 1, offColor = "Red" } } }));
+        Assert.Equal(0x22, Pedal.Leds![0]);
+        Assert.Contains("no se puede deshacer", json.ToJsonString());
+        Assert.DoesNotContain("undo_last_write lo deshace", json.ToJsonString());
+
+        var undo = await h.Call("undo_last_write");
+        Assert.True(undo.IsError);
+        Assert.Contains("Auto", undo.Text);
+        Assert.Equal(0x22, Pedal.Leds![0]);
+        Assert.Single(h.Approver.Requests);
+    }
+
+    [Fact]
+    public async Task ChangingAnAutoOnTheOnNibbleOrAnOffThatWasNotAutoStaysUndoable()
+    {
+        Firmware085(0x92);
+        Json(await h.Call("set_footswitch", new { changes = new object[] { new { footswitch = 1, onColor = "Blue" } } })); // OFF stays Auto, untouched
+        Json(await h.Call("undo_last_write"));
+        Assert.Equal(0x92, Pedal.Leds![0]);
+    }
+
     [Fact]
     public async Task UndoOfColorsOn084FirmwareRefusesAndSendsNothing()
     {
@@ -276,28 +357,49 @@ public class FootswitchColorsToolsTests : IDisposable
 
     // ---------- assignments and colors in one call, and the old behavior intact ----------
 
-    [Fact]
-    public async Task AssignmentsAndColorsInOneCallAreOneApprovalAndOneUndo()
+    // R1-001/R4-001: assignments and colors are two writes (settings records, then the color service); one call mixing them could stop half way,
+    // so it is refused whole, before the pedal is touched, journaled or asked.
+    const string Separate = "Cambia asignaciones y colores en llamadas separadas";
+
+    [Theory]
+    [InlineData("assignment")]
+    [InlineData("activeTemplate")]
+    [InlineData("mode")]
+    public async Task ACallMixingColorsWithOtherSettingsIsRefusedBeforeAnythingHappens(string other)
     {
         Firmware085(0x12);
-        Json(await h.Call("set_footswitch", new
+        object edit = other switch
         {
-            changes = new object[]
-            {
-                new { template = "User", footswitch = "FS1", press = "TAP", action = "Tuner" },
-                new { footswitch = 1, onColor = "Green" },
-            },
-        }));
+            "assignment" => new { template = "User", footswitch = "FS1", press = "TAP", action = "Tuner" },
+            "activeTemplate" => new { activeTemplate = "User" },
+            _ => new { mode = "Initial" },
+        };
+        await AssertRefusedWithNothingSent(new object[] { edit, new { footswitch = 1, onColor = "Green" } }, Separate);
+        await AssertRefusedWithNothingSent(new object[] { new { footswitch = 1, onColor = "Green" }, edit }, Separate); // either order
+        Assert.Equal(0, Pedal.LedReads); // refused on the arguments alone
+    }
 
+    [Fact]
+    public async Task AMixedCallIsRefusedOn084TooWithTheSameAdvice()
+    {
+        await AssertRefusedWithNothingSent(new object[] { new { template = "User", footswitch = "FS1", action = "Tuner" }, new { footswitch = 1, onColor = "Green" } }, Separate);
+    }
+
+    [Fact]
+    public async Task AssignmentsAndColorsInSeparateCallsWorkAndEachUndoesOnItsOwn()
+    {
+        Firmware085(0x12);
+        Json(await h.Call("set_footswitch", new { changes = new object[] { new { template = "User", footswitch = "FS1", press = "TAP", action = "Tuner" } } }));
+        Json(await h.Call("set_footswitch", new { changes = new object[] { new { footswitch = 1, onColor = "Green" } } }));
         Assert.Equal(7, new DeviceSettings(Pedal.Records).Footswitch(2, 0));
         Assert.Equal(0x13, Pedal.Leds![0]);
-        string message = Assert.Single(h.Approver.Requests).Message;
-        Assert.Contains("User FS1 TAP: CTRL 1 -> Tuner", message);
-        Assert.Contains("Color FS1 ON: Red -> Green", message);
 
+        Json(await h.Call("undo_last_write")); // newest first: the color
+        Assert.Equal(0x12, Pedal.Leds![0]);
+        Assert.Equal(7, new DeviceSettings(Pedal.Records).Footswitch(2, 0));
         Json(await h.Call("undo_last_write"));
         Assert.Equal(1, new DeviceSettings(Pedal.Records).Footswitch(2, 0));
-        Assert.Equal(0x12, Pedal.Leds![0]);
+        Assert.DoesNotContain("Atención", string.Join("\n", h.Approver.Requests.Select(r => r.Message)));
     }
 
     [Fact]
@@ -315,6 +417,7 @@ public class FootswitchColorsToolsTests : IDisposable
     {
         var set = GatewayTools.Definitions.Single(t => t.Name == "set_footswitch");
         Assert.Contains("0.8.5", set.Description);
+        Assert.Contains("aparte", set.Description); // colors and assignments never share a call
         var properties = set.InputSchema["properties"]!["changes"]!["items"]!["properties"]!.AsObject();
         Assert.Contains("Default, Off, Red, Green, Yellow, Blue, Magenta, Cyan, White", properties["onColor"]!["description"]!.GetValue<string>());
         Assert.Contains("Auto", properties["offColor"]!["description"]!.GetValue<string>());

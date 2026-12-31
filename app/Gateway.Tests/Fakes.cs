@@ -612,6 +612,8 @@ sealed class FakeSettings : IPedalSettings
     /// <summary>The pedal answers the write but keeps the old colors (upstream's readback throws).</summary>
     public bool IgnoreLeds { get; set; }
     public Exception? FailLeds { get; set; }
+    /// <summary>Thrown by the color read itself (the extra round trip of read_footswitch): the assignments must survive it.</summary>
+    public Exception? FailLedRead { get; set; }
     public Action? OnApplyLeds { get; set; }
     /// <summary>Thrown by every read of the state records (roadmap-songs-live S8a: the drum state cannot be read).</summary>
     public Exception? FailRead { get; set; }
@@ -636,6 +638,7 @@ sealed class FakeSettings : IPedalSettings
     public Task<PedalFootswitchColors?> ReadColorsAsync()
     {
         LedReads++;
+        if (FailLedRead is { } error) throw error;
         return Task.FromResult(Leds is null ? null : new PedalFootswitchColors((byte[])Leds.Clone(), LedStatus));
     }
 

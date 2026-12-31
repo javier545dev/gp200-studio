@@ -98,17 +98,20 @@ internal sealed partial class GatewayTools
 
     /// <summary>
     /// The colors section of read_footswitch (odd/tasks/firmware-0.8.5.md T3). Upstream decides who has them: a firmware without colors answers null
-    /// (Custom 0.8.4, Stock); a pedal with LED Colors open answers a not-ready status; a read that fails is reported, not guessed.
+    /// (Custom 0.8.4, Stock); a pedal with LED Colors open answers a not-ready status; a read that fails is reported, not guessed. The query is an extra
+    /// round trip next to the assignments read, so it is isolated: whatever it throws (I/O, timeout, malformed or unexpected reply) becomes
+    /// <c>supported: null, available: false</c> and never fails or degrades the assignments (R3-001, R4-004).
     /// </summary>
     static async Task<object> ReadColorsReportAsync(IPedalSession session)
     {
         PedalFootswitchColors? colors;
         try { colors = await session.Settings.ReadColorsAsync(); }
-        catch (Exception bad) when (bad is IOException or TimeoutException or InvalidDataException)
+        catch (Exception bad) when (bad is not OutOfMemoryException)
         {
+            ConnectionLog.Write("gateway read_footswitch: the color query failed, assignments returned without colors", bad);
             return new { supported = (bool?)null, available = false, reason = "No se pudieron leer los colores de footswitch: " + bad.Message };
         }
-        if (colors is null) return new { supported = false, reason = NoColorsFirmware };
+        if (colors is null) return new { supported = false, available = false, reason = NoColorsFirmware };
         if (!colors.Ready) return new { supported = true, available = false, reason = ColorsBusy };
         return new
         {
@@ -270,6 +273,11 @@ internal sealed partial class GatewayTools
             }
             else throw new GatewayRefusal(Shape + NothingSent);
         }
+        // Assignments go through the settings records and colors through the color service: two writes. One call mixing them could stop after the first
+        // and leave half of what the person approved, so it is refused whole, before the pedal is touched, journaled or asked (R1-001, R4-001).
+        if (requests.Count > 0 && colorRequests.Count > 0)
+            throw new GatewayRefusal("Cambia asignaciones y colores en llamadas separadas: una sola llamada no puede mezclar asignaciones, plantilla o modo con colores " +
+                "ON/OFF (son dos escrituras distintas y una podría quedarse a medias). Envía primero una llamada y después la otra." + NothingSent);
         return await Locked(() => SettingsActionAsync("set_footswitch", WriteJournal.Write, null, "set_footswitch",
             s => [.. requests.Select(r => r(s.Settings)), .. colorRequests.Select(r => r(s.Leds!))],
             "Footswitch del agente", colorRequests.Count == 0 ? "Un agente quiere cambiar la asignación de footswitch." : "Un agente quiere cambiar la asignación o los colores de footswitch.",
@@ -326,8 +334,11 @@ internal sealed partial class GatewayTools
                     ? "Atención: algún ajuste cambió después de la escritura del agente; se perderá el valor actual (queda copiado en el diario)." : null;
                 var files = new Dictionary<string, byte[]> { [SettingsBefore] = RecordsJson(records), [SettingsEdits] = JsonBytes(edits) };
                 if (state.Leds is { } colorsBefore) files[LedsBefore] = LedsJson(colorsBefore);
+                // Upstream refuses Auto OFF anywhere it is not already (Model/FootswitchColors.cs:27-28), so replacing Auto cannot be restored by undo.
+                string? noUndo = written is null && edits.Any(e => IsLed(e) && (int)e.Old == FootswitchColorCatalog.Auto)
+                    ? "no se puede deshacer: el color OFF Auto lo decide la pedalera y la pedalera no deja volver a elegirlo (anota el cambio si quieres recuperarlo en la pedalera)" : null;
                 return new ActionPlan(SettingsTarget, 0, "ajustes", "", "", [.. edits.Select(e => e.Line)], files,
-                    folder => Ask(title, what, folder), Warning: warning);
+                    folder => Ask(title, what, folder), NoUndo: noUndo, Warning: warning);
             },
             async session =>
             {
