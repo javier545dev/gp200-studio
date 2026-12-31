@@ -1,6 +1,6 @@
 # GP-200 firmware comparison
 
-Snapshot from 2026-12-26. Every option below is unofficial and not endorsed by Valeton.
+Snapshot from 2026-12-26, updated 2026-12-31 (see "Update 2026-12-31" below). Every option below is unofficial and not endorsed by Valeton.
 Before flashing any of them: back up all presets, keep the stock BIN to roll back, and
 build the file yourself from Valeton's own download.
 
@@ -20,6 +20,74 @@ it is updated weekly, and it has its own editor. Pick something else only if:
 
 Each mod patches a **stock** BIN, and none of them documents being stackable with another,
 so you pick one; Goaltoday already borrows ideas from the others (fast switching, DSP meter).
+
+## Update 2026-12-31: Custom 0.8.5 and AnalogRefactored
+
+Two releases change the picture since the snapshot above. Facts are quoted from each project's own README;
+[INFERENCIA] marks our reading.
+
+### Goaltoday Custom 0.8.5: the strongest improvement on the path we already use
+
+"Custom 0.8.5 is the latest stable release of this unofficial firmware. Some configurations remain untested."
+Same base and model rules as 0.8.4 (stock **1.8.0 or 1.8.2**, a TNT Patcher 1.0 BIN, or an existing Custom BIN;
+GP-200/R/X only, not LT or JR). New in 0.8.5, quoted:
+
+- **Scene names on the pedal:** "Play View and Scene names. See all eight footswitch assignments and the active
+  Scene at a glance. Choose from 31 names or use the Scene letter."
+- **Edit and save Scenes directly on the pedal.**
+- **Screen styles:** "Choose Classic or Modern in the installer. Both styles have the same features." GLOBAL →
+  Display switches between Footswitch, Patch, Signal Chain and Play View views.
+- **Footswitch view:** "shows preset and Scene names, CTRL assignments and tap tempo." Footswitch ON/OFF colors per
+  switch; CTRL LEDs follow Scene changes.
+- **Update over USB from the installer** (Chrome/Edge), and "on compatible firmware, you can keep your installed NAM
+  models and FX Lab effects." A BIN download for the Valeton updater is still offered.
+- **FX Lab Open SDK 1.2**: 13 example projects, seven ready-to-load effects, and a peak DSP estimate per package.
+
+Kept from 0.8.4: 8 Scenes + BASE, 32 NAM A2 Lite slots, universal blocks, Dual Chain, trails, faster preset changes,
+DSP load percentage. Warnings: "Use at your own risk", back up presets and drum patterns, keep the original `.nam`
+and `.fxlab` files and the stock firmware; "Opening a stock BIN in the Custom installer generates Custom firmware."
+
+[INFERENCIA] Scene names stored on the pedal answer the "scene names" question from 2026-12-30 (the 0.8.4 scene
+bank has no name field, see `app/Editor/Source/Model/Mx42Capabilities.cs`). Before upgrading, GP200 Studio and the MCP
+gateway must be checked against 0.8.5: capability detection, the scene-bank layout (names may extend it), the
+footswitch layout and the USB updater flow. Do not upgrade the pedal used for real-pedal tests until then.
+
+### AnalogRefactored 1.1.3: a full replacement firmware, not a mod
+
+<https://github.com/macdonald-davidg/AnalogRefactored> (release
+[v1.1.3](https://github.com/macdonald-davidg/AnalogRefactored/releases/tag/v1.1.3)), by David G MacDonald, GPL-3.0 for
+the program and CC BY-SA 4.0 for documents and own voices. "It replaces the whole program inside the pedal… none of the
+original firmware is in it." Beta: "It has run on one pedal so far, the author's."
+
+- **What it adds:** a redesigned pedal screen ("values as words, processor load before you load an effect, stage view,
+  input and output meters, seven color schemes"), circuit-level analog models whose inner parts (capacitors, diodes,
+  supply voltage) are knobs, free block order ("every block can stand anywhere"), a looper with up to 180 s, 7 undo
+  steps, half speed and reverse, a strobe tuner with 12 tunings, a browser editor (Chrome/Edge), an optional own boot
+  loader with USB rescue, and the Blank Board VST3/CLAP plugin (Windows).
+- **What you give up:** 4 Scenes per patch (vs 8), 10 NAM slots (vs 32); existing patches "play without those blocks";
+  "The maker's editor does not work with it" [INFERENCIA: nor GP200 Studio or our MCP gateway, which speak the same
+  protocol].
+- **Untested:** other units and hardware revisions, the aux input, a second expression pedal, MIDI jacks with real
+  devices, Mac and Linux. Replacing the boot loader is "the riskiest step there is". The base stock version is not
+  stated; going back to V1.8.2 was tested.
+- SHA-256 from the release page: `AnalogRefactored_1.1.3.bin` `2ac0b840baf77dd7e539a666f9ff84f0cc1049aadd07c08ea1adcf8094dec090`,
+  `AnalogRefactored-1.1.3.zip` `3bf287fa84c2d8553c771a2317994fd3705b8bc88e8fabd41bb2d5dc94ae4de5`.
+
+### Updated verdict
+
+| You want | Pick |
+|---|---|
+| The most features on Valeton's own engine (8 scenes, 32 NAM, scene names on the pedal) | **Goaltoday Custom 0.8.5** (after GP200 Studio is checked against it) |
+| A different engine: circuit-level drives, free block order, a big looper, a new screen | **AnalogRefactored** (beta, one pedal tested; give up 8 scenes, 32 NAM and Valeton editors) |
+| The rows of the original table above | unchanged |
+
+[INFERENCIA] Editing the Valeton or Custom firmware ourselves is not realistic: it is a closed binary, Goaltoday ships
+only a patcher ("Valeton's firmware is not licensed for redistribution"), and new features need reverse engineering of
+the DSP and UI code. AnalogRefactored, being GPL with full source (Linux, Python 3.10, Arm GNU toolchain 14.2), can be
+forked, but testing needs a second pedal and agents never flash firmware in this repo (`AGENTS.md`).
+
+Naming note: a separate browser editor also called **gp200-studio** (by kabir0st, v1.1.0) is listed on
+[reverbose](https://reverbose.com/h/valeton/gp-200); it is unrelated to this repo's GP200 Studio.
 
 ## Feature matrix
 
@@ -68,3 +136,8 @@ pay-what-you-want via Mercado Pago, Discord support), so treat the GP-200 claims
 - Tap tempo global: <https://github.com/dkzT/gp200-tap-tempo-global>
 - English patch: <https://github.com/lshug/valeton-gp200-english-patch>
 - Community catalog: <https://github.com/philmillman/altstrument> (`src/content/firmwares/valeton-gp-200`)
+- Custom 0.8.5 README (read 2026-12-31): <https://github.com/Goaltoday/GP-200-FIRMWARE-MODS>; catalog entry
+  <https://altstrument.org/firmware/valeton-gp-200/gp-200-firmware-mods>
+- AnalogRefactored README, user manual and v1.1.3 release (read 2026-12-31):
+  <https://github.com/macdonald-davidg/AnalogRefactored>
+- Project index: <https://reverbose.com/h/valeton/gp-200>
