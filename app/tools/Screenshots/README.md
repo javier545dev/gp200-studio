@@ -4,7 +4,8 @@ Renders GP200 Studio offscreen and writes one PNG per rail area and per Settings
 (`odd/tasks/docs-screenshots-mcp.md` S1).
 
 ```sh
-cd app && dotnet run --project tools/Screenshots -- ../docs/screenshots
+cd app && dotnet run --project tools/Screenshots -- ../docs/screenshots            # Spanish UI (default)
+cd app && dotnet run --project tools/Screenshots -- /tmp/shots-en --lang en      # English UI
 ```
 
 Optional: `--preset <file.prst>` (default `presets/the-1975/01-Chocolate.prst`, found by walking up from the working
