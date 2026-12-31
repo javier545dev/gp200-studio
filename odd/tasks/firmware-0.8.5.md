@@ -25,7 +25,7 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S2 | parent: subtree update of app/ to upstream 726e1f5, resolve conflicts, all suites green | done | d82d96c |
-| T2 | S3 S5 | worker | done (uncommitted, parent reviews and commits) | |
+| T2 | S3 S5 | worker | done | 5ce1c03 f80f4ea 972d1d3 |
 | T3 | S4 | worker | pending | |
 | T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | blocked | |
 
@@ -62,3 +62,9 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   - Evidence (from `app/`, exit 0 each): `dotnet test Studio.Tests` 1141/1141 (was 1085, +56), `dotnet test Gateway.Tests` 524/524 (was 492, +32), `dotnet test Core.Tests` 26/26,
     `dotnet build Studio` 0 warnings 0 errors, `dotnet build Gateway -c Release` 0 warnings 0 errors. Not run on a real pedal (T4).
 
+- **L5** (parent, T2 commits): split for native review into 5ce1c03 (detection + scene banks keep NameIds, approved
+  review-9104d576a504e39d), f80f4ea (Studio display/rename, approved review-bff215b71dfdc999) and 972d1d3 (gateway,
+  same patch approved as review-10f95526700b3572). Final tree identical to the gated one (npm 309, Core 26, Ai 156,
+  Gateway 524, Studio 1141, builds 0 errors). Advisory follow-ups: an unknown stored name id reads as "no name" in
+  read_scenes; detection and rename read the 0.8.5 capability from different places (no test ties them); rename paths
+  in the window and RefreshSceneNamesAsync caching are lightly tested.
