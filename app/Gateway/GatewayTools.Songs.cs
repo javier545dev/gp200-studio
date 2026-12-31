@@ -28,24 +28,33 @@ internal sealed partial class GatewayTools
             "preset, escenas y valores; si la posición no está vacía, siempre se muestra el nombre del preset que se sobrescribe y se pide el diálogo. Relee el preset y el banco para verificar; " +
             "el diario guarda el preset y el banco previos y undo_last_write restaura ambos. Se niega, sin enviar nada, si la canción no existe o es ambigua, si la especificación no es válida " +
             "(con el texto exacto del error de build), si la canción no define escenas, si las escenas no caben (380 bytes), si la pedalera no guarda alguno de los parámetros que cambian las escenas " +
-            "o si el firmware no ofrece escenas (entonces ofrece cargar solo el preset con scenes: false).",
+            "o si el firmware no ofrece escenas (entonces ofrece cargar solo el preset con scenes: false). " + DrumsToolText,
             Schema(("songsFile", "string", "Ruta del archivo de canciones .json (por ejemplo presets/songs/the-1975.json).", true),
                 ("song", "string", "La canción: su file (\"01-Chocolate\"), el nombre del preset (\"75 Chocolate\") o el título (\"Chocolate\"), como en la especificación.", true),
                 ("slot", "slot", SlotHelp, true),
-                ("scenes", "boolean", "true (por defecto): crea el banco y rellena las escenas A-D. false: escribe solo el preset (sin escenas; necesario si el firmware no ofrece escenas).", false))),
+                ("scenes", "boolean", "true (por defecto): crea el banco y rellena las escenas A-D. false: escribe solo el preset (sin escenas; necesario si el firmware no ofrece escenas).", false),
+                ("drums", "boolean", DrumsArgHelp, false))),
         new("load_setlist", "Carga varias canciones de un archivo de canciones (presets/songs/*.json) en posiciones consecutivas (firstSlot, firstSlot + 1, …), una canción por posición y en el orden de la lista, " +
             "en UNA operación protegida de varias posiciones con UNA sola aprobación: cada canción se escribe como load_song (preset generado por la especificación con las mismas validaciones que tools/build.mjs, banco de escenas y escenas A-D). " +
             "El diálogo lista cada posición, la canción que va a ella y el nombre del preset que se sobrescribe; si alguna posición no está vacía, siempre se muestra ese aviso y se pide el diálogo aunque haya permiso del modo agente (grupo write). " +
             "Antes de enviar nada el diario guarda copia completa de cada posición sobrescrita (preset y banco de escenas); después se relee y verifica cada posición, y undo_last_write restaura todas. " +
             "Se niega, sin enviar nada, si alguna canción no existe, es ambigua o no es válida (con el texto exacto del error de build), si la lista está vacía o repite una canción, si el rango pasa de 64-D, " +
             "si una canción no define escenas, si las escenas no caben (380 bytes) o la pedalera no las guarda, o si el firmware no ofrece escenas (entonces ofrece scenes: false). " +
-            "Si una posición falla a mitad, se detiene, informa qué posiciones se escribieron, el diario queda como verificacion-fallida y undo_last_write restaura todas.",
+            "Si una posición falla a mitad, se detiene, relee esa posición e informa qué posiciones se escribieron, cuáles no y cuáles quedaron en estado desconocido (la relectura no prueba que no cambiara), el diario queda como verificacion-fallida y undo_last_write restaura todas. " +
+            DrumsToolText + " En un setlist solo cuenta la batería de la primera canción de la lista (la de la pedalera es una sola).",
             Schema(("songsFile", "string", "Ruta del archivo de canciones .json (por ejemplo presets/songs/the-1975.json).", true),
                 ("songs", new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = new JsonObject { ["type"] = "string" } },
                     "Las canciones en el orden del setlist: file (\"01-Chocolate\"), nombre del preset o título, como en load_song. No se puede repetir una canción.", true),
                 ("firstSlot", "slot", "Primera posición del setlist: \"01-A\" … \"64-D\", o índice 0-255. Cada canción va a la siguiente posición; la última no puede pasar de 64-D.", true),
-                ("scenes", "boolean", "true (por defecto): crea el banco y rellena las escenas A-D de cada canción. false: escribe solo los presets (necesario si el firmware no ofrece escenas).", false))),
+                ("scenes", "boolean", "true (por defecto): crea el banco y rellena las escenas A-D de cada canción. false: escribe solo los presets (necesario si el firmware no ofrece escenas).", false),
+                ("drums", "boolean", DrumsArgHelp + " Solo se usa la batería de la primera canción.", false))),
     ];
+
+    const string DrumsToolText = "Si la canción define batería (drums: { pattern, bpm } en la especificación: un patrón de fábrica por nombre o número 1-100 y el tempo, por defecto el bpm de la canción), " +
+        "después de verificar el preset deja la pedalera en ese patrón y tempo (los mismos ajustes globales de Batería de la app), con una línea más en el mismo diálogo y diario; " +
+        "undo_last_write restaura el patrón y el tempo de antes. Es un ajuste global, no de la posición: cambiarlo siempre abre el diálogo aunque haya un permiso del modo agente. " +
+        "No toca el tempo del preset ni el Sync de los delays.";
+    const string DrumsArgHelp = "true (por defecto): aplica la batería de la canción si la define. false: no toca la batería de la pedalera.";
 
     /// <summary>The spec's change of one block as the write_scene-style changes: its on/off state, then each parameter.</summary>
     static IEnumerable<ChangeRequest> SongChanges(SongSceneChange change)
@@ -151,6 +160,7 @@ internal sealed partial class GatewayTools
         string path = RequiredString(arguments, "songsFile");
         string key = RequiredString(arguments, "song").Trim();
         bool withScenes = OptionalBoolean(arguments, "scenes") ?? true;
+        bool withDrums = OptionalBoolean(arguments, "drums") ?? true;
 
         var file = ReadSongsFile(path);
         var entry = FindSong(file, key);
@@ -158,6 +168,11 @@ internal sealed partial class GatewayTools
         if (withScenes && build.Scenes.Count == 0)
             throw new GatewayRefusal($"La canción «{entry.File}» no define escenas; para cargar solo el preset llama con scenes: false." + NothingSent);
         var document = PresetValidator.Decode(build.Preset);
+        // S8a: the song's drums, planned with the guarded flow's first session (the state is read there, before anything is sent).
+        DrumsStage? drumsStage = null;
+        Func<IPedalSession, Task<DrumsStage?>>? drums = withDrums && build.Drums is { } wanted
+            ? async session => drumsStage = await PlanDrumsAsync(session, new DrumsState(wanted.Pattern, wanted.Bpm), "Batería")
+            : null;
 
         string position = BankService.Position(slot);
         string? overwritten = null;
@@ -204,9 +219,10 @@ internal sealed partial class GatewayTools
             (session, before, bank) => overwritten is null ? null
                 : $"Atención: se sobrescribe «{overwritten}» en {position}." +
                   (withScenes && oldScenes > 0 ? $" Sus {oldScenes} escenas se reemplazan (copia en {WriteJournal.BeforeScenesFile})." : ""),
-            cancel));
+            cancel, drums: drums));
 
         var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
+        if (drumsStage is not null) node["drums"] = DrumsNode(drumsStage);
         node["song"] = entry.File;
         node["songTitle"] = entry.Title;
         node["scenesFilled"] = new JsonArray([.. filled.Select(id => (JsonNode)id)]);
@@ -223,6 +239,31 @@ internal sealed partial class GatewayTools
     }
 
     // ---------- load_setlist (T2, S2) ----------
+
+    /// <summary>
+    /// A slot whose write threw: reread it (preset, and its Scene bank when the session reads Scenes) and compare with what it held before the run.
+    /// Null when that proves it unchanged; otherwise why its state is unknown: the reread differs, or the reread itself failed.
+    /// </summary>
+    static async Task<string?> UnknownStateAsync(IPedalSession session, int slot, BankState? before)
+    {
+        if (before is null || !before.Presets.TryGetValue(slot, out var preset)) return "no se pudo comparar con el estado anterior";
+        try
+        {
+            byte[] now = await session.Bank.ReadAsync(slot);
+            if (!PresetValidator.SameContent(new PresetDocument(preset), new PresetDocument(now), session.Catalog)) return "la relectura difiere del estado anterior";
+            if (session.Scenes is { } scenes)
+            {
+                var bank = await scenes.ReadAsync(slot);
+                bool had = before.Scenes.TryGetValue(slot, out var old);
+                if (had != bank.View.HasScenes || had && !scenes.Same(old!, bank)) return "la relectura difiere del estado anterior";
+            }
+            return null;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return $"no se pudo releer: {SongText.Clean(error.Message, 120).TrimEnd('.')}";
+        }
+    }
 
     /// <summary>The "songs" list: one non-blank text per song, at least one.</summary>
     static List<string> SetlistKeys(JsonElement arguments)
@@ -247,6 +288,7 @@ internal sealed partial class GatewayTools
         var keys = SetlistKeys(arguments);
         int first = Slot(arguments, "firstSlot");
         bool withScenes = OptionalBoolean(arguments, "scenes") ?? true;
+        bool withDrums = OptionalBoolean(arguments, "drums") ?? true;
         if (first + keys.Count > 256)
             throw new GatewayRefusal($"No caben {keys.Count} canciones desde {BankService.Position(first)}: el setlist llegaría más allá de 64-D (desde esa posición caben {256 - first})." + NothingSent);
 
@@ -278,6 +320,15 @@ internal sealed partial class GatewayTools
         var summary = new List<JsonObject>();
         var written = new List<int>();
         string? stopped = null;
+        // S8a: the pedal has ONE drum state, so a setlist leaves it on the first song's drums; later songs' drums are named in the dialog and ignored.
+        DrumsStage? drumsStage = null;
+        Func<IPedalSession, Task<DrumsStage?>>? drums = withDrums && builds[0].Drums is { } wantedDrums
+            ? async session => drumsStage = await PlanDrumsAsync(session, new DrumsState(wantedDrums.Pattern, wantedDrums.Bpm),
+                $"Batería de «{ShownTitle(entries[0])}» (primera canción)")
+            : null;
+        var ignoredDrums = withDrums ? entries.Skip(1).Where((_, i) => builds[i + 1].Drums is not null).Select(ShownTitle).ToList() : [];
+        // L5 follow-up (review-3f3649333e3812d7): what the pedal held before, to prove a slot whose write threw is unchanged.
+        BankState? beforeState = null;
 
         Task RequireScenes(IPedalSession session)
         {
@@ -289,6 +340,7 @@ internal sealed partial class GatewayTools
             (session, state) =>
             {
                 var catalog = session.Catalog;
+                beforeState = state;
                 var lines = new List<string>();
                 expected.Clear();
                 outgoing.Clear();
@@ -329,6 +381,9 @@ internal sealed partial class GatewayTools
                     item["sceneMemory"] = new JsonObject { ["bytes"] = planned.Size, ["limit"] = planned.Limit };
                     summary.Add(item);
                 }
+                if (ignoredDrums.Count > 0)
+                    lines.Add($"{(ignoredDrums.Count == 1 ? "La batería" : "Las baterías")} de {string.Join(" y ", ignoredDrums.Select(t => $"«{t}»"))} no se {(ignoredDrums.Count == 1 ? "aplica" : "aplican")}: " +
+                        "la pedalera tiene una sola batería y load_setlist solo usa la de la primera canción.");
                 string count = $"{entries.Count} {(entries.Count == 1 ? "canción" : "canciones")}";
                 string what = withScenes
                     ? $"Un agente quiere cargar un setlist de {count} ({artist}) en {range}, cada una con sus escenas."
@@ -350,8 +405,15 @@ internal sealed partial class GatewayTools
                     catch (Exception error) when (error is not OutOfMemoryException)
                     {
                         ConnectionLog.Write($"gateway load_setlist {Pos(slot)}: {WriteJournal.Failed}", error);
+                        // L5 (review R3-001/R4): a write that threw may still have reached the pedal, so the slot is reread, best effort, and is
+                        // "sin escribir" only when that reread proves it unchanged; otherwise (changed, or the reread failed too) its state is unknown.
+                        string? unknown = await UnknownStateAsync(session, slot, beforeState);
+                        var untouched = slots[(i + 1)..];
+                        var unwritten = unknown is null ? slots[i..] : untouched;
                         stopped = $"se detuvo en {Pos(slot)}: {SongText.Clean(error.Message, 200)}; escritas: " +
-                            (written.Count == 0 ? "ninguna" : string.Join(", ", written.Select(Pos))) + "; sin escribir: " + string.Join(", ", slots[i..].Select(Pos));
+                            (written.Count == 0 ? "ninguna" : string.Join(", ", written.Select(Pos))) + "; sin escribir: " +
+                            (unwritten.Length == 0 ? "ninguna" : string.Join(", ", unwritten.Select(Pos))) +
+                            (unknown is null ? "" : $"; estado desconocido: {Pos(slot)} ({unknown})");
                         // The readback compares only what was written; the rest is reported by `stopped`, and undo restores every slot.
                         foreach (int rest in slots[i..]) expected.Remove(rest);
                         return;
@@ -381,9 +443,11 @@ internal sealed partial class GatewayTools
             source: $"load_setlist {SongText.Clean(string.Join(" ", entries.Select(e => e.File)), 200)}",
             title: "Cargar setlist del agente",
             precheck: RequireScenes,
-            incomplete: () => stopped));
+            incomplete: () => stopped,
+            drums: drums));
 
         var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
+        if (drumsStage is not null) node["drums"] = DrumsNode(drumsStage);
         node["songs"] = new JsonArray([.. summary.Select(item => (JsonNode)item.DeepClone())]);
         node["slots"] = new JsonArray([.. slots.Select(s => (JsonNode)Pos(s))]);
         return node;

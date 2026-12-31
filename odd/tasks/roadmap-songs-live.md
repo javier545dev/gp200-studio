@@ -39,7 +39,7 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T5 | S5 | worker (History area, Diario A/B) | done | feat(studio) history |
 | T6 | S6 | worker (History area, Respaldos) | done | feat(studio) history |
 | T7 | S7 | worker | done | 8ebd401 |
-| T8 | S8a | worker, after T1 | pending | |
+| T8 | S8a | worker, after T1 | done (uncommitted); not verified on the real pedal | |
 | T9 | S8b | worker, after T8 and T3 | pending | |
 | T10 | S8c | worker | done | ddadb03 |
 | T11 | S8d | worker | pending | |
@@ -97,3 +97,28 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   (another worker's untracked S6 work, not touched here); `SongLibraryTests` 31/31. Not verified on the real pedal: a multi-slot Scene import run (each slot is a separate Scene import transaction, the pedal switches presets while it reads/writes), the
   scene memory the pedal accepts across many presets, and the undo of a run that wrote Scenes into slots with old banks; do the first run with `backup_full` and 2-3 empty slots.
 - **L5** (parent): follow-ups from reviews: load_setlist reports a failed slot as unwritten without rereading it (review-3f3649333e3812d7 R3-001/R4); History restore clears Scenes (no .gpscene restore).
+
+- **L6** (T8 / S8a + L5 follow-up, 2026-12-30, uncommitted): **Drums per song.** The song spec takes an optional `drums: { pattern, bpm }`: `pattern` = one of the pedal's 100 stock
+  names (new `tools/data/drum-patterns.json`, a copy of upstream `DeviceSettings.DrumPatterns`, shared with the C# port as an embedded resource; matched ignoring case and outer spaces) or its
+  number 1-100 (the gateway's drum slot numbering), `bpm` = whole number 40-250 (the range of `SetDrum(2, …)`, `audition_drums`, the app's Settings) defaulting to the song's own `bpm`. Validated in
+  JS (`tools/lib/song.mjs`: `resolveDrums`, `DRUM_PATTERNS`, `buildSong` returns `drums`) and C# (`Ai/Song/SongBuilder.cs`: `ResolveDrums`, `SongDrums`) with the same texts (`drums: pattern 101 outside 1..100`,
+  `drums: bpm 39 outside 40..250`, `drums: unknown pattern "X" (a number 1-100 or a name such as "Pop 1")`, …), after blocks and scenes, before the SC10 estimate. Contract: 18 new vectors in `fixtures/ai/songs.json`
+  (`expect.drums` when present), regenerated with `node tools/dev/make-contract.mjs songs` (new optional argument so `audio`/`drafts`/`prompts` are not rewritten; only `songs.json` changed). `01-Chocolate` carries
+  `{ "pattern": "Pop 1" }` in `presets/songs/the-1975.json` (stock pattern 48, its own 100 BPM; the bank exposes names, the song's BPM was already in the spec; no pattern content invented). `.prst`, guide and AI drafts are unchanged
+  (`--refine` drops `drums`). **Gateway:** `load_song` / `load_setlist` take `drums?` (default true). The drums are applied AFTER the preset (and, for a setlist, every slot) was verified, inside the same guarded flow
+  (`GuardedWriteAsync` / `GuardedActionAsync` / `BankOperationAsync` got an optional `drums` stage; code in `Gateway/GatewayTools.SongDrums.cs`): the state is read with the first session (global drum record: pattern, tempo), one dialog line
+  (`Batería: patrón 48 «Pop 1» a 100 BPM (ahora: patrón 1 «Classic Rock 1», 120 BPM)`), `antes-bateria.json` journaled before anything is sent, `DeviceSettings.SetDrum(0, pattern-1)` then `SetDrum(2, bpm)` through the settings service
+  (it reads back and throws unless the pedal confirms), `despues-bateria.json`, result `drums {pattern, name, bpm, previousPattern, previousBpm, changed, verified}`. A drum change is a GLOBAL setting no slot grant covers, so it always shows the dialog
+  (forced like a warning, even with an agent-mode `write` grant). Undo restores the previous pattern and tempo (`Batería (se restaura): …` in the undo dialog, warning if they moved since), for `load_song` (`UndoAsync`) and `load_setlist` (`UndoBankAsync`);
+  drums that fail to verify after a verified preset leave the entry `verificacion-fallida` and undo restores both. A setlist applies only the FIRST song's drums (one drum state); later songs' drums are named in the dialog and ignored; a run that stops half way never applies them.
+  Unreadable drum state refuses before anything is sent. **DLY Sync:** verified in code that nothing ties the drum tempo (global record 0x1002) to a delay's Sync, and the preset has its own patch tempo (`PresetDocument.Tempo`, record 2/92) that load_song does not touch; the 1975 specs use fixed ms (Sync OFF). So DLY Sync "following the tempo"
+  is NOT implemented (not invented); it would need a decision (write the preset tempo, which changes the `.prst` bytes) and real-pedal evidence.
+  **L5 follow-up (review-3f3649333e3812d7 R3-001/R4):** in `load_setlist` the slot whose write threw is reread best effort (preset, and Scene bank when the session reads Scenes) against the state it held before the run: `sin escribir` only if the reread proves it unchanged,
+  else `estado desconocido: <pos> (la relectura difiere del estado anterior)`, and if the reread fails too `estado desconocido: <pos> (no se pudo releer: <error>)`; later slots stay `sin escribir` (or `ninguna`).
+  Docs: `AGENTS.md` (spec `drums`, contract command, tests), `app/Gateway/README.md`, `docs/mcp.md`, `fixtures/ai/README.md`. Existing grant tests of `load_song`/`load_setlist` now pass `drums: false` (01-Chocolate carries drums, which force the dialog).
+  RED: `tools/test/drums.test.mjs` failed to import (`DRUM_PATTERNS`/`resolveDrums` missing, 1 failing file) and, with the implementation partly in, 4 of 10 failed until the test helper was fixed (my `assert.throws(...).message` returns undefined); `Ai.Tests` failed to compile (`SongBuilder.ResolveDrums` missing);
+  `Studio.Tests/SongLibraryTests` failed to compile (`SongBuild.Drums` missing) and then 1 failing (`SongException` expected, got `InvalidOperationException` from an int-backed `JsonNode`: fixed with `AsDouble`); `Gateway.Tests` 18 of 61 failing in the two touched classes
+  (15 of the 20 new `SongDrumsTests` + 3 of the 4 new L5 tests in `LoadSetlistTests`; the 4th pins the unchanged-slot case that already held) before `GatewayTools.SongDrums.cs` and the flow changes existed.
+  GREEN: `npm test` exit 0, 136/136 (10 new `drums`, 18 new contract vectors); `dotnet test Ai.Tests` exit 0, 78/78 (was 61: +17 vectors); `dotnet test Gateway.Tests` exit 0, 458/458 (was 434: +20 `SongDrumsTests`, +4 L5 in `LoadSetlistTests`);
+  `dotnet test Studio.Tests` exit 0, 759/759 (+3 in `SongLibraryTests`); `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. Never opened MIDI (fakes: `FakeSettings`/`FakeScenes` got `FailRead` / `FailAfterWriteAt`).
+  Not verified on the real pedal: that `SetDrum(0, …)` + `SetDrum(2, …)` while a pattern plays leaves the pedal in the expected audible state, that the pedal keeps them across a power cycle, and the whole flow with a real preset write (do it with `backup_full` and an empty slot; `drums: false` skips it).

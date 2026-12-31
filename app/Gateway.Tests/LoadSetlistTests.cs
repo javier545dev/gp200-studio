@@ -36,8 +36,10 @@ public class LoadSetlistTests : IDisposable
 
     static byte[] Built(string song) => File.ReadAllBytes(RepoFile("presets", "the-1975", song + ".prst"));
 
-    object Args(string[]? songs = null, object? first = null, string? file = null) =>
-        new { songsFile = file ?? The1975, songs = songs ?? Three, firstSlot = first ?? First };
+    /// <summary><paramref name="drums"/> false: 01-Chocolate also carries drums (S8a); a drum change always asks the human, which the grant tests must not hit.</summary>
+    object Args(string[]? songs = null, object? first = null, string? file = null, bool drums = true) =>
+        drums ? new { songsFile = file ?? The1975, songs = songs ?? Three, firstSlot = first ?? First }
+            : new { songsFile = file ?? The1975, songs = songs ?? Three, firstSlot = first ?? First, drums };
 
     static JsonNode Json(ToolResult result)
     {
@@ -325,6 +327,90 @@ public class LoadSetlistTests : IDisposable
         Assert.Empty(h.Link.Scenes.Banks);
     }
 
+    // ---------- L5 follow-up (review-3f3649333e3812d7 R3-001/R4): a slot whose write threw is reread, not assumed unwritten ----------
+
+    [Fact]
+    public async Task ASlotWhoseWriteThrewButProvablyDidNotChangeIsReportedAsUnwritten()
+    {
+        h.Link.Scenes!.FailWriteAt = slot => slot == 6 ? new IOException("USB cae") : null; // thrown before the pedal stored anything
+
+        var result = await h.Call("load_setlist", Args());
+
+        Assert.True(result.IsError);
+        Assert.Contains("escritas: 02-B", result.Text);
+        Assert.Contains("sin escribir: 02-C, 02-D", result.Text);
+        Assert.DoesNotContain("estado desconocido", result.Text);
+    }
+
+    [Fact]
+    public async Task ASlotWhoseWriteThrewAfterThePedalStoredItIsReportedAsUnknownState()
+    {
+        byte[][] original = [.. Enumerable.Range(5, 3).Select(i => (byte[])h.Link.Bank.Slots[i].Clone())];
+        h.Link.Scenes!.FailAfterWriteAt = slot => slot == 6 ? new IOException("USB cae") : null; // the pedal stored it, then the link dropped
+
+        var result = await h.Call("load_setlist", Args());
+
+        Assert.True(result.IsError);
+        Assert.Contains("se detuvo en 02-C: USB cae", result.Text);
+        Assert.Contains("escritas: 02-B", result.Text);
+        Assert.Contains("estado desconocido: 02-C (la relectura difiere del estado anterior)", result.Text);
+        Assert.Contains("sin escribir: 02-D", result.Text);
+        Assert.DoesNotContain("sin escribir: 02-C", result.Text);
+        Assert.Equal(Built("02-The-Sound"), h.Link.Bank.Slots[6]); // what the reread saw: the new preset is on the pedal
+        Assert.Equal(WriteJournal.Mismatch, OnlyEntry(out _).Status);
+
+        h.Link.Scenes.FailAfterWriteAt = null;
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        for (int i = 0; i < 3; i++) Assert.Equal(original[i], h.Link.Bank.Slots[5 + i]); // undo restores the unknown slot too
+    }
+
+    [Fact]
+    public async Task ASlotWhoseWriteThrewAndCannotBeRereadSaysTheRereadFailedToo()
+    {
+        bool armed = false;
+        h.Link.Scenes!.FailWriteAt = slot =>
+        {
+            if (slot != 6) return null;
+            armed = true;
+            return new IOException("USB cae");
+        };
+        h.Link.Scenes.OnRead = _ =>
+        {
+            if (!armed) return;
+            armed = false; // only the reread of the failed slot fails; the readback of the written ones works
+            throw new IOException("lectura caída");
+        };
+
+        var result = await h.Call("load_setlist", Args());
+
+        Assert.True(result.IsError);
+        Assert.Contains("se detuvo en 02-C: USB cae", result.Text);
+        Assert.Contains("estado desconocido: 02-C (no se pudo releer: lectura caída)", result.Text);
+        Assert.Contains("sin escribir: 02-D", result.Text);
+        Assert.DoesNotContain("sin escribir: 02-C", result.Text);
+    }
+
+    [Fact]
+    public async Task APresetOnlySlotWhoseWriteThrewAfterTheChangeIsAlsoReportedAsUnknownState()
+    {
+        int writes = 0;
+        h.Link.Bank.OnWrite = () =>
+        {
+            if (++writes != 2) return;
+            // The second write reaches the slot, then the link drops (the fake stores before FailWrite is checked only in the scene path).
+            h.Link.Bank.Slots[6] = Built("02-The-Sound");
+            h.Link.Bank.FailWrite = new IOException("USB cae");
+        };
+
+        var result = await h.Call("load_setlist", new { songsFile = The1975, songs = Three, firstSlot = First, scenes = false });
+
+        Assert.True(result.IsError);
+        Assert.Contains("estado desconocido: 02-C", result.Text);
+        Assert.Contains("sin escribir: 02-D", result.Text);
+    }
+
     [Fact]
     public async Task AFirstSlotThatFailsReportsNothingWritten()
     {
@@ -601,7 +687,7 @@ public class LoadSetlistTests : IDisposable
         h.Approver.Answer = false; // a dialog would refuse: a write proves it was not asked
         try
         {
-            var empty = Json(await h.Call("load_setlist", Args()));
+            var empty = Json(await h.Call("load_setlist", Args(drums: false)));
 
             Assert.Empty(h.Approver.Requests);
             Assert.True(empty["verified"]!.GetValue<bool>());
