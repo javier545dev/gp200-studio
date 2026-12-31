@@ -122,6 +122,21 @@ dotnet test Gateway.Tests
   **RAM only**: "Guarda el preset para conservarlo" (upstream: "Name edits apply in RAM"). `LiveState.SceneNames` feeds "En vivo" (current/next label, scene
   buttons, tooltips; navigation order still follows the spec's stored scenes) and practice labels (`LiveStageView.LabelAt`: a derived section label becomes the
   pedal name, an authored one gets " · name" appended). Tests: `SceneNamesDetectionTests`, `SceneNamesTests`, `SceneNameBarTests`, `LiveSceneNamesTests`, `SceneNamesWindowTests`.
+- Footswitch ON/OFF colors and the 0.8.5 layout (Custom 0.8.5, `odd/tasks/firmware-0.8.5.md` T3, S4/S5). **Detection** = upstream's own, asked where upstream
+  asks it, not at connect: `UI/FootswitchColorSettings.cs:28` (`ReadLedColors`) reads colors only on a Custom pedal with universal scenes whose Scene FS table is
+  ready with 22 assignments, then `FootswitchColors.ReadAsync()` decides: `null` (`Model/FootswitchColors.cs:40-44`, the legacy SFU2 assignment error, status 1 or 2) =
+  assignment-only firmware (0.8.4) = no color UI and nothing sent; status 0 = colors; another status = "LED Colors is open on the pedal" notice, no pickers; a
+  malformed reply throws (`InvalidDataException`, shown as "could not be read"). It is not an MXE1 probe, so `FirmwareDetector`/`DetectedFirmware` are unchanged and the
+  capability is not in `pedal_status`. `Studio/Device/FootswitchLedColors.cs`: `FootswitchColorCatalog` (upstream's palette, `UI/FootswitchColorSettings.cs:46-48`: 0 Default,
+  1 Off, 2 Red, 3 Green, 4 Yellow, 5 Blue, 6 Magenta, 7 Cyan, 8 White, 9 Auto = OFF only, kept where it is, never chosen; ES names too), `PedalFootswitchColors` (8 pair
+  bytes, ON = low nibble, OFF = high nibble, `With` refuses what `FootswitchColors.Request` refuses), `IFootswitchColorsDevice`/`UsbFootswitchColorsDevice` (upstream
+  `FootswitchColors` under the app's gate; `ReadWhenSupportedAsync` = the whole upstream rule for the gateway, which has no Scene FS table at hand). The write is upstream's
+  `FootswitchColors.ApplyAsync`: re-read, backup under `Backups/…-led-colors-*`, ONE send (never retried), acknowledgement, fresh readback; the colors are **persistent and
+  shared by every footswitch mode**. Studio: `FootswitchAreaWindow` adds ON/OFF swatch pickers (`Led<n>On`/`Led<n>Off`) to each FS tile in every template, one confirmed
+  write per change (`Color ON de FS 3: Azul`), no draft/Apply bar like upstream's WPF window; after a failed write the area asks to read again (like every write there).
+  **Layout**: upstream 0.8.5 no longer writes "Inherit" (63; `SceneFootswitchProtocol.Request` refuses it), so the Scene pickers do not offer "Heredar" any more and a stored 63 is
+  displayed as "Usuario · action" (User template slot, or "EXT · action" for slots 20-21) and sends nothing (`SceneFootswitchSettings.cs`, d82d96c). Tests:
+  `FootswitchColorsTests` (palette, nibbles, upstream's reply semantics with hand-built replies), `FootswitchAreaTests` (colors and inherited display).
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway), `NamInventory` (installed NAM names with the occupied flag, read like upstream
   `ReadNamNames`; used by the gateway's `inventory` / `read_preset`), `NamLoader` (the app's NAM check and upload for the gateway's
@@ -196,7 +211,7 @@ dotnet test Gateway.Tests
 | `read_drums`, `build_drum_pattern`, `audition_drums`, `drums_revert`, `save_drum_pattern` | read / live / write after approval | merged `b7ad0d7` (S12) |
 | `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
 | `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
-| `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
+| `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval (Custom 0.8.5: `read_footswitch` also reports `colors`, `set_footswitch` takes `{footswitch, onColor, offColor}`; 0.8.4 refuses colors with nothing sent) | merged `b7ad0d7` (S15) |
 - 35 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
   firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 50 s budget per call = no write); pedal released

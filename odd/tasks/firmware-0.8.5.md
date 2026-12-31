@@ -26,7 +26,7 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
 |---|---|---|---|---|
 | T1 | S2 | parent: subtree update of app/ to upstream 726e1f5, resolve conflicts, all suites green | done | d82d96c |
 | T2 | S3 S5 | worker | done | 5ce1c03 f80f4ea 972d1d3 |
-| T3 | S4 | worker | pending | |
+| T3 | S4 S5 | worker | implemented, uncommitted (see L6) | |
 | T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | blocked | |
 
 ## Log
@@ -68,3 +68,25 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   Gateway 524, Studio 1141, builds 0 errors). Advisory follow-ups: an unknown stored name id reads as "no name" in
   read_scenes; detection and rename read the 0.8.5 capability from different places (no test ties them); rename paths
   in the window and RefreshSceneNamesAsync caching are lightly tested.
+
+- **L6** (T3, worker, uncommitted): footswitch ON/OFF colors and the 0.8.5 layout. Upstream facts used (`app/Editor/Source`): `Model/FootswitchColors.cs:8` (8 pairs),
+  `:11` (`Valid`: ON 0-8, OFF 0-9), `:13-31` (SFU2 request: op 2 read, 3 write, revision CRC at 16, pairs at 20), `:27-28` (Auto OFF only where it already is),
+  `:33-51` (`Decode`, legacy check at `:40-44`: a legacy assignment reply with 22 actions and status 1 or 2 = `null` = no colors; status 0 = colors; anything malformed throws),
+  `:53-69` (`Exchange`/`ReadAsync`) and `:72-97` (`ApplyAsync`: re-read, backup `…-led-colors-*`, one send never repeated, ack, fresh readback), `UI/FootswitchColorSettings.cs:28` (`ReadLedColors`:
+  asked only after a ready 22-action Scene FS table on a universal Custom pedal), `:35-37` (not-ready status notice), `:46-48` (palette: Default, Off, Red, Green,
+  Yellow, Blue, Magenta, Cyan, White, Auto = OFF only; ES names; swatch RGBs), `:92` (ON = low nibble, OFF = high nibble), `UI/SceneFootswitchSettings.cs` +
+  `Model/SceneFootswitchProtocol.cs:11` (d82d96c: "Inherit" 63 no longer written, a stored 63 shown as "User · action"/"EXT · action"). Colors are persistent and shared by
+  every footswitch mode. `Protocol/GP200_Custom_0.8.5_Public_Protocol.zip` is still not in the tree: the 0.8.4 reply to the color read (status 1/2 with 22 actions) is inferred from
+  upstream's own comment and `Decode`, not seen on a pedal.
+  - S5: detection is upstream's own rule, asked where upstream asks it (the Footswitch read), not an MXE1 probe at connect; `FirmwareDetector`/`DetectedFirmware`/`pedal_status` unchanged.
+    `null` = 0.8.4 = no color UI, gateway refuses color writes before journaling/asking/sending. Shared layer: `Studio/Device/FootswitchLedColors.cs`.
+  - S4 Studio: ON/OFF swatch pickers on every FS tile in every template; each change = confirmation (`¿Enviar a la GP-200: Color ON de FS 3: Azul?`) + upstream write + readback shown
+    ("Verificado: …"); after a failed write the area asks to read again. No upstream-style draft/Apply/Reset bar (one confirmed write per change, like the area's other writes). Layout:
+    "Heredar" is no longer offered, a stored 63 is displayed as the inherited assignment and sends nothing.
+  - S4 gateway: `read_footswitch.colors` (`supported`/`available`/`footswitches`/`palette`); `set_footswitch` item `{footswitch 1-8, onColor?, offColor?}` (no `template/press/action` in the same
+    item; English or Spanish names; Auto refused as a choice); journal `leds-antes.json`/`leds-despues.json`, one approval listing `Color FS3 ON: Default -> Blue`, all colors of the call in one
+    upstream write, readback check, undo (same flow; refuses with nothing sent if the firmware has no colors by then).
+  - Decisions to review: (1) per-change confirmation instead of upstream's Apply bar; (2) no "Reset to default" button; (3) capability is read at the Footswitch read / gateway call, not at connect;
+    (4) removing "Heredar" also on 0.8.4 (the shared upstream `Request` refuses 63 on any firmware).
+  - Evidence (from `app/`, exit 0 each): `dotnet test Studio.Tests` 1175/1175 (was 1141, +34), `dotnet test Gateway.Tests` 551/551 (was 524, +27), `dotnet test Core.Tests` 26/26,
+    `dotnet build Studio` 0 warnings 0 errors, `dotnet build Gateway -c Release` 0 warnings 0 errors. Not run on a real pedal (T4).

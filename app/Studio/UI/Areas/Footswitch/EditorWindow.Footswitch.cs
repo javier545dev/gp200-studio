@@ -54,6 +54,10 @@ public sealed partial class EditorWindow
             return Convert(after);
         }
 
+        readonly IFootswitchColorsDevice colorsDevice = new UsbFootswitchColorsDevice();
+        public Task<PedalFootswitchColors?> ReadColorsAsync() => colorsDevice.ReadAsync();
+        public Task<PedalFootswitchColors> ApplyColorsAsync(PedalFootswitchColors before, byte[] pairs) => colorsDevice.ApplyAsync(before, pairs);
+
         static SceneTable Convert(SceneFsTable table) => new(table.Actions.Select(b => (int)b).ToArray(), table.Status);
     }
 }

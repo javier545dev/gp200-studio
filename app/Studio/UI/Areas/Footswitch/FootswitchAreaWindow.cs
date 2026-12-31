@@ -33,7 +33,14 @@ internal interface IFootswitchHost
     Task<DeviceSettings> ResetTemplateAsync(int template);
     /// <summary>Upstream Scene FS write of one slot (backup, single send, verified readback).</summary>
     Task<SceneTable> SetSceneAsync(int slot, int action);
+    /// <summary>The footswitch ON/OFF colors; null when the firmware has none (Custom 0.8.4). Asked only after a ready 22-action Scene FS table.</summary>
+    Task<PedalFootswitchColors?> ReadColorsAsync();
+    /// <summary>Upstream color write (re-read, backup, a single send, acknowledgement and fresh readback); returns the verified colors.</summary>
+    Task<PedalFootswitchColors> ApplyColorsAsync(PedalFootswitchColors before, byte[] pairs);
 }
+
+/// <summary>One entry of a color picker: the firmware color number, its text and its swatch (0 = empty ring).</summary>
+internal sealed record FootswitchColorChoice(int Id, string Name, uint Rgb);
 
 internal sealed class FootswitchAreaWindow : AreaView
 {
@@ -52,6 +59,9 @@ internal sealed class FootswitchAreaWindow : AreaView
     readonly Button readEmpty = AreaKit.Primary(new Button { Name = "ReadFootswitchEmpty", Content = MacText.T("Leer GP-200") });
     DeviceSettings? state;
     SceneTable? table;
+    // odd/tasks/firmware-0.8.5.md T3: the footswitch ON/OFF colors (Custom 0.8.5); null = this firmware has none.
+    PedalFootswitchColors? colors;
+    string? colorNotice;
     string? sceneError;
     int? sceneStatus;
     int editingTemplate;
@@ -100,8 +110,31 @@ internal sealed class FootswitchAreaWindow : AreaView
             if (table.Status != 0) sceneError = MacText.T("La configuración Scene FS no está lista. Vuelve a leer.");
         }
         catch (Exception ex) { sceneError = ex.Message; }
+        await ReadColors();
         if (HasSceneControl) sceneStatus = await host.ReadSceneStatusAsync();
         editingTemplate = TemplateFor(state.Global(24), sceneStatus);
+    }
+
+    /// <summary>
+    /// Upstream UI/FootswitchColorSettings.cs ReadLedColors: colors are asked only after a ready 22-action Scene FS table on a Custom pedal;
+    /// null = assignment-only firmware (Custom 0.8.4: no color UI at all), status 0 = the colors, another status = LED Colors open on the pedal.
+    /// </summary>
+    async Task ReadColors()
+    {
+        colors = null;
+        colorNotice = null;
+        if (!host.IsMx42 || table is not { Status: 0, Actions.Count: 22 }) return;
+        try
+        {
+            var read = await host.ReadColorsAsync();
+            if (read is null) return;
+            if (read.Ready) colors = read;
+            else colorNotice = MacText.T("Colores no disponibles. Cierra LED Colors en la pedalera y vuelve a leerla.");
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or InvalidDataException)
+        {
+            colorNotice = MacText.T("No se pudieron leer los colores LED. ") + ex.Message;
+        }
     }
 
     async Task Work(Func<Task<string>> action)
@@ -205,6 +238,23 @@ internal sealed class FootswitchAreaWindow : AreaView
             table = await host.SetSceneAsync(slot, action);
             Render();
             return MacText.T("Asignación comprobada.");
+        });
+    }
+
+    async Task SetColor(int footswitch, bool on, int id)
+    {
+        if (colors is not { } before) return;
+        byte[] pairs;
+        try { pairs = before.With(footswitch, on ? id : null, on ? null : id); }
+        catch (ArgumentOutOfRangeException ex) { Render(); Say(ex.Message, error: true); return; }
+        string description = string.Format(CultureInfo.CurrentCulture, MacText.T("Color {0} de FS {1}: {2}"), on ? "ON" : "OFF", footswitch + 1,
+            MacText.T(FootswitchColorCatalog.SpanishNames[id]));
+        if (!await MayWrite(AreaControls.Confirm(description))) return;
+        await Work(async () =>
+        {
+            colors = await host.ApplyColorsAsync(before, pairs);
+            Render();
+            return MacText.T("Verificado: ") + description;
         });
     }
 
@@ -317,6 +367,10 @@ internal sealed class FootswitchAreaWindow : AreaView
                 ? MacText.T("Scene FS · Asignaciones leídas de GP-200. Se usa su persistencia de ajustes globales. Capture: mantén pulsado mientras eliges una escena.")
                 : MacText.T("Las asignaciones requieren firmware con soporte USB Scene FS. Pulsa Leer GP-200 después de instalarlo. ") + sceneError, onBackground: true));
 
+        if (colorNotice is not null) page.Children.Add(AreaKit.Notice(colorNotice, onBackground: true));
+        if (colors is not null)
+            page.Children.Add(AreaKit.Notice(MacText.T("Colores LED comunes a todos los modos. Cada cambio se guarda en la GP-200 y se verifica."), onBackground: true));
+
         var switches = new List<Border>();
         for (int i = 0; i < 8; i++)
         {
@@ -331,6 +385,11 @@ internal sealed class FootswitchAreaWindow : AreaView
             {
                 rows.Children.Add(Assignment(s, slot, "TAP", $"Fs{i}Tap"));
                 rows.Children.Add(Assignment(s, slot + 1, "HOLD", $"Fs{i}Hold"));
+            }
+            if (colors is { Ready: true } leds)
+            {
+                rows.Children.Add(ColorPicker(leds, i, on: true));
+                rows.Children.Add(ColorPicker(leds, i, on: false));
             }
             switches.Add(tile);
         }
@@ -394,6 +453,45 @@ internal sealed class FootswitchAreaWindow : AreaView
         return TileRow(action, value);
     }
 
+    /// <summary>The ON or OFF color of one footswitch: the 9 palette entries, plus a read-only "Auto" where the pedal's OFF already is Auto.</summary>
+    Control ColorPicker(PedalFootswitchColors leds, int footswitch, bool on)
+    {
+        int current = on ? leds.On(footswitch) : leds.Off(footswitch);
+        var choices = Enumerable.Range(0, 9).Select(id => new FootswitchColorChoice(id, MacText.T(FootswitchColorCatalog.SpanishNames[id]), FootswitchColorCatalog.Rgb(id))).ToList();
+        if (current == FootswitchColorCatalog.Auto) choices.Add(new FootswitchColorChoice(FootswitchColorCatalog.Auto, "Auto", 0));
+        var combo = Stretch(new ComboBox
+        {
+            Name = $"Led{footswitch}{(on ? "On" : "Off")}",
+            ItemsSource = choices,
+            ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<FootswitchColorChoice>((choice, _) => Swatch(choice), true),
+            SelectedIndex = choices.FindIndex(c => c.Id == current),
+        });
+        combo.SelectionChanged += (_, _) =>
+        {
+            int index = combo.SelectedIndex;
+            if (index < 0 || index >= choices.Count || choices[index].Id == current) return;
+            pending = SetColor(footswitch, on, choices[index].Id);
+        };
+        Avalonia.Automation.AutomationProperties.SetName(combo, $"FS{footswitch + 1} LED {(on ? "ON" : "OFF")}");
+        return TileRow(on ? "ON" : "OFF", combo);
+    }
+
+    /// <summary>A color's swatch (an 11 px dot; an empty ring for Default and Auto) and its name.</summary>
+    static Control Swatch(FootswitchColorChoice? choice)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        if (choice is null) return row;
+        row.Children.Add(new Border
+        {
+            Width = 11, Height = 11, CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(1),
+            BorderBrush = choice.Rgb == 0 || choice.Id == 1 ? UiTheme.Text3 : Brushes.Transparent,
+            Background = choice.Rgb == 0 ? Brushes.Transparent : new SolidColorBrush(Color.FromUInt32(0xff000000 | choice.Rgb)),
+        });
+        row.Children.Add(new TextBlock { Text = choice.Name, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
     Control ScenePicker(int index, string label, string name, bool wide)
     {
         var options = SceneActions.Select((text, id) => (id, text: UiText.T(text))).ToList();
@@ -403,18 +501,35 @@ internal sealed class FootswitchAreaWindow : AreaView
             for (int j = 0; j < 4; j++) options.Add((47 + j, $"Scene {(char)('E' + j)}"));
             options.Add((35, "BASE"));
             for (int j = 0; j < 11; j++) options.Add((36 + j, $"{j + 1:00} " + MacText.T("Bloque")));
-            options.Add((63, MacText.T("Heredar")));
         }
         int value = table?.Status == 0 ? table.Actions[index] : -1;
-        var combo = Stretch(AreaControls.Combo(name, options.Select(x => x.text), options.FindIndex(x => x.id == value)));
+        var texts = options.Select(x => x.text).ToList();
+        int selected = options.FindIndex(x => x.id == value);
+        if (wide && value == 63)
+        {
+            // Upstream 0.8.5 no longer writes "Inherit" (SceneFootswitchProtocol.Request refuses 63): the stored binding is only displayed, as the
+            // assignment it inherits (User template or EXT), after the real choices. Picking that row sends nothing.
+            texts.Add(InheritedText(index));
+            selected = options.Count;
+        }
+        var combo = Stretch(AreaControls.Combo(name, texts, selected));
         combo.IsEnabled = value >= 0;
         combo.SelectionChanged += (_, _) =>
         {
             int choice = combo.SelectedIndex;
-            if (choice < 0 || table is null || options[choice].id == value) return;
+            if (choice < 0 || choice >= options.Count || table is null || options[choice].id == value) return;
             pending = SetScene(index, options[choice].id, $"Scene FS {index + 1} = {options[choice].text}");
         };
         Avalonia.Automation.AutomationProperties.SetName(combo, label);
         return TileRow(label, combo);
+    }
+
+    /// <summary>"Usuario · action" (User template, slots 0-19) or "EXT · action" (the global EXT FS1/FS2 taps, slots 20 and 21), as upstream shows it.</summary>
+    string InheritedText(int index)
+    {
+        int id = index < 20 ? state!.Footswitch(2, index) : state!.Global(index == 20 ? 31 : 33);
+        string source = index < 20 ? MacText.T("Usuario") : "EXT";
+        string action = id >= 0 && id < DeviceSettings.Actions.Length ? UiText.T(DeviceSettings.Actions[id]) : "—";
+        return $"{source} · {action}";
     }
 }
