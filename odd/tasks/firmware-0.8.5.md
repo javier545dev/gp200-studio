@@ -101,3 +101,9 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   compatibilidad deberiamos ir pasando a develop o main" -> plan: merge firmware/0.8.5 into develop by PR (gated), run a
   0.8.4 regression on the real pedal with that build, then promote to main; firmware/0.8.4 and firmware/0.8.5 stay
   active. T3 fix 01db5b6 approved (review-fe7b4204f3ef9ecb).
+- **L9** (real pedal on Custom 0.8.4, develop 2691e3f gateway build, agent mode on, 2026-12-31): pedal_status Custom,
+  8 scenes, `sceneNames: false`; read_scenes 01-A unchanged (8 scenes, A MOD off / DLY Mix 8, B DST on, C Depth 65,
+  D VOL 95); read_footswitch returns assignments with `colors {supported: false, available: false}`; write_scene with
+  `name` and set_footswitch with `onColor` refused with "No se escribió nada."; write_scene 01-A E DLY Mix 15 -> 16
+  verified ("aprobado por permiso", journal 000054) and undo verified back to 15, other scenes unchanged. No 0.8.4
+  regression found.
