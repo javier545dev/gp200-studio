@@ -24,12 +24,19 @@ Branch `feat/studio-ai-area` (UI polish continues there).
   shows "Desconectar"; click toggles exactly as today (`ToggleLiveAsync`). Errors/reconnect states the old pill showed
   keep a visible text. "Reiniciar ahora" stays a separate button. Strings via MacText.T.
 
+- **S7** (L5) "el boton de preset con su icono en el header quitalo, ya tenemos uno en la misma barra aside": the
+  header's "Presets" toggle (`LibraryToggle`, icon + label, left of the preset name) leaves the header. The library
+  stays collapsible from its own aside (the « button in the PRESETS panel), and when collapsed the aside keeps a slim
+  strip with an expand button (same icon, tooltip "Mostrar la lista de presets") so it can always be reopened; the
+  existing keyboard shortcut/auto-hide behaviour (narrow windows) keeps working through the same visibility logic.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S5 | gentle-ai-worker | done | feat(studio) header polish |
 | T2 | S6 | gentle-ai-worker | done | |
+| T3 | S7 | gentle-ai-worker | in progress | |
 
 ## Log
 
@@ -71,3 +78,4 @@ Branch `feat/studio-ai-area` (UI polish continues there).
     conectar", "Desconectar la GP-200"); "Conectar", "Desconectar", "GP-200 conectada" reuse existing pairs.
   - Screenshots regenerated (`dotnet run --project tools/Screenshots -- ../docs/screenshots`, exit 0). The untracked
     `docs/screenshots/area-ajustes.png` reappeared (byte-identical to `settings-general.png`, `cmp`): left for the parent to delete.
+- **L5** (user, 2026-12-31): "el boton de preset con su icono en el header quitalo, ya tenemos uno en la misma barra aside"
