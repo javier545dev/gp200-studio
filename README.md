@@ -32,6 +32,19 @@ app/scripts/run-studio.sh            # builds if needed and starts GP200 Studio
 app/scripts/make-app.sh              # optional: an unsigned app/bin/GP200 Studio.app for Finder
 ```
 
+### Firmware branches
+
+Goaltoday's Custom firmware changes the pedal protocol between releases, so each supported release has its own branch:
+
+| Branch | Firmware | Status |
+|---|---|---|
+| [`firmware/0.8.4`](https://github.com/javier545dev/gp200-studio/tree/firmware/0.8.4) | Custom **0.8.4** (stock 1.8.x for basic editing) | Stable: everything in this README, tested on a real pedal on 0.8.4. Bug fixes only. |
+| [`firmware/0.8.5`](https://github.com/javier545dev/gp200-studio/tree/firmware/0.8.5) | Custom **0.8.5** (scene names and editing on the pedal, Play View, Classic/Modern screens) | In progress: not yet checked against 0.8.5. Do not use it with your pedal until this table says it is tested. |
+
+`main` follows `firmware/0.8.4` until 0.8.5 support is tested. Which firmware brings what, and the alternatives
+(including the AnalogRefactored replacement firmware, which GP200 Studio does not support):
+[docs/firmware-comparison.md](docs/firmware-comparison.md).
+
 Make a full backup (Presets → Backup) before writing to the pedal. The app never writes firmware. Details and
 troubleshooting: [app/scripts/README.md](app/scripts/README.md); the agent gateway: [docs/mcp.md](docs/mcp.md).
 
