@@ -29,7 +29,9 @@ internal sealed partial class SettingsAreaWindow
             if (audioSwitch!.IsChecked == true) pending = monitor.StartAsync();
             else monitor.Stop();
         };
-        audioVolume = new Slider { Name = "AudioMonitorVolume", Minimum = 0, Maximum = 100, Value = Math.Round(monitor.Volume * 100), Width = 200, VerticalAlignment = VerticalAlignment.Center };
+        audioVolume = new Slider { Name = "AudioMonitorVolume", Minimum = 0, Maximum = 100, Value = Math.Round(monitor.Volume * 100), Width = 200, VerticalAlignment = VerticalAlignment.Center,
+            // The Fluent slider template reserves header space and sits low in a 32 px row: pin its size so the thumb stays centred.
+            Height = 32, MinHeight = 0, Margin = new Avalonia.Thickness(0), Padding = new Avalonia.Thickness(0) };
         audioVolume.ValueChanged += (_, e) =>
         {
             if (!refreshingAudio) monitor.SetVolume(e.NewValue / 100);
