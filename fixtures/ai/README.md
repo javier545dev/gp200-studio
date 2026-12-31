@@ -6,7 +6,8 @@ Golden vectors that both implementations must satisfy:
 - `drafts.json`: model answer text -> song spec, or the exact error.
 - `audio.json`: ffmpeg test tones -> measured features, within `tolerance`.
 - `prompts.json`: the exact prompt texts (plain, measured, YouTube section, repair, refine) and the JSON schemas sent to the models.
+- `drums.json`: drum pattern library file (`presets/drums/*.json`, S8d) -> normalized pattern (`{ name, meter, beats, unit, bars, bpm, genre, source, stepsPerBar, steps, hits, bytes }`), or the exact validator error. Regenerate only this file with `node tools/dev/make-contract.mjs drums`.
 
-JS: `tools/test/contract.test.mjs` (`node --test`). C#: `app/Ai.Tests` (`dotnet test`).
+JS: `tools/test/contract.test.mjs` (`node --test`; `tools/test/drums-library.test.mjs` pins the same messages by hand). C#: `app/Ai.Tests` (`dotnet test`).
 Regenerate only when a rule changes on purpose: `node tools/dev/make-contract.mjs`, then make
 both implementations pass again.

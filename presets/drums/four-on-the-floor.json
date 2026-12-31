@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Four on the Floor",
+  "description": "Kick on every beat, clap on 2 and 4, open hi-hat on the off-beats.",
+  "meter": "4/4",
+  "bars": 1,
+  "bpm": 124,
+  "genre": ["dance", "disco", "house"],
+  "source": "ai-draft",
+  "steps": {
+    "Kick": "X...x...x...x...",
+    "Clap": "....x.......x...",
+    "Open Hi-Hat": "..x...x...x...x."
+  }
+}

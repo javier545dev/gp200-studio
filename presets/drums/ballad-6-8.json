@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Ballad 6/8",
+  "description": "Slow 6/8 ballad over two bars: kick on 1, snare on 4, eighth-note hi-hat.",
+  "meter": "6/8",
+  "bars": 2,
+  "bpm": 66,
+  "genre": ["ballad", "6-8"],
+  "source": "ai-draft",
+  "steps": {
+    "Kick": "x.....o..... x.....o.....",
+    "Snare": "......x..... ......x.....",
+    "Closed Hi-Hat": "x.x.x.x.x.x. x.x.x.x.x.x."
+  }
+}

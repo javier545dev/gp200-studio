@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Rock 8ths",
+  "description": "Straight eighth-note rock groove: kick on 1 and the \"and\" of 3, snare on 2 and 4.",
+  "meter": "4/4",
+  "bars": 1,
+  "bpm": 110,
+  "genre": ["rock", "pop-rock"],
+  "source": "ai-draft",
+  "steps": {
+    "Kick": "x.......x.x.....",
+    "Snare": "....x.......x...",
+    "Closed Hi-Hat": "X.x.x.x.X.x.x.x."
+  }
+}

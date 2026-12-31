@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Funk 16ths",
+  "description": "Sixteenth-note hi-hat with ghost notes, syncopated kick and a ghosted snare.",
+  "meter": "4/4",
+  "bars": 1,
+  "bpm": 98,
+  "genre": ["funk"],
+  "source": "ai-draft",
+  "steps": {
+    "Kick": "x..x..x.....x...",
+    "Snare": "....x..o.o..x..o",
+    "Closed Hi-Hat": "xoxoxoxoxoxoxoxo"
+  }
+}

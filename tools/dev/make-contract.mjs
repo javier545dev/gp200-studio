@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Regenerate fixtures/ai/*.json, the golden vectors that the JS tools and the C# port must both satisfy.
-// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs [songs|drafts|prompts|audio]
+// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs [songs|drafts|prompts|audio|drums]
 // (an argument regenerates only that file, so a rule change in one area does not rewrite the others).
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildSong } from '../lib/song.mjs';
 import { check } from '../lib/draft.mjs';
+import { checkDrumPattern } from '../lib/drums.mjs';
+import { accepted, rejected, validPattern } from '../test/helpers/drum-cases.mjs';
 import { decodeAudio, describeFeatures, measureAudio, parseSection } from '../lib/audio.mjs';
 import { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } from '../lib/prompt.mjs';
 
@@ -17,7 +19,7 @@ const songs = JSON.parse(readFileSync(new URL('presets/songs/the-1975.json', roo
 const base = songs[0];
 const clone = (v) => structuredClone(v);
 const only = process.argv[2];
-if (only !== undefined && !['songs', 'drafts', 'prompts', 'audio'].includes(only)) throw new Error('usage: make-contract.mjs [songs|drafts|prompts|audio]');
+if (only !== undefined && !['songs', 'drafts', 'prompts', 'audio', 'drums'].includes(only)) throw new Error('usage: make-contract.mjs [songs|drafts|prompts|audio|drums]');
 const wanted = (name) => only === undefined || only === name;
 const outcome = (fn) => {
   try {
@@ -105,14 +107,14 @@ const draftVectors = draftCases.map(([name, text]) => ({
 }));
 
 // 3. Audio measurement of synthetic tones (tolerances: dB +-0.3, centroid +-3%, duration +-0.02 s)
-const dir = mkdtempSync(join(tmpdir(), 'gp200-contract-'));
+const dir = wanted('audio') ? mkdtempSync(join(tmpdir(), 'gp200-contract-')) : null;
 const audioCases = [
   ['sine 440', 'sine=frequency=440', 2, null],
   ['sine 3000', 'sine=frequency=3000', 2, null],
   ['sine 440 + 3000', 'sine=frequency=440:d=3[a];sine=frequency=3000:d=3[b];[a][b]amix', 3, null],
   ['section 1-2.5 of 4 s', 'sine=frequency=1000', 4, '1-2.5'],
 ];
-const audioVectors = audioCases.map(([name, source, seconds, section]) => {
+const audioVectors = !wanted('audio') ? [] : audioCases.map(([name, source, seconds, section]) => {
   const file = join(dir, `${name.replace(/\W+/g, '-')}.wav`);
   const graph = source.includes(';') ? ['-filter_complex', source] : ['-f', 'lavfi', '-i', `${source}:d=${seconds}`];
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...graph, '-ac', '1', file]);
@@ -137,9 +139,18 @@ const prompts = {
   claudeSchema: CLAUDE_SCHEMA,
 };
 
+// 5. Drum pattern library validation (library pattern JSON -> normalized pattern, or the exact error)
+const drumCases = [['base pattern', validPattern()], ...accepted, ...rejected.map(([title, value]) => [title, value])];
+const drumVectors = drumCases.map(([name, pattern]) => ({
+  name,
+  pattern,
+  expect: outcome(() => ({ pattern: checkDrumPattern(pattern) })),
+}));
+
 const write = (name, data) => writeFileSync(new URL(`fixtures/ai/${name}`, root), `${JSON.stringify(data, null, 2)}\n`);
 if (wanted('songs')) write('songs.json', songVectors);
 if (wanted('drafts')) write('drafts.json', draftVectors);
 if (wanted('prompts')) write('prompts.json', prompts);
+if (wanted('drums')) write('drums.json', drumVectors);
 if (wanted('audio')) write('audio.json', { tolerance: { db: 0.3, centroidRatio: 0.03, durationSec: 0.02 }, cases: audioVectors });
-console.log(`songs ${songVectors.length}, drafts ${draftVectors.length}, audio ${audioVectors.length}`);
+console.log(`songs ${songVectors.length}, drafts ${draftVectors.length}, audio ${audioVectors.length}, drums ${drumVectors.length}`);
