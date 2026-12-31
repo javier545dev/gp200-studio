@@ -35,10 +35,11 @@ public static class Program
 
     public static int Main(string[] args)
     {
-        string? output = null, preset = null;
+        string? output = null, preset = null; string language = "es";
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--preset" && i + 1 < args.Length) preset = args[++i];
+            else if (args[i] == "--lang" && i + 1 < args.Length && args[i + 1] is "es" or "en") language = args[++i];
             else if (output is null && !args[i].StartsWith("--")) output = args[i];
             else return Usage();
         }
@@ -62,7 +63,7 @@ public static class Program
         try
         {
             using var session = HeadlessUnitTestSession.StartNew(typeof(ShotApp));
-            return session.Dispatch(() => RunAsync(output, preset, sandbox), CancellationToken.None).GetAwaiter().GetResult();
+            return session.Dispatch(() => RunAsync(output, preset, sandbox, language), CancellationToken.None).GetAwaiter().GetResult();
         }
         finally
         {
@@ -72,7 +73,7 @@ public static class Program
 
     static int Usage()
     {
-        Console.Error.WriteLine("usage: Screenshots <output-folder> [--preset <file.prst>]");
+        Console.Error.WriteLine("usage: Screenshots <output-folder> [--preset <file.prst>] [--lang es|en]");
         return 2;
     }
 
@@ -84,9 +85,9 @@ public static class Program
         return null;
     }
 
-    static async Task<int> RunAsync(string output, string preset, string sandbox)
+    static async Task<int> RunAsync(string output, string preset, string sandbox, string language)
     {
-        MacText.SetLanguage("es", persist: false);
+        MacText.SetLanguage(language, persist: false);
         var window = new EditorWindow([preset], autoConnect: false) { Width = Width, Height = Height };
         window.PersistLanguageChoice = false;
         window.UpdateCheckerForTest = new UpdateChecker((_, _) => Task.FromResult("[]"), Path.Combine(sandbox, "updates.json"), () => DateTime.UtcNow);

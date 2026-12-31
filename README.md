@@ -1,6 +1,9 @@
-# GP-200 presets
+# GP200 Studio and GP-200 presets
 
-Song presets for the Valeton GP-200, generated as real `.prst` files from a JSON spec.
+**GP200 Studio** is a macOS editor for the Valeton GP-200 (Goaltoday Custom firmware 0.8.4), an Avalonia port of
+Goaltoday's [GP200_Custom_Editor](https://github.com/Goaltoday/GP200_Custom_Editor), plus an MCP gateway so AI agents
+can read and edit the pedal with your approval. The repo also holds song presets generated as real `.prst` files from
+a JSON spec. Unofficial, not affiliated with Valeton. GPL-3.0.
 
 - `presets/the-1975/` - 12 presets for The 1975 plus a guide with every block setting and
   the scene plan for each song.
@@ -15,6 +18,22 @@ GP200 Studio (`app/`), rendered offscreen. Every section: [docs/screenshots](doc
 | ![Editor](docs/screenshots/area-editor.png) | ![AI](docs/screenshots/area-ia.png) |
 | **Effects** | **Settings → Firmware** |
 | ![Effects](docs/screenshots/area-efectos.png) | ![Firmware](docs/screenshots/settings-firmware.png) |
+
+## Run GP200 Studio (macOS)
+
+Requirements: macOS, the [.NET 10 SDK](https://dotnet.microsoft.com/download), a GP-200 over USB (Custom firmware 0.8.4
+for scenes A-H, NAM and the other Custom features; most reading also works on stock). `ffmpeg` (Homebrew) is optional:
+the USB level meter and "Listen on the Mac" use it.
+
+```sh
+git clone https://github.com/javier545dev/gp200-studio.git
+cd gp200-studio
+app/scripts/run-studio.sh            # builds if needed and starts GP200 Studio
+app/scripts/make-app.sh              # optional: an unsigned app/bin/GP200 Studio.app for Finder
+```
+
+Make a full backup (Presets → Backup) before writing to the pedal. The app never writes firmware. Details and
+troubleshooting: [app/scripts/README.md](app/scripts/README.md); the agent gateway: [docs/mcp.md](docs/mcp.md).
 
 ## Layout
 
