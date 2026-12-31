@@ -7,7 +7,7 @@ edge case) is [`app/Gateway/README.md`](../app/Gateway/README.md).
 ## What it is
 
 An [MCP](https://modelcontextprotocol.io) server over stdio, built from this repository (`app/Gateway`). It exposes
-34 tools to the agent: read the pedal, change presets (parameters, block models, IR/NAM/SnapTone choices), Scenes, drums,
+35 tools to the agent: read the pedal, change presets (parameters, block models, IR/NAM/SnapTone choices), Scenes, drums,
 IR/SnapTone/NAM uploads, footswitches and global settings, back everything up, and undo the last agent write.
 
 - It reuses GP200 Studio's own code (same connection and firmware detection, same bank write path, same full
@@ -103,7 +103,24 @@ Arguments a tool does not declare are refused.
 | `read_drums` | Custom with Drum Live: drum tempo, active pattern and, with Drum Bank, the 100 stored patterns (saved as `.gpdrums` in `agente/ritmos/`). |
 | `read_footswitch` | Active footswitch template, mode and every template's assignments. |
 | `read_settings` | Global settings the app edits, with value, range and options. |
-| `build_drum_pattern(name, steps, meter?, bars?, bpm?)` | Builds a drum pattern file (`.gpdrum` in `agente/ritmos/`) **without the pedal**. |
+| `build_drum_pattern(name, steps, meter?, bars?, bpm?)` or `build_drum_pattern(drumsFile, bpm?)` | Builds a drum pattern file (`.gpdrum` in `agente/ritmos/`) **without the pedal**, from `name`/`steps` or from a [library](#drum-pattern-library) pattern (`drumsFile`). |
+| `list_drum_library(folder?)` | Lists the drum pattern [library](#drum-pattern-library) (`presets/drums/*.json` and `presets/drums/ai/*.json`): file, name, meter, bars, BPM hint, genre tags, source and size, and the files that are not valid with the reason. Needs no pedal and no approval. |
+
+### Drum pattern library
+
+`presets/drums/*.json` holds drum patterns for reuse and versioning, one pattern per file (format and rules in
+[`presets/drums/README.md`](../presets/drums/README.md)); AI drafts from `node tools/suggest-drums.mjs` go to
+`presets/drums/ai/`. The file is the argument set of `build_drum_pattern` (`name`, `meter`, `bars`, `bpm`, `steps`) plus
+`genre` tags and a `source` (`ai-draft` or `user`).
+
+1. `list_drum_library` shows what is there (it needs no pedal; files that do not validate are listed apart, with the reason).
+2. `audition_drums { drumsFile: <path of the pattern> }` plays it in drum RAM, `drums_revert` puts the pedal back.
+   The file's `bpm` is only a hint: the tempo changes only if you pass `bpm`.
+3. `save_drum_pattern { slot, drumsFile }` stores it in the Drum Bank with the usual journal, dialog, readback and `undo_last_write`.
+
+`drumsFile` must be a `.json` file inside your home folder (links are resolved) and is validated before anything is sent:
+`Ritmo no válido` problems are refused with the validator's text (for example `Kick: character "z" is not valid in the grid`)
+and `No se escribió nada.`
 
 ### Audition (live, nothing is saved)
 
@@ -113,7 +130,7 @@ a matching revert in the [undo](#undo) group.
 | Tool | What it does |
 | --- | --- |
 | `live_set(changes)` | Applies parameter or block on/off changes to the active preset **without saving**, to audition. Reads back and reports `verified`. |
-| `audition_drums(patternFile, slot?, bpm?, play?)` | Loads a built pattern into drum RAM and plays it. Nothing goes to the bank. |
+| `audition_drums(patternFile or drumsFile, slot?, bpm?, play?)` | Loads a built pattern (or a library pattern, `drumsFile`) into drum RAM and plays it. Nothing goes to the bank. |
 
 ### Write (needs approval)
 
@@ -131,7 +148,7 @@ a matching revert in the [undo](#undo) group.
 | `rename_preset(slot, name)` | Renames a preset (1-16 printable ASCII). |
 | `swap_presets(first, second)` | Swaps two presets (Scene banks travel with them). |
 | `move_preset(source, destination)` | Moves a preset; the source ends empty. |
-| `save_drum_pattern(slot, patternFile)` | Stores a built pattern in drum pattern slot 1-100. |
+| `save_drum_pattern(slot, patternFile or drumsFile)` | Stores a built pattern (or a library pattern, `drumsFile`) in drum pattern slot 1-100. |
 | `upload_ir(slot, wavPath, name?)` | Uploads a WAV into USER IR slot 1-20. |
 | `upload_snaptone(slot, cloPath, name)` | Loads a final GP-200 `.clo` into SnapTone slot 1-10. Cannot be undone. |
 | `upload_nam(slot, file, name?)` | Uploads a NAM model (`.nam`, WaveNet A2 Lite at 48 kHz) to NAM slot 1-32 through the app's own NAM loader (its preflight, recovery folder and physical readback). The file is validated first with the app's NAM check and refused, sending nothing, if it is not a valid A2 Lite model; only files inside your home folder are read. Needs Custom with the NamUpload, NamRecovery and NamNames capabilities, and is refused when the active preset uses that slot. **Cannot be undone**: it always shows the dialog (occupied or empty slot, agent mode or not) and warns when it overwrites. |

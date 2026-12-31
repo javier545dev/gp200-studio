@@ -156,7 +156,7 @@ dotnet test Gateway.Tests
 | `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
 | `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
 | `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
-- 34 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
+- 35 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
   firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 50 s budget per call = no write); pedal released
   while the user decides, slot re-read after approval (`posicion-cambiada`); journal in
@@ -242,3 +242,8 @@ dotnet test Gateway.Tests
   SongBuilder yet), otherwise one 8-bar section per scene; 1-bar count-in with the pedal drums (`LiveDrums` over
   DrumLive/DeviceSettings), scene recall per section boundary, loop, stop returns to BASE. Not verified on the pedal.
   Tests: `PracticeTests`.
+- Drum library (roadmap T11): `presets/drums/*.json` (format in `presets/drums/README.md`, same fields as
+  `build_drum_pattern`), validated by `tools/lib/drums.mjs` and `app/Ai/Drums/DrumLibrary.cs` (contract
+  `fixtures/ai/drums.json`); `node tools/suggest-drums.mjs` writes AI drafts to `presets/drums/ai/`. Gateway:
+  `list_drum_library` (read-only, `GatewayTools.DrumLibrary.cs`) and optional `drumsFile` for build/audition/save drum
+  tools (default folder `presets/drums` is relative to the gateway's working directory; pass `folder` otherwise).

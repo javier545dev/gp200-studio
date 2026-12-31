@@ -111,6 +111,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         .. NamDefinitions(),
         .. T3Definitions(),
         .. SongDefinitions(),
+        .. DrumLibraryDefinitions(),
     ];
 
     internal async Task<ToolResult> CallAsync(string name, JsonElement arguments, CancellationToken cancel = default)
@@ -149,6 +150,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 "audition_drums" => await AuditionDrumsAsync(arguments),
                 "drums_revert" => await DrumsRevertAsync(),
                 "save_drum_pattern" => await SaveDrumPatternAsync(arguments, cancel),
+                "list_drum_library" => await ListDrumLibraryAsync(arguments),
                 "rename_preset" => await RenamePresetAsync(arguments, cancel),
                 "swap_presets" => await SwapPresetsAsync(arguments, cancel),
                 "move_preset" => await MovePresetAsync(arguments, cancel),
