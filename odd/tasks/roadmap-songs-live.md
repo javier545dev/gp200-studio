@@ -159,3 +159,12 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   (`PracticeSong.BeatsPerBar` CS0102), so RED was observed afterwards by mutation (tool unregistered -> 5 of 24 failing: the four tests that call `list_drum_library` and the tool-list test; the `drumsFile` tests pass because the argument is not tied to the registration). GREEN: `npm test` exit 0, 309/309 (was 136: +74 contract
   vectors, +71 `drums-library`, +28 `suggest-drums`; `suggest` 27/27 unchanged after moving the providers); `dotnet test Ai.Tests` exit 0, 156/156 (was 78); `dotnet test Gateway.Tests` exit 0, 477/477; `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors.
   Never opened MIDI, no real network call or key. Not verified on the real pedal: auditioning and saving a library pattern (same code path as a built `.gpdrum`, covered with fakes only).
+- **L11** (real pedal, 2026-12-30, agent mode on): reads OK (read_preset 01-A, inventory with 32 NAM slots,
+  list_drum_library). Backup `agente/2026-12-30 22-32-03`. write_scene B/C/D on 01-A verified, journal Approval
+  "aprobado por permiso" (000038-000040). create_scenes 01-B (grant) 0->8 scenes, undo (dialog) -> 0 scenes, verified
+  (000041/000042: R4-001 confirmed on hardware). set_block_resource 01-B CAB -> USER IR 01 verified + undo OK
+  (000043/000044); read_preset then showed model "User IR" with no IR number/name (defect vs S1). set_block_model 01-B
+  AMP J-120 CL -> UK 800 verified + undo OK (000045/000046). load_song 01-Chocolate -> 01-B FAILED on the pedal:
+  "Scene identity/order does not match the native preset." Nothing changed (01-B still 75 The Sound, 0 scenes, drums
+  Classic Rock 1 / 120 BPM; journal 000047). Cause: the scene bank is seeded from the slot's old bank, whose per-block
+  identity keys belong to the old preset's models.
