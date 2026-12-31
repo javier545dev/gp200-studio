@@ -123,7 +123,7 @@ internal sealed partial class GatewayTools
             }
             if (stage is { Changes: true })
             {
-                var (problem, drumsFile) = await ApplyDrumsStageAsync(session2, stage);
+                var (problem, drumsFile) = await ApplyDrumsStageAsync(session2, stage, folder);
                 var withDrums = new Dictionary<string, byte[]>(check.Files ?? new Dictionary<string, byte[]>());
                 if (drumsFile is not null) withDrums[AfterDrumsFile] = drumsFile;
                 check = check with { Files = withDrums };

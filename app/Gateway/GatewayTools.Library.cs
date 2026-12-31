@@ -229,7 +229,6 @@ internal sealed partial class GatewayTools
         }
         // S8a: a setlist written with the first song's drums put the pedal's pattern and tempo back with its slots.
         var undoDrums = UndoDrums.Read(folder);
-        DrumsStage? drumsStage = null;
         var result = await Locked(() => BankOperationAsync("undo_last_write", WriteJournal.Undo, entry.Id, slots,
             (session, state) =>
             {
@@ -251,7 +250,7 @@ internal sealed partial class GatewayTools
                     slots.Any(s => File.Exists(Path.Combine(folder, AfterFile(s))) &&
                         !PresetValidator.SameContent(new PresetDocument(File.ReadAllBytes(Path.Combine(folder, AfterFile(s)))), new PresetDocument(state.Presets[s]), session.Catalog))
                         ? "Atención: alguna posición cambió después de la operación del agente; se perderá lo que tiene ahora (queda copiado en el diario)." : null,
-                    UndoDrumsWarning(undoDrums, drumsStage),
+                    undoDrums?.Warning(),
                 }.OfType<string>()) is { Length: > 0 } warning ? warning : null,
             check: session =>
             {
@@ -261,10 +260,10 @@ internal sealed partial class GatewayTools
                 return Task.CompletedTask;
             },
             source: folder,
-            drums: undoDrums is null ? null : async session => drumsStage = await PlanDrumsAsync(session, undoDrums.Previous, undoDrums.Label)));
-        if (drumsStage is null) return result;
+            drums: undoDrums is null ? null : undoDrums.PlanAsync));
+        if (undoDrums?.ResultNode() is not { } drumsNode) return result;
         var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
-        node["drums"] = DrumsNode(drumsStage);
+        node["drums"] = drumsNode;
         return node;
     }
 }

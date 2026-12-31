@@ -285,6 +285,89 @@ public class SongDrumsTests : IDisposable
         Assert.Equal((30, 80), Pedal());
     }
 
+    // R1-undo-drums-never-applied (review-1f1b97ea86f93d0c): antes-bateria.json is journaled before anything is sent, so its presence alone
+    // does not say the drum stage ran; undo restores the drums only when the journal says they were sent.
+
+    [Fact]
+    public async Task UndoOfASongWhosePresetWriteFailedNeverTouchesTheDrums()
+    {
+        h.Link.Scenes!.FailWrite = new IOException("USB cae");
+        Assert.True((await h.Call("load_song", Song())).IsError);
+        Assert.Empty(h.Link.Settings.Applied); // the drum stage never ran
+        h.Link.Scenes.FailWrite = null;
+        PedalDrumsAre(30, 80); // the user set other drums meanwhile
+        h.Approver.Requests.Clear();
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        Assert.Equal(Presets.Named("EMPTY"), h.Link.Bank.Slots[Empty]);
+        Assert.Empty(h.Link.Settings.Applied);
+        Assert.Equal((30, 80), Pedal());
+        var request = Assert.Single(h.Approver.Requests);
+        Assert.DoesNotContain("atería", request.Message);
+        Assert.Null(JsonNode.Parse(undo.Text)!["drums"]);
+    }
+
+    [Fact]
+    public async Task UndoOfASetlistThatStoppedHalfWayNeverTouchesTheDrums()
+    {
+        h.Link.Scenes!.FailWriteAt = slot => slot == 6 ? new IOException("USB cae") : null;
+        Assert.True((await h.Call("load_setlist", Setlist())).IsError);
+        Assert.Empty(h.Link.Settings.Applied);
+        h.Link.Scenes.FailWriteAt = null;
+        PedalDrumsAre(30, 80);
+        h.Approver.Requests.Clear();
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        Assert.Empty(h.Link.Settings.Applied);
+        Assert.Equal((30, 80), Pedal());
+        var request = Assert.Single(h.Approver.Requests);
+        Assert.DoesNotContain("atería", request.Message);
+        Assert.Null(JsonNode.Parse(undo.Text)!["drums"]);
+    }
+
+    // R4-undo-blocked-by-drum-read: an unreadable drum state must not block restoring the presets; the drums are then left alone, and said so.
+
+    [Fact]
+    public async Task UndoStillRestoresThePresetWhenTheDrumStateCannotBeRead()
+    {
+        PedalDrumsAre(7, 135);
+        Json(await h.Call("load_song", Song()));
+        h.Link.Settings.FailRead = new IOException("sin respuesta");
+        h.Link.Settings.Applied.Clear();
+        h.Approver.Requests.Clear();
+
+        var undo = Json(await h.Call("undo_last_write"));
+
+        Assert.Equal(Presets.Named("EMPTY"), h.Link.Bank.Slots[Empty]);
+        Assert.Empty(h.Link.Settings.Applied);
+        var message = Assert.Single(h.Approver.Requests).Message;
+        Assert.Contains("la batería NO se restaura", message);
+        Assert.Contains("sin respuesta", message);
+        Assert.DoesNotContain("Batería (se restaura)", message);
+        var drums = undo["drums"]!;
+        Assert.False(drums["restored"]!.GetValue<bool>());
+        Assert.Contains("sin respuesta", drums["reason"]!.GetValue<string>());
+        Assert.Equal((48, 100), Pedal()); // still the song's drums: left alone, not guessed
+    }
+
+    [Fact]
+    public async Task UndoOfASetlistStillRestoresThePresetsWhenTheDrumStateCannotBeRead()
+    {
+        Json(await h.Call("load_setlist", Setlist()));
+        h.Link.Settings.FailRead = new IOException("sin respuesta");
+        h.Approver.Requests.Clear();
+
+        var undo = Json(await h.Call("undo_last_write"));
+
+        Assert.Equal(Presets.Named("EMPTY"), h.Link.Bank.Slots[Empty]);
+        Assert.Contains("la batería NO se restaura", Assert.Single(h.Approver.Requests).Message);
+        Assert.False(undo["drums"]!["restored"]!.GetValue<bool>());
+    }
+
     // ---------- load_setlist ----------
 
     [Fact]

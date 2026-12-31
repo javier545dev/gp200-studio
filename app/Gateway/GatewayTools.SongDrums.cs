@@ -30,8 +30,13 @@ internal sealed partial class GatewayTools
         public bool Changes => Before != After;
     }
 
-    /// <summary>The journal copies of the drum state: before the write (only when it changes) and as read back after it.</summary>
-    internal const string BeforeDrumsFile = "antes-bateria.json", AfterDrumsFile = "despues-bateria.json";
+    /// <summary>
+    /// The journal copies of the drum state: before the write (only when it changes), as read back after it, and the marker that the drum stage was
+    /// actually started. antes-bateria.json goes in before anything is sent (the write may stop earlier: a failed preset write, a readback mismatch, a
+    /// setlist that stopped), so only <see cref="SentDrumsFile"/> (written right before the first drum record is sent, holding the wanted state) or
+    /// despues-bateria.json (journals from before the marker) tells undo that the pedal's drums may have moved.
+    /// </summary>
+    internal const string BeforeDrumsFile = "antes-bateria.json", AfterDrumsFile = "despues-bateria.json", SentDrumsFile = "bateria-enviada.json";
 
     static string PatternText(int pattern) =>
         pattern is >= 1 and <= DrumPatterns.Count ? $"patrón {pattern} «{DrumPatterns.Style(pattern - 1)}»" : $"patrón {pattern}";
@@ -109,9 +114,11 @@ internal sealed partial class GatewayTools
     /// After the preset write was verified: applies the stage's change, keeps the readback in the journal and returns the problem (null = confirmed).
     /// The caller reports a problem as a verification failure; the entry stays undoable (antes-bateria.json is already in the folder).
     /// </summary>
-    static async Task<(string? Problem, byte[]? File)> ApplyDrumsStageAsync(IPedalSession session, DrumsStage stage)
+    static async Task<(string? Problem, byte[]? File)> ApplyDrumsStageAsync(IPedalSession session, DrumsStage stage, string folder)
     {
         if (!stage.Changes) return (null, null);
+        // Marked BEFORE the first send: a stage that dies half way may have moved the pedal, and undo then restores the drums (harmless when it did not).
+        File.WriteAllBytes(Path.Combine(folder, SentDrumsFile), DrumsFile(stage.After));
         string? problem = await ApplyDrumsAsync(session, stage);
         return (problem, stage.Applied is { } read ? DrumsFile(read) : null);
     }
@@ -120,16 +127,49 @@ internal sealed partial class GatewayTools
         $"Se escribió y verificó el preset en {position}, pero la batería no quedó como pide la canción: {problem}. Revisa la pedalera; el estado previo está en {folder}" +
         (undoable ? "; undo_last_write restaura el preset y la batería." : ".");
 
-    /// <summary>The drum stage of an undo: put the journaled state back, and warn when the pedal's drums moved since the agent's write.</summary>
-    sealed record UndoDrums(DrumsState Previous, DrumsState? Written, string Label = "Batería (se restaura)")
+    /// <summary>
+    /// The drum stage of an undo: put the journaled state back, and warn when the pedal's drums moved since the agent's write. Only a journal whose
+    /// drum stage was sent has one. When the pedal's current drums cannot be read, the undo goes on without the stage (the presets and scene banks are
+    /// what matters) and <see cref="Skipped"/> says why, in the dialog and in the result.
+    /// </summary>
+    sealed class UndoDrums(DrumsState previous, DrumsState? written, string label = "Batería (se restaura)")
     {
-        internal static UndoDrums? Read(string folder) =>
-            ReadDrumsFile(Path.Combine(folder, BeforeDrumsFile)) is { } previous ? new UndoDrums(previous, ReadDrumsFile(Path.Combine(folder, AfterDrumsFile))) : null;
-    }
+        public DrumsState Previous { get; } = previous;
+        public DrumsState? Written { get; } = written;
+        public string Label { get; } = label;
+        public DrumsStage? Stage { get; private set; }
+        public string? Skipped { get; private set; }
 
-    /// <summary>The undo's own warning when the drums are not what the agent's write left (null when they are, or unknown).</summary>
-    static string? UndoDrumsWarning(UndoDrums? undo, DrumsStage? stage) =>
-        undo?.Written is { } written && stage is { } s && s.Before != written
-            ? "Atención: la batería cambió después de la escritura del agente; se perderá lo que tiene ahora (queda copiado en el diario)."
-            : null;
+        internal static UndoDrums? Read(string folder)
+        {
+            bool sent = File.Exists(Path.Combine(folder, SentDrumsFile)) || File.Exists(Path.Combine(folder, AfterDrumsFile));
+            return sent && ReadDrumsFile(Path.Combine(folder, BeforeDrumsFile)) is { } before
+                ? new UndoDrums(before, ReadDrumsFile(Path.Combine(folder, AfterDrumsFile))) : null;
+        }
+
+        /// <summary>Reads what the pedal holds now; an unreadable state leaves the stage out (null) and records why.</summary>
+        internal async Task<DrumsStage?> PlanAsync(IPedalSession session)
+        {
+            try { return Stage = await PlanDrumsAsync(session, Previous, Label); }
+            catch (GatewayRefusal refusal)
+            {
+                Skipped = refusal.Message.Replace(NothingSent, "", StringComparison.Ordinal).Trim().TrimEnd('.');
+                return null;
+            }
+        }
+
+        /// <summary>The undo's own warning: the drums are not restored (unreadable), or they are not what the agent's write left (null when fine or unknown).</summary>
+        internal string? Warning() =>
+            Skipped is not null
+                ? $"Atención: la batería NO se restaura (antes era el {PatternText(Previous.Pattern)} a {Previous.Bpm} BPM): {Skipped}. Se deshace solo lo demás; revisa la batería en la pedalera."
+                : Written is { } w && Stage is { } s && s.Before != w
+                    ? "Atención: la batería cambió después de la escritura del agente; se perderá lo que tiene ahora (queda copiado en el diario)."
+                    : null;
+
+        /// <summary>The "drums" part of the undo's result: the stage's readback, or why the drums were not restored.</summary>
+        internal JsonObject? ResultNode() =>
+            Stage is { } stage ? DrumsNode(stage)
+            : Skipped is null ? null
+            : new JsonObject { ["restored"] = false, ["reason"] = Skipped, ["previousPattern"] = Previous.Pattern, ["previousBpm"] = Previous.Bpm };
+    }
 }

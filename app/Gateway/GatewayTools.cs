@@ -652,7 +652,6 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         bool removesBank = entry.Tool is "create_scenes" or "load_song" && savedScenes is null && writtenScenes is not null;
         // S8a: a song written with drums put the pedal's pattern and tempo back with it.
         var undoDrums = UndoDrums.Read(folder);
-        DrumsStage? drumsStage = null;
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync("undo_last_write", WriteJournal.Undo, entry.Slot, folder, entry.Id,
@@ -679,15 +678,15 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     // D6: the Scenes the agent wrote (or restored) may have been edited on the pedal since.
                     if (writtenScenes is not null && currentBank is not null && session.Scenes is { } scenes && !SameWritten(scenes, writtenScenes, currentBank))
                         warnings.Add("Atención: las escenas del preset cambiaron después de la escritura del agente; se perderán las actuales (quedan copiadas en el diario).");
-                    if (UndoDrumsWarning(undoDrums, drumsStage) is { } drumsWarning) warnings.Add(drumsWarning);
+                    if (undoDrums?.Warning() is { } drumsWarning) warnings.Add(drumsWarning);
                     return warnings.Count == 0 ? null : string.Join("\n", warnings);
                 },
                 cancel,
-                drums: undoDrums is null ? null : async session => drumsStage = await PlanDrumsAsync(session, undoDrums.Previous, undoDrums.Label));
+                drums: undoDrums is null ? null : undoDrums.PlanAsync);
             journal.MarkUndone(folder);
-            if (drumsStage is null) return result;
+            if (undoDrums?.ResultNode() is not { } drumsNode) return result;
             var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
-            node["drums"] = DrumsNode(drumsStage);
+            node["drums"] = drumsNode;
             return node;
         });
     }
@@ -938,7 +937,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             }
             if (stage is { Changes: true })
             {
-                var (problem, drumsFile) = await ApplyDrumsStageAsync(write, stage);
+                var (problem, drumsFile) = await ApplyDrumsStageAsync(write, stage, folder);
                 if (drumsFile is not null) File.WriteAllBytes(Path.Combine(folder, AfterDrumsFile), drumsFile);
                 if (problem is not null)
                 {

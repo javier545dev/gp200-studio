@@ -215,5 +215,5 @@ dotnet test Gateway.Tests
   defaults to the song bpm), validated identically in `tools/lib/song.mjs` and `app/Ai/Song/SongBuilder.cs`
   (`ResolveDrums`, shared `tools/data/drum-patterns.json`). `load_song`/`load_setlist` apply them after verifying the
   preset(s) via the global drum settings (`GatewayTools.SongDrums.cs`, journal `antes/despues-bateria.json`), always
-  with the dialog, undo restores; a setlist applies only the first song's drums; `drums: false` skips. The preset tempo
+  with the dialog; undo restores them only if the drum stage was sent (`bateria-enviada.json` marker) and still restores presets when the drum state cannot be read; a setlist applies only the first song's drums; `drums: false` skips. The preset tempo
   and DLY Sync are not touched. Not verified on the real pedal yet.
