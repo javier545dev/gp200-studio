@@ -28,6 +28,15 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   - **S8d** AI drum patterns and a library: AI proposes a pattern from song/genre/BPM; patterns are saved as JSON in
     the repo for reuse and versioning.
 
+- **S9** (L7) Local content with sync on connect: a local library on this Mac holds presets (per target slot), drum
+  patterns, IR/NAM/SnapTone files and global settings prepared offline (by the user in the app or by agents);
+  each item records the pedal content it was prepared against (fingerprint). When the GP-200 connects, the app shows
+  "N cambios pendientes" and a Sync view listing every pending item with target, before/after summary and status
+  (ready / conflict when the pedal changed since / invalid); the user selects items, the app makes a full backup
+  first and sends them through the existing guarded write paths with one confirmation; sent items leave the queue,
+  failures stay with their reason. Nothing is sent automatically without that confirmation. Agents can queue items
+  offline through the gateway too (no pedal needed).
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -43,6 +52,8 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T9 | S8b | worker, after T8 and T3 | pending | |
 | T10 | S8c | worker | done | ddadb03 |
 | T11 | S8d | worker | pending | |
+| T12 | S9 | worker (Studio sync core + view) | in progress | |
+| T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | in progress | |
 
 ## Log
 
@@ -122,3 +133,4 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   GREEN: `npm test` exit 0, 136/136 (10 new `drums`, 18 new contract vectors); `dotnet test Ai.Tests` exit 0, 78/78 (was 61: +17 vectors); `dotnet test Gateway.Tests` exit 0, 458/458 (was 434: +20 `SongDrumsTests`, +4 L5 in `LoadSetlistTests`);
   `dotnet test Studio.Tests` exit 0, 759/759 (+3 in `SongLibraryTests`); `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. Never opened MIDI (fakes: `FakeSettings`/`FakeScenes` got `FailRead` / `FailAfterWriteAt`).
   Not verified on the real pedal: that `SetDrum(0, …)` + `SetDrum(2, …)` while a pattern plays leaves the pedal in the expected audible state, that the pedal keeps them across a power cycle, and the whole flow with a real preset write (do it with `backup_full` and an empty slot; `drums: false` skips it).
+- **L7** (user, 2026-12-30): "podemos tener almacenado presets y drums y demas contenido de forma local para cuando conectemos el multiefectos sincronizarlo y enviarlos a la valeton"
