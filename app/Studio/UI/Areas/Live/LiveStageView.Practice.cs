@@ -264,7 +264,20 @@ internal sealed partial class LiveStageView
         practiceProgress.Value = progress.Phase == PracticePhase.Playing ? progress.Overall : 0;
     }
 
-    string LabelAt(int index) => index >= 0 && index < sections.Count ? sections[index].Label : "";
+    /// <summary>
+    /// A section's name on the stage. When its scene has a name on the pedal (Custom 0.8.5) that name wins over a label that is only the scene's
+    /// own spec label (or its letter); a label the song author wrote for the section keeps its words and gets the scene's name after it.
+    /// </summary>
+    string LabelAt(int index)
+    {
+        if (index < 0 || index >= sections.Count) return "";
+        var section = sections[index];
+        if (section.Scene is not int scene || PedalName(scene) is not { } pedal) return section.Label;
+        string? spec = NoteFor(scene) is { } note ? SceneToolbar.ShortName(note.Label) : null;
+        bool own = section.Label.Length == 0 || section.Label == LiveScenes.Letter(scene)
+            || (spec is not null && section.Label.Equals(spec, StringComparison.OrdinalIgnoreCase)) || section.Label.Equals(pedal, StringComparison.OrdinalIgnoreCase);
+        return own ? pedal : $"{section.Label} · {pedal}";
+    }
 
     static string Info(PracticeSong song)
     {

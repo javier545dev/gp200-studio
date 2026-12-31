@@ -24,7 +24,7 @@ public sealed partial class EditorWindow
         var notes = scenes?.Scenes.GroupBy(scene => scene.Id).Select(group => new LiveSceneNote(group.Key, group.First().Label == group.Key ? "" : group.First().Label)).ToList() ?? [];
         string? name = entry is null ? null : string.IsNullOrWhiteSpace(entry.Document.Name) ? Path.GetFileNameWithoutExtension(entry.Path) : entry.Document.Name;
         return new LiveState(name, entry is null ? null : songCaptions.GetValueOrDefault(entry), notes, link, active, Mx42SceneUsb.Universal ? 8 : 4,
-            entry is null ? null : PracticeSongFor(entry));
+            entry is null ? null : PracticeSongFor(entry), sceneToolbar.PedalNames);
     }
 
     // Practice mode (S8b): the song spec of each open preset, looked up once off the UI thread like ScenesFor does. The view

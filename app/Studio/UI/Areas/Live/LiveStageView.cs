@@ -210,11 +210,11 @@ internal sealed partial class LiveStageView : AreaView
         {
             var note = active is int a ? NoteFor(a) : null;
             currentScene.Text = active is int shown ? LiveScenes.Letter(shown) : "BASE";
-            currentLabel.Text = active is null ? MacText.T("Preset guardado") : note is null ? "" : SceneToolbar.ShortName(note.Label);
+            currentLabel.Text = active is null ? MacText.T("Preset guardado") : ShownName(active.Value) ?? "";
             currentDetail.Text = note is null ? "" : Detail(note.Label);
             int? after = LiveScenes.Next(active, state.SceneCount, stored);
             nextScene.Text = after is int n ? LiveScenes.Letter(n) : "—";
-            nextLabel.Text = after is int m && NoteFor(m) is { } nextNote ? SceneToolbar.ShortName(nextNote.Label) : "";
+            nextLabel.Text = after is int m ? ShownName(m) ?? "" : "";
         }
         currentLabel.IsVisible = currentLabel.Text.Length > 0;
         currentDetail.IsVisible = currentDetail.Text.Length > 0;
@@ -231,12 +231,14 @@ internal sealed partial class LiveStageView : AreaView
             Paint(button, active == index, stored: !known || note is not null);
             button.IsEnabled = canRecall && index < state.SceneCount;
             var name = sceneNames[index]!;
-            name.Text = note is null ? "" : SceneToolbar.ShortName(note.Label);
+            name.Text = ShownName(index) ?? "";
             name.IsVisible = name.Text.Length > 0;
             name.Foreground = button.Foreground;
             string letter = LiveScenes.Letter(index);
-            Avalonia.Automation.AutomationProperties.SetName(button, note is null ? $"{MacText.T("Escena")} {letter}" : $"{MacText.T("Escena")} {letter} {SceneToolbar.ShortName(note.Label)}");
-            ToolTip.SetTip(button, note is null ? null : $"{MacText.T("Escena")} {letter}: {note.Label}");
+            Avalonia.Automation.AutomationProperties.SetName(button, ShownName(index) is { } shown ? $"{MacText.T("Escena")} {letter} {shown}" : $"{MacText.T("Escena")} {letter}");
+            ToolTip.SetTip(button, PedalName(index) is { } pedal
+                ? $"{MacText.T("Escena")} {letter}: {pedal}" + (note is null ? "" : $"\n{note.Label}")
+                : note is null ? null : $"{MacText.T("Escena")} {letter}: {note.Label}");
         }
 
         RefreshNotes(active);
@@ -251,6 +253,12 @@ internal sealed partial class LiveStageView : AreaView
         hint.IsVisible = true;
         RefreshPractice();
     }
+
+    /// <summary>The name the pedal stores for scene <paramref name="scene"/> (Custom 0.8.5), or null when it only has its letter or the firmware has none.</summary>
+    string? PedalName(int scene) => state.SceneNames is { } names && scene >= 0 && scene < names.Count && !string.IsNullOrWhiteSpace(names[scene]) ? names[scene] : null;
+
+    /// <summary>What names a scene on the stage: the pedal's name first, else the song spec label's short name, else nothing (the letter alone).</summary>
+    string? ShownName(int scene) => PedalName(scene) ?? (NoteFor(scene) is { } note ? SceneToolbar.ShortName(note.Label) : null);
 
     LiveSceneNote? NoteFor(int scene) => state.Notes.FirstOrDefault(note => LiveScenes.IndexOf(note.Id) == scene);
 

@@ -36,7 +36,7 @@ internal sealed class HeaderMenu
 
     /// <param name="placement">Where the popup opens; the header's menu hangs under its button, the rail's beside it.</param>
     internal HeaderMenu(Control anchor, IReadOnlyList<HeaderMenuItem> items, string accessibleName,
-        PlacementMode placement = PlacementMode.BottomEdgeAlignedRight, double verticalOffset = 6, double horizontalOffset = 0)
+        PlacementMode placement = PlacementMode.BottomEdgeAlignedRight, double verticalOffset = 6, double horizontalOffset = 0, double? maxHeight = null)
     {
         Anchor = anchor;
         var stack = new StackPanel { Spacing = 0 };
@@ -54,11 +54,13 @@ internal sealed class HeaderMenu
         }
         Frame = new Border
         {
-            Name = "HeaderMenuFrame", Child = stack, MinWidth = MinWidth, Padding = new Thickness(4), Focusable = true,
+            Name = "HeaderMenuFrame", MinWidth = MinWidth, Padding = new Thickness(4), Focusable = true,
             Background = UiTheme.Surface1, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10), ClipToBounds = true,
             BoxShadow = new BoxShadows(new BoxShadow { OffsetY = 12, Blur = 32, Color = Color.FromArgb(0x8C, 0, 0, 0) }),
         };
+        // A long list (the 32 Scene names) scrolls inside the frame instead of running off the window.
+        Frame.Child = maxHeight is { } limit ? new ScrollViewer { Content = stack, MaxHeight = limit, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } : stack;
         Avalonia.Automation.AutomationProperties.SetName(Frame, accessibleName);
         Frame.AddHandler(InputElement.KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Popup = new Popup
