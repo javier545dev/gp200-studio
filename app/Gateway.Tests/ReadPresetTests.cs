@@ -132,6 +132,67 @@ public sealed class ReadPresetTests : IDisposable
         Assert.Equal(["read-ir"], h.Link.Resources.Calls); // only what the preset uses is read from the pedal
     }
 
+    // roadmap-songs-live L11: on the real pedal read_preset showed `model: "User IR"` with no IR number or name. A resource is identified by the
+    // block's wire code, which is the native one (0x0a100000 + n) or the universal one the catalog resolves by family and ordinal
+    // (0xe9 | family << 16 | ordinal): user IR n = family 5 ordinal 69 + n, SnapTone 1-5 = family 3 ordinal 70 + n, 6-10 = family 2 ordinal 32 + n.
+
+    [Theory]
+    [InlineData(0x0a100001u, 2, "Mesa 2")]  // native code
+    [InlineData(0xe9050047u, 2, "Mesa 2")]  // universal code, family 5 ordinal 71
+    [InlineData(0xe9050046u, 1, "Mesa 1")]  // universal code, family 5 ordinal 70
+    public async Task Read_preset_gives_the_user_ir_number_and_name_whatever_wire_code_form_the_block_holds(uint code, int slot, string name)
+    {
+        h.Link.Bank.Slots[2] = WithCode(h.Link.Bank.Slots[2], Cab, code);
+
+        var cab = Block(Json(await h.Call("read_preset", new { slot = 2 })), "CAB");
+
+        Assert.Equal("User IR", (string?)cab["model"]);
+        Assert.Equal(slot, (int)cab["userIr"]!["slot"]!);
+        Assert.True((bool)cab["userIr"]!["occupied"]!);
+        Assert.Equal(name, (string?)cab["userIr"]!["name"]);
+    }
+
+    [Theory]
+    [InlineData(Amp, 0x0f000000u, 1, "Fender")]  // native AMP SnapTone 1
+    [InlineData(Amp, 0xe9030047u, 1, "Fender")]  // universal, family 3 ordinal 71
+    [InlineData(2, 0xe9020026u, 6, "")]          // universal DST SnapTone 6 (family 2 ordinal 38), empty in the fake
+    public async Task Read_preset_gives_the_snaptone_number_and_name_whatever_wire_code_form_the_block_holds(int module, uint code, int slot, string name)
+    {
+        h.Link.Bank.Slots[2] = WithCode(h.Link.Bank.Slots[2], module, code);
+
+        var block = Block(Json(await h.Call("read_preset", new { slot = 2 })), PresetDocument.Modules[module]);
+
+        Assert.Equal(slot, (int)block["snapTone"]!["slot"]!);
+        Assert.Equal(name, (string?)block["snapTone"]!["name"]);
+    }
+
+    [Fact]
+    public async Task Read_preset_after_set_block_resource_shows_the_resource_it_just_assigned()
+    {
+        Json(await h.Call("set_block_resource", new { slot = "01-C", module = "CAB", ir = 2 }));
+
+        var cab = Block(Json(await h.Call("read_preset", new { slot = 2 })), "CAB");
+
+        Assert.Equal(2, (int)cab["userIr"]!["slot"]!);
+        Assert.Equal("Mesa 2", (string?)cab["userIr"]!["name"]);
+    }
+
+    [Fact]
+    public async Task A_block_with_an_ordinary_model_has_no_resource_key_in_any_wire_code_form()
+    {
+        // "Tweedy" (AMP) and "SUP ZEP" (CAB) are stock models; family 5 ordinal 5 is a stock cab in universal form.
+        h.Link.Bank.Slots[2] = WithCode(h.Link.Bank.Slots[2], 0, 0xe9050005);
+
+        var preset = Json(await h.Call("read_preset", new { slot = 2 }));
+
+        foreach (var block in preset["blocks"]!.AsArray())
+        {
+            Assert.Null(block!["userIr"]);
+            Assert.Null(block["snapTone"]);
+            Assert.Null(block["nam"]);
+        }
+    }
+
     [Fact]
     public async Task Read_preset_says_so_when_the_user_ir_slot_is_empty()
     {

@@ -90,8 +90,12 @@ public class LoadSetlistTests : IDisposable
             Assert.Equal(Built(song), h.Link.Bank.Slots[slot]);
             Assert.Equal(8, h.Link.Scenes!.Banks[slot].View.Count);
         }
-        Assert.False(h.Link.Bank.Wrote); // every slot travels through the Scene import (preset and bank together)
+        // Two phases per slot (L11): the plain preset write, then the Scene import of the bank built from what the pedal reports for the slot.
+        Assert.Equal(["write 5", "write 6", "write 7"], h.Link.Bank.Calls.Where(c => c.StartsWith("write", StringComparison.Ordinal)));
         Assert.Equal(3, h.Link.Scenes!.Calls.Count(c => c.StartsWith("write", StringComparison.Ordinal)));
+        Assert.Equal(0, h.Link.Scenes.Rejected);
+        foreach (int slot in new[] { 5, 6, 7 })
+            Assert.Equal(FakeScenes.Models(h.Link.Bank.Slots[slot]), h.Link.Scenes.IdentityOf(h.Link.Scenes.Banks[slot])); // each bank matches its own song
         Assert.False(h.Link.Scenes.Banks[5].View.Scenes[0][7].Enabled); // Chocolate scene A: MOD off
 
         Assert.True(json["verified"]!.GetValue<bool>());
@@ -307,12 +311,16 @@ public class LoadSetlistTests : IDisposable
         var result = await h.Call("load_setlist", Args());
 
         Assert.True(result.IsError);
-        Assert.Contains("se detuvo en 02-C: USB cae", result.Text);
+        // L11: the preset of 02-C was written (and verified) before its Scene import failed.
+        Assert.Contains("se detuvo en 02-C: preset escrito, escenas no: USB cae", result.Text);
         Assert.Contains("escritas: 02-B", result.Text);
-        Assert.Contains("sin escribir: 02-C, 02-D", result.Text);
+        Assert.Contains("sin escribir: 02-D", result.Text);
+        Assert.Contains("preset escrito sin escenas: 02-C", result.Text);
+        Assert.DoesNotContain("sin escribir: 02-C", result.Text);
         Assert.Contains("undo_last_write", result.Text);
         Assert.Equal(Built("01-Chocolate"), h.Link.Bank.Slots[5]);
-        Assert.Equal(original[1], h.Link.Bank.Slots[6]);
+        Assert.Equal(Built("02-The-Sound"), h.Link.Bank.Slots[6]);
+        Assert.False(h.Link.Scenes.Banks.ContainsKey(6));
         Assert.Equal(original[2], h.Link.Bank.Slots[7]); // the run stopped: the third song was never sent
         Assert.Equal(2, h.Link.Scenes.Calls.Count(c => c.StartsWith("write", StringComparison.Ordinal)));
         var entry = OnlyEntry(out string folder);
@@ -327,26 +335,70 @@ public class LoadSetlistTests : IDisposable
         Assert.Empty(h.Link.Scenes.Banks);
     }
 
+    [Fact]
+    public async Task ASlotWhoseScenesAreRefusedAfterItsPresetWasWrittenIsReportedPreciselyAndUndoRestoresEverySlot()
+    {
+        byte[][] original = [.. Enumerable.Range(5, 3).Select(i => (byte[])h.Link.Bank.Slots[i].Clone())];
+        // The masks the pedal reports once the new preset is stored are not the ones the preview was planned with: nothing of scene A is owned.
+        h.Link.Scenes!.OnRead = _ => { if (!h.Link.Bank.Slots[6].AsSpan().SequenceEqual(original[1])) h.Link.Scenes.EmptyOwned = new ushort[11]; };
+
+        var result = await h.Call("load_setlist", Args());
+
+        Assert.True(result.IsError);
+        Assert.Contains("se detuvo en 02-C: preset escrito, escenas no: Escena A: ", result.Text);
+        Assert.Contains("escritas: 02-B", result.Text);
+        Assert.Contains("preset escrito sin escenas: 02-C", result.Text);
+        Assert.DoesNotContain("No se escribió nada", result.Text); // false once the preset is on the pedal
+        Assert.Equal(WriteJournal.Mismatch, OnlyEntry(out _).Status);
+        Assert.Equal(Built("02-The-Sound"), h.Link.Bank.Slots[6]);
+
+        h.Link.Scenes.OnRead = null;
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        for (int i = 0; i < 3; i++) Assert.Equal(original[i], h.Link.Bank.Slots[5 + i]);
+        Assert.Empty(h.Link.Scenes.Banks);
+    }
+
+    [Fact]
+    public async Task EachBankIsBuiltAfterItsOwnPresetIsStoredSoOldOccupantsOfAnyModelDoNotMatter()
+    {
+        // Every slot of the run held other models than its song (the bundled cleared preset): the firmware rejects a bank seeded from them.
+        var scenes = h.Link.Scenes!;
+        var presetWhenImported = new Dictionary<int, byte[]>();
+        scenes.OnWrite = slot => presetWhenImported[slot] = (byte[])h.Link.Bank.Slots[slot].Clone();
+
+        Json(await h.Call("load_setlist", Args()));
+
+        Assert.Equal(0, scenes.Rejected);
+        Assert.Equal(Built("01-Chocolate"), presetWhenImported[5]); // the plain write came first, the import found the new preset stored
+        Assert.Equal(Built("02-The-Sound"), presetWhenImported[6]);
+        Assert.Equal(Built("03-Robbers"), presetWhenImported[7]);
+        Assert.Equal(3, scenes.Calls.Count(c => c == "create 8")); // each bank seeded like create_scenes
+    }
+
     // ---------- L5 follow-up (review-3f3649333e3812d7 R3-001/R4): a slot whose write threw is reread, not assumed unwritten ----------
 
     [Fact]
     public async Task ASlotWhoseWriteThrewButProvablyDidNotChangeIsReportedAsUnwritten()
     {
-        h.Link.Scenes!.FailWriteAt = slot => slot == 6 ? new IOException("USB cae") : null; // thrown before the pedal stored anything
+        h.Link.Bank.FailWriteAt = slot => slot == 6 ? new IOException("USB cae") : null; // thrown before the pedal stored anything
 
         var result = await h.Call("load_setlist", Args());
 
         Assert.True(result.IsError);
+        Assert.Contains("se detuvo en 02-C: USB cae", result.Text);
         Assert.Contains("escritas: 02-B", result.Text);
         Assert.Contains("sin escribir: 02-C, 02-D", result.Text);
         Assert.DoesNotContain("estado desconocido", result.Text);
+        Assert.DoesNotContain("preset escrito", result.Text);
     }
 
     [Fact]
     public async Task ASlotWhoseWriteThrewAfterThePedalStoredItIsReportedAsUnknownState()
     {
         byte[][] original = [.. Enumerable.Range(5, 3).Select(i => (byte[])h.Link.Bank.Slots[i].Clone())];
-        h.Link.Scenes!.FailAfterWriteAt = slot => slot == 6 ? new IOException("USB cae") : null; // the pedal stored it, then the link dropped
+        h.Link.Bank.FailAfterWriteAt = slot => slot == 6 ? new IOException("USB cae") : null; // the pedal stored it, then the link dropped
 
         var result = await h.Call("load_setlist", Args());
 
@@ -359,7 +411,7 @@ public class LoadSetlistTests : IDisposable
         Assert.Equal(Built("02-The-Sound"), h.Link.Bank.Slots[6]); // what the reread saw: the new preset is on the pedal
         Assert.Equal(WriteJournal.Mismatch, OnlyEntry(out _).Status);
 
-        h.Link.Scenes.FailAfterWriteAt = null;
+        h.Link.Bank.FailAfterWriteAt = null;
         var undo = await h.Call("undo_last_write");
 
         Assert.False(undo.IsError, undo.Text);
@@ -370,13 +422,13 @@ public class LoadSetlistTests : IDisposable
     public async Task ASlotWhoseWriteThrewAndCannotBeRereadSaysTheRereadFailedToo()
     {
         bool armed = false;
-        h.Link.Scenes!.FailWriteAt = slot =>
+        h.Link.Bank.FailWriteAt = slot =>
         {
             if (slot != 6) return null;
             armed = true;
             return new IOException("USB cae");
         };
-        h.Link.Scenes.OnRead = _ =>
+        h.Link.Scenes!.OnRead = _ =>
         {
             if (!armed) return;
             armed = false; // only the reread of the failed slot fails; the readback of the written ones works
@@ -414,7 +466,7 @@ public class LoadSetlistTests : IDisposable
     [Fact]
     public async Task AFirstSlotThatFailsReportsNothingWritten()
     {
-        h.Link.Scenes!.FailWriteAt = slot => slot == 5 ? new IOException("USB cae") : null;
+        h.Link.Bank.FailWriteAt = slot => slot == 5 ? new IOException("USB cae") : null;
 
         var result = await h.Call("load_setlist", Args());
 

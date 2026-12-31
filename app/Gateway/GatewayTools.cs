@@ -344,7 +344,13 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// the Scene bank to put back after the plain write (S10, same blocks) or a bank-only write (write_scene).
     /// </summary>
     /// <param name="ExpectNoScenes">The write removes the preset's Scene bank (undo of create_scenes): the readback must find none.</param>
-    sealed record WritePlan(byte[] Incoming, IReadOnlyList<string> Lines, SceneBank? Keep = null, SceneBank? SceneOnly = null, bool ExpectNoScenes = false);
+    /// <param name="SceneSeed">
+    /// Two-phase song write (roadmap-songs-live L11): the preset is written plainly and verified first; then the bank the pedal reports for the slot
+    /// (its identity keys now belong to the NEW models) is read and this builds the bank to import from it (the preset the pedal stored is the second
+    /// argument). A bank seeded from the slot's previous bank carries the old preset's identity and the firmware rejects it.
+    /// </param>
+    sealed record WritePlan(byte[] Incoming, IReadOnlyList<string> Lines, SceneBank? Keep = null, SceneBank? SceneOnly = null, bool ExpectNoScenes = false,
+        Func<IPedalSession, SceneBank, byte[], SceneBank>? SceneSeed = null);
 
     static string Apply => $"«{OsascriptApprover.Apply}» escribe en la pedalera; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada.";
 
@@ -768,6 +774,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         string beforeName = new PresetDocument(before).Name;
         string folder = journal.Begin(kind, slot, before, writing.Incoming, source, now(), undoOf, tool, writing.Lines);
         bool hadScenes = bank is { View.HasScenes: true };
+        // The write carries its own Scene bank: imported alone (SceneOnly) or built once the preset is stored (SceneSeed); nothing is put back around it.
+        bool banked = writing.SceneOnly is not null || writing.SceneSeed is not null;
         if (hadScenes) File.WriteAllBytes(Path.Combine(folder, WriteJournal.BeforeScenesFile), bank!.File);
         if (writing.SceneOnly is { } sceneOnly) File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), sceneOnly.File);
         if (stage is { Changes: true }) File.WriteAllBytes(Path.Combine(folder, BeforeDrumsFile), DrumsFile(stage.Before));
@@ -777,12 +785,12 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         if (writing.Lines.Count > 0) extra.Add("Cambios:\n" + string.Join("\n", writing.Lines.Select(line => "• " + line)));
         if (writing.ExpectNoScenes)
             extra.Add("Escenas: el preset vuelve a no tener escenas (se quita el banco que creó el agente" + (hadScenes ? $"; copia en {WriteJournal.BeforeScenesFile})." : ")."));
-        else if (writing.Keep is { } keeping && writing.SceneOnly is null)
+        else if (writing.Keep is { } keeping && !banked)
             extra.Add($"Escenas: se conservan las {keeping.View.Count} escenas del preset (copia en {WriteJournal.BeforeScenesFile})." +
                 (keeping.View.Active is >= 0 and < 8 ? $" Después la pedalera vuelve a BASE (la escena activa era {SceneLetter(keeping.View.Active)})." : ""));
-        else if (scenesUnknown && writing.SceneOnly is null)
+        else if (scenesUnknown && !banked)
             extra.Add("Atención: no se pueden conservar las escenas de este preset (el firmware no ofrece leerlas y restaurarlas); si tiene escenas, se borrarán.");
-        else if (hadScenes && writing.SceneOnly is null)
+        else if (hadScenes && !banked)
             extra.Add($"Atención: el preset tiene {bank!.View.Count} escenas y los bloques cambian: las escenas se borrarán (copia en {WriteJournal.BeforeScenesFile}).");
         string message = request.Message;
         if (extra.Count > 0)
@@ -804,10 +812,10 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             Stop(WriteJournal.Cancelled, $"El agente canceló la llamada antes de escribir en {position}.{NothingSent} Diario: {folder}", "cancelada por el agente");
 
         // T4 D2: scenes that cannot be read are destroyed without a copy, so that write is not undoable.
-        bool undoable = !(scenesUnknown && writing.SceneOnly is null);
+        bool undoable = !(scenesUnknown && !banked);
         // T4 D3: any warning the human would read in the dialog forces the dialog.
         // A drum change is a global setting no slot grant covers: it always asks the human.
-        bool warned = warning is not null || stage is { Changes: true } || (writing.SceneOnly is null && (scenesUnknown || (hadScenes && writing.Keep is null)));
+        bool warned = warning is not null || stage is { Changes: true } || (!banked && (scenesUnknown || (hadScenes && writing.Keep is null)));
         var approval = await ApproveAsync(tool, [slot], undoable, warned, folder, request, cancel);
         // A cancel closes the dialog as a "no": report it as the agent's, not as the human's answer.
         if (cancel.IsCancellationRequested) throw AgentCancelled();
@@ -831,13 +839,13 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 // What the plan was built from besides the slot (an IR / SnapTone / NAM inventory entry) is read again with the same session.
                 if (recheck is not null && await recheck(write) is { } stale)
                     throw Stop(WriteJournal.Changed, $"{stale} cambió mientras se pedía la aprobación; vuelve a pedir la escritura.{NothingSent} Diario: {folder}");
-                if (hadScenes || writing.Keep is not null || writing.SceneOnly is not null)
+                if (hadScenes || writing.Keep is not null || banked)
                 {
                     var scenes = write.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
                     // S3: create_scenes assumes the slot has no bank; one captured on the pedal during the dialog would be overwritten with no copy.
                     bool changedScenes = hadScenes
                         ? !scenes.Same(bank!, await ReadScenes(write, scenes, slot))
-                        : writing.SceneOnly is not null && (await ReadScenes(write, scenes, slot)).View.HasScenes;
+                        : banked && (await ReadScenes(write, scenes, slot)).View.HasScenes;
                     if (changedScenes)
                         throw Stop(WriteJournal.Changed, $"Las escenas de {position} cambiaron mientras se pedía la aprobación; vuelve a pedir la escritura.{NothingSent} Diario: {folder}");
                 }
@@ -888,7 +896,29 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             if (!PresetValidator.SameContent(expected, new PresetDocument(after), write.Catalog)) throw Mismatch(after);
 
             SceneBank? expectedScenes = writing.SceneOnly;
-            if (writing.Keep is { } keep && writing.SceneOnly is null)
+            if (writing.SceneSeed is { } seed)
+            {
+                // Phase 2 (L11): the preset is stored and verified, so the pedal's own bank for the slot now carries the new models' identity. Seed the
+                // first bank from it exactly like create_scenes, fill the Scenes, import (preset + bank together) and let the readback below verify.
+                try
+                {
+                    var scenes = write.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
+                    var fresh = await ReadScenes(write, scenes, slot);
+                    expectedScenes = seed(write, fresh, after);
+                    File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), expectedScenes.File);
+                    await scenes.WriteAsync(slot, expectedScenes);
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    string reason = SceneFailure(error);
+                    journal.Finish(folder, WriteJournal.Mismatch, now(), after, "escenas: " + reason);
+                    ConnectionLog.Write($"gateway {tool} {position}: {WriteJournal.Mismatch} preset written, Scenes not", error);
+                    throw new GatewayRefusal($"En {position}: preset escrito, escenas no: {reason}. Revisa la pedalera; la copia previa del preset y de sus escenas está en {folder}; undo_last_write restaura el estado anterior.");
+                }
+                after = await ReadBack();
+                if (!PresetValidator.SameContent(expected, new PresetDocument(after), write.Catalog)) throw Mismatch(after);
+            }
+            if (writing.Keep is { } keep && !banked)
             {
                 // The plain write cleared the bank (upstream WritePlain): put it back around what the pedal stored.
                 try
@@ -933,7 +963,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 File.WriteAllBytes(Path.Combine(folder, WriteJournal.AfterScenesFile), stored.File);
                 if (!SameScenes(expectedScenes.View, stored.View))
                 {
-                    journal.Finish(folder, writing.SceneOnly is null ? WriteJournal.ScenesLost : WriteJournal.Mismatch, now(), after);
+                    journal.Finish(folder, banked ? WriteJournal.Mismatch : WriteJournal.ScenesLost, now(), after);
                     throw new GatewayRefusal($"Se escribió en {position} pero las escenas leídas después no coinciden con las enviadas. La copia previa está en {folder}; undo_last_write restaura el preset y sus escenas.");
                 }
             }

@@ -74,6 +74,10 @@ sealed class FakeBank : IPedalBank
     public Task<PedalSlot> ReadSlotAsync(int slot) => Task.FromResult(new PedalSlot(slot, new PresetDocument(Slots[slot]).Name, slot >= 3));
     /// <summary>Runs when a write starts (before it reaches the slots).</summary>
     public Action? OnWrite { get; set; }
+    /// <summary>Thrown by the plain write of one slot only, before the pedal stored anything (load_setlist phase 1 failing half way).</summary>
+    public Func<int, Exception?>? FailWriteAt { get; set; }
+    /// <summary>Like <see cref="FailWriteAt"/> but the pedal stored the preset before the link dropped.</summary>
+    public Func<int, Exception?>? FailAfterWriteAt { get; set; }
     public Task ReplaceManyAsync(int first, IReadOnlyList<byte[]> presets)
     {
         Calls.Add($"write {first}");
@@ -81,8 +85,10 @@ sealed class FakeBank : IPedalBank
         if (FailWrite is { } error) throw error;
         for (int i = 0; i < presets.Count; i++)
         {
+            if (FailWriteAt?.Invoke(first + i) is { } slotError) throw slotError;
             Slots[first + i] = (byte[])presets[i].Clone();
             Stored?.Invoke(first + i);
+            if (FailAfterWriteAt?.Invoke(first + i) is { } lateError) throw lateError;
         }
         return Task.CompletedTask;
     }
@@ -136,6 +142,10 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public Dictionary<int, SceneBank> Banks { get; } = [];
     public List<string> Calls { get; } = [];
     public Exception? FailWrite { get; set; }
+    /// <summary>Runs when a bank import starts (the slot still holds what it held before it).</summary>
+    public Action<int>? OnWrite { get; set; }
+    /// <summary>Bank imports the firmware refused because their identity keys were not the stored preset's models.</summary>
+    public int Rejected { get; private set; }
     /// <summary>Thrown by the bank write of one slot only (roadmap-songs-live T2: a setlist that fails half way).</summary>
     public Func<int, Exception?>? FailWriteAt { get; set; }
     /// <summary>Like <see cref="FailWriteAt"/> but the pedal stored the bank before the link dropped (the slot changed although the write threw).</summary>
@@ -151,7 +161,23 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     /// <summary>Runs on every bank read with the read count.</summary>
     public Action<int>? OnRead { get; set; }
     readonly Dictionary<string, SceneBank> files = [];
+    /// <summary>
+    /// The identity keys of each bank (upstream SceneLayout.Identity/Keys): the model code of each block of the preset the bank was SEEDED from. The
+    /// firmware's import (Mx42PresetBundle.Validate) refuses a bank whose keys are not the models of the preset it stores: "Scene identity/order does
+    /// not match the native preset." A bank the pedal reports has the keys of the preset it holds; a first bank seeded from an older bank keeps the OLD keys.
+    /// </summary>
+    readonly Dictionary<string, uint[]> identities = [];
     int reads;
+
+    internal static uint[] Models(byte[] preset)
+    {
+        var document = new PresetDocument(preset);
+        return [.. Enumerable.Range(0, 11).Select(m => document.GetEffect(m).Code)];
+    }
+
+    static string Id(SceneBank bank) => System.Text.Encoding.UTF8.GetString(bank.File);
+
+    internal uint[] IdentityOf(SceneBank bank) => identities.TryGetValue(Id(bank), out var identity) ? identity : Models(bank.Stored);
 
     internal static SceneBlockState[] State(byte[] preset)
     {
@@ -159,10 +185,11 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         return [.. Enumerable.Range(0, 11).Select(m => document.GetEffect(m)).Select(e => new SceneBlockState(e.Enabled, (float[])e.Parameters.Clone()))];
     }
 
-    SceneBank Register(byte[] stored, SceneBankView view)
+    SceneBank Register(byte[] stored, SceneBankView view, uint[]? identity = null)
     {
         var bank = new SceneBank(System.Text.Encoding.UTF8.GetBytes(Guid.NewGuid().ToString("N")), (byte[])stored.Clone(), view);
-        files[System.Text.Encoding.UTF8.GetString(bank.File)] = bank;
+        files[Id(bank)] = bank;
+        identities[Id(bank)] = identity ?? Models(stored);
         return bank;
     }
 
@@ -188,7 +215,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public SceneBank Rebase(SceneBank bank, byte[] stored)
     {
         Calls.Add("rebase");
-        return Register(stored, bank.View with { Active = 255, Base = State(stored) });
+        return Register(stored, bank.View with { Active = 255, Base = State(stored) }, IdentityOf(bank));
     }
 
     public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches)
@@ -196,7 +223,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         var scenes = bank.View.Scenes.Select(s => s.Select(b => new SceneBlockState(b.Enabled, (float[])b.Values.Clone())).ToArray()).ToArray();
         foreach (var (module, slot, value) in values) scenes[scene][module].Values[slot] = value;
         foreach (var (module, enabled) in switches) scenes[scene][module] = scenes[scene][module] with { Enabled = enabled };
-        return Register(bank.Stored, bank.View with { Scenes = scenes });
+        return Register(bank.Stored, bank.View with { Scenes = scenes }, IdentityOf(bank));
     }
 
     public bool Same(SceneBank a, SceneBank b) => a.File.AsSpan().SequenceEqual(b.File);
@@ -208,7 +235,8 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     {
         Calls.Add($"create {count}");
         var view = new SceneBankView(true, true, 255, bank.View.Owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]);
-        return new(Register(stored, view), FirstBankBytes, 380);
+        // Upstream Seed + Capture keep the seed bank's identity keys: only the BASE/LIVE words follow `stored`.
+        return new(Register(stored, view, IdentityOf(bank)), FirstBankBytes, 380);
     }
 
     /// <summary>The scene-memory bytes a bank with filled Scenes needs (load_song); the pedal's limit is 380.</summary>
@@ -219,7 +247,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         Calls.Add($"fresh {count}");
         // Like the pedal: the old Scenes are dropped, but the words each block's Scenes own stay what the pedal reported.
         var view = new SceneBankView(true, true, 255, bank.View.Owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]);
-        return new(Register(stored, view), FirstBankBytes, 380);
+        return new(Register(stored, view, IdentityOf(bank)), FirstBankBytes, 380);
     }
 
     public (int Bytes, int Limit) Size(SceneBank bank)
@@ -231,9 +259,16 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public Task WriteAsync(int slot, SceneBank bank)
     {
         Calls.Add($"write {slot}");
+        OnWrite?.Invoke(slot);
         if (FailWrite is { } error) throw error;
         if (FailWriteAt?.Invoke(slot) is { } slotError) throw slotError;
-        Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View)) : bank;
+        // The firmware's import validates the bundle before it sends anything (Mx42PresetBundle.Validate): the keys must be the stored preset's models.
+        if (!IdentityOf(bank).SequenceEqual(Models(bank.Stored)))
+        {
+            Rejected++;
+            throw new InvalidDataException("Scene identity/order does not match the native preset.");
+        }
+        Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View), IdentityOf(bank)) : bank;
         link.Bank.Slots[slot] = (byte[])bank.Stored.Clone();
         if (FailAfterWriteAt?.Invoke(slot) is { } lateError) throw lateError;
         return Task.CompletedTask;

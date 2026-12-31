@@ -91,7 +91,7 @@ internal sealed partial class GatewayTools
                 ? algorithm.Parameters.OrderBy(p => p.Slot).Where(p => p.Slot < effect.Parameters.Length).Select(p => ParameterRow(p, effect)).ToList()
                 : new List<object>(),
         };
-        if (ResourceOf(module, effect.Code) is var (kind, resourceSlot))
+        if (ResourceOf(catalog, module, effect.Code) is var (kind, resourceSlot))
             block[kind] = await names.Describe(kind, resourceSlot);
         return block;
     }
@@ -124,6 +124,26 @@ internal sealed partial class GatewayTools
         if (code >> 24 == 0x0f && (code & 0xffffff) is var n && (module == 3 && n < 5 || module == 2 && n is >= 5 and < 10)) return ("snapTone", (int)n + 1);
         if ((code & 0xffff0000) == 0xea0b0000 && (code & 0xffff) < 32) return ("nam", (int)(code & 0xffff) + 1);
         return null;
+    }
+
+    /// <summary>
+    /// <see cref="ResourceOf(int, uint)"/> for what a preset READ from the pedal holds (roadmap-songs-live L11): the pedal may report a resource by its
+    /// universal wire code (0xe9 | family &lt;&lt; 16 | ordinal, in any block) instead of the native one, so on the Custom catalog the block is also identified by
+    /// family and ordinal, the same identity the catalog resolves the model name with: family 5 ordinals 70-89 = USER IR 1-20, family 3 ordinals 71-75 =
+    /// SnapTone 1-5 (AMP), family 2 ordinals 38-42 = SnapTone 6-10 (DST), family 11 ordinals 0-31 = NAM 1-32.
+    /// </summary>
+    internal static (string Kind, int Slot)? ResourceOf(Catalog catalog, int module, uint code)
+    {
+        if (ResourceOf(module, code) is { } native) return native;
+        if (!catalog.IsMx42 || catalog.Identity(module, code) is not { Known: true, IsNone: false } id) return null;
+        return (id.EffectiveFamily, id.Ordinal) switch
+        {
+            (5, >= 70 and < 90) => ("userIr", id.Ordinal - 69),
+            (3, >= 71 and < 76) => ("snapTone", id.Ordinal - 70),
+            (2, >= 38 and < 43) => ("snapTone", id.Ordinal - 32),
+            (11, >= 0 and < 32) => ("nam", id.Ordinal + 1),
+            _ => null,
+        };
     }
 
     /// <summary>The names of the IR, SnapTone and NAM slots a preset uses, each catalog read from the pedal only if the preset needs it.</summary>

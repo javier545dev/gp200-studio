@@ -97,9 +97,10 @@ public class LoadSongTests : IDisposable
         Assert.Contains("Escena A: MOD encendido -> apagado", request.Message);
         Assert.Contains("Escena D: VOL Volume", request.Message);
         Assert.Contains("Memoria de escenas: 150 de 380 bytes", request.Message);
-        // One scene import carries the preset and its bank; the plain write path is not used.
-        Assert.Equal(["read 5", "fresh 8", "size", "read 5", "write 5", "read 5"], scenes.Calls);
-        Assert.False(h.Link.Bank.Wrote);
+        // Two phases (L11): the plain preset write, then the bank seeded from what the pedal reports for the slot (`create`, like create_scenes) and imported.
+        Assert.Equal(["read 5", "fresh 8", "size", "read 5", "read 5", "create 8", "size", "write 5", "read 5"], scenes.Calls);
+        Assert.Equal(["write 5"], h.Link.Bank.Calls.Where(c => c.StartsWith("write", StringComparison.Ordinal)));
+        Assert.Equal(0, scenes.Rejected);
         Assert.Equal(Chocolate, h.Link.Bank.Slots[Empty]);
         Assert.True(json["verified"]!.GetValue<bool>());
         Assert.Equal(8, json["scenes"]!.GetValue<int>());
@@ -539,6 +540,95 @@ public class LoadSongTests : IDisposable
         Assert.Equal(original, h.Link.Bank.Slots[Occupied]);
         Assert.Equal(4, scenes.Banks[Occupied].View.Count);
         Assert.Equal(old.View.Scenes.Select(s => s[Dly].Values), scenes.Banks[Occupied].View.Scenes.Select(s => s[Dly].Values));
+    }
+
+    // ---------- L11: two phases, the bank is built for the preset that was written ----------
+
+    [Fact]
+    public async Task TheBankIsSeededAfterThePresetIsStoredSoItsIdentityMatchesTheSongsModelsNotTheOldOnes()
+    {
+        var scenes = h.Link.Scenes!;
+        byte[] old = (byte[])h.Link.Bank.Slots[Empty].Clone();
+        // The slot held other models than the song: a bank seeded from it carries the old identity keys and the firmware rejects the import
+        // ("Scene identity/order does not match the native preset.", the real-pedal failure of load_song 01-Chocolate -> 01-B).
+        Assert.NotEqual(FakeScenes.Models(Chocolate), FakeScenes.Models(old));
+        byte[]? presetWhenImported = null;
+        scenes.OnWrite = _ => presetWhenImported = (byte[])h.Link.Bank.Slots[Empty].Clone();
+
+        var json = Json(await h.Call("load_song", Args()));
+
+        Assert.Equal(0, scenes.Rejected);
+        Assert.True(json["verified"]!.GetValue<bool>());
+        Assert.Equal(Chocolate, presetWhenImported); // phase 1 (plain write) came first: the import found the new preset stored
+        Assert.Equal(FakeScenes.Models(Chocolate), scenes.IdentityOf(scenes.Banks[Empty]));
+        Assert.Equal(1, scenes.Calls.Count(c => c == "create 8")); // phase 2 seeds like create_scenes, from the bank the pedal reports then
+        Assert.Equal(8, json["scenes"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task APlainPresetWriteIsVerifiedBeforeAnySceneIsSent()
+    {
+        h.Link.Bank.ReadbackOverride = Presets.Named("OTRO");
+
+        var result = await h.Call("load_song", Args());
+
+        Assert.True(result.IsError);
+        Assert.Contains("no coincide con el preset enviado", result.Text);
+        Assert.DoesNotContain(h.Link.Scenes!.Calls, c => c.StartsWith("write", StringComparison.Ordinal));
+        Assert.Equal(WriteJournal.Mismatch, WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single()).Status);
+    }
+
+    [Fact]
+    public async Task IfTheSceneImportFailsAfterThePresetWasWrittenItIsReportedExactlyAndUndoRestoresThePreviousState()
+    {
+        var scenes = h.Link.Scenes!;
+        byte[] original = (byte[])h.Link.Bank.Slots[Empty].Clone();
+        scenes.FailWrite = new IOException("USB sin respuesta");
+
+        var result = await h.Call("load_song", Args());
+
+        Assert.True(result.IsError);
+        Assert.Contains("preset escrito, escenas no: USB sin respuesta", result.Text);
+        Assert.DoesNotContain("No se escribió nada", result.Text); // false once the preset is on the pedal
+        Assert.Contains("undo_last_write", result.Text);
+        Assert.Equal(Chocolate, h.Link.Bank.Slots[Empty]); // phase 1 stayed
+        Assert.False(scenes.Banks.ContainsKey(Empty));
+        var entry = WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single());
+        Assert.Equal(WriteJournal.Mismatch, entry.Status);
+        Assert.Contains("USB sin respuesta", entry.Error);
+
+        scenes.FailWrite = null;
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        Assert.Equal(original, h.Link.Bank.Slots[Empty]);
+        Assert.False((await scenes.ReadAsync(Empty)).View.HasScenes);
+    }
+
+    [Fact]
+    public async Task ScenesTheNewModelsDoNotOwnAreReportedAfterThePresetWasWrittenAndUndoRestoresThePreviousStateAndBank()
+    {
+        var scenes = h.Link.Scenes!;
+        var old = scenes.Bank(Occupied, 4, OwnsAll());
+        byte[] original = (byte[])h.Link.Bank.Slots[Occupied].Clone();
+        // The preview was planned with the old bank's masks; what the pedal reports once the new preset is stored owns no word.
+        scenes.OnRead = _ => { if (h.Link.Bank.Wrote) scenes.EmptyOwned = new ushort[11]; };
+
+        var result = await h.Call("load_song", Args(slot: Occupied));
+
+        Assert.True(result.IsError);
+        Assert.Contains("preset escrito, escenas no: Escena A: Las escenas no guardan", result.Text);
+        Assert.Equal(Chocolate, h.Link.Bank.Slots[Occupied]);
+        Assert.Equal(WriteJournal.Mismatch, WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single()).Status);
+
+        scenes.OnRead = null;
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        Assert.Equal(original, h.Link.Bank.Slots[Occupied]);
+        Assert.Equal(4, scenes.Banks[Occupied].View.Count); // the previous bank, whose identity is the previous preset's
+        Assert.Equal(old.View.Scenes.Select(x => x[Dly].Values), scenes.Banks[Occupied].View.Scenes.Select(x => x[Dly].Values));
+        Assert.Equal(0, scenes.Rejected);
     }
 
     // ---------- agent mode: group write, and a non-empty slot always asks ----------

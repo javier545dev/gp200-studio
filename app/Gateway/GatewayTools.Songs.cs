@@ -26,7 +26,9 @@ internal sealed partial class GatewayTools
             "escribe el preset que genera la especificación (mismas validaciones que tools/build.mjs), crea su banco de escenas (como create_scenes: las escenas A-H empiezan como copia de BASE) " +
             "y rellena las escenas A-D con los cambios estructurados de la canción respecto a BASE (los mismos que write_scene). El diálogo (o el permiso del modo agente, grupo write) lista todo: " +
             "preset, escenas y valores; si la posición no está vacía, siempre se muestra el nombre del preset que se sobrescribe y se pide el diálogo. Relee el preset y el banco para verificar; " +
-            "el diario guarda el preset y el banco previos y undo_last_write restaura ambos. Se niega, sin enviar nada, si la canción no existe o es ambigua, si la especificación no es válida " +
+            "lo hace en dos fases dentro de la misma aprobación (primero escribe y verifica el preset; después crea el banco a partir del que la pedalera informa para ese preset, porque un banco de otro preset es rechazado): " +
+            "si las escenas fallan con el preset ya escrito lo dice («preset escrito, escenas no: motivo»). " +
+            "El diario guarda el preset y el banco previos y undo_last_write restaura ambos. Se niega, sin enviar nada, si la canción no existe o es ambigua, si la especificación no es válida " +
             "(con el texto exacto del error de build), si la canción no define escenas, si las escenas no caben (380 bytes), si la pedalera no guarda alguno de los parámetros que cambian las escenas " +
             "o si el firmware no ofrece escenas (entonces ofrece cargar solo el preset con scenes: false). " + DrumsToolText,
             Schema(("songsFile", "string", "Ruta del archivo de canciones .json (por ejemplo presets/songs/the-1975.json).", true),
@@ -37,7 +39,7 @@ internal sealed partial class GatewayTools
         new("load_setlist", "Carga varias canciones de un archivo de canciones (presets/songs/*.json) en posiciones consecutivas (firstSlot, firstSlot + 1, …), una canción por posición y en el orden de la lista, " +
             "en UNA operación protegida de varias posiciones con UNA sola aprobación: cada canción se escribe como load_song (preset generado por la especificación con las mismas validaciones que tools/build.mjs, banco de escenas y escenas A-D). " +
             "El diálogo lista cada posición, la canción que va a ella y el nombre del preset que se sobrescribe; si alguna posición no está vacía, siempre se muestra ese aviso y se pide el diálogo aunque haya permiso del modo agente (grupo write). " +
-            "Antes de enviar nada el diario guarda copia completa de cada posición sobrescrita (preset y banco de escenas); después se relee y verifica cada posición, y undo_last_write restaura todas. " +
+            "Antes de enviar nada el diario guarda copia completa de cada posición sobrescrita (preset y banco de escenas); cada posición se escribe en dos fases (preset verificado y después su banco, creado a partir del que la pedalera informa para ese preset); después se relee y verifica cada posición, y undo_last_write restaura todas. " +
             "Se niega, sin enviar nada, si alguna canción no existe, es ambigua o no es válida (con el texto exacto del error de build), si la lista está vacía o repite una canción, si el rango pasa de 64-D, " +
             "si una canción no define escenas, si las escenas no caben (380 bytes) o la pedalera no las guarda, o si el firmware no ofrece escenas (entonces ofrece scenes: false). " +
             "Si una posición falla a mitad, se detiene, relee esa posición e informa qué posiciones se escribieron, cuáles no y cuáles quedaron en estado desconocido (la relectura no prueba que no cambiara), el diario queda como verificacion-fallida y undo_last_write restaura todas. " +
@@ -124,6 +126,10 @@ internal sealed partial class GatewayTools
         catch (SongException error) { throw new GatewayRefusal($"Canción no válida: {error.Message}." + NothingSent); }
     }
 
+    /// <summary>Why the Scenes of a song write failed, as a sentence of the report (a refusal's own "No se escribió nada." is false once the preset was written).</summary>
+    static string SceneFailure(Exception error) =>
+        SongText.Clean(error is GatewayRefusal ? error.Message.Replace(NothingSent, "").Trim().TrimEnd('.') : error.Message, 300).TrimEnd('.');
+
     /// <summary>The song's title as a dialog may show it (review R1-dialog-untrusted-text); the file name when the spec has no title.</summary>
     static string ShownTitle(SongEntry entry) => SongText.Clean(string.IsNullOrEmpty(entry.Title) ? entry.File : entry.Title);
 
@@ -131,12 +137,32 @@ internal sealed partial class GatewayTools
     sealed record SongScenesPlan(SceneBank Bank, int Count, List<string> Lines, List<string> Filled, int Size, int Limit);
 
     /// <summary>
-    /// Builds a song's bank from <paramref name="old"/> (what the pedal holds in the slot) in the order load_song always used:
-    /// fresh bank, each scene through <see cref="PlanScene"/>, then the pedal's own size estimate. Refusals carry no slot context.
+    /// A song's bank before the dialog, seeded from <paramref name="old"/> (what the pedal holds in the slot). It is a PREVIEW for the dialog lines, the
+    /// size check and the refusals: its identity keys and ownership masks are the old preset's, so the pedal would reject it. What is imported is built
+    /// after the preset is stored, from the bank the pedal reports then (<see cref="SeedSongScenes"/>).
     /// </summary>
-    static SongScenesPlan PlanSongScenes(IPedalScenes scenes, SceneBank old, SongBuild build, PresetDocument document, Catalog catalog, int sceneCount)
+    static SongScenesPlan PlanSongScenes(IPedalScenes scenes, SceneBank old, SongBuild build, PresetDocument document, Catalog catalog, int sceneCount) =>
+        FillSongScenes(scenes, scenes.CreateFresh(old, build.Preset, sceneCount).Bank, build, document, catalog);
+
+    /// <summary>
+    /// Phase 2 of a song write: <paramref name="fresh"/> is the bank the pedal reports for the slot AFTER the preset was stored (identity of the new models).
+    /// The first bank is seeded from it exactly like create_scenes, then scenes A-D are applied like write_scene. A refusal here happens after the preset
+    /// was written; the caller reports it as "preset escrito, escenas no".
+    /// </summary>
+    static SceneBank SeedSongScenes(IPedalSession session, SceneBank fresh, byte[] stored, SongBuild build)
     {
-        var current = scenes.CreateFresh(old, build.Preset, sceneCount).Bank;
+        var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes);
+        var first = scenes.CreateFirst(fresh, stored, session.Detected.Scenes);
+        var planned = FillSongScenes(scenes, first.Bank, build, new PresetDocument(stored), session.Catalog);
+        if (planned.Size > planned.Limit)
+            throw new GatewayRefusal($"Las escenas no caben en la memoria de escenas de la pedalera: se estiman {planned.Size} bytes y el límite es {planned.Limit}.");
+        return planned.Bank;
+    }
+
+    /// <summary>Each scene of the song through <see cref="PlanScene"/> on <paramref name="first"/> (every Scene a copy of BASE), then the pedal's own size estimate. Refusals carry no slot context.</summary>
+    static SongScenesPlan FillSongScenes(IPedalScenes scenes, SceneBank first, SongBuild build, PresetDocument document, Catalog catalog)
+    {
+        var current = first;
         int count = current.View.Count;
         var lines = new List<string>();
         var filled = new List<string>();
@@ -209,7 +235,8 @@ internal sealed partial class GatewayTools
                 };
                 lines.AddRange(planned.Lines);
                 lines.Add($"Memoria de escenas: {size} de {limit} bytes");
-                return new WritePlan(planned.Bank.Stored, lines, SceneOnly: planned.Bank);
+                // Two phases in this one approval (L11): the preset is written and verified, then the bank is built from what the pedal reports for the slot.
+                return new WritePlan(build.Preset, lines, SceneSeed: (session, fresh, stored) => SeedSongScenes(session, fresh, stored, build));
             },
             (where, before, after, folder) => new ApprovalRequest("GP-200 · Cargar canción del agente",
                 (withScenes
@@ -315,7 +342,6 @@ internal sealed partial class GatewayTools
         string range = slots.Length == 1 ? Pos(first) : $"{Pos(first)}..{Pos(slots[^1])}";
         string artist = SongText.Clean(file.Artist);
         var empty = new HashSet<int>();
-        var outgoing = new Dictionary<int, SceneBank>();
         var expected = new Dictionary<int, SlotExpectation>();
         var summary = new List<JsonObject>();
         var written = new List<int>();
@@ -343,7 +369,6 @@ internal sealed partial class GatewayTools
                 beforeState = state;
                 var lines = new List<string>();
                 expected.Clear();
-                outgoing.Clear();
                 summary.Clear();
                 for (int i = 0; i < slots.Length; i++)
                 {
@@ -374,7 +399,6 @@ internal sealed partial class GatewayTools
                     catch (GatewayRefusal refusal) { throw new GatewayRefusal($"«{entry.File}» ({Pos(slot)}): {refusal.Message}"); }
                     if (planned.Size > planned.Limit)
                         throw new GatewayRefusal($"Las escenas de «{entry.File}» ({Pos(slot)}) no caben en la memoria de escenas de la pedalera: se estiman {planned.Size} bytes y el límite es {planned.Limit}." + NothingSent);
-                    outgoing[slot] = planned.Bank;
                     expected[slot] = new SlotExpectation(planned.Bank.Stored, planned.Bank);
                     lines.Add($"{Pos(slot)}: {old} -> «{name}» ({shown}; escenas {string.Join(", ", planned.Filled)})");
                     foreach (string id in planned.Filled) item["scenesFilled"]!.AsArray().Add(id);
@@ -397,10 +421,36 @@ internal sealed partial class GatewayTools
                 for (int i = 0; i < slots.Length; i++)
                 {
                     int slot = slots[i];
+                    bool presetStored = false;
                     try
                     {
-                        if (withScenes) await session.Scenes!.WriteAsync(slot, outgoing[slot]);
-                        else await session.Bank.ReplaceManyAsync(slot, [builds[i].Preset]);
+                        // Two phases per slot (L11): the plain preset write is verified first; the bank is then built from what the pedal reports for
+                        // the slot, so its identity keys belong to the new preset (a bank seeded from the slot's previous one is rejected by the firmware).
+                        await session.Bank.ReplaceManyAsync(slot, [builds[i].Preset]);
+                        if (withScenes)
+                        {
+                            byte[] stored = await session.Bank.ReadAsync(slot);
+                            if (!PresetValidator.SameContent(documents[i], new PresetDocument(stored), session.Catalog))
+                                throw new InvalidOperationException("la lectura posterior del preset no coincide con el enviado");
+                            presetStored = true;
+                            var scenes = session.Scenes!;
+                            var bank = SeedSongScenes(session, await ReadScenes(session, scenes, slot), stored, builds[i]);
+                            await scenes.WriteAsync(slot, bank);
+                            expected[slot] = new SlotExpectation(bank.Stored, bank);
+                        }
+                    }
+                    catch (Exception error) when (error is not OutOfMemoryException && presetStored)
+                    {
+                        // The preset is on the pedal and verified; only its Scenes failed. Undo restores every slot of the run.
+                        ConnectionLog.Write($"gateway load_setlist {Pos(slot)}: {WriteJournal.Mismatch} preset written, Scenes not", error);
+                        var untouched = slots[(i + 1)..];
+                        stopped = $"se detuvo en {Pos(slot)}: preset escrito, escenas no: {SceneFailure(error)}; escritas: " +
+                            (written.Count == 0 ? "ninguna" : string.Join(", ", written.Select(Pos))) + "; sin escribir: " +
+                            (untouched.Length == 0 ? "ninguna" : string.Join(", ", untouched.Select(Pos))) + $"; preset escrito sin escenas: {Pos(slot)}";
+                        // Its preset is still checked by the readback (without Scenes); the later slots were never written.
+                        expected[slot] = new SlotExpectation(builds[i].Preset, null);
+                        foreach (int rest in untouched) expected.Remove(rest);
+                        return;
                     }
                     catch (Exception error) when (error is not OutOfMemoryException)
                     {
