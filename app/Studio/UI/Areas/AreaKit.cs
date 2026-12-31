@@ -453,6 +453,56 @@ internal static class AreaKit
         return new Border { Child = grid, Height = 30, Padding = new Thickness(13, 0, 10, 0), BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
+    /// <summary>
+    /// A row of a slot list (IR bank, SnapTone slots; studio-ir-snaptone-lists.md S3): the slot label in tx3 in a
+    /// <paramref name="labelWidth"/> column, then the name, or italic tx3 "vacío" when the slot is <paramref name="empty"/>.
+    /// </summary>
+    internal static Control SlotRow(string label, string name, bool empty, double labelWidth = 26)
+    {
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition(new GridLength(labelWidth)), new ColumnDefinition(GridLength.Star) } };
+        row.Children.Add(new TextBlock { Text = label, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center });
+        var cell = empty || name.Length == 0
+            ? EmptyCell()
+            : new TextBlock { Text = name, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Grid.SetColumn(cell, 1);
+        row.Children.Add(cell);
+        return row;
+    }
+
+    /// <summary>A slot list: transparent, no border, one <paramref name="row"/> per slot.</summary>
+    internal static ListBox SlotList<T>(string name, Func<T, Control> row) => new()
+    {
+        Name = name, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0),
+        ItemTemplate = new FuncDataTemplate<T>((slot, _) => slot is null ? null : row(slot)), // a replaced ItemsSource hands the template a null once
+    };
+
+    /// <summary>
+    /// The left pane of a slot area (288 wide, surface 1, right line): the cap and the <paramref name="count"/> on one 36 px
+    /// row, then the <paramref name="list"/> with the <paramref name="empty"/> state laid over it until the slots are read.
+    /// </summary>
+    internal static Border SlotPane(string name, string caption, TextBlock count, Control list, Control empty)
+    {
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var cap = SectionLabel(caption);
+        cap.VerticalAlignment = VerticalAlignment.Center;
+        top.Children.Add(cap);
+        Grid.SetColumn(count, 1);
+        top.Children.Add(count);
+        var topRow = new Border { Child = top, Height = 36, Padding = new Thickness(12, 0) };
+        var rows = new Grid();
+        rows.Children.Add(list);
+        rows.Children.Add(empty);
+        var content = new DockPanel();
+        DockPanel.SetDock(topRow, Dock.Top);
+        content.Children.Add(topRow);
+        content.Children.Add(rows);
+        return new Border
+        {
+            Name = name, Child = content, Width = 288, Background = UiTheme.Surface1, BorderBrush = UiTheme.Line,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+        };
+    }
+
     /// <summary>An empty row or slot: italic tx3 "vacío".</summary>
     internal static TextBlock EmptyCell(string? text = null) => new()
     {
@@ -659,4 +709,28 @@ internal static class AreaKit
     {
         Text = text, FontSize = 11.5, Foreground = foreground ?? UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center,
     });
+}
+
+/// <summary>
+/// The slots an area read from the pedal this session (studio-ir-snaptone-lists.md S1, S3). An area view is created fresh on
+/// every visit, so its host keeps one of these: arriving again shows the stored slots instead of reading the pedal, until the
+/// pedal changed (another <c>session</c> object, i.e. a new connection) or a write made them stale (<see cref="Forget"/>).
+/// </summary>
+internal sealed class SessionSlots<T>
+{
+    object? session;
+    IReadOnlyList<T>? slots;
+
+    /// <summary>The stored slots when they were read in <paramref name="current"/> (a live connection), else null.</summary>
+    internal IReadOnlyList<T>? Fresh(object? current) => current is not null && ReferenceEquals(current, session) ? slots : null;
+
+    /// <summary>Remembers a complete read (<paramref name="expected"/> slots) made in <paramref name="current"/>; anything else forgets.</summary>
+    internal void Store(object? current, IReadOnlyList<T> read, int expected)
+    {
+        if (current is null || read.Count != expected) { Forget(); return; }
+        session = current;
+        slots = read;
+    }
+
+    internal void Forget() { session = null; slots = null; }
 }

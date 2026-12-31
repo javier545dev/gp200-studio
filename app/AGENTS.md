@@ -217,3 +217,7 @@ dotnet test Gateway.Tests
   preset(s) via the global drum settings (`GatewayTools.SongDrums.cs`, journal `antes/despues-bateria.json`), always
   with the dialog; undo restores them only if the drum stage was sent (`bateria-enviada.json` marker) and still restores presets when the drum state cannot be read; a setlist applies only the first song's drums; `drums: false` skips. The preset tempo
   and DLY Sync are not touched. Not verified on the real pedal yet.
+- IR and SnapTone areas read their slots on arrival when connected and cache the last full read per connection
+  (`AreaKit.SessionSlots<T>`, invalidated on reconnect, failed/partial reads and any write from those areas); icon-only
+  reload button in the header; SnapTone shows its 10 slots as a list like IR (`AreaKit.SlotPane/SlotList/SlotRow`),
+  the selected row is the upload target. Tests: `IrAreaTests`, `SnapToneAreaTests`.

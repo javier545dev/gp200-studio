@@ -18,8 +18,39 @@ Branch `feat/studio-ai-area`.
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S4 | gentle-ai-worker | in progress | |
+| T1 | S1-S4 | gentle-ai-worker | done | feat(studio) IR/SnapTone lists |
 
 ## Log
 
 - **L1** (user, 2026-12-30): "hay un cambio de quedebemos hacer el ir que al llegar a la pagina automaticamente lea los bancos y ponermos un boton de reload en la parte de arriba, y para los snaptone vamos a ponerle un listado tal como lo hace el ir"
+- **L2** (T1 worker, 2026-12-30, uncommitted): S1-S4 implemented in `app/Studio/UI/Areas/{AreaKit.cs,Ir/,SnapTone/}`.
+  - **Arrival read**: the IR and SnapTone views read on `Opened` when the host is connected (a view is created fresh on every
+    visit); offline keeps the unread state and its existing note, no error. `SessionSlots<T>` (AreaKit.cs) remembers the complete
+    read per connection: `EditorWindow.irSlots` / `snapToneSlots` (fields in `EditorWindow.Ir.cs` / `.SnapTone.cs`, keyed by the
+    `editor.live` object), so arriving again in the same connection shows the stored slots without reading; a new connection
+    (another `live`), a failed read or an incomplete catalog (not 20 / 10 slots) reads again. Every write forgets first
+    (`IIrHost.ForgetSlots` before rename/delete/import; `ISnapToneHost.ForgetSlots` before the upload), so a failed write is never trusted;
+    the verified re-read stores the new names. `RememberedSlots` / `ForgetSlots` are default interface members (no other fake breaks).
+  - **Reload (S2)**: header button `AreaKit.ReloadButton` (`IrRead`, `SnapToneRead`), icon only, tooltip/automation name «Recargar»,
+    same `Refresh` action as before; the former text button «Leer banco» / «Leer slots» stays only in the empty state (`IrReadEmpty`,
+    `SnapToneReadEmpty`).
+  - **SnapTone list (S3)**: left pane 288 (`AreaKit.SlotPane` + `SlotList` + `SlotRow`, shared with IR): cap «Slots SnapTone», count
+    «{0} de 10», rows = pedal label (`AMP 1`..`DST 5`, 50 wide) + name or italic «vacío» (state != 0, the overwrite question's rule),
+    kit empty state until read. The destination `ComboBox` is gone: the selected row is the destination (read selects the first slot like
+    IR), shown read-only in the «Destino» card (`SnapToneTarget`). Right side keeps the two-column loader (Origen/Conversión,
+    Destino/Biblioteca) in its own scroll; design size 1040x520, min 900x480. `Cargar` is enabled only connected + a slot selected + not
+    busy; «Solo convertir» keeps working offline. Upload still asks the same confirmation (overwrite warning for an occupied slot) and
+    the list, actions and reload wait while a conversion/upload runs.
+  - **Strings (S4)**: `MacText.SnapTone.cs` gains «Slots SnapTone», «Slots no leídos», «Lee los slots para ver los 10 slots SnapTone.»,
+    «Selecciona un slot de la lista.», «Elige el slot en la lista de la izquierda.», «{0} de 10» (the old «Pulsa «Leer slots»…» is gone);
+    `LanguageTests.Every_shown_literal_has_spanish_and_english_text` finds none of them missing.
+  - **Fix on the way**: `FuncDataTemplate` hands the row template a `null` when `ItemsSource` is replaced after a write (NRE in the IR
+    delete/rename/import tests); `AreaKit.SlotList` returns null for it.
+  - **Tests** (`IrAreaTests`, `SnapToneAreaTests`, headless, fakes, no MIDI): arrival read connected / offline / again in the same
+    connection (no read) / after the pedal changed / after a failed write / failed arrival read; reload button icon-only + tooltip ES/EN +
+    re-read; SnapTone rows (number, name, occupied/empty, ES/EN), selection sets the destination and enables Cargar, offline and busy
+    enabled states, pane layout. Existing tests adapted where arrival now reads (IR «unread» composition test uses an offline host;
+    «Acting without reading» became «after a failed read»; SnapTone `ComboBox` -> `ListBox`). RED: `Studio.Tests` did not compile while the
+    parallel Sync worker's test files were ahead of `Studio/Sync`, so the RED here is a probe: with both `Opened` arrival reads disabled
+    35 of the 62 IR/SnapTone tests failed (arrival, cache, reload, rows, list-dependent flows); restored -> 62/62 pass.
+  - **Not done here** (outside the allowed surface): regenerating the screenshots and the `app/AGENTS.md` one-liner for the lists.

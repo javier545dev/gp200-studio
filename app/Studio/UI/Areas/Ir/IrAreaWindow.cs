@@ -22,6 +22,10 @@ internal interface IIrHost
     Task<string?> PickWavAsync(Window owner);
     /// <summary>The freshly read catalog, so the editor shows the new USER IR names.</summary>
     void CatalogRead(IReadOnlyList<IrSlot> slots);
+    /// <summary>The slots already read in this connection and not written since, or null (then arriving reads the pedal).</summary>
+    IReadOnlyList<IrSlot>? RememberedSlots => null;
+    /// <summary>A write is about to change the bank: what was remembered is stale until the next read.</summary>
+    void ForgetSlots() { }
 }
 
 /// <summary>
@@ -34,11 +38,7 @@ internal sealed class IrAreaWindow : AreaView
     internal override bool IsBusy => busy;
 
     readonly IIrHost host;
-    readonly ListBox list = new()
-    {
-        Name = "IrSlots", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0),
-        ItemTemplate = new FuncDataTemplate<IrSlot>((slot, _) => SlotRow(slot)),
-    };
+    readonly ListBox list = AreaKit.SlotList<IrSlot>("IrSlots", SlotRow);
     readonly Border empty = new() { Name = "IrEmpty", Padding = new Thickness(16) };
     readonly TextBlock count = new() { Name = "IrCount", FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock noSelection = new()
@@ -65,7 +65,7 @@ internal sealed class IrAreaWindow : AreaView
         MinWidth = 640;
         MinHeight = 420;
 
-        read = Action(AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer banco"), "IrRead"), Refresh, write: false);
+        read = Action(AreaKit.ReloadButton("IrRead"), Refresh, write: false); // the header reload: icon only, same read as the empty state's
         emptyRead = AreaKit.Primary(Action(AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer banco"), "IrReadEmpty"), Refresh, write: false));
         AddHeaderAction(read);
         rename = Action(new Button { Name = "IrRename", Content = MacText.T("Renombrar") }, Rename, write: true);
@@ -74,26 +74,8 @@ internal sealed class IrAreaWindow : AreaView
         delete.HorizontalAlignment = HorizontalAlignment.Left;
 
         // Left pane (.lib): the bank. Cap and count on top, then the rows, or the empty state before reading.
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        var bankLabel = AreaKit.SectionLabel(MacText.T("Slots IR"));
-        bankLabel.VerticalAlignment = VerticalAlignment.Center;
-        top.Children.Add(bankLabel);
-        Grid.SetColumn(count, 1);
-        top.Children.Add(count);
-        var topRow = new Border { Child = top, Height = 36, Padding = new Thickness(12, 0) };
         empty.Child = AreaKit.Empty(Icons.Ir, MacText.T("Banco no leído"), MacText.T("Lee el banco para ver los 20 slots."), emptyRead);
-        var rows = new Grid();
-        rows.Children.Add(list);
-        rows.Children.Add(empty);
-        var paneContent = new DockPanel();
-        DockPanel.SetDock(topRow, Dock.Top);
-        paneContent.Children.Add(topRow);
-        paneContent.Children.Add(rows);
-        var library = new Border
-        {
-            Name = "IrLibrary", Child = paneContent, Width = 288, Background = UiTheme.Surface1, BorderBrush = UiTheme.Line,
-            BorderThickness = new Thickness(0, 0, 1, 0),
-        };
+        var library = AreaKit.SlotPane("IrLibrary", MacText.T("Slots IR"), count, list, empty);
 
         // Right pane: the selected slot (name + Rename on one row), the WAV import, then Clear alone under the cards.
         var nameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
@@ -127,20 +109,12 @@ internal sealed class IrAreaWindow : AreaView
         list.SelectionChanged += (_, _) => { if (list.SelectedItem is IrSlot slot) name.Text = slot.Name; Enable(); };
         ShowCount(0);
         Enable();
+        // Arriving reads the bank by itself (studio-ir-snaptone-lists.md S1); offline keeps the unread state and its note.
+        Opened += (_, _) => { if (host.Connected) pending = RunAsync(Arrive, write: false); };
     }
 
     /// <summary>A bank row: slot number in tx3 (26 wide), then the name, or italic tx3 "vacío" for an empty slot.</summary>
-    static Control SlotRow(IrSlot slot)
-    {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*") };
-        row.Children.Add(new TextBlock { Text = $"{slot.Index + 1:00}", Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center });
-        var label = slot.State == 1 || slot.Name.Length == 0
-            ? AreaKit.EmptyCell()
-            : new TextBlock { Text = slot.Name, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        Grid.SetColumn(label, 1);
-        row.Children.Add(label);
-        return row;
-    }
+    static Control SlotRow(IrSlot slot) => AreaKit.SlotRow($"{slot.Index + 1:00}", slot.Name, slot.State == 1);
 
     void ShowCount(int slots) => count.Text = string.Format(MacText.T("{0} de 20"), slots);
 
@@ -186,16 +160,29 @@ internal sealed class IrAreaWindow : AreaView
         return requested;
     }
 
-    async Task Refresh()
+    /// <summary>Shows the bank in the list (keeping the selected slot, or the first) and says it was received.</summary>
+    void Show(IReadOnlyList<IrSlot> slots)
     {
         int index = (list.SelectedItem as IrSlot)?.Index ?? 0;
-        var slots = IrService.Catalog(await host.ReadCatalogAsync());
         list.ItemsSource = slots;
         empty.IsVisible = slots.Count == 0;
         ShowCount(slots.Count);
         list.SelectedItem = slots.FirstOrDefault(s => s.Index == index);
-        host.CatalogRead(slots);
         status.Text = string.Format(MacText.T("Recibidos {0}/20 slots. Estado leído del dispositivo."), slots.Count);
+    }
+
+    /// <summary>On arrival: the bank this connection already read and nobody wrote since, else a fresh read.</summary>
+    async Task Arrive()
+    {
+        if (host.RememberedSlots is { } remembered) Show(remembered);
+        else await Refresh();
+    }
+
+    async Task Refresh()
+    {
+        var slots = IrService.Catalog(await host.ReadCatalogAsync());
+        Show(slots);
+        host.CatalogRead(slots);
         if (slots.Count != 20) throw new InvalidDataException(MacText.T("Catálogo IR incompleto: no se habilita la selección de slots ausentes."));
     }
 
@@ -204,6 +191,7 @@ internal sealed class IrAreaWindow : AreaView
         var slot = Selected();
         string requested = RequestedName();
         if (!await host.ConfirmAsync(OwnerWindow, string.Format(MacText.T("¿Renombrar USER IR {0} a «{1}»?"), slot.Index + 1, requested))) return;
+        host.ForgetSlots();
         await host.SendAsync(IrService.Rename(slot.Index, requested));
         await Refresh();
         if (list.SelectedItem is not IrSlot actual || IrService.CanonicalName(actual.Name) != requested)
@@ -215,6 +203,7 @@ internal sealed class IrAreaWindow : AreaView
     {
         var slot = Selected();
         if (!await host.ConfirmAsync(OwnerWindow, string.Format(MacText.T("Eliminar «{0}» de USER IR {1}?"), slot.Name, slot.Index + 1))) return;
+        host.ForgetSlots();
         await host.SendAsync(IrService.Delete(slot.Index));
         await Refresh();
         if (list.SelectedItem is not IrSlot actual || actual.State != 1)
@@ -232,6 +221,7 @@ internal sealed class IrAreaWindow : AreaView
         string question = string.Format(MacText.T("Importar «{0}» en USER IR {1}?\nSe conservarán {2} muestras y se descartarán {3}.\n{4}Se sobrescribirá el contenido del slot."),
             requested, slot.Index + 1, import.RetainedFrames, import.DiscardedFrames, import.SourceChannels == 2 ? MacText.T("Se usará el canal izquierdo.\n") : "");
         if (!await host.ConfirmAsync(OwnerWindow, question)) return;
+        host.ForgetSlots();
         await host.SendAsync(import.Record);
         _ = await host.ConfirmImportAsync(slot.Index, requested);
         await Refresh();
