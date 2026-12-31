@@ -105,6 +105,10 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
 Sources: `docs/custom-firmware.md`, `docs/firmware-comparison.md`, `docs/custom-firmware-research.md`,
 `app/odd/tasks/usb-audit.md`.
 
+- Newer firmware (2026-12-31, `docs/firmware-comparison.md`): Goaltoday **Custom 0.8.5** (scene names and scene editing
+  on the pedal, Play View, Classic/Modern screens, USB update) is not yet checked against GP200 Studio or the gateway;
+  **AnalogRefactored 1.1.3** is a full replacement firmware that the app and gateway do not support. Do not upgrade the
+  test pedal until the app is checked.
 - Target: **Goaltoday GP-200 Custom 0.8.4** (8 scenes + BASE, native NAM A2 Lite x32, universal blocks,
   Dual Chain, FX Lab, Drop Tune). It patches a **stock 1.8.0 or 1.8.2** BIN in a browser page.
 - User pedal path: **stock 1.7.4** (identity `01 00 02 00`, no Custom HELLO) -> **stock 1.8.2** (2026-12-29,
