@@ -93,7 +93,8 @@ internal sealed partial class GatewayTools
         Func<IPedalSession, BankState, (List<string> Lines, Dictionary<int, SlotExpectation> Expected, string What)> plan,
         Func<IPedalSession, Task> operation, CancellationToken cancel, Func<IPedalSession, Task>? before = null,
         Func<IPedalSession, BankState, string?>? warn = null, Func<IPedalSession, Task>? check = null, string? source = null,
-        string title = "Biblioteca del agente", Func<IPedalSession, Task>? precheck = null, Func<string?>? incomplete = null)
+        string title = "Biblioteca del agente", Func<IPedalSession, Task>? precheck = null, Func<string?>? incomplete = null,
+        Func<IPedalSession, Task<DrumsStage?>>? drums = null)
     {
         BankState? state = null;
         Dictionary<int, SlotExpectation>? expected = null;
@@ -178,7 +179,7 @@ internal sealed partial class GatewayTools
                 if (incomplete?.Invoke() is { } stopped) problems.Insert(0, stopped);
                 return new ActionCheck(problems.Count == 0, string.Join("; ", problems), files);
             },
-            null, cancel);
+            null, cancel, drums);
     }
 
     /// <summary>
@@ -226,7 +227,10 @@ internal sealed partial class GatewayTools
             string scenes = Path.Combine(folder, BeforeScenes(slot));
             if (File.Exists(scenes)) sceneFiles[slot] = await File.ReadAllBytesAsync(scenes);
         }
-        return await Locked(() => BankOperationAsync("undo_last_write", WriteJournal.Undo, entry.Id, slots,
+        // S8a: a setlist written with the first song's drums put the pedal's pattern and tempo back with its slots.
+        var undoDrums = UndoDrums.Read(folder);
+        DrumsStage? drumsStage = null;
+        var result = await Locked(() => BankOperationAsync("undo_last_write", WriteJournal.Undo, entry.Id, slots,
             (session, state) =>
             {
                 var lines = slots.Select(s => $"{BankService.Position(s)}: «{Name(state.Presets[s])}» -> «{Name(presets[s])}»" +
@@ -242,9 +246,13 @@ internal sealed partial class GatewayTools
                     else await session.Bank.ReplaceManyAsync(slot, [presets[slot]]);
             }, cancel,
             warn: (session, state) =>
-                slots.Any(s => File.Exists(Path.Combine(folder, AfterFile(s))) &&
-                    !PresetValidator.SameContent(new PresetDocument(File.ReadAllBytes(Path.Combine(folder, AfterFile(s)))), new PresetDocument(state.Presets[s]), session.Catalog))
-                    ? "Atención: alguna posición cambió después de la operación del agente; se perderá lo que tiene ahora (queda copiado en el diario)." : null,
+                string.Join("\n", new[]
+                {
+                    slots.Any(s => File.Exists(Path.Combine(folder, AfterFile(s))) &&
+                        !PresetValidator.SameContent(new PresetDocument(File.ReadAllBytes(Path.Combine(folder, AfterFile(s)))), new PresetDocument(state.Presets[s]), session.Catalog))
+                        ? "Atención: alguna posición cambió después de la operación del agente; se perderá lo que tiene ahora (queda copiado en el diario)." : null,
+                    UndoDrumsWarning(undoDrums, drumsStage),
+                }.OfType<string>()) is { Length: > 0 } warning ? warning : null,
             check: session =>
             {
                 foreach (byte[] preset in presets.Values) PresetValidator.RequireModels(new PresetDocument(preset), session.Catalog);
@@ -252,6 +260,11 @@ internal sealed partial class GatewayTools
                     throw new GatewayRefusal("La operación que se deshace guardó escenas, y la pedalera ya no ofrece el servicio de escenas para restaurarlas." + NothingSent);
                 return Task.CompletedTask;
             },
-            source: folder));
+            source: folder,
+            drums: undoDrums is null ? null : async session => drumsStage = await PlanDrumsAsync(session, undoDrums.Previous, undoDrums.Label)));
+        if (drumsStage is null) return result;
+        var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
+        node["drums"] = DrumsNode(drumsStage);
+        return node;
     }
 }

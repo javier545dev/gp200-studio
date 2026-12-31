@@ -650,6 +650,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         string writtenScenesFile = Path.Combine(folder, WriteJournal.NewScenesFile);
         byte[]? writtenScenes = File.Exists(writtenScenesFile) ? await File.ReadAllBytesAsync(writtenScenesFile) : null;
         bool removesBank = entry.Tool is "create_scenes" or "load_song" && savedScenes is null && writtenScenes is not null;
+        // S8a: a song written with drums put the pedal's pattern and tempo back with it.
+        var undoDrums = UndoDrums.Read(folder);
+        DrumsStage? drumsStage = null;
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync("undo_last_write", WriteJournal.Undo, entry.Slot, folder, entry.Id,
@@ -676,11 +679,16 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     // D6: the Scenes the agent wrote (or restored) may have been edited on the pedal since.
                     if (writtenScenes is not null && currentBank is not null && session.Scenes is { } scenes && !SameWritten(scenes, writtenScenes, currentBank))
                         warnings.Add("Atención: las escenas del preset cambiaron después de la escritura del agente; se perderán las actuales (quedan copiadas en el diario).");
+                    if (UndoDrumsWarning(undoDrums, drumsStage) is { } drumsWarning) warnings.Add(drumsWarning);
                     return warnings.Count == 0 ? null : string.Join("\n", warnings);
                 },
-                cancel);
+                cancel,
+                drums: undoDrums is null ? null : async session => drumsStage = await PlanDrumsAsync(session, undoDrums.Previous, undoDrums.Label));
             journal.MarkUndone(folder);
-            return result;
+            if (drumsStage is null) return result;
+            var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
+            node["drums"] = DrumsNode(drumsStage);
+            return node;
         });
     }
 
@@ -722,8 +730,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// </summary>
     Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, WritePlan> plan,
-        Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel) =>
-        GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel);
+        Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel,
+        Func<IPedalSession, Task<DrumsStage?>>? drums = null) =>
+        GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel, drums: drums);
 
     /// <summary>
     /// The same flow for a plan that needs to read something else from the pedal (an IR, SnapTone or NAM inventory) with the same short session;
@@ -732,7 +741,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     async Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, Task<WritePlan>> plan,
         Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel,
-        Func<IPedalSession, Task<string?>>? recheck = null)
+        Func<IPedalSession, Task<string?>>? recheck = null, Func<IPedalSession, Task<DrumsStage?>>? drums = null)
     {
         string position = BankService.Position(slot);
         byte[] before;
@@ -740,14 +749,18 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         WritePlan writing;
         string? warning;
         bool scenesUnknown;
+        DrumsStage? stage = null;
         await using (var session = await OpenAsync())
         {
             check(session);
+            // S8a: the song's drums (or the ones an undo restores): read first so the plan's own warnings can use them; one more line of the dialog.
+            if (drums is not null) stage = await drums(session);
             before = await session.Bank.ReadAsync(slot);
             bank = session.Scenes is { } scenes ? await ReadScenes(session, scenes, slot) : null;
             // D2: the firmware keeps Scenes but this session cannot read or restore them.
             scenesUnknown = session.Detected.Scenes > 0 && session.Scenes is null;
             writing = await plan(session, before, bank);
+            if (stage is not null) writing = writing with { Lines = [.. writing.Lines, DrumsLine(stage)] };
             warning = warn?.Invoke(session, before, bank);
         }
         var expected = new PresetDocument(writing.Incoming);
@@ -756,6 +769,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         bool hadScenes = bank is { View.HasScenes: true };
         if (hadScenes) File.WriteAllBytes(Path.Combine(folder, WriteJournal.BeforeScenesFile), bank!.File);
         if (writing.SceneOnly is { } sceneOnly) File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), sceneOnly.File);
+        if (stage is { Changes: true }) File.WriteAllBytes(Path.Combine(folder, BeforeDrumsFile), DrumsFile(stage.Before));
 
         var request = ask(position, beforeName, expected.Name, folder);
         var extra = new List<string>();
@@ -791,7 +805,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         // T4 D2: scenes that cannot be read are destroyed without a copy, so that write is not undoable.
         bool undoable = !(scenesUnknown && writing.SceneOnly is null);
         // T4 D3: any warning the human would read in the dialog forces the dialog.
-        bool warned = warning is not null || (writing.SceneOnly is null && (scenesUnknown || (hadScenes && writing.Keep is null)));
+        // A drum change is a global setting no slot grant covers: it always asks the human.
+        bool warned = warning is not null || stage is { Changes: true } || (writing.SceneOnly is null && (scenesUnknown || (hadScenes && writing.Keep is null)));
         var approval = await ApproveAsync(tool, [slot], undoable, warned, folder, request, cancel);
         // A cancel closes the dialog as a "no": report it as the agent's, not as the human's answer.
         if (cancel.IsCancellationRequested) throw AgentCancelled();
@@ -919,6 +934,17 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 {
                     journal.Finish(folder, writing.SceneOnly is null ? WriteJournal.ScenesLost : WriteJournal.Mismatch, now(), after);
                     throw new GatewayRefusal($"Se escribió en {position} pero las escenas leídas después no coinciden con las enviadas. La copia previa está en {folder}; undo_last_write restaura el preset y sus escenas.");
+                }
+            }
+            if (stage is { Changes: true })
+            {
+                var (problem, drumsFile) = await ApplyDrumsStageAsync(write, stage);
+                if (drumsFile is not null) File.WriteAllBytes(Path.Combine(folder, AfterDrumsFile), drumsFile);
+                if (problem is not null)
+                {
+                    journal.Finish(folder, WriteJournal.Mismatch, now(), after, "batería: " + problem);
+                    ConnectionLog.Write($"gateway {tool} {position}: {WriteJournal.Mismatch} drums journal {folder}", null);
+                    throw new GatewayRefusal(DrumsMismatchText(position, problem, folder, undoable: true));
                 }
             }
             journal.Finish(folder, WriteJournal.Applied, now(), after);

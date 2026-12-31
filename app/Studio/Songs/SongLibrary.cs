@@ -59,8 +59,11 @@ internal sealed record SongSceneChange(string Module, int ModuleIndex, bool? On,
 /// <summary>A scene of the song: A = 0 … H = 7, its label and its changes relative to BASE.</summary>
 internal sealed record SongScene(string Id, int Index, string Label, IReadOnlyList<SongSceneChange> Changes);
 
-/// <summary>A built song: the .prst bytes, the SC10 scene memory estimate (null when it does not apply) and the scenes.</summary>
-internal sealed record SongBuild(SongEntry Song, byte[] Preset, int? SceneBytes, IReadOnlyList<SongScene> Scenes);
+/// <summary>
+/// A built song: the .prst bytes, the SC10 scene memory estimate (null when it does not apply), the scenes and the drums the spec asks for
+/// (S8a: pattern slot 1-100, stock name, tempo; null when the song has none).
+/// </summary>
+internal sealed record SongBuild(SongEntry Song, byte[] Preset, int? SceneBytes, IReadOnlyList<SongScene> Scenes, SongDrums? Drums = null);
 
 internal static class SongBuilds
 {
@@ -80,7 +83,7 @@ internal static class SongBuilds
             .Select(entry => new SongScene(entry.Key, entry.Key[0] - 'A', entry.Value!["label"]!.GetValue<string>(),
                 [.. Prst.Entries(entry.Value["changes"]).Select(change => Change(change.Key, change.Value!))]))
             .ToList();
-        return new SongBuild(song, preset, sceneBytes, scenes);
+        return new SongBuild(song, preset, sceneBytes, scenes, SongBuilder.ResolveDrums(song.Spec));
     }
 
     static SongSceneChange Change(string module, JsonNode change)

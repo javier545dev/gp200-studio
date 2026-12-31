@@ -43,7 +43,9 @@ public class LoadSongTests : IDisposable
 
     public LoadSongTests() => h.Link.Scenes!.EmptyOwned = OwnsAll();
 
-    object Args(int slot = Empty, string song = "01-Chocolate", string? file = null) => new { songsFile = file ?? The1975, song, slot };
+    /// <summary><paramref name="drums"/> false: 01-Chocolate also carries drums (S8a); a drum change always asks the human, which the grant test must not hit.</summary>
+    object Args(int slot = Empty, string song = "01-Chocolate", string? file = null, bool drums = true) =>
+        drums ? new { songsFile = file ?? The1975, song, slot } : new { songsFile = file ?? The1975, song, slot, drums };
 
     /// <summary>A copy of the songs file with <paramref name="edit"/> applied to the Chocolate spec.</summary>
     string Variant(Action<JsonObject> edit)
@@ -559,13 +561,13 @@ public class LoadSongTests : IDisposable
         h.Approver.Answer = false; // a dialog would refuse: a write proves it was not asked
         try
         {
-            var empty = Json(await h.Call("load_song", Args()));
+            var empty = Json(await h.Call("load_song", Args(drums: false)));
 
             Assert.Empty(h.Approver.Requests);
             Assert.True(empty["verified"]!.GetValue<bool>());
             Assert.Equal("aprobado por permiso", JsonNode.Parse(File.ReadAllText(Path.Combine(empty["journal"]!.GetValue<string>(), WriteJournal.EntryFile)))!["Approval"]!.GetValue<string>());
 
-            var occupied = await h.Call("load_song", Args(slot: Occupied));
+            var occupied = await h.Call("load_song", Args(slot: Occupied, drums: false));
 
             Assert.True(occupied.IsError); // the dialog was shown and refused
             var request = Assert.Single(h.Approver.Requests);

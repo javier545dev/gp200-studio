@@ -138,6 +138,8 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public Exception? FailWrite { get; set; }
     /// <summary>Thrown by the bank write of one slot only (roadmap-songs-live T2: a setlist that fails half way).</summary>
     public Func<int, Exception?>? FailWriteAt { get; set; }
+    /// <summary>Like <see cref="FailWriteAt"/> but the pedal stored the bank before the link dropped (the slot changed although the write threw).</summary>
+    public Func<int, Exception?>? FailAfterWriteAt { get; set; }
     /// <summary>Thrown by every bank read (the export transaction failed, possibly away from the active preset).</summary>
     public Exception? FailRead { get; set; }
     /// <summary>What the pedal persists instead of the bank it was sent (a readback that differs).</summary>
@@ -233,6 +235,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         if (FailWriteAt?.Invoke(slot) is { } slotError) throw slotError;
         Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View)) : bank;
         link.Bank.Slots[slot] = (byte[])bank.Stored.Clone();
+        if (FailAfterWriteAt?.Invoke(slot) is { } lateError) throw lateError;
         return Task.CompletedTask;
     }
 }
@@ -556,6 +559,8 @@ sealed class FakeSettings : IPedalSettings
     /// <summary>The pedal answers but keeps the old value (the readback does not confirm the change).</summary>
     public bool Ignore { get; set; }
     public Action? OnApply { get; set; }
+    /// <summary>Thrown by every read of the state records (roadmap-songs-live S8a: the drum state cannot be read).</summary>
+    public Exception? FailRead { get; set; }
 
     static List<WireRecord> Initial()
     {
@@ -574,7 +579,7 @@ sealed class FakeSettings : IPedalSettings
         return records;
     }
 
-    public Task<IReadOnlyList<WireRecord>> ReadAsync() => Task.FromResult(Copy());
+    public Task<IReadOnlyList<WireRecord>> ReadAsync() => FailRead is { } error ? throw error : Task.FromResult(Copy());
     IReadOnlyList<WireRecord> Copy() => [.. Records.Select(r => new WireRecord(r.Type, (byte[])r.Value.Clone()))];
 
     public Task<IReadOnlyList<WireRecord>> ApplyAsync(DeviceSettingChange change)

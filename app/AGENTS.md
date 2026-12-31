@@ -211,3 +211,9 @@ dotnet test Gateway.Tests
   entries by sequence, "Comparar A/B" opens antes/despues as local documents with the header `AbSwitch`). Restore is a
   plain preset write, so it clears that slot's Scenes (no .gpscene restore yet). Seams: `HistoryRootForTest`,
   `HistoryStore.DefaultRoot`, `HistorySlotAnswerForTest`. Tests: `HistoryAreaTests`.
+- Song drums (roadmap T8): song specs accept optional `drums: { pattern, bpm }` (stock name or 1-100; bpm 40-250,
+  defaults to the song bpm), validated identically in `tools/lib/song.mjs` and `app/Ai/Song/SongBuilder.cs`
+  (`ResolveDrums`, shared `tools/data/drum-patterns.json`). `load_song`/`load_setlist` apply them after verifying the
+  preset(s) via the global drum settings (`GatewayTools.SongDrums.cs`, journal `antes/despues-bateria.json`), always
+  with the dialog, undo restores; a setlist applies only the first song's drums; `drums: false` skips. The preset tempo
+  and DLY Sync are not touched. Not verified on the real pedal yet.

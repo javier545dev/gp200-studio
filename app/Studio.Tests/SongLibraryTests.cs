@@ -124,6 +124,39 @@ public class SongLibraryTests
         Assert.Null(build.SceneBytes);
     }
 
+    // ---------- S8a: drums per song ----------
+
+    [Fact]
+    public void TheStockDrumPatternNamesAreTheOnesTheAppAndPedalUse()
+    {
+        // The JS tools and the C# port share tools/data/drum-patterns.json; the pedal's own list is upstream DeviceSettings.DrumPatterns.
+        Assert.Equal(DeviceSettings.DrumPatterns, SongBuilder.DrumPatterns);
+    }
+
+    [Fact]
+    public void ASongBuildExposesItsDrumsAsPatternSlotNameAndTempo()
+    {
+        var file = SongsFile.Load(The1975);
+
+        var drums = SongBuilds.Build(file, file.Find("01-Chocolate").Single()).Drums;
+
+        Assert.Equal(new SongDrums(48, "Pop 1", 100), drums); // pattern 48 = slot 47 of the pedal; bpm from the song's own 100
+        Assert.Null(SongBuilds.Build(file, file.Find("02-The-Sound").Single()).Drums);
+    }
+
+    [Fact]
+    public void AnInvalidDrumsObjectFailsWithTheBuildErrorAndTheSongFile()
+    {
+        var file = SongsFile.Load(The1975);
+        var song = file.Find("01-Chocolate").Single();
+        var spec = (JsonObject)song.Spec.DeepClone();
+        spec["drums"] = new JsonObject { ["pattern"] = 101 };
+
+        var error = Assert.Throws<SongException>(() => SongBuilds.Build(file, song with { Spec = spec }));
+
+        Assert.Equal("01-Chocolate: drums: pattern 101 outside 1..100", error.Message);
+    }
+
     [Fact]
     public void AnInvalidSongFailsWithTheBuildErrorAndTheSongFile()
     {
