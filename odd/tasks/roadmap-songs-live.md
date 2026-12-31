@@ -37,6 +37,11 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   failures stay with their reason. Nothing is sent automatically without that confirmation. Agents can queue items
   offline through the gateway too (no pedal needed).
 
+- **S10** (L8-L9) Monitor on the Mac: an "Escuchar en el Mac" switch routes the GP-200 USB audio input
+  ("GP-200 Audio", 6 in / 4 out, 44.1 kHz) to the Mac's output device, with volume and a latency/buffer choice, so the
+  user can practise through the Mac speakers/headphones without a DAW. Off by default, stops on disconnect, never
+  touches the pedal's settings (requires pedal Global Settings → USB Audio → Normal; say so when the device is absent).
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -53,7 +58,8 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T10 | S8c | worker | done | ddadb03 |
 | T11 | S8d | worker | pending | |
 | T12 | S9 | worker (Studio sync core + view) | in progress | |
-| T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | in progress | |
+| T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | done | 2718f80 |
+| T14 | S10 | worker (Studio audio monitor) | in progress | |
 
 ## Log
 
@@ -134,3 +140,5 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   `dotnet test Studio.Tests` exit 0, 759/759 (+3 in `SongLibraryTests`); `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. Never opened MIDI (fakes: `FakeSettings`/`FakeScenes` got `FailRead` / `FailAfterWriteAt`).
   Not verified on the real pedal: that `SetDrum(0, …)` + `SetDrum(2, …)` while a pattern plays leaves the pedal in the expected audible state, that the pedal keeps them across a power cycle, and the whole flow with a real preset write (do it with `backup_full` and an empty slot; `drums: false` skips it).
 - **L7** (user, 2026-12-30): "podemos tener almacenado presets y drums y demas contenido de forma local para cuando conectemos el multiefectos sincronizarlo y enviarlos a la valeton"
+- **L8** (user): "por usb el sonido no puede salir por la mac?" (answered: GP-200 Audio is a USB interface, 6 in / 4 out; needs a monitor app today).
+- **L9** (user): "ok" (approves adding the in-app monitor).
