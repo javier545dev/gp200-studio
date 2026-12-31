@@ -197,3 +197,4 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   Classic Rock 1 120 BPM. load_setlist [01-Chocolate, 03-Robbers] at 01-B: both slots 8 scenes, drums Pop 1 (000050);
   undo verified both slots and drums back. read_preset now shows CAB `userIr {slot 1, name "MATCH2x12 G12M"}` (code
   0x0a100000, native code: the old miss was in the mapping, not a universal code); set/undo verified.
+- **L14** (2026-12-31): user "integra la rama": gate on the exact tree (npm 309/309, presets rebuild unchanged, Core 26, Ai 156, Gateway 492, Studio 1085, Studio/Gateway/Screenshots builds 0 errors) then `git merge --no-ff feat/studio-ai-area` into develop = fe3e0b2 (local, no remote; main untouched).
