@@ -24,7 +24,7 @@ Branch `feat/studio-ai-area`.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S4 | gentle-ai-worker | done | feat(studio) IR/SnapTone lists |
-| T2 | S5 | gentle-ai-worker | in progress | |
+| T2 | S5 | gentle-ai-worker | done (uncommitted) | |
 
 ## Log
 
@@ -61,3 +61,28 @@ Branch `feat/studio-ai-area`.
     35 of the 62 IR/SnapTone tests failed (arrival, cache, reload, rows, list-dependent flows); restored -> 62/62 pass.
   - **Not done here** (outside the allowed surface): regenerating the screenshots and the `app/AGENTS.md` one-liner for the lists.
 - **L3** (user, 2026-12-30): "la vista de nam debe ser igual que ir y snapshop con un listado"
+- **L4** (T2 worker, 2026-12-30, uncommitted): S5 implemented in `app/Studio/UI/Areas/Nam/` (+ `MacText.Nam.cs`, `NamAreaTests`).
+  - **List (S5)**: left pane 288 (`AreaKit.SlotPane` + `SlotList` + `SlotRow`), cap «Posiciones NAM», count «{0} de 32», rows = number (`01`..`32`) +
+    name or italic «vacío» (empty name); kit empty state «Posiciones no leídas» until read. The `NamDestination` `ComboBox` is gone: the selected
+    row is the upload target (`NamSlots` list; read keeps the selection or selects the first), shown read-only in the «Destino» card
+    (`NamTarget`, `NAM 03 · Lead · seleccionado en un preset`; the status line keeps saying why a slot cannot be loaded). Design size 860x500,
+    min 760x500; the loader (Modelo, Destino) scrolls on the right, Renombrar/Cargar stay in the footer.
+  - **Auto-read + cache**: `NamWindow` reads on `Opened` when connected (the former constructor read and `Loaded` are gone; tests await `Idle()`).
+    `EditorWindow.namSlots` (`SessionSlots<NamSlotInfo>`, field in `EditorWindow.Nam.cs`, keyed by `editor.live`) is filled only by a complete read
+    (32 slots, all verified) through `INamHost.SlotsRead`; `RememberedSlots` / `SlotsRead` / `ForgetSlots` are default interface members. A new
+    connection, a failed or partial/unverified read, firmware without the loader (names only) and every write from the area (`ForgetSlots` right
+    before `UploadAsync` / `RenameAsync`) read the pedal again; the verified re-read after a write stores the new names. Offline: unread state and
+    its note, no error.
+  - **Reload**: header button `NamRead` (`AreaKit.ReloadButton`, tooltip/automation «Recargar» / «Reload»), and the empty state's «Leer posiciones»
+    (`NamReadEmpty`, enabled only connected); both wait while a load/rename runs.
+  - **Unchanged**: file/name validation, `CheckCanWrite`, the confirmations (same texts), `RecheckAsync` (fresh slot read right before writing),
+    recovery guard messages, `CanLoad` rules and the post-write verified re-read.
+  - **Strings**: new «Posiciones NAM», «Posiciones no leídas», «Lee las 32 posiciones para ver los modelos NAM.», «Leer posiciones», «Selecciona una
+    posición de la lista.», «Elige la posición en la lista de la izquierda.», «{0} de 32»; removed the ComboBox placeholders.
+  - **Tests** (`NamAreaTests`, headless, fakes, no MIDI): arrival read connected / offline / again in the same connection (no read) / after reconnect /
+    after a load and a rename (new names remembered) / after a failed write / failed arrival read / partial and unverified reads / no-loader firmware;
+    reload button icon-only, tooltip ES/EN, re-read; rows from the fake inventory (number, name, vacío ES/EN); selection sets the target and load/rename
+    enabled state; the load goes to the selected row; list, reload and actions wait while a load runs; pane layout. Existing tests adapted (ComboBox ->
+    `ListBox`, `Loaded` -> `Idle()`, header now has the reload, new design size). RED: 30 of 35 `NamAreaTests` failed against the old ComboBox window
+    (interface defaults added so the tests compile); GREEN: 35/35; full `dotnet test Studio.Tests` 1012/1012, `dotnet build Studio` 0 warnings, 0 errors.
+  - **Not done here** (outside the allowed surface): regenerating the screenshots and the `app/AGENTS.md` one-liner for the NAM list.

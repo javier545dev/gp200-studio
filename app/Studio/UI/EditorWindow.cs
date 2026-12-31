@@ -1709,6 +1709,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// <summary>Shows what the pedal holds now: another slot opens it (unsaved work kept apart), the same slot is replaced.</summary>
     async Task ApplyPedalStateAsync(LibraryEntry entry, PresetDocument actual)
     {
+        // The NAM list caches which slot the active preset uses (studio-ir-snaptone-lists.md T2): drop it on a pedal change.
+        namSlots.Forget();
         if (actual.Index != entry.DeviceSlot)
         {
             if (entry.Dirty)
