@@ -15,6 +15,9 @@
       "song": "Chocolate",
       "album": "The 1975 (2013)",
       "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
       "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
       "blocks": {
         "PRE": {

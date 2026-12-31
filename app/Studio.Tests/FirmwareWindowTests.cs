@@ -156,7 +156,8 @@ public sealed class FirmwareWindowTests : IDisposable
         // The amber button follows the current step (fable-review-areas.md U5); no destructive action.
         Assert.Contains("primary", Named<Button>(window, "BackupButton").Classes);
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        // studio-area-header-cleanup.md S2: the main header is the only connection indicator.
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Control>(), c => c.Name == "AreaChip");
         window.Close();
     }
 
@@ -169,8 +170,8 @@ public sealed class FirmwareWindowTests : IDisposable
         var (window, _) = await Open(folder);
         Assert.Equal("Firmware", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("Guía para instalar el firmware Custom", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
-        Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        // studio-area-header-cleanup.md S1-S2: no area icon (the rail shows it), no connection chip.
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Control>(), c => c.Name is "AreaIcon" or "AreaChip");
         Assert.Equal(660, window.DesignWidth);
         Assert.Equal(720, window.DesignHeight);
 

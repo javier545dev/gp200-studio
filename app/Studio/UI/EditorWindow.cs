@@ -49,6 +49,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     DateTime nextSceneStatus;
     DateTime lastSceneCommand;
     internal string? SavePathForTest { get; set; }
+    /// <summary>Replaces the Import file picker in tests (the picker is a native dialog).</summary>
+    internal Func<Task>? ImportOverrideForTest { get; set; }
+    /// <summary>The custom dropdown behind the header's "…" button (odd/tasks/studio-header-polish.md S4).</summary>
+    internal HeaderMenu? MoreMenuControl { get; private set; }
 
     public EditorWindow(string[] paths, bool autoConnect = true)
     {
@@ -85,16 +89,17 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (entries.Count == 0)
             LoadBundledPreset();
 
-        HookLanguageButton();
         HookUsbMeter();
         HookUpdateBanner();
+        HookSyncQueue();
         if (autoConnect) Opened += (_, _) => _ = CheckForUpdatesAsync();
-        connectionPill.Text = MacText.T("GP-200 desconectada");
-        connectionDot.Fill = UiTheme.Text3;
         // Cmd +/−/0 zoom the signal flow from anywhere in the window.
         AddHandler(KeyDownEvent, (_, e) => { if (activeArea is null && workspace?.Flow?.HandleZoomKey(e.Key, e.KeyModifiers) == true) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // S5: Cmd+1 editor, Cmd+2.. the areas in rail order, Escape back to the editor.
         AddHandler(KeyDownEvent, OnNavigationKey, Avalonia.Interactivity.RoutingStrategies.Bubble);
+        // roadmap-songs-live.md S3: the live view's shortcuts (1-8 / A-H, 0, Left / Right, F11) run on the way down, before the
+        // arrow keys can move focus between buttons.
+        AddHandler(KeyDownEvent, OnLiveKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -183,9 +188,15 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     // Redesign shell (odd/tasks/ui-redesign.md T1): header over the full width; icon rail | library | main; status bar.
-    internal readonly ToggleButton LibraryToggle = new() { Name = "LibraryToggle", IsChecked = true };
-    readonly TextBlock connectionPill = new() { Name = "ConnectionPill", FontSize = 12, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
-    readonly Avalonia.Controls.Shapes.Ellipse connectionDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
+    // studio-header-polish S7: the library's visibility is plain state (no header toggle any more): collapsed from the
+    // panel's «, reopened from the strip's expand button, auto-hidden in a narrow window (HookLibraryVisibility).
+    bool libraryOpen = true;
+    Border? libraryStrip;
+    /// <summary>Width of the slim strip that stands in for the collapsed library (S7).</summary>
+    internal const double LibraryStripWidth = 40;
+    // studio-header-polish S6: the parts of the one connection button (dot + plug icon + label), see PaintConnection.
+    readonly Avalonia.Controls.Shapes.Ellipse connectionDot = new() { Name = "ConnectionDot", Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock connectionLabel = UiButtons.Label("", 12.5, FontWeight.SemiBold);
     readonly TextBlock statusRight = new() { Name = "StatusRight", Foreground = UiTheme.Text2, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
     Border? libraryColumn;
     ContentControl? workspaceHost;
@@ -211,6 +222,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         libraryColumn.Name ??= "LibraryColumn";
         Grid.SetColumn(libraryColumn, 1);
         body.Children.Add(libraryColumn);
+        libraryStrip = BuildLibraryStrip();
+        Grid.SetColumn(libraryStrip, 1);
+        body.Children.Add(libraryStrip);
         // L6: the splitter bar closes the library column (its width includes the bar), so the content keeps its room.
         libraryColumn.Margin = new Thickness(0, 0, LibrarySplitter.BarWidth, 0);
         librarySplitter = new LibrarySplitter(() => libraryWidth, ResizeLibrary);
@@ -261,28 +275,53 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         root.Children.Add(statusBorder);
         root.Children.Add(BuildAgentBanner());
 
-        HookLibraryToggle();
+        HookLibraryVisibility();
         ApplyView();
         return root;
     }
 
-    void HookLibraryToggle()
+    void HookLibraryVisibility()
     {
         if (libraryHooked) return;
         libraryHooked = true;
         // The real window size is only known once it opens (an object initializer sets Width after the constructor).
-        Opened += (_, _) => LibraryToggle.IsChecked = (double.IsNaN(Width) ? ClientSize.Width : Width) >= UiTheme.LibraryAutoHideWidth;
-        Avalonia.Automation.AutomationProperties.SetName(LibraryToggle, MacText.T("Mostrar u ocultar la lista de presets"));
-        LibraryToggle.IsCheckedChanged += (_, _) => { ApplyLibraryVisibility(); PaintLibraryIcon(); };
+        Opened += (_, _) => SetLibraryOpen((double.IsNaN(Width) ? ClientSize.Width : Width) >= UiTheme.LibraryAutoHideWidth);
     }
 
+    void SetLibraryOpen(bool open)
+    {
+        libraryOpen = open;
+        ApplyLibraryVisibility();
+    }
+
+    /// <summary>Open library column, or (collapsed, in the editor) the slim strip; areas show neither.</summary>
     void ApplyLibraryVisibility()
     {
         if (body is null || libraryColumn is null) return;
-        bool open = LibraryToggle.IsChecked == true && activeArea is null;
+        bool inEditor = activeArea is null;
+        bool open = libraryOpen && inEditor;
+        bool strip = !libraryOpen && inEditor;
         libraryColumn.IsVisible = open;
-        body.ColumnDefinitions[1].Width = open ? new GridLength(libraryWidth) : new GridLength(0);
+        if (libraryStrip is not null) libraryStrip.IsVisible = strip;
+        body.ColumnDefinitions[1].Width = new GridLength(open ? libraryWidth : strip ? LibraryStripWidth : 0);
         if (librarySplitter is not null) librarySplitter.IsVisible = open;
+    }
+
+    /// <summary>The collapsed library's slim strip at the aside's position, with the button that reopens it (S7).</summary>
+    Border BuildLibraryStrip()
+    {
+        var expand = UiButtons.IconOnly(ButtonKind.Icon, Icons.PresetsToggle, 16);
+        expand.Name = "LibraryExpand";
+        expand.HorizontalAlignment = HorizontalAlignment.Center;
+        var text = MacText.T("Mostrar la lista de presets");
+        ToolTip.SetTip(expand, text);
+        Avalonia.Automation.AutomationProperties.SetName(expand, text);
+        expand.Click += (_, _) => SetLibraryOpen(true);
+        return new Border
+        {
+            Name = "LibraryStrip", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0),
+            IsVisible = false, Child = new StackPanel { Margin = new Thickness(0, 10, 0, 0), Children = { expand } },
+        };
     }
 
     void ResizeLibrary(double width)
@@ -292,100 +331,36 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     // Fable review R6: the artboard's order, all stacked from the top; a rule follows Editor, FX Lab and Batería.
-    // Firmware is not in the artboard: it closes the last group, right under "Efectos" (odd/tasks/effects-area.md S1).
+    // Firmware left the rail (odd/tasks/studio-settings-firmware.md S1): it is the last page of Ajustes -> Pedalera.
     static readonly (string Label, string Icon, string? Window)[] Areas =
     [
         ("Editor", Icons.Editor, null), ("NAM", Icons.Nam, "Mx42NamWindow"), ("IR", Icons.Ir, "IrWindow"), ("SnapTone", Icons.SnapTone, "SnapToneImportWindow"),
         ("FX Lab", Icons.FxLab, "FxLabWindow"), ("Footswitch", Icons.Footswitch, "SceneFootswitchSettings"), ("Batería", Icons.Drums, "DrumGridWindow"),
-        ("Efectos", Icons.Effects, EffectsAreaWindow.WindowKey), ("Firmware", Icons.Firmware, FirmwareArea),
+        ("Efectos", Icons.Effects, EffectsAreaWindow.WindowKey),
+        // odd/tasks/studio-ai-area.md S1: the AI draft is an area (it was the header button "Preset con IA"). It closes the
+        // editing group without taking a Cmd+number: Cmd+1..9 keep the order they had.
+        ("IA", Icons.Ai, AiDraftWindow.WindowKey),
+        // odd/tasks/roadmap-songs-live.md S3: the stage view closes the top group after IA; like IA it takes no Cmd+number.
+        ("En vivo", Icons.Live, LiveStageView.WindowKey),
+        // odd/tasks/roadmap-songs-live.md S5/S6: backups and the agent journal close the top group after En vivo, no Cmd+number either.
+        ("Historial", Icons.History, HistoryAreaView.WindowKey),
+        // odd/tasks/roadmap-songs-live.md S9: changes prepared offline wait here for the pedal; closes the top group after Historial, no Cmd+number.
+        ("Sincronizar", Icons.Sync, SyncAreaView.WindowKey),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
-        ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, "SettingsWindow"),
+        ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, SettingsArea),
     ];
     static readonly HashSet<string> BottomAreas = ["Perfil", "Ajustes"];
     static readonly HashSet<string> RuleAfter = ["Editor", "FX Lab", "Batería"];
-    const string FirmwareArea = "FirmwareWindow";
+    const string SettingsArea = "SettingsWindow";
 
-    Control BuildRail()
-    {
-        // Fable review section 1: .rail is one column, padding 6 0, gap 2, nothing docked at the bottom.
-        var rail = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Top };
-        var bottom = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Bottom };
-        railEntries.Clear();
-        foreach (var (label, icon, window) in Areas)
-        {
-            bool selected = window == activeAreaKey; // null: the Editor
-            var button = RailButton(label, icon, selected);
-            button.Click += async (_, _) => await NavigateAsync(window);
-            // R2: the selected item is marked by a 3 px amber bar on the rail's very left edge, 8 px inset.
-            var bar = new Border
-            {
-                Width = 3, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8), CornerRadius = new CornerRadius(0, 3, 3, 0),
-                Background = UiTheme.Accent, IsVisible = selected, IsHitTestVisible = false,
-            };
-            bar.Classes.Add("rail-bar");
-            railEntries.Add((window, button, bar));
-            if (RailGate(window) is { } gate)
-            {
-                // firmware-detection S3: an area the detected firmware lacks is disabled and says why.
-                button.IsEnabled = gate.Enabled;
-                ToolTip.SetTip(button, gate.Reason is { } reason ? MacText.T(reason) : MacText.T(label));
-                ToolTip.SetShowOnDisabled(button, true);
-            }
-            (BottomAreas.Contains(label) ? bottom : rail).Children.Add(new Grid { Children = { button, bar } });
-            if (RuleAfter.Contains(label))
-            {
-                // R5: hr, 36 x 1 px line, centred, margin 4 auto.
-                var rule = new Border { Width = 36, Height = 1, Background = UiTheme.Line, Margin = new Thickness(0, 4), HorizontalAlignment = HorizontalAlignment.Center };
-                rule.Classes.Add("rail-rule");
-                rail.Children.Add(rule);
-            }
-        }
-        var column = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
-        column.Children.Add(rail);
-        Grid.SetRow(bottom, 1);
-        column.Children.Add(bottom);
-        return new Border { Name = "AreaRail", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = column, ClipToBounds = true };
-    }
-
-    /// <summary>
-    /// Rail item (Fable review R1-R4, R8): full rail width, 50 high (Height = MinHeight), padding 7 2, a 20 px line icon,
-    /// gap 3 and a 10 px SemiBold label; transparent at rest and on hover, text tx2 (tx when selected or hovered).
-    /// </summary>
-    static Button RailButton(string label, string icon, bool selected)
-    {
-        string shown = MacText.T(label);
-        var content = new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(Icons.Rail(icon));
-        content.Children.Add(new TextBlock
-        {
-            Text = shown, FontSize = 10, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        var foreground = selected ? UiTheme.Text : UiTheme.Text2;
-        var button = new Button
-        {
-            Content = content, Height = 50, MinHeight = 50, MinWidth = 0, Padding = new Thickness(2, 7), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Background = Brushes.Transparent, Foreground = foreground, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
-        };
-        button.Resources["ButtonBackgroundPointerOver"] = Brushes.Transparent;
-        button.Resources["ButtonBackgroundPressed"] = Brushes.Transparent;
-        button.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
-        button.Resources["ButtonForegroundPressed"] = UiTheme.Text;
-        button.Resources["ButtonBorderBrushPointerOver"] = Brushes.Transparent;
-        button.Resources["ButtonBorderBrushPressed"] = Brushes.Transparent;
-        Avalonia.Automation.AutomationProperties.SetName(button, label);
-        ToolTip.SetTip(button, shown);
-        return button;
-    }
+    /// <summary>The block that holds the logo at the top of the rail (the logo itself is 22 px, 20 when narrow).</summary>
+    internal const double RailLogoHeight = 36;
 
     // Main window fidelity T1 (odd/tasks/main-fidelity.md S2): the header of artboard 04 (.top).
     readonly TextBlock slotChip = new() { Name = "SlotChip", FontSize = 12, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock saveChipText = new() { Name = "SaveChip", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
     readonly Avalonia.Controls.Shapes.Ellipse saveDot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
     readonly Border saveChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-    readonly Border connectionChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-    Control? libraryPane;
     Button? connectButton;
 
     /// <summary>Artboard 04 .btn through the button factory (Fable review H7, section 10); primary = amber.</summary>
@@ -417,15 +392,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         header.Children.Add(new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), IsHitTestVisible = false });
 
         var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), ClipToBounds = true };
-        StyleLibraryToggle();
-        var logo = Icons.Logo(22);
-        appLogo = logo;
-        logo.Margin = new Thickness(0, 0, 10 - preset.Spacing, 0); // 10 px to the Presets button
-        Avalonia.Automation.AutomationProperties.SetName(logo, "GP-200 Editor");
-        ToolTip.SetTip(logo, "GP-200 Editor");
-        preset.Children.Add(logo);
-        preset.Children.Add(Detached(LibraryToggle));
-        ApplyNarrowHeader(EffectiveWidth);
         preset.Children.Add(new Border
         {
             Padding = new Thickness(8, 4), CornerRadius = UiTheme.RadiusSmall, Background = UiTheme.Surface3, BorderBrush = UiTheme.Line2,
@@ -456,32 +422,48 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         save.Children.Add(Detached(saveChipText));
         Detached(saveChip).Child = save;
         preset.Children.Add(saveChip);
+        preset.Children.Add(Detached(abSwitch)); // roadmap-songs-live.md S5: visible only while an A/B comparison is open
+        preset.Children.Add(BuildSyncBadge()); // roadmap-songs-live.md S9: "N cambios pendientes", visible while the sync queue is not empty
         Grid.SetColumn(preset, 1);
         header.Children.Add(preset);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-        var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        connectionDot.Width = connectionDot.Height = 7;
-        pill.Children.Add(Detached(connectionDot));
-        connectionPill.FontSize = 11.5;
-        pill.Children.Add(Detached(connectionPill));
-        Detached(connectionChip).Child = pill;
-        actions.Children.Add(connectionChip);
-        connectButton = HeaderButton(MacText.T("Conectar"), () => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")), primary: true);
-        connectButton.Name = "ConnectButton";
-        actions.Children.Add(connectButton);
+        // studio-header-polish S1: two groups split by one rule, 8 px inside a group and 12 px around the separator, all
+        // controls 30 high on one centre line: connection (pill, Conectar, Reiniciar ahora) | document (Guardar, "…").
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var connection = new StackPanel { Name = "HeaderConnectionGroup", Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // S6: ONE control (status dot + plug icon + label) replaces the status chip and the Conectar/Desconectar button.
+        var connectContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        connectContent.Children.Add(Detached(connectionDot));
+        connectContent.Children.Add(Icons.Make(Icons.Plug, 16));
+        connectContent.Children.Add(Detached(connectionLabel));
+        connectButton = UiButtons.Shape(new Button { Content = connectContent, Name = "ConnectButton", VerticalAlignment = VerticalAlignment.Center }, ButtonKind.Header);
+        connectButton.Click += (_, _) =>
+        {
+            connectHover = false;
+            Guard(() => _ = GuardAsync(() => ToggleLiveAsync(), UiText.T("Conexión GP-200")));
+        };
+        connectButton.PointerEntered += (_, _) => { connectHover = true; PaintConnection(CurrentConnectionState); };
+        connectButton.PointerExited += (_, _) => { connectHover = false; PaintConnection(CurrentConnectionState); };
+        connection.Children.Add(connectButton);
         // S2: after a profile change the upstream catalog needs a new process.
         restartButton = HeaderButton(MacText.T("Reiniciar ahora"), () => _ = GuardAsync(RestartAsync, MacText.T("Reiniciar ahora")), primary: true);
         restartButton.Name = "RestartNow";
         restartButton.IsVisible = Firmware.RestartPending;
         if (Firmware.RestartMessage is { } restartTip) ToolTip.SetTip(restartButton, restartTip);
-        actions.Children.Add(restartButton);
+        connection.Children.Add(restartButton);
+        actions.Children.Add(connection);
         actions.Children.Add(new Border { Name = "HeaderSeparator", Width = 1, Height = 22, Background = UiTheme.Line, VerticalAlignment = VerticalAlignment.Center });
-        actions.Children.Add(HeaderButton(MacText.T("Preset con IA"), () => new AiDraftWindow(openInEditor: (bytes, name) => { AddAiDraft(bytes, name); RenderDocument(); }) { OpenSongInEditor = (bytes, name, song) => { AddAiDraft(bytes, name, song); RenderDocument(); } }.Show(this)));
-        actions.Children.Add(HeaderButton(UiText.T("Guardar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar"))));
+
+        var document = new StackPanel { Name = "HeaderDocumentGroup", Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // S2: a 16 px save line icon before the label (icon + text button, gap 6 in the header).
+        var saveButton = UiButtons.IconText(ButtonKind.Header, Icons.Save, UiText.T("Guardar"), iconSize: 16, gap: 6);
+        saveButton.Name = "SaveButton";
+        saveButton.VerticalAlignment = VerticalAlignment.Center;
+        saveButton.Click += (_, _) => Guard(() => _ = GuardAsync(() => SaveAsync(SaveMode.Save), UiText.T("Guardar")));
+        document.Children.Add(saveButton);
 
         // File and undo/redo leave the header (S2): same operations, in the More menu. H10: a 30x30 icon button with a
-        // 16 px three-dot vector, placed before the language switch so the switch stays last as in the artboard.
+        // 16 px three-dot vector. S4: it opens a custom themed dropdown (HeaderMenu), never the native MenuFlyout.
         var more = UiButtons.IconOnly(ButtonKind.Header, Icons.More, 16, filled: true);
         more.Width = more.MinWidth = 30;
         more.Padding = new Thickness(0);
@@ -489,32 +471,30 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         more.Name = "MoreMenu";
         Avalonia.Automation.AutomationProperties.SetName(more, MacText.T("Más acciones"));
         ToolTip.SetTip(more, MacText.T("Más acciones: archivo, deshacer y rehacer"));
-        more.Flyout = new MenuFlyout
-        {
-            Placement = PlacementMode.BottomEdgeAlignedRight,
-            Items =
-            {
-                Menu(MacText.T("Importar"), () => _ = GuardAsync(ImportAsync, MacText.T("Importar"))),
-                Menu(UiText.T("Guardar como"), () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))),
-                Menu(MacText.T("Exportar"), () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))),
-                new Separator(),
-                Menu(UiText.T("Deshacer"), () => Guard(() => UndoLastChange())),
-                Menu(UiText.T("Rehacer"), () => Guard(() => RedoLastChange())),
-            },
-        };
-        actions.Children.Add(more);
-        actions.Children.Add(BuildLanguageSwitch());
+        MoreMenuControl = new HeaderMenu(more,
+        [
+            new(MacText.T("Importar"), Icons.Import, () => _ = GuardAsync(() => ImportOverrideForTest?.Invoke() ?? ImportAsync(), MacText.T("Importar"))),
+            new(UiText.T("Guardar como"), Icons.Save, () => _ = GuardAsync(() => SaveAsync(SaveMode.SaveAs), UiText.T("Guardar"))),
+            new(MacText.T("Exportar"), Icons.Export, () => _ = GuardAsync(() => SaveAsync(SaveMode.Export), MacText.T("Exportar"))),
+            HeaderMenuItem.Separator,
+            new(UiText.T("Deshacer"), Icons.Undo, () => Guard(() => UndoLastChange())),
+            new(UiText.T("Rehacer"), Icons.Redo, () => Guard(() => RedoLastChange())),
+        ], MacText.T("Más acciones"));
+        var menu = MoreMenuControl;
+        more.Click += (_, _) => menu.Toggle();
+        // The popup is a logical child next to its button (it takes no layout space).
+        document.Children.Add(new Grid { Name = "MoreMenuHost", Children = { more, menu.Popup } });
+        actions.Children.Add(document);
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
         PaintSaveChip(current?.Dirty == true);
+        PaintAbSwitch();
         PaintConnection(live is not null);
         return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
     }
 
-    /// <summary>Artboard 04 .libtog: icon and label; raised with a filled pane while the library shows.</summary>
-    TextBlock? libraryLabel;
     Control? appLogo;
-    // design/app-logo/01-cable-onda.html, compact variant: narrow windows keep a 20 px mark and an icon-only "Presets".
+    // design/app-logo/01-cable-onda.html, compact variant: narrow windows keep a 20 px mark.
     internal const double NarrowHeaderWidth = UiTheme.LibraryAutoHideWidth; // where the library already hides itself
 
     // The narrower of the requested width and the client area (the user can shrink below a width set in code).
@@ -524,91 +504,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         bool narrow = width < NarrowHeaderWidth;
         if (appLogo is not null) appLogo.Width = appLogo.Height = narrow ? 20 : 22;
-        if (libraryLabel is not null) libraryLabel.IsVisible = !narrow;
-        LibraryToggle.Padding = narrow ? new Thickness(8, 0) : new Thickness(8, 0, 10, 0);
-    }
-
-    void StyleLibraryToggle()
-    {
-        // H2: 16 px vector icon (viewBox 16, stroke 1.5); its left pane is a second, filled path shown with the library.
-        libraryPane = Icons.Make(Icons.PresetsPane, 16, filled: true);
-        libraryPane.Name = "LibraryPane";
-        var icon = new Grid { Name = "LibraryIcon", Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Children = { Icons.Make(Icons.PresetsToggle, 16), libraryPane } };
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        content.Children.Add(icon);
-        libraryLabel = UiButtons.Label(MacText.T("Presets"), 12.5, FontWeight.SemiBold);
-        libraryLabel.Name = "LibraryLabel";
-        content.Children.Add(libraryLabel);
-        LibraryToggle.Content = content;
-        // Section 10 rules through the factory, then the .libtog padding 0 10 0 8. ToggleButton is not matched by the
-        // "ui" colour styles (exact type), so its two states keep the resources below.
-        UiButtons.Shape(LibraryToggle, ButtonKind.Header);
-        LibraryToggle.Padding = new Thickness(8, 0, 10, 0);
-        LibraryToggle.VerticalAlignment = VerticalAlignment.Center;
-        var resources = LibraryToggle.Resources;
-        resources["ToggleButtonBackground"] = UiTheme.Surface2;
-        resources["ToggleButtonBackgroundPointerOver"] = UiTheme.Surface3;
-        resources["ToggleButtonBackgroundPressed"] = UiTheme.Surface3;
-        resources["ToggleButtonBorderBrush"] = UiTheme.Line2;
-        resources["ToggleButtonBorderBrushPointerOver"] = UiTheme.Line2;
-        resources["ToggleButtonBorderBrushPressed"] = UiTheme.Line2;
-        resources["ToggleButtonForeground"] = UiTheme.Text2;
-        resources["ToggleButtonForegroundPointerOver"] = UiTheme.Text;
-        resources["ToggleButtonForegroundPressed"] = UiTheme.Text;
-        resources["ToggleButtonBackgroundChecked"] = UiTheme.Surface3;
-        resources["ToggleButtonBackgroundCheckedPointerOver"] = UiTheme.Surface3;
-        resources["ToggleButtonBackgroundCheckedPressed"] = UiTheme.Surface3;
-        resources["ToggleButtonBorderBrushChecked"] = UiTheme.Text2;
-        resources["ToggleButtonBorderBrushCheckedPointerOver"] = UiTheme.Text2;
-        resources["ToggleButtonBorderBrushCheckedPressed"] = UiTheme.Text2;
-        resources["ToggleButtonForegroundChecked"] = UiTheme.Text;
-        resources["ToggleButtonForegroundCheckedPointerOver"] = UiTheme.Text;
-        resources["ToggleButtonForegroundCheckedPressed"] = UiTheme.Text;
-        PaintLibraryIcon();
-    }
-
-    void PaintLibraryIcon()
-    {
-        bool open = LibraryToggle.IsChecked == true;
-        if (libraryPane is not null) libraryPane.IsVisible = open;
-        ToolTip.SetTip(LibraryToggle, open ? MacText.T("Ocultar la lista de presets") : MacText.T("Mostrar la lista de presets"));
-    }
-
-    /// <summary>Artboard 04 .seg: ES | EN, the current language raised; the other one is the switch button.</summary>
-    Control BuildLanguageSwitch()
-    {
-        bool english = UiText.Language == "en";
-        // H9: each half 22 high (+ the segment's 1 px border = 24), padding 0 9, 11.5 px, centred label.
-        LanguageButton.Content = UiButtons.Label(english ? "ES" : "EN", 11.5, FontWeight.Normal);
-        LanguageButton.MinWidth = 0;
-        LanguageButton.Height = LanguageButton.MinHeight = 22;
-        LanguageButton.Padding = new Thickness(9, 0);
-        LanguageButton.FontSize = 11.5;
-        LanguageButton.HorizontalContentAlignment = HorizontalAlignment.Center;
-        LanguageButton.Background = Brushes.Transparent;
-        LanguageButton.Foreground = UiTheme.Text2;
-        LanguageButton.BorderThickness = new Thickness(0);
-        LanguageButton.CornerRadius = new CornerRadius(0);
-        LanguageButton.VerticalAlignment = VerticalAlignment.Center;
-        LanguageButton.VerticalContentAlignment = VerticalAlignment.Center;
-        LanguageButton.Resources["ButtonBackgroundPointerOver"] = UiTheme.Surface2;
-        LanguageButton.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
-        ToolTip.SetTip(LanguageButton, MacText.T("Idioma: cambiar a inglés"));
-        var active = new Border
-        {
-            Background = UiTheme.Surface3, Padding = new Thickness(9, 0), Height = 22,
-            Child = new TextBlock { Text = english ? "EN" : "ES", FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center },
-        };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        if (english) { row.Children.Add(Detached(LanguageButton)); row.Children.Add(active); }
-        else { row.Children.Add(active); row.Children.Add(Detached(LanguageButton)); }
-        var segment = new Border
-        {
-            BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), ClipToBounds = true,
-            VerticalAlignment = VerticalAlignment.Center, Child = row,
-        };
-        Avalonia.Automation.AutomationProperties.SetName(segment, MacText.T("Idioma"));
-        return segment;
     }
 
     /// <summary>Artboard 04 .savechip: grey when saved, amber while there are unsaved changes.</summary>
@@ -630,23 +525,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         saveChip.Background = unsaved ? UiTheme.AccentBg : Brushes.Transparent;
     }
 
-    /// <summary>Artboard 04 .connchip and #connbtn: green chip and "Desconectar" while live.</summary>
-    void PaintConnection(bool connected)
-    {
-        connectionChip.BorderBrush = connected ? new SolidColorBrush(Color.FromArgb(0x80, 0x4A, 0xDE, 0x80)) : UiTheme.Line;
-        connectionPill.Foreground = connected ? UiTheme.Live : UiTheme.Text2;
-        // H6: the live dot glows (box-shadow 0 0 8px live).
-        connectionDot.Effect = connected ? new DropShadowEffect { BlurRadius = 8, OffsetX = 0, OffsetY = 0, Color = Color.Parse("#4ADE80"), Opacity = 1 } : null;
-        if (connectButton?.Content is TextBlock connectLabel)
-            connectLabel.Text = live is not null ? MacText.T("Desconectar") : MacText.T("Conectar");
-    }
-
-    static MenuItem Menu(string header, Action action)
-    {
-        var item = new MenuItem { Header = header };
-        item.Click += (_, _) => action();
-        return item;
-    }
 
     // Main window fidelity T1 (S3): artboard 04 .scenes: caption, BASE / A-H, then the one-line explanation.
     // Fable review G1: compact size set when the content area (window - rail - docked library) is under 1168 px.
@@ -756,10 +634,67 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     LibraryPanel? libraryPanel;
 
+    internal const string SelectNeedsPedalText = "Conecta la GP-200 para seleccionar este preset.";
+
+    /// <summary>
+    /// A click (or Enter, or an arrow) on a pedal row of the library: the pedal switches to that slot through the one selection
+    /// primitive the upstream editor uses (<see cref="BankService.SelectAsync"/>: it keeps unsaved pedal state in a backup, sends
+    /// the selection and reads the slot back), then the window follows it exactly as it does when the pedal changes preset by
+    /// itself (<see cref="ApplyPedalStateAsync"/>: an unsaved working copy is kept apart, the new preset opens).
+    /// </summary>
+    async Task SelectPedalSlotAsync(int slot)
+    {
+        if (live is not { } session || liveEntry is not { } entry)
+        {
+            status.Text = MacText.T(SelectNeedsPedalText);
+            libraryPanel?.ClearPicked();
+            return;
+        }
+        if (liveBusy || polling || sceneStatusPolling || liveEdits.Running || liveEdits.Pending is not null || LiveEditRefusal() is not null)
+        {
+            status.Text = MacText.T("Espera a que termine la operación en curso con la GP-200.");
+            libraryPanel?.ClearPicked();
+            return;
+        }
+        if (entry.DeviceSlot == slot)
+        {
+            // Already the pedal's preset: show it if a file of this Mac was open instead.
+            if (current != entry) { current = entry; RenderDocument(); }
+            return;
+        }
+        liveBusy = true;
+        try
+        {
+            var actual = await new BankService().SelectAsync(slot);
+            if (live != session) return;
+            session.AcceptSnapshot(actual);
+            await ApplyPedalStateAsync(entry, actual);
+            devicePollSchedule.Complete(DateTime.UtcNow, true);
+            status.Text = UiText.T("Preset activo · cambios directos, guardar es una acción separada.");
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Like the upstream editor: a selection that was not confirmed is reported, the session stays (the next poll
+            // reports a real disconnection).
+            ConnectionLog.Write("select preset failed", error);
+            status.Text = error.Message;
+            libraryPanel?.ClearPicked();
+        }
+        finally
+        {
+            liveBusy = false;
+            PumpQueuedLive();
+        }
+    }
+
+    internal Task SelectPedalSlotForTestAsync(int slot) => SelectPedalSlotAsync(slot);
+
     Control BuildLibrarySidebar()
     {
         libraryPanel = new LibraryPanel(this);
-        libraryPanel.CollapseRequested += () => LibraryToggle.IsChecked = false;
+        HookSceneBadges();
+        libraryPanel.CollapseRequested += () => SetLibraryOpen(false);
+        libraryPanel.PedalSlotSelected += slot => _ = SelectPedalSlotAsync(slot);
         SyncLibraryMarks();
         libraryPanel.LocalOpened += opened => { if (!rendering && opened is LibraryEntry entry) OpenLocal(entry); };
         libraryPanel.LocalMenu = item => item is LibraryEntry entry ? LocalActions(entry) : [];
@@ -790,8 +725,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     void UpdateUsbMeter(bool connected)
     {
-        connectionPill.Text = MacText.T(connected ? "GP-200 conectada" : "GP-200 desconectada");
-        connectionDot.Fill = connected ? UiTheme.Live : UiTheme.Text3;
         PaintConnection(connected);
         if (connected && usbMeter is null)
         {
@@ -836,7 +769,16 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     UpdateNotice? notice;
     UpdateChecker Updates => updates ??= new UpdateChecker();
 
-    void OpenFirmware() => _ = NavigateAsync(FirmwareArea);
+    void OpenFirmware() => _ = OpenFirmwareAsync();
+
+    /// <summary>Shows Ajustes on its Firmware page: the one place the install assistant lives (studio-settings-firmware.md S1).</summary>
+    internal async Task<bool> OpenFirmwareAsync()
+    {
+        if (!await NavigateAsync(SettingsArea)) return false;
+        (activeArea as SettingsAreaWindow)?.ShowFirmware();
+        return true;
+    }
+    internal UpdateChecker UpdateCheckerForTest { set => updates = value; }
 
     FirmwareWindow CreateFirmwareArea()
     {
@@ -942,12 +884,15 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     internal bool SupportsBankMoveForTest => Firmware.MoveBank.Enabled;
     async Task ILibraryHost.AfterPedalWriteAsync()
     {
+        // A write can create, move or drop Scene banks anywhere: what the list knew about scenes is stale (S2).
+        sceneBadges.Forget();
         // A bank write can touch the active preset: reread it so the editor never shows stale values.
         if (live is not null) await RefreshDeviceAsync();
     }
     string ILibraryHost.BackupRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GP200 Respaldos");
     Task<bool> ILibraryHost.ConfirmAsync(string message) => LibraryDialogs.ConfirmAsync(this, message);
-    Task<int?> ILibraryHost.AskSlotAsync(string title) => LibraryDialogs.AskSlotAsync(this, title);
+    // A history restore (odd/tasks/roadmap-songs-live.md S6) answers the slot question itself, once; any other caller is asked as usual.
+    Task<int?> ILibraryHost.AskSlotAsync(string title) => historySlotAnswer.Take() is int restoreSlot ? Task.FromResult<int?>(restoreSlot) : LibraryDialogs.AskSlotAsync(this, title);
     void ILibraryHost.Announce(string message) => status.Text = message;
     bool ILibraryHost.SuggestStock => Firmware.SuggestStock;
     Task ILibraryHost.SwitchToStockAsync() => SwitchToStockAsync();
@@ -1045,6 +990,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             On(MacText.T("Renombrar"), () => _ = GuardAsync(RenameLocalAsync, MacText.T("Renombrar"))),
             On(MacText.T("Duplicar"), () => Guard(DuplicateLocal)),
             On(MacText.T("Enviar a la GP-200…"), () => _ = GuardAsync(SendSelectedToPedalAsync, MacText.T("Enviar a la GP-200…"))),
+            // roadmap-songs-live.md S9: no pedal needed; the preset waits in the sync queue until the user confirms it in "Sincronizar".
+            On(MacText.T("Enviar a la GP-200 al conectar…"), () => QueueForSyncFromMenu(entry)),
             On(MacText.T("Quitar de la lista"), () => Guard(RemoveLocal)),
             On(MacText.T("Mover el archivo a la papelera"), () => _ = GuardAsync(TrashLocalAsync, MacText.T("Mover el archivo a la papelera"))),
         ];
@@ -1087,7 +1034,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 modified = added;
             }
             string kind = draft ? MacText.T("IA") : entry.DeviceSlot is int slot ? BankService.Position(slot) : ".prst";
-            return new LocalPreset(entry, kind, entry.LibraryName, draft, modified, entry.Dirty);
+            return new LocalPreset(entry, kind, entry.LibraryName, draft, modified, entry.Dirty, LocalSceneCount(entry));
         }
         libraryPanel.SetLocal([.. entries.Select(Row).OrderBy(row => row.Draft)], current);
     }
@@ -1137,10 +1084,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         UpdateStatusRight();
     }
 
-    /// <summary>ES/EN switch: saves the choice and rebuilds the shell in the new language.</summary>
-    internal readonly Button LanguageButton = new() { MinWidth = 40 };
-    bool languageHooked;
-
+    /// <summary>Language switch (Ajustes → Idioma, studio-header-polish S3): saves the choice and rebuilds the shell in the new language.</summary>
     void SwitchLanguage(bool persist)
     {
         MacText.SetLanguage(UiText.Language == "en" ? "es" : "en", persist);
@@ -1178,13 +1122,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
     internal void SwitchLanguageForTest() => SwitchLanguage(persist: false);
 
-    void HookLanguageButton()
-    {
-        if (languageHooked) return;
-        languageHooked = true;
-        LanguageButton.Click += (_, _) => SwitchLanguage(persist: true);
-    }
-
     internal void RenderDocumentForTests() => RenderDocument();
 
     void RenderDocument()
@@ -1205,6 +1142,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             saveChip.IsVisible = true;
             (slotChip.Parent as Control)!.IsVisible = true;
             PaintSaveChip(current.Dirty);
+            PaintAbSwitch();
             // S2: "<artist> · <song> · <bpm> BPM" from the song spec when known, else where the preset lives.
             subtitle.Text = songCaptions.GetValueOrDefault(current)
                 ?? $"{(current == liveEntry && live is not null ? MacText.T("EN VIVO") : MacText.T("LOCAL"))} · {slot} · {document.Tempo} BPM";
@@ -1506,11 +1444,15 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             return;
         }
         liveBusy = true;
+        connecting = true;
+        PaintConnection(false);
         status.Text = UiText.T("Conectando y leyendo el preset activo…");
         try
         {
             var connected = await PedalDevice.ConnectAsync();
             live = connected;
+            sceneBadges.Forget();
+            sceneBadges.Restore(); // S5: the remembered counts wait for the list read to say which slots are unchanged
             if (!automatic)
                 autoReconnect = true;
             OpenSnapshot(connected.Baseline);
@@ -1523,6 +1465,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 Firmware.Apply(detected);
                 ApplyFirmwareUi();
                 status.Text = Firmware.ConnectStatus;
+                OnSyncConnected();
             }
             await RefreshSceneToolbarAsync(force: true);
         }
@@ -1531,6 +1474,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             ConnectionLog.Write("connect failed", error);
             live = null;
             liveEntry = null;
+            connecting = false;
             SetDisconnected(error.Message);
             if (!automatic)
                 await UiDialogs.ShowAsync(this, error.Message, UiText.T("Conexión GP-200"));
@@ -1538,6 +1482,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         finally
         {
             liveBusy = false;
+            connecting = false;
+            PaintConnection(live is not null);
             PumpQueuedLive();
         }
     }
@@ -1665,6 +1611,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// <summary>Shows what the pedal holds now: another slot opens it (unsaved work kept apart), the same slot is replaced.</summary>
     async Task ApplyPedalStateAsync(LibraryEntry entry, PresetDocument actual)
     {
+        // The NAM list caches which slot the active preset uses (studio-ir-snaptone-lists.md T2): drop it on a pedal change.
+        namSlots.Forget();
         if (actual.Index != entry.DeviceSlot)
         {
             if (entry.Dirty)
@@ -1860,7 +1808,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         {
             var result = await PollSceneStatusAsync(() => SceneMailbox.Command(slot, session.Baseline.GetEffect(10).Code, 0, null));
             if (result.HasValue && live == session && liveEntry == entry && !liveBusy && !liveEdits.Running)
+            {
                 sceneToolbar.Confirm(result);
+                await ProbeSceneBadgeAsync(session, entry, slot);
+            }
         }
         catch { sceneToolbar.Confirm(null); }
         finally { nextSceneStatus = DateTime.UtcNow.AddSeconds(2); }
@@ -1912,6 +1863,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 throw new IOException("The GP-200 did not confirm the requested Scene operation. No command was repeated.");
             session.AcceptSnapshot(after);
             entry.Document = after;
+            sceneBadges.MarkDirty(); // a capture may have created the bank: the list badge is read again at the next poll
             if (SceneMailbox.IsCapture(command))
                 entry.MarkSceneCaptured();
             liveEdits.Clear();
@@ -2080,10 +2032,13 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case "FxLabWindow": CreateFxLabArea(ref view); break;
             case "SceneFootswitchSettings": CreateFootswitchArea(ref view); break;
             case "DrumGridWindow": CreateDrumArea(ref view); break;
-            case "SettingsWindow": CreateSettingsArea(ref view); break;
+            case SettingsArea: CreateSettingsArea(ref view); break;
             case "DeviceProfilePanel": CreateProfileArea(ref view); break;
             case EffectsAreaWindow.WindowKey: CreateEffectsArea(ref view); break;
-            case FirmwareArea: view = CreateFirmwareArea(); break;
+            case AiDraftWindow.WindowKey: CreateAiArea(ref view); break;
+            case LiveStageView.WindowKey: CreateLiveArea(ref view); break;
+            case HistoryAreaView.WindowKey: CreateHistoryArea(ref view); break;
+            case SyncAreaView.WindowKey: CreateSyncArea(ref view); break;
         }
         return view;
     }
@@ -2097,6 +2052,10 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     partial void CreateSettingsArea(ref AreaView? view);
     partial void CreateProfileArea(ref AreaView? view);
     partial void CreateEffectsArea(ref AreaView? view);
+    partial void CreateAiArea(ref AreaView? view);
+    partial void CreateLiveArea(ref AreaView? view);
+    partial void CreateHistoryArea(ref AreaView? view);
+    partial void CreateSyncArea(ref AreaView? view);
 
     // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
     AreaView? activeArea;
@@ -2164,13 +2123,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// <summary>Why the editor's live edits wait right now (an area view is reading or writing the pedal), or null.</summary>
     internal string? LiveEditRefusal() => activeArea is { IsBusy: true } view ? view.BusyMessage : null;
 
-    /// <summary>Shows the editor or the area view, marks its rail entry and disables the Presets toggle outside the editor.</summary>
+    /// <summary>Shows the editor or the area view, marks its rail entry and hides the library (and its strip) outside the editor.</summary>
     void ApplyView()
     {
         bool area = activeArea is not null;
         if (mainArea is not null) mainArea.IsVisible = !area;
         if (areaContent is not null) areaContent.IsVisible = area;
-        LibraryToggle.IsEnabled = !area;
         ApplyLibraryVisibility();
         foreach (var (key, button, bar) in railEntries)
         {
@@ -2178,11 +2136,14 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             bar.IsVisible = selected;
             button.Foreground = selected ? UiTheme.Text : UiTheme.Text2;
         }
+        ApplyRailLayout(); // the selected area may be hidden in "…": the marker moves there
     }
 
     void OnNavigationKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Handled) return;
+        // Cmd+number is bound to the area at that place of the default `Areas` order, never to a rail position: a custom order, a pin
+        // or an area hidden in "…" (studio-rail-overflow.md S3) change nothing here.
         if (e.KeyModifiers == Avalonia.Input.KeyModifiers.Meta && RailIndex(e.Key) is int index && index < Areas.Length)
         {
             e.Handled = true;
@@ -2193,6 +2154,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             e.Handled = true;
             _ = NavigateAsync(null);
         }
+    }
+
+    void OnLiveKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (!e.Handled && activeArea is LiveStageView live && live.HandleKey(e.Key, e.KeyModifiers)) e.Handled = true;
     }
 
     static int? RailIndex(Avalonia.Input.Key key) => key switch
@@ -2316,6 +2282,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         PaintConnection(false);
         // The detection belongs to the connection; a pending restart stays offered.
         Firmware.Disconnected();
+        sceneBadges.Forget();
         ApplyFirmwareUi();
         Title = MacText.T("GP200 Studio");
         status.Text = error is null

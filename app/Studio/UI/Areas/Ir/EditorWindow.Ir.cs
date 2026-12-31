@@ -5,6 +5,10 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
+    // The IR bank this connection already read (areas are created fresh on each visit, so the window keeps it); a new
+    // connection (another `live`) or an IR write drops it (studio-ir-snaptone-lists.md S1).
+    readonly SessionSlots<IrSlot> irSlots = new();
+
     partial void CreateIrArea(ref AreaView? view)
     {
         var area = new IrAreaWindow(new IrAreaHost(this));
@@ -16,6 +20,8 @@ public sealed partial class EditorWindow
     sealed class IrAreaHost(EditorWindow editor) : IIrHost
     {
         public bool Connected => editor.live is not null;
+        public IReadOnlyList<IrSlot>? RememberedSlots => editor.irSlots.Fresh(editor.live);
+        public void ForgetSlots() => editor.irSlots.Forget();
         public bool LiveEditRunning => editor.liveBusy || editor.liveEdits.Running || editor.liveEdits.Pending is not null;
         public Task<IReadOnlyList<WireRecord>> ReadCatalogAsync() => DeviceMidi.ReadCatalogAsync(0x1009);
 
@@ -44,6 +50,10 @@ public sealed partial class EditorWindow
             return files.Count == 0 ? null : files[0].TryGetLocalPath();
         }
 
-        public void CatalogRead(IReadOnlyList<IrSlot> slots) => CatalogRuntime.Current.UpdateUserIrNames(slots);
+        public void CatalogRead(IReadOnlyList<IrSlot> slots)
+        {
+            CatalogRuntime.Current.UpdateUserIrNames(slots);
+            editor.irSlots.Store(editor.live, slots, 20);
+        }
     }
 }

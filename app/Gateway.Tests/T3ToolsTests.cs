@@ -463,6 +463,17 @@ public class T3ToolsTests
         Assert.Equal(0, settings.Global(35));
     }
 
+    // odd/tasks/studio-global-eq-graph.md L3: every word of the global EQ record, named or not, for the per-band on/off probe.
+    [Fact]
+    public async Task ReadSettingsListsEveryGlobalEqWord()
+    {
+        using var harness = new Harness();
+        var words = Json(await harness.Call("read_settings"))["eqWords"]!.AsArray();
+        Assert.Equal(Enumerable.Range(0, 31), words.Select(w => w!["word"]!.GetValue<int>()));
+        var eq = new DeviceSettings(harness.Link.Settings.Records);
+        Assert.Equal(eq.Eq(11).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), words[11]!["value"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task ReadAndSetSettingsAreGuarded()
     {

@@ -38,7 +38,9 @@ internal sealed class EffectsAreaWindow : AreaView
     readonly IReadOnlyList<AlgorithmInfo>[] models = new IReadOnlyList<AlgorithmInfo>[PresetDocument.Modules.Length];
     readonly ListBox types;
     readonly TextBox search;
+    const double RowStride = 32; // row height 30 + list spacing 2
     readonly StackPanel list = new() { Spacing = 2, Margin = new Thickness(6) };
+    readonly ScrollViewer listScroll;
     readonly TextBlock empty;
     readonly StackPanel card = new() { Name = "EffectsCardBody", Spacing = 10 };
     readonly Control cardEmpty;
@@ -49,7 +51,7 @@ internal sealed class EffectsAreaWindow : AreaView
     (byte Module, AlgorithmInfo Model)? selected;
 
     internal EffectsAreaWindow(IEffectsHost host)
-        : base(MacText.T("Efectos"), "", 1100, 680, Icons.Effects)
+        : base(MacText.T("Efectos"), "", 1100, 680)
     {
         this.host = host;
         Title = MacText.T("GP-200 · Catálogo de efectos");
@@ -90,7 +92,11 @@ internal sealed class EffectsAreaWindow : AreaView
         var centre = new DockPanel();
         DockPanel.SetDock(empty, Dock.Top);
         centre.Children.Add(empty);
-        centre.Children.Add(new ScrollViewer { Name = "EffectsList", Content = list, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
+        // Focusable so the arrows and Enter reach it (a row press focuses it), like the pedal preset list.
+        listScroll = new ScrollViewer { Name = "EffectsList", Content = list, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Focusable = true };
+        // Tunnel: the ScrollViewer's own PageUp/PageDown/Home/End scrolling would otherwise mark the key handled first.
+        listScroll.AddHandler(InputElement.KeyDownEvent, OnListKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        centre.Children.Add(listScroll);
         var listPanel = AreaKit.TablePanel(centre);
 
         // Right: the selected model's card.
@@ -147,6 +153,8 @@ internal sealed class EffectsAreaWindow : AreaView
     /// <summary>The models the list shows now, in order (type filter and search applied).</summary>
     internal IReadOnlyList<(byte Module, AlgorithmInfo Model)> Visible { get; private set; } = [];
     internal (byte Module, AlgorithmInfo Model)? Selected => selected;
+    /// <summary>Rows a PageUp/PageDown moves: what the list shows at once (at least 1; 10 before the first layout).</summary>
+    internal int PageSize => listScroll.Viewport.Height > 0 ? Math.Max(1, (int)(listScroll.Viewport.Height / RowStride)) : 10;
 
     /// <summary>Shows one type (index of <see cref="PresetDocument.Modules"/>) or every type (null).</summary>
     internal void SelectType(byte? module) => types.SelectedIndex = module is { } m ? m + 1 : 0;
@@ -157,6 +165,47 @@ internal sealed class EffectsAreaWindow : AreaView
         selected = (module, model);
         foreach (var row in rows) Paint(row);
         ShowCard();
+    }
+
+    /// <summary>
+    /// Up/Down/Home/End/PageUp/PageDown move the selected model over the visible rows (what a click does: show its card), Enter uses it
+    /// (what a double click does). With nothing selected Down/PageDown start at the first model and Up/PageUp at the last.
+    /// </summary>
+    void OnListKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || args.Source is TextBox || (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Alt)) != 0) return;
+        int count = Visible.Count;
+        int at = IndexOfSelected();
+        int target;
+        switch (args.Key)
+        {
+            case Key.Down: target = at < 0 ? 0 : at + 1; break;
+            case Key.Up: target = at < 0 ? count - 1 : at - 1; break;
+            case Key.PageDown: target = at < 0 ? PageSize - 1 : at + PageSize; break;
+            case Key.PageUp: target = at < 0 ? count - 1 : at - PageSize; break;
+            case Key.Home: target = 0; break;
+            case Key.End: target = count - 1; break;
+            case Key.Enter:
+                args.Handled = true;
+                if (at >= 0) _ = UseSelectedAsync();
+                return;
+            default: return;
+        }
+        args.Handled = true;
+        if (count == 0) return;
+        target = Math.Clamp(target, 0, count - 1);
+        var (module, model) = Visible[target];
+        Select(module, model);
+        if (target < rows.Count) rows[target].BringIntoView();
+    }
+
+    /// <summary>Position of the selected model in <see cref="Visible"/>, or -1 (nothing selected or filtered out).</summary>
+    int IndexOfSelected()
+    {
+        if (selected is not { } s) return -1;
+        for (int i = 0; i < Visible.Count; i++)
+            if (Visible[i].Module == s.Module && ReferenceEquals(Visible[i].Model, s.Model)) return i;
+        return -1;
     }
 
     /// <summary>"Usar en el bloque": applies the selected model through the host (no-op while disabled).</summary>
@@ -245,6 +294,10 @@ internal sealed class EffectsAreaWindow : AreaView
             Cursor = new Cursor(StandardCursorType.Hand), Tag = model, Opacity = source == PickerMark.Unverified ? 0.6 : 1,
         };
         Avalonia.Automation.AutomationProperties.SetName(row, $"{PresetDocument.Modules[module]} · {model.Name}");
+        row.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) listScroll.Focus();
+        };
         row.PointerReleased += (_, e) =>
         {
             if (e.InitialPressMouseButton != MouseButton.Left) return;

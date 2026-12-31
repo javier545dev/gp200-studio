@@ -388,6 +388,72 @@ public sealed class AgentGrantTests : IDisposable
         Assert.Equal(Presets.Named("Nuevo"), h.Link.Bank.Slots[2]);
     }
 
+    // ---------- odd/tasks/gateway-create-scenes.md S3, L9: create_scenes belongs to the edit group ----------
+
+    /// <summary>Slot 2 (01-C) has no Scenes; the firmware reports the words Scenes own (as in CreateScenesTests).</summary>
+    void SceneLessPreset()
+    {
+        var owned = new ushort[11];
+        owned[8] = 1; // DLY Mix
+        h.Link.Scenes!.EmptyOwned = owned;
+    }
+
+    [Fact]
+    public void Create_scenes_is_in_the_edit_group_and_undo_is_in_none()
+    {
+        Assert.Equal(AgentActions.Edit, AgentActions.GroupOf("create_scenes"));
+        Assert.Null(AgentActions.GroupOf("undo_last_write"));
+    }
+
+    [Fact]
+    public async Task Create_scenes_on_a_preset_without_scenes_is_approved_by_an_edit_grant_without_the_dialog()
+    {
+        SceneLessPreset();
+        Grant(NewGrant(actions: [AgentActions.Edit], slots: [new SlotRange(2, 2)]));
+        h.Approver.Answer = false; // a dialog would refuse: the write proves it was not asked
+
+        var json = Json(await h.Call("create_scenes", new { slot = 2 }));
+
+        Assert.Empty(h.Approver.Requests);
+        Assert.True(json["verified"]!.GetValue<bool>());
+        Assert.True(h.Link.Scenes!.Banks[2].View.HasScenes);
+        Assert.Equal("aprobado por permiso", Entry(json)["Approval"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("no-edit")]
+    [InlineData("slot-outside")]
+    public async Task Create_scenes_without_an_edit_grant_covering_the_slot_still_shows_the_dialog(string why)
+    {
+        SceneLessPreset();
+        Grant(why == "no-edit"
+            ? NewGrant(actions: [AgentActions.Write, AgentActions.Bank, AgentActions.Resources])
+            : NewGrant(actions: [AgentActions.Edit], slots: [new SlotRange(10, 20)]));
+        h.Approver.Answer = false;
+
+        var result = await h.Call("create_scenes", new { slot = 2 });
+
+        Assert.True(result.IsError);
+        Assert.Single(h.Approver.Requests);
+        Assert.False(h.Link.Scenes!.Banks.ContainsKey(2));
+    }
+
+    [Fact]
+    public async Task Undo_after_create_scenes_by_grant_still_asks_the_dialog()
+    {
+        SceneLessPreset();
+        Grant();
+        Json(await h.Call("create_scenes", new { slot = 2 }));
+        Assert.Empty(h.Approver.Requests);
+        h.Approver.Answer = false;
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.True(undo.IsError);
+        Assert.Single(h.Approver.Requests);
+        Assert.True(h.Link.Scenes!.Banks[2].View.HasScenes); // refused: the bank is still there
+    }
+
     // ---------- D2, D3: not undoable or warned -> the dialog ----------
 
     [Fact]
@@ -523,5 +589,115 @@ public sealed class AgentGrantTests : IDisposable
         Assert.True(result.IsError);
         Assert.Contains("50 s", result.Text);
         Assert.Equal(before, other.Link.Bank.Slots[2]);
+    }
+
+    // ---------- odd/tasks/gateway-presets-resources.md S6: block model / resource are `edit`, upload_nam is `resources` ----------
+
+    string OtherAmp()
+    {
+        var catalog = Presets.Mx42();
+        uint current = new PresetDocument(h.Link.Bank.Slots[2]).GetEffect(3).Code;
+        return catalog.ForModule(3).First(a => a.Code != current && a.ParametersKnown && !a.IsNone && a.Code >> 24 != 0xeb && GatewayTools.ResourceOf(3, a.Code) is null).Name;
+    }
+
+    void NamLoaderFirmware() => h.Link.Detected = DetectedFirmware.Custom(
+        FirmwareFlags.SceneSnapshot | FirmwareFlags.SceneRestore | FirmwareFlags.PresetAdmission | FirmwareFlags.NamNames | FirmwareFlags.NamUpload | FirmwareFlags.NamRecovery,
+        1024, true, true, 7, [1, 2, 3, 4]);
+
+    [Fact]
+    public void Block_model_and_resource_assignment_are_in_the_edit_group_and_upload_nam_in_resources()
+    {
+        Assert.Equal(AgentActions.Edit, AgentActions.GroupOf("set_block_model"));
+        Assert.Equal(AgentActions.Edit, AgentActions.GroupOf("set_block_resource"));
+        Assert.Equal(AgentActions.Resources, AgentActions.GroupOf("upload_nam"));
+    }
+
+    [Fact]
+    public async Task Set_block_model_and_resource_with_an_edit_grant_inside_its_slots_skip_the_dialog_and_journal_the_permission()
+    {
+        Grant(NewGrant(actions: [AgentActions.Edit], slots: [new SlotRange(2, 2)]));
+        h.Approver.Answer = false; // a dialog would refuse: the write proves it was not asked
+
+        var model = Json(await h.Call("set_block_model", new { slot = 2, module = "AMP", model = OtherAmp() }));
+        var resource = Json(await h.Call("set_block_resource", new { slot = 2, module = "CAB", ir = 1 }));
+
+        Assert.Empty(h.Approver.Requests);
+        Assert.Equal("aprobado por permiso", Entry(model)["Approval"]!.GetValue<string>());
+        Assert.Equal("aprobado por permiso", Entry(resource)["Approval"]!.GetValue<string>());
+        Assert.Equal(0x0a100000u, new PresetDocument(h.Link.Bank.Slots[2]).GetEffect(5).Code);
+    }
+
+    [Theory]
+    [InlineData("no-edit")]
+    [InlineData("slot-outside")]
+    public async Task Set_block_model_and_resource_without_an_edit_grant_covering_the_slot_still_show_the_dialog(string why)
+    {
+        Grant(why == "no-edit"
+            ? NewGrant(actions: [AgentActions.Write, AgentActions.Bank, AgentActions.Resources])
+            : NewGrant(actions: [AgentActions.Edit], slots: [new SlotRange(10, 20)]));
+        h.Approver.Answer = false;
+        byte[] before = h.Link.Bank.Slots[2];
+
+        Assert.True((await h.Call("set_block_model", new { slot = 2, module = "AMP", model = OtherAmp() })).IsError);
+        Assert.True((await h.Call("set_block_resource", new { slot = 2, module = "CAB", ir = 1 })).IsError);
+
+        Assert.Equal(2, h.Approver.Requests.Count);
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.Equal(before, h.Link.Bank.Slots[2]);
+    }
+
+    [Fact]
+    public async Task A_model_change_on_a_preset_with_scenes_shows_the_dialog_even_with_an_edit_grant_because_the_scenes_are_cleared()
+    {
+        Grant();
+        var owned = new ushort[11];
+        owned[8] = 1;
+        h.Link.Scenes!.Bank(2, 4, owned);
+        h.Approver.Answer = false;
+
+        var result = await h.Call("set_block_model", new { slot = 2, module = "AMP", model = OtherAmp() });
+
+        Assert.True(result.IsError);
+        Assert.Contains("las escenas se borrarán", Assert.Single(h.Approver.Requests).Message);
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.True(h.Link.Scenes.Banks[2].View.HasScenes);
+    }
+
+    [Fact]
+    public async Task A_model_change_that_restarts_assignments_shows_the_dialog_even_with_an_edit_grant()
+    {
+        Grant();
+        var catalog = Presets.Mx42();
+        var document = new PresetDocument(h.Link.Bank.Slots[2]);
+        var parameter = catalog.Find(3, document.GetEffect(3).Code)!.Parameters.First(p => p.Slot > 0);
+        document.SetDestination(false, document.Expression[0].Slot, 3, (ushort)parameter.Slot, catalog);
+        h.Link.Bank.Slots[2] = document.ToBytes();
+        h.Approver.Answer = false;
+
+        var result = await h.Call("set_block_model", new { slot = 2, module = "AMP", model = OtherAmp() });
+
+        Assert.True(result.IsError);
+        Assert.Contains("Atención", Assert.Single(h.Approver.Requests).Message);
+        Assert.False(h.Link.Bank.Wrote);
+    }
+
+    [Fact]
+    public async Task Upload_nam_always_asks_the_dialog_with_every_group_granted_whether_the_slot_is_occupied_or_empty()
+    {
+        NamLoaderFirmware();
+        Grant();
+        h.Approver.Answer = false;
+        string nam = h.File("amp.nam", NamUploadTests.ValidNam());
+
+        var occupied = await h.Call("upload_nam", new { slot = 1, file = nam, name = "Nuevo" });
+        var empty = await h.Call("upload_nam", new { slot = 2, file = nam });
+
+        Assert.True(occupied.IsError);
+        Assert.True(empty.IsError);
+        Assert.Equal(2, h.Approver.Requests.Count);
+        Assert.Contains("sobrescribe «Plexi Crunch»", h.Approver.Requests[0].Message);
+        Assert.DoesNotContain(h.Link.Resources.Calls, c => c.StartsWith("upload-nam", StringComparison.Ordinal));
+        Assert.Equal("Plexi Crunch", h.Link.Resources.Nam[0].Name);
+        Assert.False(h.Link.Resources.Nam[1].Occupied);
     }
 }

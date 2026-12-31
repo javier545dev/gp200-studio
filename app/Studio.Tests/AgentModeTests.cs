@@ -81,6 +81,18 @@ public sealed class AgentModeTests : IDisposable
     }
 
     [Fact]
+    public void An_edit_grant_covers_create_scenes_inside_its_slots_and_nothing_else_does()
+    {
+        var edit = new AgentGrant(AgentGrants.Version, [AgentActions.Edit], [new SlotRange(0, 9)], DateTime.UtcNow);
+        var write = new AgentGrant(AgentGrants.Version, [AgentActions.Write], [new SlotRange(0, 9)], DateTime.UtcNow);
+
+        Assert.Null(AgentGrants.Refusal(edit, "create_scenes", [5]));
+        Assert.NotNull(AgentGrants.Refusal(edit, "create_scenes", [10]));
+        Assert.NotNull(AgentGrants.Refusal(write, "create_scenes", [5]));
+        Assert.NotNull(AgentGrants.Refusal(edit, "undo_last_write", [5]));
+    }
+
+    [Fact]
     public void A_second_app_cannot_start_agent_mode_while_another_one_serves_it()
     {
         var first = new AgentMode(LockPath);
@@ -242,6 +254,10 @@ public sealed class AgentModeTests : IDisposable
         return (window, agents);
     }
 
+    /// <summary>Label of a Settings nav item (icon + text, studio-settings-firmware.md S2).</summary>
+    static string NavLabel(Control window, int row) =>
+        ((Panel)((ListBoxItem)Named<ListBox>(window, "SettingsNav").Items[row]!).Content!).Children.OfType<TextBlock>().Single().Text!;
+
     sealed class SettingsHostStub : ISettingsHost
     {
         public bool Connected => false;
@@ -256,7 +272,10 @@ public sealed class AgentModeTests : IDisposable
     public async Task The_switch_starts_agent_mode_with_the_chosen_groups_and_positions()
     {
         var (window, agents) = await OpenSettings();
-        Assert.Equal("Agentes", ((ListBoxItem)Named<ListBox>(window, "SettingsNav").Items[SettingsAreaWindow.AgentsRow]!).Content);
+        Assert.Equal("Agentes", NavLabel(window, SettingsAreaWindow.AgentsRow));
+        // studio-settings-firmware.md S2: it carries a 16 px line icon like the other items.
+        var agentItem = (ListBoxItem)Named<ListBox>(window, "SettingsNav").Items[SettingsAreaWindow.AgentsRow]!;
+        Assert.Equal(16, Assert.Single(((Panel)agentItem.Content!).Children.OfType<Avalonia.Controls.Viewbox>()).Width);
         Assert.Equal("01-A..64-D", Named<TextBox>(window, "AgentSlots").Text);
         Named<CheckBox>(window, "AgentAllowBank").IsChecked = false;
         Named<TextBox>(window, "AgentSlots").Text = "01-A..10-D";
@@ -298,8 +317,11 @@ public sealed class AgentModeTests : IDisposable
     public async Task The_agents_page_is_translated()
     {
         var (window, _) = await OpenSettings("en");
-        Assert.Equal("Agents", ((ListBoxItem)Named<ListBox>(window, "SettingsNav").Items[SettingsAreaWindow.AgentsRow]!).Content);
-        Assert.Equal("Agent mode", Named<ToggleSwitch>(window, "AgentModeSwitch").Content);
+        Assert.Equal("Agents", NavLabel(window, SettingsAreaWindow.AgentsRow));
+        var agentSwitch = Named<ToggleSwitch>(window, "AgentModeSwitch");
+        // The label sits in the row, left of the switch; a switch header overflowed the card.
+        Assert.Null(agentSwitch.Content);
+        Assert.Contains(((Panel)agentSwitch.Parent!).Children.OfType<TextBlock>(), label => label.Text == "Agent mode");
         Assert.Equal("Prevents writes by mistake; it does not protect against a malicious program on your Mac.", Named<TextBlock>(window, "AgentThreatModel").Text);
         window.Close();
     }

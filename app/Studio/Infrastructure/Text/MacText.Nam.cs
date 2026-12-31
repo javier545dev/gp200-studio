@@ -55,8 +55,14 @@ internal static partial class MacText
         ["GP-200 desconectada"] = "GP-200 disconnected",
         // Layout of odd/tasks/fable-review-areas.md 2.1.
         ["32 posiciones de modelo en la pedalera"] = "32 model slots on the pedal",
-        ["Conecta la GP-200 para leer las 32 posiciones"] = "Connect the GP-200 to read the 32 slots",
-        ["Leyendo las 32 posiciones…"] = "Reading the 32 slots…",
+        // Slot list (studio-ir-snaptone-lists.md S5).
+        ["Posiciones NAM"] = "NAM slots",
+        ["Posiciones no leídas"] = "Slots not read",
+        ["Lee las 32 posiciones para ver los modelos NAM."] = "Read the 32 slots to see the NAM models.",
+        ["Leer posiciones"] = "Read slots",
+        ["Selecciona una posición de la lista."] = "Select a slot from the list.",
+        ["Elige la posición en la lista de la izquierda."] = "Choose the slot in the list on the left.",
+        ["{0} de 32"] = "{0} of 32",
         ["Posición"] = "Slot",
         ["Nombre"] = "Name",
         ["1–16 caracteres: letras, números, espacios, _ o -"] = "1–16 characters: letters, numbers, spaces, _ or -",

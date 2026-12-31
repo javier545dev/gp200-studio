@@ -75,6 +75,10 @@ internal sealed class EqGraphView : Control
     internal string Unit { get; }
     internal IBrush CurveBrush { get; }
     internal int Selected { get; private set; }
+    /// <summary>Global EQ cuts drawn as slopes on the curve and as dashed markers (null = off or not shown); the inspector has none.</summary>
+    internal double? LowCut { get => lowCut; set { lowCut = value; InvalidateVisual(); } }
+    internal double? HighCut { get => highCut; set { highCut = value; InvalidateVisual(); } }
+    double? lowCut, highCut;
     /// <summary>The graphic band points, left to right (empty on the parametric model).</summary>
     internal IReadOnlyList<EqBandPoint> Handles => handles;
     internal int? Dragging => dragging;
@@ -94,6 +98,8 @@ internal sealed class EqGraphView : Control
     internal event Action<int, double>? HzRequested;
     internal event Action<int, double>? QRequested;
     internal event Action<int>? ResetRequested;
+    /// <summary>The pointer was released (or lost) after dragging this band: hosts that write on release commit here.</summary>
+    internal event Action<int>? DragEnded;
 
     /// <summary>The plotting area inside the axis labels, in local coordinates.</summary>
     internal Rect Plot => PlotIn(Bounds.Size);
@@ -149,7 +155,12 @@ internal sealed class EqGraphView : Control
         if (Parametric) HzRequested?.Invoke(band, EqCurve.Hz(point.X - plot.X, plot.Width));
     }
 
-    internal void EndDrag() => dragging = null;
+    internal void EndDrag()
+    {
+        if (dragging is not int band) return;
+        dragging = null;
+        DragEnded?.Invoke(band);
+    }
 
     /// <summary>Mouse wheel over a node (or the selected one) changes its Q by one step per notch.</summary>
     internal bool Wheel(Point point, double delta)
@@ -324,6 +335,9 @@ internal sealed class EqGraphView : Control
         int count = Math.Clamp((int)(plot.Width / 2), 32, 600);
         var hzs = EqCurve.LogGrid(count);
         var response = EqCurve.Response(bands.Select(b => b.Point).ToList(), count);
+        if (lowCut is not null || highCut is not null)
+            for (int i = 0; i < count; i++)
+                response[i] += (lowCut is { } low ? EqCurve.CutDb(hzs[i], low, false) : 0) + (highCut is { } high ? EqCurve.CutDb(hzs[i], high, true) : 0);
         var points = hzs.Select((hz, i) => new Point(plot.X + EqCurve.X(hz, plot.Width), plot.Y + Math.Clamp(EqCurve.Y(response[i], Range, plot.Height), 0, plot.Height))).ToList();
         var color = ColorOf(CurveBrush);
         var fill = new StreamGeometry();
@@ -343,6 +357,14 @@ internal sealed class EqGraphView : Control
             path.EndFigure(false);
         }
         context.DrawGeometry(null, new Pen(CurveBrush, 2, lineJoin: PenLineJoin.Round), line);
+        foreach (var (cut, label) in new[] { (lowCut, "LC"), (highCut, "HC") })
+        {
+            if (cut is not { } hz) continue;
+            double x = plot.X + EqCurve.X(hz, plot.Width);
+            context.DrawLine(new Pen(UiTheme.Accent, 1, new DashStyle([3, 3], 0)), new Point(x, plot.Y), new Point(x, plot.Bottom));
+            var tag = Text($"{label} {Short(hz)}", UiTheme.Accent, 9);
+            context.DrawText(tag, new Point(Math.Clamp(x + 3, plot.X, Math.Max(plot.X, plot.Right - tag.Width)), plot.Y + 2));
+        }
 
         // Parametric nodes: block colour with a dark rim; the selected one is larger, amber-ringed while the graph has focus.
         // Graphic band points are the EqBandPoint children, drawn over this.

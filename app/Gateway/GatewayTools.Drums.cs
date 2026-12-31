@@ -15,6 +15,9 @@ internal sealed partial class GatewayTools
 
     string DrumsFolder => Path.Combine(paths.AgentBackups, "ritmos");
 
+    const string PatternFileHelp = "Archivo .gpdrum de build_drum_pattern. Da este o «drumsFile».";
+    const string DrumsFileHelp = "Patrón de la biblioteca de ritmos (archivo .json de presets/drums, dentro de tu carpeta personal; mira list_drum_library). Da este o «patternFile».";
+
     static readonly string InstrumentList = string.Join(", ", DrumPatterns.Instruments);
 
     static JsonObject DrumSlotSchema(string description) => new() { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = DrumPatterns.Count, ["description"] = description };
@@ -22,19 +25,20 @@ internal sealed partial class GatewayTools
     static IEnumerable<ToolDefinition> T3Definitions() =>
     [
         new("read_drums", "Lee la batería de la pedalera (firmware Custom con Drum Live): tempo, patrón activo con su rejilla, y los 100 patrones guardados (estilo, compás, duración, golpes) si hay Drum Bank; guarda una copia .gpdrums en ~/Documents/GP200 Respaldos/agente/ritmos. Solo lectura.", Schema()),
-        new("build_drum_pattern", $"Construye un ritmo en el formato de la rejilla de batería de la app, sin tocar la pedalera, y lo guarda como .gpdrum en ~/Documents/GP200 Respaldos/agente/ritmos. «steps» da, por instrumento ({InstrumentList}), una rejilla de semicorcheas (\"X\" fuerte 127, \"x\" 100, \"o\" suave 60, \".\" o \"-\" silencio; espacios y \"|\" se ignoran) o una lista de pasos (0 = primera semicorchea) o de {{step, velocity}}. Máximo cuatro instrumentos a la vez.",
-            Schema(("name", "string", "Nombre del ritmo (para el archivo).", true),
-                ("steps", new JsonObject { ["type"] = "object", ["additionalProperties"] = new JsonObject { ["type"] = new JsonArray("string", "array") } }, "Pasos por instrumento.", true),
+        new("build_drum_pattern", $"Construye un ritmo en el formato de la rejilla de batería de la app, sin tocar la pedalera, y lo guarda como .gpdrum en ~/Documents/GP200 Respaldos/agente/ritmos. «steps» da, por instrumento ({InstrumentList}), una rejilla de semicorcheas (\"X\" fuerte 127, \"x\" 100, \"o\" suave 60, \".\" o \"-\" silencio; espacios y \"|\" se ignoran) o una lista de pasos (0 = primera semicorchea) o de {{step, velocity}}. Máximo cuatro instrumentos a la vez. En lugar de name/steps/meter/bars puedes dar «drumsFile»: un patrón de la biblioteca de ritmos (presets/drums/*.json, mira list_drum_library) con ese mismo formato.",
+            Schema(("name", "string", "Nombre del ritmo (para el archivo). Obligatorio sin «drumsFile».", false),
+                ("steps", new JsonObject { ["type"] = "object", ["additionalProperties"] = new JsonObject { ["type"] = new JsonArray("string", "array") } }, "Pasos por instrumento. Obligatorio sin «drumsFile».", false),
                 ("meter", "string", "Compás: \"4/4\" (por defecto), \"3/4\", \"6/8\"… (1-12 tiempos, negra o corchea).", false),
                 ("bars", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 16 }, "Compases (1-16, por defecto 1).", false),
-                ("bpm", new JsonObject { ["type"] = "integer", ["minimum"] = 40, ["maximum"] = 250 }, "Tempo sugerido (40-250); audition_drums lo usa si no se indica otro.", false))),
-        new("audition_drums", "Escucha un ritmo de build_drum_pattern en la pedalera SIN guardarlo: lo carga en la RAM del patrón activo (o del patrón «slot»), opcionalmente cambia el tempo de la batería como la rejilla de la app, y lo reproduce. No pide aprobación porque no guarda nada en el banco; se pierde al elegir otro patrón. Cambia el patrón seleccionado y el tempo (estado global que la pedalera puede conservar): drums_revert vuelve a lo de antes de la primera escucha. save_drum_pattern lo guarda.",
-            Schema(("patternFile", "string", "Archivo .gpdrum de build_drum_pattern.", true), ("slot", DrumSlotSchema("Patrón 1-100 donde escucharlo (por defecto el activo)."), "Patrón 1-100.", false),
+                ("bpm", new JsonObject { ["type"] = "integer", ["minimum"] = 40, ["maximum"] = 250 }, "Tempo sugerido (40-250); audition_drums lo usa si no se indica otro. Con «drumsFile» sustituye al del archivo.", false),
+                ("drumsFile", "string", "Patrón de la biblioteca de ritmos (archivo .json de presets/drums, dentro de tu carpeta personal; mira list_drum_library). Sustituye a name, steps, meter y bars.", false))),
+        new("audition_drums", "Escucha un ritmo de build_drum_pattern (o un patrón de la biblioteca, «drumsFile») en la pedalera SIN guardarlo: lo carga en la RAM del patrón activo (o del patrón «slot»), opcionalmente cambia el tempo de la batería como la rejilla de la app, y lo reproduce. No pide aprobación porque no guarda nada en el banco; se pierde al elegir otro patrón. Cambia el patrón seleccionado y el tempo (estado global que la pedalera puede conservar): drums_revert vuelve a lo de antes de la primera escucha. save_drum_pattern lo guarda.",
+            Schema(("patternFile", "string", PatternFileHelp, false), ("drumsFile", "string", DrumsFileHelp, false), ("slot", DrumSlotSchema("Patrón 1-100 donde escucharlo (por defecto el activo)."), "Patrón 1-100.", false),
                 ("bpm", new JsonObject { ["type"] = "integer", ["minimum"] = 40, ["maximum"] = 250 }, "Tempo de la batería (40-250).", false),
                 ("play", "boolean", "true (por defecto) reproduce; false lo deja cargado y detenido.", false))),
         new("drums_revert", "Deshace audition_drums: vuelve a seleccionar el patrón activo de antes, restaura su contenido en RAM, el tempo de la batería y si sonaba o no, y lo comprueba leyendo. No guarda nada.", Schema()),
-        new("save_drum_pattern", "Guarda un ritmo de build_drum_pattern en un patrón (1-100) del banco de batería (Drum Bank). Escritura protegida: copia del banco en el diario, diálogo de aprobación con el cambio, relectura del banco; undo_last_write lo restaura. Detén la batería y el looper antes.",
-            Schema(("slot", DrumSlotSchema("Patrón 1-100."), "Patrón 1-100.", true), ("patternFile", "string", "Archivo .gpdrum de build_drum_pattern.", true))),
+        new("save_drum_pattern", "Guarda un ritmo de build_drum_pattern (o un patrón de la biblioteca, «drumsFile») en un patrón (1-100) del banco de batería (Drum Bank). Escritura protegida: copia del banco en el diario, diálogo de aprobación con el cambio, relectura del banco; undo_last_write lo restaura. Detén la batería y el looper antes.",
+            Schema(("slot", DrumSlotSchema("Patrón 1-100."), "Patrón 1-100.", true), ("patternFile", "string", PatternFileHelp, false), ("drumsFile", "string", DrumsFileHelp, false))),
         new("rename_preset", "Renombra el preset de una posición (operación de biblioteca de la app). Escritura protegida: diario, aprobación, relectura; undo_last_write la deshace. Para copiar y comprobar las escenas, la pedalera carga cada posición un momento y vuelve al preset activo (transacción de la app).",
             Schema(("slot", "slot", SlotHelp, true), ("name", "string", "Nombre nuevo: 1-16 caracteres ASCII imprimibles.", true))),
         new("swap_presets", "Intercambia los presets de dos posiciones (con sus escenas en firmware Custom), como la biblioteca de la app. Escritura protegida con diario de ambas posiciones, aprobación, relectura y undo_last_write. Para copiar y comprobar las escenas, la pedalera carga cada posición un momento y vuelve al preset activo (transacción de la app).",
@@ -178,6 +182,7 @@ internal sealed partial class GatewayTools
 
     async Task<object> BuildDrumPatternAsync(JsonElement arguments)
     {
+        if (HasArgument(arguments, "drumsFile")) return await BuildFromLibraryAsync(arguments);
         string name = RequiredString(arguments, "name").Trim();
         if (name.Length > 40) throw new GatewayRefusal("«name» admite hasta 40 caracteres." + NothingSent);
         string meterText = OptionalString(arguments, "meter")?.Trim() ?? "4/4";
@@ -226,6 +231,12 @@ internal sealed partial class GatewayTools
                 }
             else throw new GatewayRefusal($"{property.Name}: usa una rejilla (\"x...x...\") o una lista de pasos." + NothingSent);
         }
+        return await WriteBuiltAsync(name, meterText, bars, bpm, beats, unit, perBar, total, hits);
+    }
+
+    /// <summary>The common end of build_drum_pattern: the four-instruments rule, the encoding the pedal accepts and the .gpdrum file.</summary>
+    async Task<object> WriteBuiltAsync(string name, string meterText, int bars, int? bpm, int beats, int unit, int perBar, int total, List<(int Tick, int Voice, int Value)> hits)
+    {
         if (hits.Count == 0) throw new GatewayRefusal("El ritmo no tiene ningún golpe." + NothingSent);
         if (hits.GroupBy(h => h.Tick).FirstOrDefault(g => g.Count() > 4) is { } crowded)
             throw new GatewayRefusal($"Como máximo cuatro instrumentos a la vez: el paso {crowded.Key / DrumPatterns.Step} tiene {crowded.Count()}." + NothingSent);
@@ -272,7 +283,8 @@ internal sealed partial class GatewayTools
 
     async Task<object> AuditionDrumsAsync(JsonElement arguments)
     {
-        var (pattern, name, _) = PatternFile(arguments);
+        var source = PatternSource(arguments);
+        var (pattern, name) = (source.Pattern, source.Name);
         int slot = DrumSlot(arguments, required: false);
         int? bpm = OptionalInt(arguments, "bpm", 40, 250);
         bool play = !arguments.TryGetProperty("play", out var p) || p.ValueKind != JsonValueKind.False;
@@ -298,7 +310,8 @@ internal sealed partial class GatewayTools
                 slot = target + 1, style = DrumPatterns.Style(target), name, bpm = tempo, previousBpm = previous, playing, verified,
                 note = "Solo en la RAM de la pedalera, sin guardar: se pierde al elegir otro patrón. save_drum_pattern lo guarda en el banco; " +
                     $"drums_revert vuelve al patrón {drumsBaseline.Slot + 1:00}, a su contenido y al tempo {drumsBaseline.Bpm} de antes de la primera escucha." +
-                    (tempo != previous ? $" El tempo de la batería cambió de {previous} a {tempo} (como en la rejilla de la app)." : ""),
+                    (tempo != previous ? $" El tempo de la batería cambió de {previous} a {tempo} (como en la rejilla de la app)." : "") +
+                    (source.LibraryBpm is { } hint ? $" El archivo de la biblioteca sugiere {hint} BPM; pasa «bpm» para cambiar el tempo." : ""),
             };
         });
     }
@@ -345,9 +358,9 @@ internal sealed partial class GatewayTools
     async Task<object> SaveDrumPatternAsync(JsonElement arguments, CancellationToken cancel)
     {
         int slot = DrumSlot(arguments, required: true);
-        var (pattern, _, path) = PatternFile(arguments);
-        ForSlot(pattern, slot);
-        return await Locked(() => SaveDrumAsync("save_drum_pattern", WriteJournal.Write, null, slot, pattern, path, null, cancel));
+        var source = PatternSource(arguments);
+        ForSlot(source.Pattern, slot);
+        return await Locked(() => SaveDrumAsync("save_drum_pattern", WriteJournal.Write, null, slot, source.Pattern, source.Path, null, cancel));
     }
 
     Task<object> SaveDrumAsync(string tool, string kind, string? undoOf, int slot, byte[] pattern, string source, byte[]? written, CancellationToken cancel)

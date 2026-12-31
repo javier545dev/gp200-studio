@@ -61,11 +61,67 @@ dotnet test Gateway.Tests
   `../design/editor-signal-flow/04-signal-flow-pro.html`).
 - `Studio/UI/Areas/<Area>/`: rail areas `Nam`, `Ir`, `SnapTone`, `FxLab`, `Footswitch`, `Drum`, `Settings`, `Profile`,
   `Effects`, each `EditorWindow.<Area>.cs` + `<Area>AreaWindow.cs`; shared kit `Areas/AreaKit.cs`.
+- AI draft = rail area **IA** (`odd/tasks/studio-ai-area.md` S1; it was the header button "Preset con IA"): the view is
+  `Studio/Ai/AiAreaView.cs` (an `AreaView`, rail key still `AiDraftWindow`, compatibility alias class `AiDraftWindow`; form, draft and running generation live in `AiAreaSession`, owned by `EditorWindow.Ai.cs`, memory only), hosted by
+  `Studio/UI/Areas/Ai/EditorWindow.Ai.cs`. It sits last of the top rail group (after Efectos, before Perfil/Ajustes)
+  and is Cmd+9 (the rail order; Perfil and Ajustes have no number). "Abrir en el editor" adds the draft (`AddAiDraft`),
+  returns to the editor and renders it. Tests: `AiAreaTests`, `AiDraftWindowTests`.
+- Header (`EditorWindow.BuildHeader`, `odd/tasks/studio-header-polish.md`): left = slot chip, title, save
+  chip (no logo, no Presets button); right = connection group (`ConnectButton`, Reiniciar ahora) | `HeaderSeparator` | document group (Guardar with
+  a 16 px save icon, "…" = `MoreMenu`). `ConnectButton` is ONE control (status dot `ConnectionDot` + plug icon + label;
+  `EditorWindow.Connection.cs`, `HeaderConnectionState`): disconnected = primary "Conectar" with a gray dot; connecting =
+  disabled "Conectando…"; connected = quiet button, glowing green dot, "GP-200 conectada" that reads "Desconectar" while
+  hovered (label width reserved, no jump). The click always runs `ToggleLiveAsync`; a refusal (pedal held by an agent,
+  profile blocks connect) or a connect error only reaches the status bar and leaves the disconnected look. No
+  `ConnectionChip`/`ConnectionPill` any more. Seam: `PaintConnectionForTest(state)` (never opens MIDI). The "…" opens `Studio/UI/Controls/HeaderMenu.cs`, a themed `Popup` (not a
+  native `MenuFlyout`: Escape, outside click, item click, Up/Down/Home/End/Enter). There is **no language switch in the
+  header**: language changes only in Ajustes → Idioma (`SettingsAreaHost.SetLanguage` -> `SwitchLanguage`, live).
+  Test seams: `ImportOverrideForTest`, `SavePathForTest`, `SettingsReadForTest`, `PersistLanguageChoice`.
+- Library visibility and rail logo (`odd/tasks/studio-header-polish.md` S7/S8): there is **no `LibraryToggle` in the header**. The
+  visibility is the `libraryOpen` bool (`SetLibraryOpen`/`ApplyLibraryVisibility` in `EditorWindow.cs`): it collapses from the
+  panel's « (`LibraryPanel.CollapseRequested`), reopens from `LibraryExpand` (Presets icon, "Mostrar la lista de presets") in
+  `LibraryStrip`, a 40 px strip (`EditorWindow.LibraryStripWidth`) in the aside's column that shows only while collapsed in the
+  editor; it auto-collapses on `Opened` below `UiTheme.LibraryAutoHideWidth`; areas hide both column and strip. There is no
+  keyboard shortcut for the library (Cmd+1..9 are areas). The cable logo (`AppLogo`, 22 px, 20 px narrow) is the first child
+  of the rail (`RailLogo`, 36 px block, centred); at 900 px height the rail is full, at the 930 px default it keeps ~30 px of slack.
+- Rail overflow, pins and order (`odd/tasks/studio-rail-overflow.md`): the rail is built in `Studio/UI/Rail/EditorWindow.Rail.cs`
+  (`Areas`, `BottomAreas`, `RuleAfter` stay in `EditorWindow.cs`). `RailLayoutPlanner.Plan` (pure) splits the top group into visible /
+  overflow from the host height (pinned never overflow, the "…" button takes its 50 px first, the first area that does not fit starts
+  the overflow); `ApplyRailLayout` re-plans on `SizeChanged`, on navigation (the selected marker moves to "…" when its area is
+  hidden) and on every layout change, rebuilding only when the plan changes. The "…" menu is the header's `HeaderMenu`
+  (generalized: `placement`, `IconViewBox`, `Selected`, `Enabled`, `Tooltip`; firmware-gated hidden areas are disabled rows).
+  Right-click (`ContextRequested`) on a top-group item: Fijar/Quitar fijación, Subir, Bajar, Personalizar barra… ;
+  `RailCustomizePanel` is a light-dismiss popup (pin, up, down per area, "Restablecer orden" = default order **and** no pins).
+  Order and pins persist in `AppPaths.Root/rail-layout.json` (`RailLayoutStore`; missing/corrupt = default, unknown ids ignored,
+  new areas appended); ids are the window key ("Editor" for the editor). **Cmd+1..9 stay bound to areas** (default `Areas`
+  index), never to rail positions. Tests: `RailLayoutTests` (pure), `RailOverflowTests` (headless; set `MinHeight = 0` to
+  simulate a short screen, the window's own minimum is 760). `TestAssembly` points `RailLayoutStore.DefaultPath` at a temp
+  file, and each rail test uses its own. Screenshots add `area-editor-compacto.png` (1440x700).
+- Scene badges in the pedal list (`odd/tasks/studio-scene-badges.md`): the firmware has **no per-slot scene table**
+  (`SceneLayout.Identity/Keys` are per block, the snapshot is the active preset only), so `Studio/Device/SceneBadgeStore.cs` keeps
+  one count per slot the app has read (active preset: on change, after scene commands and list reads via `SceneBadgeRead`),
+  forgets on writes/pedal-side changes/(re)connect; `ILibraryHost.SceneCounts` feeds `LibraryPanel` rows, `.gpscene` rows read
+  their own snapshot. Tests: `SceneBadgeTests` (no MIDI).
+  "Buscar escenas" (T2, S4): `LibraryScanScenes` button -> `ILibraryHost.ScanScenesAsync` -> `Studio/Device/SceneScan.cs` (select each non-empty slot with
+  `BankService.SelectAsync`, read via `SceneBadgeRead`, return to the original slot in every outcome; holds `liveBusy`; refuses when dirty/busy). S5: counts
+  are remembered in `scene-counts.json` under `AppPaths.Root` (`Studio/Device/SceneBadgeFile.cs`) with a SHA-256 fingerprint of each slot's preset bytes;
+  restored at connect only for slots the list read confirms unchanged, dropped on change and after app writes (`PedalSlotsWritten`). Tests: `SceneScanTests`
+  (its `[ModuleInitializer]` points `SceneBadgeFile.DefaultPath` at a temp folder for the whole test assembly).
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
-  `PedalLock` (shared with the gateway).
-- `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.
+  `PedalLock` (shared with the gateway), `NamInventory` (installed NAM names with the occupied flag, read like upstream
+  `ReadNamNames`; used by the gateway's `inventory` / `read_preset`), `NamLoader` (the app's NAM check and upload for the gateway's
+  `upload_nam`: `A2LiteModel.ParseWeights` on the bytes and `Mx42NamService.Upload`; nothing reimplemented).
+- `Studio/Songs/SongLibrary.cs` (roadmap-songs-live T1/S1, UI-free core of "song to pedal"): `SongsFile` reads a `presets/songs/*.json` spec and finds a song by `file`, patch `name` or
+  title; `SongBuilds.Build` builds one song with `Ai/Song/SongBuilder` (the C# port of `tools/build.mjs`, errors prefixed by the song file as `build.mjs` prints them) and lists its
+  scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and, later, the app use it. Tests:
+  `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`.
+- `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
+  It is **not** a rail area: it is the last page of Ajustes → Pedalera (after Ritmos), hosted by `SettingsAreaWindow`
+  (`FirmwareRow`, created on first visit, status messages forwarded via `FirmwareWindow.Embed`, which hides the firmware's own title bar and moves «Buscar ahora» into the page body); the status-bar update
+  button opens it through `EditorWindow.OpenFirmwareAsync` (`odd/tasks/studio-settings-firmware.md`). Every Settings
+  page item has a 16 px line icon (`Icons.Small`, section titles stay text-only).
 - `Studio/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
 - UI text: `MacText.T("<Spanish>")`, Spanish -> English pair in the area catalog (layered over upstream `UiText.T`).
   Every visible string goes through it.
@@ -101,22 +157,28 @@ dotnet test Gateway.Tests
   `FullBackup.WriteAllAsync`. No own MIDI. Docs: `Gateway/README.md`.
 - Registered in `~/.pi/agent/mcp.json` as `gp200`: command `~/.local/share/mise/dotnet-root/dotnet`, arg
   `<repo>/app/Gateway/bin/Release/net10.0/Gp200.Gateway.dll`. Rebuild Release and restart Pi after gateway changes.
-  Client tool timeout must exceed 120 s (approval wait).
+  Client tool timeout must exceed 55 s (50 s approval budget per call, `Approval.cs`).
 
 | Tool | Pedal | Branch |
 |---|---|---|
 | `pedal_status`, `list_slots`, `read_slot(slot, folder?)`, `inventory`, `backup_full` | read | `feat/macos-port` |
+| `read_preset(slot)` (structured preset: blocks, models, parameters, CAB user IR / AMP NAM-SnapTone slot and name, Scene summary; `inventory` also lists the 32 NAM slots when the firmware reports `NamNames`) | read (Scene part = the `read_scenes` export round trip, no file saved; no approval) | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S1, S2) |
 | `write_preset(slot, prstPath)`, `undo_last_write` | write after approval | `feat/macos-port` |
 | `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | merged `d83bc37` (S8-S10) |
+| `set_block_model(slot, module, model)`, `set_block_resource(slot, module, ir \| snaptone \| nam)` (change a block's model from the catalog's picker list, or put an occupied user IR / SnapTone / NAM in it: all are the block's model code; parameters go to the new model's factory defaults, assignments of the block restart, **Scenes are cleared** because the upstream bundle check ties each Scene key and mask to the block's model, undo restores everything; agent-mode group `edit`, but any Scene or assignment loss is a warning, so the dialog still shows) | write after approval | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S3, S4, S6) |
+| `upload_nam(slot, file, name?)` (NAM model to NAM slot 1-32 through `Studio/Device/NamLoader` -> upstream `Mx42NamService.Upload`; the file is checked first with upstream `A2LiteModel` (A2 Lite WaveNet 48 kHz); needs `NamUpload`+`NamRecovery`+`NamNames`; cannot be undone, so always the dialog; agent-mode group `resources`) | write after approval | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S5, S6) |
+| `create_scenes(slot)` | write after approval (first Scene bank, every Scene = BASE; undo removes it; agent-mode group `edit`) | `feat/gateway-create-scenes` (`odd/tasks/gateway-create-scenes.md` S2-S6) |
+| `load_song(songsFile, song, slot, scenes?)` (song of a `presets/songs/*.json` spec file to a slot in one guarded write and one dialog: preset + first Scene bank + Scenes A-D from the spec's `scenes`; core in `Studio/Songs/SongLibrary.cs` over `Ai/Song/SongBuilder`; a non-empty slot always shows the overwritten name; undo restores preset and bank; agent-mode group `write`) | write after approval | `feat/studio-ai-area` (`odd/tasks/roadmap-songs-live.md` T1/S1) |
+| `load_setlist(songsFile, songs, firstSlot, scenes?)` (songs to consecutive slots in one guarded multi-slot bank operation and one dialog listing every slot, song and overwritten name; per-slot preset + bank backups, readback, undo restores the range; stops and reports written/unwritten slots on a mid-way failure; song texts in dialogs sanitized by `SongText.Clean`; agent-mode group `write`, overwrites always ask) | write after approval | `feat/studio-ai-area` (`odd/tasks/roadmap-songs-live.md` T2/S2) |
 | `read_scenes(slot)` | read | merged `d83bc37` (S10) |
 | `live_set(changes)`, `live_revert` | live only, not saved | merged `d83bc37` (S11) |
 | `read_drums`, `build_drum_pattern`, `audition_drums`, `drums_revert`, `save_drum_pattern` | read / live / write after approval | merged `b7ad0d7` (S12) |
 | `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
 | `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
 | `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
-- 27 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
+- 35 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
-  firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 120 s timeout = no write); pedal released
+  firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 50 s budget per call = no write); pedal released
   while the user decides, slot re-read after approval (`posicion-cambiada`); journal in
   `~/Documents/GP200 Respaldos/agente/diario/<seq>-<time>-<write|undo>-<pos>/`; record-by-record readback; undo
   re-validated like a write; refusals change nothing.
@@ -128,7 +190,7 @@ dotnet test Gateway.Tests
   **Threat model: a convenience guard against accidental agent writes, not a security boundary** against a same-user
   program (it can impersonate the unsigned app or talk MIDI directly; re-verification R1/R2 accepted by the user,
   `odd/tasks/agent-gateway.md` L18).
-- Not exposed: raw MIDI/SysEx, firmware flashing, FX Lab, rename/move/clear, bank operations.
+- Not exposed: raw MIDI/SysEx, firmware flashing, FX Lab (also not as a `set_block_model` target), rename/move/clear, bank operations, NAM delete.
 
 ## ODD workflow here
 
@@ -149,7 +211,7 @@ dotnet test Gateway.Tests
 - **Native review blocked by reviewer model config**: review `review-8885cca2bb71ae34` (`.worktrees/t6`) is stuck;
   the reliability lens reviewer is pinned to unsupported `openai-codex/gpt-5.6-sol`. Needs the user (change the
   profile or abandon) (`visual-close.md`). Worker model lives in `~/.pi/agent/subagents.json`.
-- Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 27-tool list).
+- Confirm the T2/T3 gateway tools on the real pedal (needs a Pi restart to load the 33-tool list).
 - Require Apple code signature for agent grants when the signed .app is packaged (Hardened Runtime, team id via the
   audit token + SecCode, startup hooks disabled); unsigned/dev builds then fall back to the dialog
   (`odd/tasks/agent-gateway-t4-reverify.md` R1/R2, `agent-gateway.md` L18).
@@ -158,3 +220,50 @@ dotnet test Gateway.Tests
 - `.app` bundle packaging: not done; the app is run from `dotnet` builds.
 - License check before sharing the port with Goaltoday (upstream is GPL-3.0; see `LICENSE`,
   `THIRD_PARTY_NOTICES.md`).
+- "En vivo" rail area (`Studio/UI/Areas/Live/`, key `LiveWindow`, no Cmd+number): stage view (current/next scene,
+  BASE + A-H buttons via the scene toolbar's CC80 path, section notes from a matching song spec, F11 full screen).
+  Its arrow shortcuts are registered tunnel-phase in `OnLiveKey`, not in `OnNavigationKey`. Tests: `LiveViewTests`.
+- Launch scripts (`app/scripts/README.md`): `run-studio.sh` builds if needed and starts `GP200 Studio` as its own
+  executable with `DOTNET_ROOT` resolved (mise or system); `make-app.sh` assembles an unsigned local `app/bin/GP200 Studio.app`.
+- "Historial" rail area (`Studio/History/` + `Studio/UI/Areas/History/`, key `HistoryWindow`, no Cmd+number, after
+  "En vivo"): Respaldos (full backups newest first, 256 slot names, open as local document, "Restaurar en la GP-200"
+  through `LibraryPanel.SendToPedalAsync` with the slot answered once by `HistorySlotAnswer`) and Diario (agent journal
+  entries by sequence, "Comparar A/B" opens antes/despues as local documents with the header `AbSwitch`). Restore is a
+  plain preset write, so it clears that slot's Scenes (no .gpscene restore yet). Seams: `HistoryRootForTest`,
+  `HistoryStore.DefaultRoot`, `HistorySlotAnswerForTest`. Tests: `HistoryAreaTests`.
+- Song drums (roadmap T8): song specs accept optional `drums: { pattern, bpm }` (stock name or 1-100; bpm 40-250,
+  defaults to the song bpm), validated identically in `tools/lib/song.mjs` and `app/Ai/Song/SongBuilder.cs`
+  (`ResolveDrums`, shared `tools/data/drum-patterns.json`). `load_song`/`load_setlist` apply them after verifying the
+  preset(s) via the global drum settings (`GatewayTools.SongDrums.cs`, journal `antes/despues-bateria.json`), always
+  with the dialog; undo restores them only if the drum stage was sent (`bateria-enviada.json` marker) and still restores presets when the drum state cannot be read; a setlist applies only the first song's drums; `drums: false` skips. The preset tempo
+  and DLY Sync are not touched. Not verified on the real pedal yet.
+- IR and SnapTone areas read their slots on arrival when connected and cache the last full read per connection
+  (`AreaKit.SessionSlots<T>`, invalidated on reconnect, failed/partial reads and any write from those areas); icon-only
+  reload button in the header; SnapTone shows its 10 slots as a list like IR (`AreaKit.SlotPane/SlotList/SlotRow`),
+  the selected row is the upload target. NAM does the same with its 32 slots (`EditorWindow.Nam.cs` cache, dropped on every pedal state change in `ApplyPedalStateAsync`). Tests: `IrAreaTests`, `SnapToneAreaTests`, `NamAreaTests`.
+- Audio monitor (roadmap T14): Ajustes → App → «Audio» (`Studio/Audio/AudioMonitor.cs`, owned by `EditorWindow`,
+  survives language rebuilds, stops on disconnect/close). Engine: one `ffmpeg -f avfoundation` → `audiotoolbox` process
+  (`FfmpegAudioMonitorEngine.cs`, channels 1-2 of "GP-200 Audio", live volume via `cvolume@mon`, latency Baja/Normal/
+  Segura = 256/512/1024 frames, estimated 55-190 ms, not measured end to end). Refuses when the Mac output is the
+  GP-200 (feedback). Switch never persisted (always off at start); volume/latency in `audio-monitor.json`. Tests:
+  `AudioMonitorTests`.
+- "Sincronizar" rail area (roadmap T12, key `SyncWindow`, after Historial, no Cmd+number): local queue in
+  `AppPaths.Root/sync-queue/` (one `<id>.json` + `.payload`/`.scenes` per item; format documented at the top of
+  `Studio/Sync/SyncQueue.cs`, so the gateway can append items later), `SyncPlanner` (ready / conflict / invalid /
+  unchecked), `SyncRunner` (rereads, one confirmation, full backup via `SyncBackup` (FullBackup over ILibraryHost, independent of the library panel), sends in queue order;
+  conflicts need "Sobrescribir igual"), `PedalSyncHost` (preset via BankService, NAM via NamLoader, IR via IrService,
+  settings via DeviceSettings; MIDI calls behind `PedalSyncDevice`; IR import must confirm or the item stays queued; a failed IR/NAM/settings/preset-list read only marks that kind via `PedalSnapshot.Unreadable`). `SyncBadge` ("N cambios pendientes") sits in the header's left panel. Queue from "En
+  este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
+  invalid (no send path yet); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
+  `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.
+- Practice mode (roadmap T9) inside "En vivo": `Studio/Practice/` (PracticePlan, PracticeTiming, PracticeSession with
+  `IPracticeClock`/`IPracticeDrums`/`IPracticeScenes`, PracticeSongLookup) + `LiveStageView.Practice.cs`. Sections from
+  the spec's optional `sections: [{label, scene, bars}]` and `meter: "N/4"` (read-only here, not validated by tools/ or
+  SongBuilder yet), otherwise one 8-bar section per scene; 1-bar count-in with the pedal drums (`LiveDrums` over
+  DrumLive/DeviceSettings), scene recall per section boundary, loop, stop returns to BASE. Not verified on the pedal.
+  Tests: `PracticeTests`.
+- Drum library (roadmap T11): `presets/drums/*.json` (format in `presets/drums/README.md`, same fields as
+  `build_drum_pattern`), validated by `tools/lib/drums.mjs` and `app/Ai/Drums/DrumLibrary.cs` (contract
+  `fixtures/ai/drums.json`); `node tools/suggest-drums.mjs` writes AI drafts to `presets/drums/ai/`. Gateway:
+  `list_drum_library` (read-only, `GatewayTools.DrumLibrary.cs`) and optional `drumsFile` for build/audition/save drum
+  tools (default folder `presets/drums` is relative to the gateway's working directory; pass `folder` otherwise).

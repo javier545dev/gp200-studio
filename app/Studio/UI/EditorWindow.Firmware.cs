@@ -38,6 +38,7 @@ public sealed partial class EditorWindow
             ToolTip.SetTip(button, gate.Reason is { } reason ? MacText.T(reason) : MacText.T(Areas.First(area => area.Window == key).Label));
             ToolTip.SetShowOnDisabled(button, true);
         }
+        ApplyRailLayout(force: true); // areas hidden in "…" are rows of its menu: they follow the same gates
         if (restartButton is not null)
         {
             restartButton.IsVisible = Firmware.RestartPending;
@@ -45,6 +46,7 @@ public sealed partial class EditorWindow
         }
         if (workspace is not null) workspace.Firmware = Firmware;
         libraryPanel?.UpdateStockBanner();
+        libraryPanel?.UpdateSceneScanButton();
         UpdateStatusRight();
     }
 

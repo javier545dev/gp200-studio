@@ -7,23 +7,15 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, extname } from 'node:path';
 import { check } from './lib/draft.mjs';
 import { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } from './lib/prompt.mjs';
+import { ask, MAX_ATTEMPTS, PROVIDERS } from './lib/ai.mjs';
 import { decodeAudio, describeFeatures, measureAudio, parseSection, sectionWav } from './lib/audio.mjs';
 
 const USAGE =
   'Usage: node tools/suggest.mjs "<song - artist>" [--provider gemini|claude|openai|prompt] [--model <id>] [--youtube <url>] [--audio <file>] [--section <m:ss-m:ss>] [--response <file>] [--out <spec.json>]\n       node tools/suggest.mjs --refine <spec.json> "<feedback>" [--provider ...] [--model <id>] [--response <file>] [--out <spec.json>]';
-const MAX_ATTEMPTS = 3;
 // Gemini caps the whole inline request at 20 MB; base64 adds a third, and the prompt needs room too.
 const MAX_INLINE_AUDIO = 14 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 180_000;
 const AUTHOR = 'gp200-presets';
 
-// Defaults follow each provider's current documentation (2026-12); override with --model.
-const PROVIDERS = {
-  gemini: { key: 'GEMINI_API_KEY', model: 'gemini-helium', base: 'https://generativelanguage.googleapis.com/v1beta' },
-  claude: { key: 'ANTHROPIC_API_KEY', model: 'claude-opus-5-6', base: 'https://api.anthropic.com/v1' },
-  openai: { key: 'OPENAI_API_KEY', model: 'gpt-6.3-astra', base: 'https://api.openai.com/v1' },
-  prompt: { key: null, model: 'manual', base: null },
-};
 const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/m4a', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg' };
 
 function parseArgs(argv) {
@@ -54,89 +46,6 @@ function parseArgs(argv) {
   args.model ??= PROVIDERS[args.provider].model;
   return args;
 }
-
-// ---------- providers ----------
-
-// GP200_AI_ENDPOINT exists for the tests' local fake provider; it is accepted only on loopback so an
-// inherited value can never send API keys to another host.
-function endpoint(provider, path) {
-  const override = process.env.GP200_AI_ENDPOINT;
-  if (override === undefined) return `${PROVIDERS[provider].base}/${path}`;
-  let host;
-  try {
-    host = new URL(override).hostname;
-  } catch {
-    host = null;
-  }
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) throw new Error('GP200_AI_ENDPOINT must point to localhost (it is for tests only)');
-  return `${override}/${path}`;
-}
-
-async function post(provider, url, headers, body) {
-  let res;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...headers },
-      body: JSON.stringify(body),
-      redirect: 'error', // a cross-origin redirect would carry x-api-key / x-goog-api-key along
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch (err) {
-    // Fixed wording only: library messages can echo header values.
-    if (err.name === 'TimeoutError') throw new Error(`${provider} request failed: timed out`);
-    const code = /^[A-Z_]+$/.test(err.cause?.code ?? '') ? ` (${err.cause.code})` : '';
-    throw new Error(`${provider} request failed: network error${code}`);
-  }
-  if (!res.ok) throw new Error(`${provider} request failed: HTTP ${res.status}`);
-  try {
-    return await res.json();
-  } catch {
-    throw new Error(`${provider} returned a response that is not JSON`);
-  }
-}
-
-const ask = {
-  async claude({ model, key, text }) {
-    const data = await post('claude', endpoint('claude', 'messages'), { 'x-api-key': key, 'anthropic-version': '2026-10-21' }, {
-      model,
-      max_tokens: 16000,
-      messages: [{ role: 'user', content: text }],
-      output_config: { format: { type: 'json_schema', schema: CLAUDE_SCHEMA } },
-    });
-    if (data.stop_reason === 'max_tokens' || data.stop_reason === 'refusal') throw new Error(`claude stopped: ${data.stop_reason}`);
-    const blocks = (data.content ?? []).filter((b) => b.type === 'text');
-    if (!blocks.length) throw new Error('claude returned no text');
-    return blocks.at(-1).text;
-  },
-  async openai({ model, key, text }) {
-    const data = await post('openai', endpoint('openai', 'responses'), { authorization: `Bearer ${key}` }, {
-      model,
-      input: [{ role: 'user', content: text }],
-      text: { format: { type: 'json_schema', name: 'gp200_song', strict: true, schema: DRAFT_SCHEMA } },
-    });
-    if (data.status === 'incomplete') throw new Error(`openai stopped: ${data.incomplete_details?.reason ?? 'incomplete'}`);
-    const parts = (data.output ?? []).filter((o) => o.type === 'message').flatMap((o) => o.content ?? []);
-    const refusal = parts.find((p) => p.type === 'refusal');
-    if (refusal) throw new Error(`openai refused: ${refusal.refusal}`);
-    const out = parts.find((p) => p.type === 'output_text');
-    if (!out) throw new Error('openai returned no text');
-    return out.text;
-  },
-  async gemini({ model, key, text, recording }) {
-    const data = await post('gemini', endpoint('gemini', 'interactions'), { 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' }, {
-      model,
-      input: [{ type: 'text', text }, ...(recording ? [recording] : [])],
-      response_format: { type: 'text', mime_type: 'application/json', schema: DRAFT_SCHEMA },
-    });
-    if (data.status === 'failed' || data.status === 'incomplete' || data.status === 'cancelled') throw new Error(`gemini stopped: ${data.status}`);
-    if (typeof data.output_text === 'string') return data.output_text;
-    const step = (data.steps ?? []).filter((s) => s.type === 'model_output').at(-1);
-    const part = step?.content?.find((c) => typeof c.text === 'string');
-    if (!part) throw new Error('gemini returned no text');
-    return part.text;
-  },
-};
 
 /**
  * Measure the local recording (or its section) with code; Gemini also gets the same section as WAV to listen to.
@@ -218,7 +127,7 @@ async function main() {
     let lastError = null;
     while (!song && attempts < MAX_ATTEMPTS) {
       attempts++;
-      const answer = await ask[args.provider]({ model: args.model, key, text, recording: recording.part });
+      const answer = await ask[args.provider]({ model: args.model, key, text, recording: recording.part, schema: DRAFT_SCHEMA, claudeSchema: CLAUDE_SCHEMA, schemaName: 'gp200_song' });
       try {
         song = check(answer, template);
       } catch (err) {

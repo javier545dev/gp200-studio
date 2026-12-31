@@ -86,7 +86,7 @@ public sealed class AreaNavigationTests
         Assert.False(Named<Control>(window, "LibraryColumn").IsVisible);
         Assert.True(Named<Grid>(window, "HeaderBar").IsVisible);
         Assert.True(Named<Grid>(window, "StatusBar").IsVisible);
-        Assert.False(window.LibraryToggle.IsEnabled);
+        Assert.False(Named<Control>(window, "LibraryStrip").IsVisible); // no library (nor its strip) outside the editor
         Assert.Equal(["NAM"], MarkedEntries(window));
         Assert.Same(UiTheme.Text, Entry(window, "NAM").Foreground);
         Assert.Same(UiTheme.Text2, Entry(window, "Editor").Foreground);
@@ -98,7 +98,7 @@ public sealed class AreaNavigationTests
         Assert.False(content.IsVisible);
         Assert.Null(content.Content);
         Assert.True(Named<Grid>(window, "MainArea").IsVisible);
-        Assert.True(window.LibraryToggle.IsEnabled);
+        Assert.True(Named<Control>(window, "LibraryColumn").IsVisible);
         Assert.Equal(["Editor"], MarkedEntries(window));
         Assert.Same(UiTheme.Text, Entry(window, "Editor").Foreground);
         Assert.Same(UiTheme.Text2, Entry(window, "NAM").Foreground);
@@ -191,7 +191,8 @@ public sealed class AreaNavigationTests
     {
         var shell = new Shell();
         var window = shell.Window;
-        string[] order = ["Mx42NamWindow", "IrWindow", "SnapToneImportWindow", "FxLabWindow", "SceneFootswitchSettings", "DrumGridWindow", "EffectsWindow", "FirmwareWindow"];
+        string[] order = ["Mx42NamWindow", "IrWindow", "SnapToneImportWindow", "FxLabWindow", "SceneFootswitchSettings", "DrumGridWindow", "EffectsWindow", "AiDraftWindow"];
+        // studio-settings-firmware.md S1: Firmware left the rail, so Cmd+9 is the next entry (IA); Perfil and Ajustes have no number.
         for (int i = 0; i < order.Length; i++)
         {
             Press(window, Key.D2 + i, KeyModifiers.Meta);
@@ -208,6 +209,57 @@ public sealed class AreaNavigationTests
         Press(window, Key.Escape);
         Press(window, Key.D2);
         Assert.Null(window.ActiveArea);
+        window.Close();
+    }
+
+    // roadmap-songs-live.md S3: "En vivo" closes the top group after IA, so it takes no Cmd+number and Cmd+9 stays IA.
+    [AvaloniaFact]
+    public void The_En_vivo_rail_entry_opens_the_live_area_and_has_no_cmd_number()
+    {
+        var shell = new Shell();
+        var window = shell.Window;
+        Click(Entry(window, "En vivo"));
+        Assert.Equal("LiveWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Assert.Equal(["En vivo"], MarkedEntries(window));
+        Press(window, Key.Escape);
+        Press(window, Key.D9, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Press(window, Key.D0, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        window.Close();
+    }
+
+    // roadmap-songs-live.md S5/S6: "Historial" follows "En vivo" (still above Perfil and Ajustes) and takes no Cmd+number either.
+    [AvaloniaFact]
+    public void The_Historial_rail_entry_opens_the_history_area_and_has_no_cmd_number()
+    {
+        var shell = new Shell();
+        var window = shell.Window;
+        Click(Entry(window, "Historial"));
+        Assert.Equal("HistoryWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Assert.Equal(["Historial"], MarkedEntries(window));
+        Press(window, Key.Escape);
+        Press(window, Key.D9, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Press(window, Key.D0, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        window.Close();
+    }
+
+    // roadmap-songs-live.md S9: "Sincronizar" follows "Historial" (still above Perfil and Ajustes) and takes no Cmd+number either.
+    [AvaloniaFact]
+    public void The_Sincronizar_rail_entry_opens_the_sync_area_after_Historial_and_has_no_cmd_number()
+    {
+        var shell = new Shell();
+        var window = shell.Window;
+        Click(Entry(window, "Sincronizar"));
+        Assert.Equal("SyncWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Assert.Equal(["Sincronizar"], MarkedEntries(window));
+        Press(window, Key.Escape);
+        Press(window, Key.D9, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Press(window, Key.D0, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
         window.Close();
     }
 

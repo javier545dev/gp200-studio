@@ -45,7 +45,7 @@ internal sealed class FxLabAreaWindow : AreaView
     internal Task Idle() => pending;
 
     internal FxLabAreaWindow(IFxLabHost host, bool readOnOpen = true)
-        : base("FX Lab", MacText.T("Instala un paquete .fxlab en un destino de la pedalera"), 780, 640, Icons.FxLab)
+        : base("FX Lab", MacText.T("Instala un paquete .fxlab en un destino de la pedalera"), 780, 640)
     {
         this.host = host;
         Title = MacText.T("Cargar FX Lab"); // window list name; the header shows the short title
@@ -107,7 +107,6 @@ internal sealed class FxLabAreaWindow : AreaView
         Body = page;
         SetFooter(progress, load);
         UseStatus(status);
-        ShowConnection();
 
         // TextChanged is raised later by the dispatcher; the property change filters at once.
         filter.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Fill(); };
@@ -185,8 +184,6 @@ internal sealed class FxLabAreaWindow : AreaView
         Enable();
     }
 
-    void ShowConnection() => SetConnection(host.Connected);
-
     async Task ChooseAsync()
     {
         if (busy) return;
@@ -218,7 +215,6 @@ internal sealed class FxLabAreaWindow : AreaView
 
     async Task RefreshAsync(string? success = null)
     {
-        ShowConnection();
         if (!host.Connected)
         {
             targets = [];

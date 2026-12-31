@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Our own (odd/tasks/docs-screenshots-mcp.md S1): renders GP200 Studio offscreen (Avalonia.Headless + real Skia) and
+       writes one PNG per rail area and per Settings page. Never opens MIDI, never touches the pedal or the user's data. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- Studio grants InternalsVisibleTo("Gp200.Screenshots") (Studio/Properties/AssemblyInfo.cs): the tool uses the
+         editor's offline hooks (no MIDI, no network, temp HOME). -->
+    <AssemblyName>Gp200.Screenshots</AssemblyName>
+    <RootNamespace>Gp200.Replica.Tools.Screenshots</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="11.3.22" />
+  </ItemGroup>
+  <ItemGroup><ProjectReference Include="../../Studio/Gp200.Studio.csproj" /></ItemGroup>
+</Project>

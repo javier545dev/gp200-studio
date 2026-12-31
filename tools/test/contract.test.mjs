@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSong } from '../lib/song.mjs';
 import { check } from '../lib/draft.mjs';
+import { checkDrumPattern } from '../lib/drums.mjs';
 import { decodeAudio, measureAudio, parseSection } from '../lib/audio.mjs';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../fixtures/ai/${name}`, import.meta.url), 'utf8'));
@@ -22,8 +23,8 @@ const outcome = (fn) => {
 for (const v of fixture('songs.json')) {
   test(`contract song: ${v.name}`, () => {
     const got = outcome(() => {
-      const { buf, sceneBytes } = buildSong(v.song, { template, author: 'gp200-presets' });
-      return { prstBase64: buf.toString('base64'), sceneBytes };
+      const { buf, sceneBytes, drums } = buildSong(v.song, { template, author: 'gp200-presets' });
+      return { prstBase64: buf.toString('base64'), sceneBytes, ...(drums ? { drums } : {}) };
     });
     assert.deepEqual(got, v.expect);
   });
@@ -32,6 +33,13 @@ for (const v of fixture('songs.json')) {
 for (const v of fixture('drafts.json')) {
   test(`contract draft: ${v.name}`, () => {
     assert.deepEqual(JSON.parse(JSON.stringify(outcome(() => ({ song: check(v.text, template) })))), v.expect);
+  });
+}
+
+// S8d: the drum pattern library validator (app/Ai DrumLibrary mirrors it).
+for (const v of fixture('drums.json')) {
+  test(`contract drums: ${v.name}`, () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(outcome(() => ({ pattern: checkDrumPattern(v.pattern) })))), v.expect);
   });
 }
 

@@ -28,6 +28,13 @@ public sealed class IrAreaTests : IDisposable
         public string? Wav { get; set; }
         public Exception? SendFailure { get; set; }
         public int Reads { get; private set; }
+        public Exception? ReadFailure { get; set; }
+        /// <summary>The connection the pedal is in; a new object is a new connection (the pedal may have changed).</summary>
+        public object Session { get; set; } = new();
+        readonly SessionSlots<IrSlot> remembered = new();
+        public IReadOnlyList<IrSlot>? RememberedSlots => remembered.Fresh(Connected ? Session : null);
+        public void ForgetSlots() => remembered.Forget();
+        public void Set(int slot, string name) => slots[slot] = (0, name);
         public List<WireRecord> Sent { get; } = [];
         public List<string> Questions { get; } = [];
         public List<(int Slot, string Name)> Confirmations { get; } = [];
@@ -37,6 +44,7 @@ public sealed class IrAreaTests : IDisposable
         public Task<IReadOnlyList<WireRecord>> ReadCatalogAsync()
         {
             Reads++;
+            if (ReadFailure is not null) throw ReadFailure;
             IReadOnlyList<WireRecord> records = slots.Select((s, i) =>
             {
                 var value = new byte[24];
@@ -70,7 +78,11 @@ public sealed class IrAreaTests : IDisposable
 
         public Task<bool> ConfirmAsync(Window owner, string message) { Questions.Add(message); return Task.FromResult(Answer); }
         public Task<string?> PickWavAsync(Window owner) => Task.FromResult(Wav);
-        public void CatalogRead(IReadOnlyList<IrSlot> catalog) => Published.Add(catalog);
+        public void CatalogRead(IReadOnlyList<IrSlot> catalog)
+        {
+            Published.Add(catalog);
+            remembered.Store(Connected ? Session : null, catalog, 20);
+        }
     }
 
     static T Named<T>(Control window, string name) where T : Control =>
@@ -92,10 +104,17 @@ public sealed class IrAreaTests : IDisposable
         return window;
     }
 
+    /// <summary>Opens the area and waits for the read it starts on arrival.</summary>
+    static async Task<IrAreaWindow> Arrive(Host host, string language = "es")
+    {
+        var window = Open(host, language);
+        await window.Idle();
+        return window;
+    }
+
     static async Task<IrAreaWindow> OpenRead(Host host, int slot)
     {
-        var window = Open(host);
-        await Click(window, "IrRead");
+        var window = await Arrive(host);
         Named<ListBox>(window, "IrSlots").SelectedIndex = slot;
         return window;
     }
@@ -119,7 +138,7 @@ public sealed class IrAreaTests : IDisposable
         var window = Open(new Host());
         Assert.Equal("GP-200 · Banco User IR", window.Title);
         Assert.Equal(16, Named<TextBox>(window, "IrName").MaxLength);
-        Assert.Equal("Leer banco", Label(Named<Button>(window, "IrRead")));
+        Assert.Equal("Recargar", Label(Named<Button>(window, "IrRead")));
         Assert.Equal("Renombrar", Named<Button>(window, "IrRename").Content);
         Assert.Equal("Importar WAV…", Named<Button>(window, "IrImport").Content);
         Assert.Equal("Eliminar contenido del slot…", Named<Button>(window, "IrDelete").Content);
@@ -128,14 +147,127 @@ public sealed class IrAreaTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Reading_lists_the_twenty_slots_and_publishes_the_names()
+    public async Task Arriving_connected_reads_the_twenty_slots_by_itself_and_publishes_the_names()
     {
         var host = new Host();
-        var window = Open(host);
-        await Click(window, "IrRead");
+        var window = await Arrive(host);
+        Assert.Equal(1, host.Reads);
         Assert.Equal(20, Named<ListBox>(window, "IrSlots").ItemCount);
         Assert.Equal("Recibidos 20/20 slots. Estado leído del dispositivo.", Status(window));
+        Assert.False(Named<Border>(window, "IrEmpty").IsVisible);
         Assert.Single(host.Published);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_offline_reads_nothing_and_shows_the_offline_state_without_an_error()
+    {
+        var host = new Host { Connected = false };
+        var window = await Arrive(host);
+        Assert.Equal(0, host.Reads);
+        Assert.Equal("Conecta la GP-200 para usar el banco IR.", Status(window));
+        Assert.Same(UiTheme.Text2, Named<TextBlock>(window, "IrStatus").Foreground);
+        Assert.True(Named<Border>(window, "IrEmpty").IsVisible);
+        Assert.Equal(0, Named<ListBox>(window, "IrSlots").ItemCount);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_again_in_the_same_connection_shows_the_slots_without_reading_again()
+    {
+        var host = new Host();
+        (await Arrive(host)).Close();
+        host.Set(4, "Changed");
+        var again = await Arrive(host);
+        Assert.Equal(1, host.Reads);
+        var list = Named<ListBox>(again, "IrSlots");
+        Assert.Equal(20, list.ItemCount);
+        Assert.Equal("USER IR 05 · Cab 5", list.Items.Cast<object>().ElementAt(4).ToString()); // what this session read, not the pedal's news
+        Assert.Equal("Recibidos 20/20 slots. Estado leído del dispositivo.", Status(again));
+        Assert.False(Named<Border>(again, "IrEmpty").IsVisible);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_after_the_pedal_changed_reads_again()
+    {
+        var host = new Host();
+        (await Arrive(host)).Close();
+        host.Session = new object(); // reconnected: another connection, the bank may have changed meanwhile
+        host.Set(4, "Changed");
+        var again = await Arrive(host);
+        Assert.Equal(2, host.Reads);
+        Assert.Equal("USER IR 05 · Changed", Named<ListBox>(again, "IrSlots").Items.Cast<object>().ElementAt(4).ToString());
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_after_a_failed_write_reads_again()
+    {
+        var host = new Host();
+        var window = await OpenRead(host, 1);
+        host.SendFailure = new IOException("El driver MIDI no se liberó correctamente.");
+        await Click(window, "IrDelete");
+        window.Close();
+        host.SendFailure = null;
+        var again = await Arrive(host);
+        Assert.Equal(2, host.Reads);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_verified_write_leaves_the_new_names_remembered_for_the_next_arrival()
+    {
+        var host = new Host();
+        var window = await OpenRead(host, 3);
+        Named<TextBox>(window, "IrName").Text = "New Cab";
+        await Click(window, "IrRename");
+        window.Close();
+        int reads = host.Reads;
+        var again = await Arrive(host);
+        Assert.Equal(reads, host.Reads);
+        Assert.Equal("USER IR 04 · New Cab", Named<ListBox>(again, "IrSlots").Items.Cast<object>().ElementAt(3).ToString());
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_arrival_read_is_shown_and_the_next_visit_tries_again()
+    {
+        var host = new Host { ReadFailure = new IOException("Sin respuesta de la GP-200.") };
+        var window = await Arrive(host);
+        Assert.Equal("Sin respuesta de la GP-200.", Status(window));
+        window.Close();
+        host.ReadFailure = null;
+        var again = await Arrive(host);
+        Assert.Equal(2, host.Reads);
+        Assert.Equal(20, Named<ListBox>(again, "IrSlots").ItemCount);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_header_reload_button_is_icon_only_and_reads_the_slots_again()
+    {
+        var host = new Host();
+        var window = await Arrive(host);
+        var reload = Named<Button>(Named<Grid>(window, "AreaHeader"), "IrRead");
+        Assert.Equal("Recargar", ToolTip.GetTip(reload));
+        Assert.Equal("Recargar", AutomationProperties.GetName(reload));
+        Assert.Empty(reload.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Equal(14, Assert.Single(reload.GetLogicalDescendants().OfType<Viewbox>()).Width);
+        host.Set(6, "Fresh");
+        await Click(window, "IrRead");
+        Assert.Equal(2, host.Reads);
+        Assert.Equal("USER IR 07 · Fresh", Named<ListBox>(window, "IrSlots").Items.Cast<object>().ElementAt(6).ToString());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_reload_button_follows_the_english_language()
+    {
+        var window = await Arrive(new Host(), "en");
+        var reload = Named<Button>(window, "IrRead");
+        Assert.Equal("Reload", ToolTip.GetTip(reload));
+        Assert.Equal("Reload", AutomationProperties.GetName(reload));
         window.Close();
     }
 
@@ -283,10 +415,10 @@ public sealed class IrAreaTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Acting_without_reading_asks_to_read_and_select_first()
+    public async Task Acting_after_a_failed_read_asks_to_read_and_select_first()
     {
-        var host = new Host();
-        var window = Open(host);
+        var host = new Host { ReadFailure = new IOException("Sin respuesta de la GP-200.") };
+        var window = await Arrive(host);
         await Click(window, "IrDelete");
         Assert.Equal("Lee el banco y selecciona un slot IR.", Status(window));
         Assert.Empty(host.Sent);
@@ -298,7 +430,8 @@ public sealed class IrAreaTests : IDisposable
     {
         var window = Open(new Host(), "en");
         Assert.Equal("GP-200 · User IR bank", window.Title);
-        Assert.Equal("Read bank", Label(Named<Button>(window, "IrRead")));
+        Assert.Equal("Reload", Label(Named<Button>(window, "IrRead")));
+        Assert.Equal("Read bank", Label(Named<Button>(window, "IrReadEmpty")));
         Assert.Equal("Rename", Named<Button>(window, "IrRename").Content);
         Assert.Equal("Import WAV…", Named<Button>(window, "IrImport").Content);
         Assert.Equal("Clear slot contents…", Named<Button>(window, "IrDelete").Content);
@@ -314,7 +447,7 @@ public sealed class IrAreaTests : IDisposable
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "IrRead");
         Assert.Contains("primary", Named<Button>(window, "IrImport").Classes);
         Assert.Contains("danger-text", Named<Button>(window, "IrDelete").Classes);
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         window.Close();
     }
     static string Label(Button button) => AutomationProperties.GetName(button) is { Length: > 0 } name ? name : button.Content as string ?? "";
@@ -325,11 +458,11 @@ public sealed class IrAreaTests : IDisposable
     [AvaloniaFact]
     public async Task Follows_the_review_composition_with_the_library_pane_and_the_slot_detail()
     {
-        var host = new Host();
+        var host = new Host { Connected = false }; // the unread state: arriving connected reads by itself
         var window = Open(host);
         Assert.Equal("IR", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("20 slots de usuario · 1024 muestras", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.Equal(20, Named<Viewbox>(window, "AreaIcon").Width);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         var read = Named<Button>(window, "IrRead");
         Assert.DoesNotContain("primary", read.Classes);
         Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);
@@ -349,6 +482,7 @@ public sealed class IrAreaTests : IDisposable
         Assert.False(Named<Control>(window, "IrDetail").IsVisible);
         foreach (var button in new[] { "IrRename", "IrImport", "IrDelete" }) Assert.False(Named<Button>(window, button).IsEnabled);
 
+        host.Connected = true;
         await Click(window, "IrRead");
         Assert.False(empty.IsVisible);
         Assert.Equal("20 de 20", Named<TextBlock>(window, "IrCount").Text);

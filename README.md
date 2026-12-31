@@ -6,6 +6,16 @@ Song presets for the Valeton GP-200, generated as real `.prst` files from a JSON
   the scene plan for each song.
 - `docs/custom-firmware.md` - community firmwares (Scenes, NAM, Dual Chain) and how to use them.
 
+## Screenshots
+
+GP200 Studio (`app/`), rendered offscreen. Every section: [docs/screenshots](docs/screenshots/README.md).
+
+| Editor | AI draft |
+|---|---|
+| ![Editor](docs/screenshots/area-editor.png) | ![AI](docs/screenshots/area-ia.png) |
+| **Effects** | **Settings → Firmware** |
+| ![Effects](docs/screenshots/area-efectos.png) | ![Firmware](docs/screenshots/settings-firmware.png) |
+
 ## Layout
 
 One repository (`develop`, `main`, feature branches) with one folder per concern:
@@ -112,6 +122,17 @@ scenes) are left empty to fill in. Rebuilding an imported spec gives byte-identi
 routing and other template bytes come from this repo's template. Files that are not presets,
 have a bad checksum or use effects outside the stock catalog (Custom firmware NAM, FX Lab,
 Drop Tune) fail with exit code 1 and print nothing.
+
+## MCP gateway
+
+`app/Gateway` is an MCP server (stdio) that lets an agent such as Pi, Claude Code or Claude Desktop read the
+GP-200 and write presets, Scenes, drums, IR/SnapTone, footswitches and settings to it **only after you approve each
+write** in a macOS dialog. Every write is journaled and read back, and `undo_last_write` restores the previous state.
+Build it with `cd app && dotnet build Gateway -c Release`, then register it in your client.
+
+- [`docs/mcp.md`](docs/mcp.md): user guide (build, register, the 35 tools, safety model, agent mode, workflows,
+  troubleshooting).
+- [`app/Gateway/README.md`](app/Gateway/README.md): technical reference.
 
 ## Credits
 

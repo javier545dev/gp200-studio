@@ -1,0 +1,63 @@
+// "En vivo" rail area (odd/tasks/roadmap-songs-live.md S3, song-integration S4/T6): what the stage view needs from the editor.
+namespace Gp200.Replica;
+
+/// <summary>Whether the pedal can recall scenes from the live view right now.</summary>
+internal enum LiveLink
+{
+    /// <summary>No Custom GP-200 driving the scene bar (not connected, not detected, or no preset on the pedal): recall is disabled.</summary>
+    Offline,
+    /// <summary>Connected, but the pedal's Scenes mode is off: the buttons stay disabled until it is turned on.</summary>
+    ScenesOff,
+    /// <summary>Connected with scenes on: A-H recall.</summary>
+    Ready,
+}
+
+/// <summary>A scene of the song spec with the text its <c>label</c> gives it ("Name: what changes").</summary>
+internal sealed record LiveSceneNote(string Id, string Label);
+
+/// <summary>
+/// Everything the stage view shows. <paramref name="Active"/> is the pedal's active scene (0-7 = A-H, null = BASE) and only
+/// means something while <paramref name="Link"/> is <see cref="LiveLink.Ready"/>; <paramref name="SceneCount"/> is 4 on a
+/// pedal with scenes A-D and 8 with the universal blocks (A-H). <paramref name="Notes"/> is empty when no song spec matches.
+/// <paramref name="Song"/> is what practice mode reads from the matching spec (null when none matches: no practice panel).
+/// </summary>
+internal sealed record LiveState(string? PresetName, string? Caption, IReadOnlyList<LiveSceneNote> Notes, LiveLink Link, int? Active, int SceneCount, PracticeSong? Song = null);
+
+/// <summary>What the "En vivo" view needs from the editor (and tests replace): its state and the scene recall.</summary>
+internal interface ILiveHost
+{
+    LiveState State { get; }
+    /// <summary>Recalls scene <paramref name="scene"/> (0-7) through the scene bar's path; the active one returns the pedal to BASE.</summary>
+    Task RecallAsync(int scene);
+    /// <summary>The pedal's drum machine for practice mode (S8b); null when this host has none (the song is then practised on scenes only).</summary>
+    IPracticeDrums? PracticeDrums => null;
+}
+
+/// <summary>Which scene comes before and after another, without touching the pedal.</summary>
+internal static class LiveScenes
+{
+    /// <summary>
+    /// The scenes a performer steps through: the ones the song spec stores when it is known (indexes 0-7 of
+    /// <paramref name="stored"/>), else every scene the pedal has; always limited to <paramref name="count"/>.
+    /// </summary>
+    internal static IReadOnlyList<int> Sequence(int count, IReadOnlyCollection<int> stored)
+    {
+        var reachable = stored.Where(index => index >= 0 && index < count).Distinct().Order().ToList();
+        return reachable.Count > 0 ? reachable : [.. Enumerable.Range(0, count)];
+    }
+
+    /// <summary>The scene after <paramref name="active"/> (null = BASE), or null when it is the last one.</summary>
+    internal static int? Next(int? active, int count, IReadOnlyCollection<int> stored) =>
+        Sequence(count, stored).Where(index => index > (active ?? -1)).Select(index => (int?)index).FirstOrDefault();
+
+    /// <summary>The scene before <paramref name="active"/>; -1 = BASE (from the first scene); null at BASE.</summary>
+    internal static int? Previous(int? active, int count, IReadOnlyCollection<int> stored)
+    {
+        if (active is not int current) return null;
+        return Sequence(count, stored).Where(index => index < current).Select(index => (int?)index).LastOrDefault() ?? -1;
+    }
+
+    internal static string Letter(int scene) => ((char)('A' + scene)).ToString();
+
+    internal static int? IndexOf(string id) => id.Length == 1 && id[0] is >= 'A' and <= 'H' ? id[0] - 'A' : null;
+}

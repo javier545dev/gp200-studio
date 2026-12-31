@@ -47,6 +47,8 @@ internal sealed class DrumAreaWindow : AreaView
     static readonly Lazy<DrumPattern[]> Factory = new(() => DrumBank.Load(FactoryPath));
     const int Step = 30; // One sixteenth at 120 ticks per quarter.
     const int CellWidth = 22, CellHeight = 22, CellGap = 2;
+    // Step editor: a click adds a normal hit; "A" on a focused cell toggles it between normal and accent (Value is the MIDI velocity 0-127).
+    internal const int NormalValue = 100, AccentValue = 127, AccentFrom = 120;
     static readonly string[] Instruments = ["E-Kick", "Kick", "Rim / Snare", "E-Snare", "Clap", "Snare", "Closed Hi-Hat", "Open Hi-Hat", "Ride"];
     static readonly DrumMeter[] Meters = [.. new[] { 4, 8 }.SelectMany(unit => Enumerable.Range(1, 12).Select(n => new DrumMeter(n, unit)))];
 
@@ -72,18 +74,23 @@ internal sealed class DrumAreaWindow : AreaView
         VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
     };
     readonly Control empty = AreaKit.Empty(Icons.Drums, MacText.T("Sin ritmo cargado"), MacText.T("Conecta la GP-200 y elige un ritmo."));
-    readonly Button play, stop, save;
+    readonly Button play, stop, save, listen, revert;
+    readonly TextBlock dirty = new() { Name = "DrumDirty", FontSize = 11.5, Foreground = UiTheme.Accent, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
+    Button?[,] cells = new Button?[0, 0];
     readonly StackPanel rows = new(), labels = new(), timing = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel edit = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
     readonly ScrollViewer names = new() { Width = 110, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, IsHitTestVisible = false, Margin = new Thickness(0, 0, 6, 0) };
     readonly List<Task> inflight = [];
     DrumPattern[] bank;
+    // Last state known to be on the pedal (bank read, loaded or saved): what Revert returns to.
+    DrumPattern[] saved;
     readonly int[] lengths;
     readonly HashSet<int> edited = [];
     DrumLiveState? active;
     int currentBpm, selected = -1;
-    bool busy, pending, initialized, syncing, liveConsent;
+    // ramDirty: the pedal RAM holds an audition (Escuchar) that is not the saved pattern.
+    bool busy, initialized, syncing, liveConsent, ramDirty;
 
     DrumPattern Pattern => bank[patterns.SelectedIndex];
 
@@ -125,10 +132,11 @@ internal sealed class DrumAreaWindow : AreaView
     }
 
     internal DrumAreaWindow(IDrumHost host)
-        : base(MacText.T("Batería"), MacText.T("100 ritmos · «Guardar banco» los graba en la pedalera"), 1000, 680, Icons.Drums)
+        : base(MacText.T("Batería"), MacText.T("100 ritmos · «Guardar» los graba en la pedalera"), 1000, 680)
     {
         this.host = host;
         bank = [.. Factory.Value.Select(Copy)];
+        saved = [.. bank.Select(Copy)];
         lengths = [.. bank.Select(p => p.Duration)];
         MinWidth = 600;
         MinHeight = 480;
@@ -143,7 +151,16 @@ internal sealed class DrumAreaWindow : AreaView
         play.Click += (_, _) => Spawn(() => Run(() => Playback(true)));
         stop = AreaKit.IconButton(AreaKit.StopIcon, MacText.T("Parar"), "DrumStop");
         stop.Click += (_, _) => Spawn(() => Run(() => Playback(false)));
-        save = MakeButton("DrumSave", MacText.T("Guardar banco"), () => Spawn(() => Run(WriteBank)));
+        save = MakeButton("DrumSave", MacText.T("Guardar"), () => Spawn(() => Run(WriteBank)));
+        listen = AreaKit.IconButton(AreaKit.PlayIcon, MacText.T("Escuchar"), "DrumListen");
+        listen.Click += (_, _) => Spawn(() => Run(Audition));
+        ToolTip.SetTip(listen, MacText.T("Envía el patrón editado a la GP-200 y lo reproduce, sin guardarlo"));
+        revert = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Revertir"), "DrumRevert");
+        revert.Click += (_, _) => Spawn(() => Run(Revert));
+        ToolTip.SetTip(revert, MacText.T("Descarta los cambios sin guardar de este patrón"));
+        AddHeaderAction(dirty);
+        AddHeaderAction(revert);
+        AddHeaderAction(listen);
         AddHeaderAction(play);
         AddHeaderAction(stop);
         AddHeaderAction(save);
@@ -188,6 +205,7 @@ internal sealed class DrumAreaWindow : AreaView
         gridBody.Children.Add(names);
         scroll.ScrollChanged += (_, _) => names.Offset = new Vector(0, scroll.Offset.Y);
         scroll.Content = rows;
+        rows.AddHandler(KeyDownEvent, GridKey);
         gridBody.Children.Add(scroll);
         empty.Name = "DrumEmpty";
         var gridLayers = new Panel();
@@ -260,7 +278,7 @@ internal sealed class DrumAreaWindow : AreaView
         if (Refusal(writing: true) is { } why) { Info(why); return false; }
         if (!liveConsent)
         {
-            liveConsent = await host.ConfirmAsync(OwnerWindow, MacText.T("Las ediciones del editor de ritmos se envían al momento a la GP-200 (patrón activo, tempo, reproducción y RAM del patrón). Son temporales: solo «Guardar banco» las graba de forma permanente. ¿Continuar?"));
+            liveConsent = await host.ConfirmAsync(OwnerWindow, MacText.T("Las ediciones del editor de ritmos se envían a la GP-200 al escuchar o cambiar el tempo (patrón activo, reproducción y RAM del patrón). Son temporales: solo «Guardar» las graba de forma permanente. ¿Continuar?"));
             if (!liveConsent) { Info(MacText.T("Cancelado: no se envió nada a la GP-200.")); return false; }
             if (Refusal(writing: true) is { } after) { Info(after); return false; }
         }
@@ -312,7 +330,6 @@ internal sealed class DrumAreaWindow : AreaView
         {
             if (removed > 0 && !await host.ConfirmAsync(OwnerWindow, string.Format(MacText.T("Al acortar el patrón se eliminarán {0} golpes fuera del nuevo final. ¿Continuar?"), removed)))
             { ShowLength(); return; }
-            if (!await MayWrite()) { ShowLength(); return; }
             bank[slot] = next;
             selected = -1;
             scroll.Offset = default;
@@ -332,11 +349,15 @@ internal sealed class DrumAreaWindow : AreaView
     {
         Title = MacText.T("Editor de ritmos") + " · GP-200" + (edited.Count == 0 ? "" : " *");
         save.Classes.Set("primary", edited.Count > 0);
+        dirty.IsVisible = edited.Count > 0;
+        dirty.Text = "● " + (edited.Count == 1 ? MacText.T("Cambios sin guardar") : string.Format(MacText.T("Cambios sin guardar: {0}"), edited.Count));
     }
 
+    /// <summary>Marks the slot as edited when it differs from what the pedal has saved (without the Drum Bank firmware: from what was loaded).</summary>
     void Track(int slot, byte[] bytes)
     {
-        if (host.Differs(slot, bytes)) edited.Add(slot); else edited.Remove(slot);
+        bool differs = host.HasBank ? host.Differs(slot, bytes) : !bytes.AsSpan().SequenceEqual(DrumLive.Encode(saved[slot]));
+        if (differs) edited.Add(slot); else edited.Remove(slot);
         UpdateTitle();
     }
 
@@ -349,13 +370,13 @@ internal sealed class DrumAreaWindow : AreaView
               (active?.Playing == true ? MacText.T(" · Para la batería antes de guardar.") : "")));
     }
 
-    /// <summary>Applies an edit to the active pattern after the write checks, then sends it to the pedal RAM.</summary>
-    void Edit(Action mutate) => Spawn(async () =>
+    /// <summary>Applies a step edit to the local draft only: nothing is sent to the pedal until Escuchar or Guardar.</summary>
+    void Edit(Action mutate)
     {
-        if (active is null || !await MayWrite()) return;
+        if (active is null || busy) return;
         mutate();
         Changed();
-    });
+    }
 
     void Changed()
     {
@@ -363,22 +384,21 @@ internal sealed class DrumAreaWindow : AreaView
         try { Track(active.Slot, DrumLive.Encode(Pattern)); }
         catch (InvalidDataException ex)
         {
-            bank[active.Slot] = Decode(active);
-            Track(active.Slot, active.Bytes);
+            bank[active.Slot] = Copy(saved[active.Slot]);
+            Track(active.Slot, DrumLive.Encode(Pattern));
             selected = -1;
-            pending = false;
             Draw();
+            Refresh();
             Warn(ex.Message);
             return;
         }
         Draw();
-        pending = true;
-        if (!busy) Spawn(() => Run(SendChanges, allowEdits: true));
+        Refresh();
+        ShowState();
     }
 
     void Refresh()
     {
-        SetConnection(host.Connected);
         empty.IsVisible = rows.Children.Count == 0;
         patterns.IsEnabled = host.Connected;
         timing.IsEnabled = scroll.IsEnabled = active is not null;
@@ -387,6 +407,8 @@ internal sealed class DrumAreaWindow : AreaView
         play.IsEnabled = active?.Playing == false;
         stop.IsEnabled = active?.Playing == true;
         save.IsEnabled = host.HasBank && edited.Count > 0 && active?.Playing == false;
+        listen.IsEnabled = active is not null;
+        revert.IsEnabled = active is not null && (edited.Contains(active.Slot) || ramDirty);
     }
 
     /// <summary>The hit strip shows the hit fields only while a hit is selected, else its hint.</summary>
@@ -400,12 +422,12 @@ internal sealed class DrumAreaWindow : AreaView
     {
         if (busy) return;
         busy = true;
-        patterns.IsEnabled = timing.IsEnabled = play.IsEnabled = stop.IsEnabled = save.IsEnabled = false;
+        patterns.IsEnabled = timing.IsEnabled = play.IsEnabled = stop.IsEnabled = save.IsEnabled = listen.IsEnabled = revert.IsEnabled = false;
         if (!allowEdits) scroll.IsEnabled = edit.IsEnabled = false;
         try { await action(); }
         catch (Exception ex)
         {
-            pending = false;
+            ramDirty = false;
             active = null;
             selected = -1;
             patterns.SelectedIndex = -1;
@@ -447,6 +469,7 @@ internal sealed class DrumAreaWindow : AreaView
             if (host.SupportsBank)
             {
                 bank = [.. (await host.ReadBankAsync(lengths, Info)).Select(bytes => DrumBank.DecodePattern(bytes))];
+                saved = [.. bank.Select(Copy)];
                 current = await host.ConnectAsync();
             }
             initialized = true;
@@ -465,20 +488,16 @@ internal sealed class DrumAreaWindow : AreaView
                 return;
             }
         }
+        if (selectedOnPedal) ramDirty = false; // Selecting a pattern reloads its saved contents into RAM.
         if (!selectedOnPedal) currentBpm = await host.ReadTempoAsync();
         tempo.Text = currentBpm.ToString();
         int slot = current.Slot;
         var incoming = Decode(current);
-        if (edited.Contains(slot))
-        {
-            // The pedal only keeps the active pattern in RAM. Reapply this slot's unsaved edits when the user
-            // explicitly returns to it.
-            if (!await MayWrite()) throw new IOException(status.Text);
-            current = await host.WriteAsync(current, DrumLive.Encode(bank[slot]));
-        }
-        else
+        // The pedal only keeps the active pattern in RAM. This slot's unsaved draft stays in the grid; Escuchar sends it.
+        if (!edited.Contains(slot))
         {
             bank[slot] = incoming;
+            saved[slot] = Copy(incoming);
             if (host.HasBank) Track(slot, current.Bytes);
         }
         active = current;
@@ -496,6 +515,8 @@ internal sealed class DrumAreaWindow : AreaView
             MacText.T("¿Guardar el banco de forma permanente en la GP-200? Patrones modificados: {0}. No apagues la GP-200."), changed));
         if (!await host.WriteBankAsync([.. bank.Select(DrumBank.EncodePattern)], lengths, Confirm, Info)) { ShowState(); return; }
         edited.Clear();
+        saved = [.. bank.Select(Copy)];
+        ramDirty = false;
         UpdateTitle();
         active = null; // A bank commit advances the active RAM revision.
         await LoadPattern(null);
@@ -511,12 +532,32 @@ internal sealed class DrumAreaWindow : AreaView
         ShowState();
     }
 
-    async Task SendChanges()
+    /// <summary>Escuchar: sends the edited pattern to the pedal RAM and plays it. Saves nothing.</summary>
+    async Task Audition()
     {
-        while (pending)
+        if (active is null || !await MayWrite()) return;
+        byte[] bytes;
+        try { bytes = DrumLive.Encode(Pattern); }
+        catch (InvalidDataException ex) { Warn(ex.Message); return; }
+        active = await host.WriteAsync(active, bytes);
+        ramDirty = true;
+        if (!active.Playing) active = active with { Playing = await host.PlayAsync(active, true) };
+        ShowState(MacText.T("GP-200 · Escuchando el patrón editado (temporal, sin guardar)"));
+    }
+
+    /// <summary>Revertir: drops this pattern's unsaved edits and, if it was auditioned, puts the saved one back in RAM.</summary>
+    async Task Revert()
+    {
+        if (active is null) return;
+        int slot = active.Slot;
+        bank[slot] = Copy(saved[slot]);
+        selected = -1;
+        Track(slot, DrumLive.Encode(Pattern));
+        Draw();
+        if (ramDirty && await MayWrite())
         {
-            pending = false;
-            active = await host.WriteAsync(active!, DrumLive.Encode(Pattern));
+            active = await host.WriteAsync(active, DrumLive.Encode(Pattern));
+            ramDirty = false;
         }
         ShowState();
     }
@@ -561,6 +602,8 @@ internal sealed class DrumAreaWindow : AreaView
         tick.Text = hit?.Tick.ToString() ?? "";
         value.Text = hit?.Value.ToString() ?? "";
         var groups = p.Hits.Select((h, i) => (h, i)).ToLookup(x => (x.h.Voice, x.h.Tick / Step), x => x.i);
+        // The grid is rebuilt on every edit: keep the keyboard focus on the same step.
+        var focusedAt = FocusedCell();
         rows.Children.Clear();
         labels.Children.Clear();
         var header = Row(MacText.T("Compás.Tiempo"));
@@ -579,6 +622,7 @@ internal sealed class DrumAreaWindow : AreaView
                 Foreground = phase == 0 ? UiTheme.Text2 : UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center,
             });
         }
+        cells = new Button?[DrumBank.Voices.Length, columns];
         for (int voiceRow = 0; voiceRow < DrumBank.Voices.Length; voiceRow++)
         {
             int voice = DrumBank.Voices[voiceRow];
@@ -586,9 +630,36 @@ internal sealed class DrumAreaWindow : AreaView
             for (int col = 0; col < columns; col++)
             {
                 if (BarStart(col)) row.Children.Add(BarRule());
-                row.Children.Add(Cell(p, voice, voiceRow, col, groups[(voice, col)].ToArray()));
+                var cell = Cell(p, voice, voiceRow, col, groups[(voice, col)].ToArray());
+                cells[voiceRow, col] = cell;
+                row.Children.Add(cell);
             }
         }
+        if (focusedAt is var (fr, fc) && fr < cells.GetLength(0) && fc < cells.GetLength(1)) cells[fr, fc]?.Focus();
+    }
+
+    /// <summary>Row and column of the grid cell that has the keyboard focus, or null.</summary>
+    (int Row, int Column)? FocusedCell()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not Button { Name: { } name } || !name.StartsWith("DrumCell_", StringComparison.Ordinal)) return null;
+        var parts = name.Split('_');
+        return parts.Length == 3 && int.TryParse(parts[1], out int r) && int.TryParse(parts[2], out int c) ? (r, c) : null;
+    }
+
+    /// <summary>Arrows move between steps and voices, Home/End jump to the row ends; Space and Enter toggle through the cell's own click.</summary>
+    void GridKey(object? sender, KeyEventArgs args)
+    {
+        if (args.KeyModifiers != KeyModifiers.None || FocusedCell() is not var (row, col)) return;
+        (int dr, int dc) = args.Key switch
+        {
+            Key.Left => (0, -1), Key.Right => (0, 1), Key.Up => (-1, 0), Key.Down => (1, 0),
+            Key.Home => (0, -col), Key.End => (0, cells.GetLength(1)),
+            _ => (0, 0),
+        };
+        if (args.Key is not (Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End)) return;
+        args.Handled = true;
+        int r = Math.Clamp(row + dr, 0, cells.GetLength(0) - 1), c = Math.Clamp(col + dc, 0, cells.GetLength(1) - 1);
+        if (cells[r, c] is { } target) { target.Focus(); target.BringIntoView(); }
     }
 
     Button Cell(DrumPattern p, int voice, int voiceRow, int col, int[] indices)
@@ -600,7 +671,7 @@ internal sealed class DrumAreaWindow : AreaView
             Name = $"DrumCell_{voiceRow}_{col}", Width = CellWidth, Height = CellHeight, MinHeight = 0, MinWidth = 0, Margin = new Thickness(CellGap / 2.0),
             Padding = new Thickness(0), FontSize = 10, CornerRadius = new CornerRadius(4),
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Content = indices.Length switch { 0 => "", 1 => "●", _ => indices.Length.ToString() },
+            Content = indices.Length switch { 0 => "", 1 => p.Hits[indices[0]].Value >= AccentFrom ? "◆" : "●", _ => indices.Length.ToString() },
             // Empty: s1 + line; hit: s3 + tx2 border, tx dot; selected: amber with acc-ink dot (no amber for plain hits).
             Background = indices.Length == 0 ? UiTheme.Surface1 : chosen ? UiTheme.Accent : UiTheme.Surface3,
             Foreground = chosen ? UiTheme.AccentInk : UiTheme.Text,
@@ -629,10 +700,18 @@ internal sealed class DrumAreaWindow : AreaView
         {
             if (indices.Length == 0)
             {
-                Edit(() => { p.Hits.Add(new DrumHit(start, voice, 100)); selected = p.Hits.Count - 1; });
+                Edit(() => { p.Hits.Add(new DrumHit(start, voice, NormalValue)); selected = p.Hits.Count - 1; });
                 return;
             }
             Pick(true);
+        };
+        // "A" toggles the accent (velocity) of the step's only hit.
+        cell.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.A || args.KeyModifiers != KeyModifiers.None || indices.Length != 1) return;
+            args.Handled = true;
+            int index = indices[0];
+            Edit(() => { p.Hits[index] = p.Hits[index] with { Value = p.Hits[index].Value >= AccentFrom ? NormalValue : AccentValue }; selected = index; });
         };
         if (indices.Length > 0)
             cell.ContextRequested += (_, e) => { e.Handled = true; Pick(false); };
