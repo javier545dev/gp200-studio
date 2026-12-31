@@ -92,6 +92,7 @@ internal class AreaView : UserControl
         Background = UiTheme.Bg;
         Foreground = UiTheme.Text;
         FontSize = 13;
+        DropdownStyles.Install();
         Styles.Add(AreaKit.CreateStyles());
 
         heading.Text = title;

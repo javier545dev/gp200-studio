@@ -218,12 +218,13 @@ public sealed class HeaderPolishTests : IDisposable
     static string? AutomationNameOf(Control control) => Avalonia.Automation.AutomationProperties.GetName(control);
 
     [AvaloniaFact]
-    public void The_dropdown_lists_the_five_items_in_order_with_icons_and_a_separator()
+    public void The_dropdown_lists_the_seven_items_in_order_with_icons_and_two_separators()
     {
         var window = Open();
         var menu = window.MoreMenuControl!;
         Click(Named<Button>(window, "MoreMenu"));
-        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer"], menu.Rows.Select(LabelOf).ToList());
+        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer", "Respaldar los 256 presets", "Restaurar un respaldo…"], menu.Rows.Select(LabelOf).ToList());
+        Assert.Equal(7, menu.Items.Count);
         // Every row: a 16 px line icon before its label. No shortcut hint column text: none of these actions has a real shortcut.
         foreach (var row in menu.Rows)
         {
@@ -231,10 +232,11 @@ public sealed class HeaderPolishTests : IDisposable
             Assert.Equal(16, viewbox.Width);
             Assert.Single(row.GetVisualDescendants().OfType<TextBlock>());
         }
-        // The separator sits between Exportar and Deshacer.
+        // A separator sits between Exportar and Deshacer, another one before the backup group.
         var stack = Assert.IsAssignableFrom<Panel>(menu.Rows[0].Parent);
         var kinds = stack.Children.Select(c => c is Button b ? LabelOf(b) : c.Name).ToList();
-        Assert.Equal(["Importar", "Guardar como", "Exportar", "HeaderMenuSeparator", "Deshacer", "Rehacer"], kinds);
+        Assert.Equal(["Importar", "Guardar como", "Exportar", "HeaderMenuSeparator", "Deshacer", "Rehacer", "HeaderMenuSeparator", "Respaldar los 256 presets", "Restaurar un respaldo…"], kinds);
+        Assert.Equal([Icons.Import, Icons.Save, Icons.Export, Icons.Undo, Icons.Redo, Icons.Backup, Icons.Import], menu.Items.Select(i => i.Icon));
         window.Close();
     }
 
@@ -244,7 +246,7 @@ public sealed class HeaderPolishTests : IDisposable
         var window = Open(language: "en");
         var menu = window.MoreMenuControl!;
         Click(Named<Button>(window, "MoreMenu"));
-        Assert.Equal(["Import", "Save as", "Export", "Undo", "Redo"], menu.Rows.Select(LabelOf).ToList());
+        Assert.Equal(["Import", "Save as", "Export", "Undo", "Redo", "Back up all 256 presets", "Restore a backup…"], menu.Rows.Select(LabelOf).ToList());
         window.Close();
     }
 
@@ -322,6 +324,40 @@ public sealed class HeaderPolishTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void The_backup_group_runs_the_panels_backup_and_restore_and_closes_the_dropdown()
+    {
+        var window = Open();
+        var menu = window.MoreMenuControl!;
+        var ran = new List<string>();
+        window.BackupOverrideForTest = () => { ran.Add("backup"); return Task.CompletedTask; };
+        window.RestoreOverrideForTest = () => { ran.Add("restore"); return Task.CompletedTask; };
+
+        Click(Named<Button>(window, "MoreMenu"));
+        Click(menu.Rows.Single(r => LabelOf(r) == "Respaldar los 256 presets"));
+        Assert.False(menu.IsOpen);
+        Click(Named<Button>(window, "MoreMenu"));
+        Click(menu.Rows.Single(r => LabelOf(r) == "Restaurar un respaldo…"));
+        Assert.False(menu.IsOpen);
+        Assert.Equal(["backup", "restore"], ran);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Without_overrides_the_backup_group_reaches_the_library_panel_and_its_connection_guard()
+    {
+        foreach (var label in new[] { "Respaldar los 256 presets", "Restaurar un respaldo…" })
+        {
+            var window = Open(); // one window per row: the status line keeps the last message
+            Assert.False(window.StatusText.StartsWith("Conecta la GP-200", StringComparison.Ordinal));
+            Click(Named<Button>(window, "MoreMenu"));
+            Click(window.MoreMenuControl!.Rows.Single(r => LabelOf(r) == label));
+            // No pedal here: the panel's own guard answers, nothing is read, written or created.
+            Assert.True(await WaitFor(() => window.StatusText.StartsWith("Conecta la GP-200", StringComparison.Ordinal)), label);
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Escape_closes_the_dropdown_and_returns_to_the_button()
     {
         var window = Open();
@@ -379,19 +415,16 @@ public sealed class HeaderPolishTests : IDisposable
 
         Press(menu.Frame, Key.Down);
         Assert.Equal(1, menu.Highlighted);
+        for (int i = 0; i < 8; i++) Press(menu.Frame, Key.Down);
+        Assert.Equal(6, menu.Highlighted); // stops at the last item (Restaurar un respaldo…)
         Press(menu.Frame, Key.Down);
-        Press(menu.Frame, Key.Down);
-        Press(menu.Frame, Key.Down);
-        Press(menu.Frame, Key.Down);
-        Assert.Equal(4, menu.Highlighted); // stops at the last item
-        Press(menu.Frame, Key.Down);
-        Assert.Equal(4, menu.Highlighted);
+        Assert.Equal(6, menu.Highlighted);
         Press(menu.Frame, Key.Up);
-        Assert.Equal(3, menu.Highlighted);
+        Assert.Equal(5, menu.Highlighted);
         Press(menu.Frame, Key.Home);
         Assert.Equal(0, menu.Highlighted);
         Press(menu.Frame, Key.End);
-        Assert.Equal(4, menu.Highlighted);
+        Assert.Equal(6, menu.Highlighted);
         window.Close();
     }
 
@@ -419,7 +452,7 @@ public sealed class HeaderPolishTests : IDisposable
         window.UpdateLayout();
         var menu = Assert.IsType<HeaderMenu>(window.MoreMenuControl);
         Click(Named<Button>(window, "MoreMenu"));
-        Assert.Equal(["Import", "Save as", "Export", "Undo", "Redo"], menu.Rows.Select(LabelOf).ToList());
+        Assert.Equal(["Import", "Save as", "Export", "Undo", "Redo", "Back up all 256 presets", "Restore a backup…"], menu.Rows.Select(LabelOf).ToList());
         Assert.Same(Named<Button>(window, "MoreMenu"), menu.Anchor);
         window.Close();
     }

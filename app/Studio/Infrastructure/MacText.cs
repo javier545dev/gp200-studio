@@ -101,7 +101,7 @@ internal static partial class MacText
         ["Espera a que termine la edición en vivo antes de cambiar presets en el pedal."] = "Wait for the live edit to finish before changing presets on the pedal.",
         ["Mover un banco completo solo está disponible con el firmware Custom (perfil MX42)."] = "Moving a whole bank is only available with the Custom firmware (MX42 profile).",
         ["Antes de escribir se guarda un respaldo automático en"] = "Before writing, an automatic backup is saved in",
-        ["Para poder restaurar todo desde «Respaldo», usa antes «Respaldar los 256 presets»."] = "To be able to restore everything from \"Backup\", first use \"Back up all 256 presets\".",
+        ["Para poder restaurar todo después, usa antes «…» → «Respaldar los 256 presets»."] = "To be able to restore everything later, first use \"…\" → \"Back up all 256 presets\".",
         ["Los presets que trae la app no se pueden mover a la papelera."] = "The presets included with the app cannot be moved to the Trash.",
         ["No se pudo mover a la papelera:"] = "Could not move to the Trash:",
         ["La lista necesita al menos un preset abierto."] = "The list needs at least one open preset.",

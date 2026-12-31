@@ -289,7 +289,9 @@ public sealed class LibraryPanelTests : IDisposable
         await panel.RefreshPedalAsync();
         window.UpdateLayout();
         Assert.Contains("PRESETS", Texts(panel));
-        Assert.Contains("Respaldo", Texts(Named<Button>(window, "LibraryBackup")));
+        // Respaldo is no longer here: its two actions live in the header "…" menu (studio-custom-dropdowns.md S5).
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Control>(), c => c.Name is "LibraryBackup" or "LibraryBackupHost");
+        Assert.DoesNotContain("Respaldo", Texts(panel));
         bool collapsed = false;
         panel.CollapseRequested += () => collapsed = true;
         Named<Button>(window, "LibraryCollapse").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -443,25 +445,18 @@ public sealed class LibraryPanelTests : IDisposable
 
     // User 2026-12-31: "el boton de respaldo ponle un dropdown como el que tiene el menu de 3 puntos".
     [AvaloniaFact]
-    public void The_backup_button_opens_the_custom_dropdown_like_the_more_menu()
+    public void The_presets_header_has_the_title_and_the_collapse_button_only()
     {
+        MacText.SetLanguage("es", persist: false);
         var (panel, window) = Shown(new Host(new FakePedal()));
-        var backup = Named<Button>(window, "LibraryBackup");
-        Assert.Null(backup.Flyout);
-        var menu = Assert.IsType<HeaderMenu>(panel.BackupMenu);
-        Assert.False(menu.IsOpen);
-
-        backup.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-
-        Assert.True(menu.IsOpen);
-        Assert.Same(backup, menu.Anchor);
-        Assert.Equal(Avalonia.Controls.PlacementMode.BottomEdgeAlignedRight, menu.Popup.Placement);
-        Assert.Empty(menu.Frame.GetVisualDescendants().OfType<MenuItem>());
-        var labels = menu.Rows.Select(r => string.Join(" ", r.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text))).ToArray();
-        Assert.Equal(2, labels.Length);
-        Assert.Contains("Respaldar los 256 presets", labels[0]);
-        Assert.Contains("Restaurar un respaldo…", labels[1]);
-        Assert.All(menu.Rows, r => Assert.NotEmpty(r.GetLogicalDescendants().OfType<Viewbox>()));
+        window.UpdateLayout();
+        var collapse = Named<Button>(window, "LibraryCollapse");
+        var header = Assert.IsType<Grid>(collapse.Parent);
+        Assert.Equal(["PRESETS"], Texts(header));
+        Assert.Equal(2, header.ColumnDefinitions.Count);
+        Assert.Equal(2, header.Children.Count);
+        Assert.Equal(1, Grid.GetColumn(collapse));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Respaldo");
         window.Close();
     }
 
@@ -487,14 +482,6 @@ public sealed class LibraryPanelTests : IDisposable
         Assert.Equal(14, hideIcon.Width);
         Assert.Equal(14, hideIcon.Height);
         Assert.Empty(hide.GetLogicalDescendants().OfType<TextBlock>());
-
-        // L2: .btn.sm.ico, 24 high with a 14 px icon and the label centred.
-        var backup = Named<Button>(window, "LibraryBackup");
-        Assert.Contains("ui", backup.Classes);
-        Assert.Equal(24, backup.Bounds.Height);
-        Assert.Equal(24, backup.MinHeight);
-        Assert.Equal(14, backup.GetLogicalDescendants().OfType<Viewbox>().Single().Width);
-        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, backup.HorizontalContentAlignment);
 
         // L10: Seleccionar is .btn.sm at 26 px.
         var select = Named<Avalonia.Controls.Primitives.ToggleButton>(window, "LibrarySelect");
@@ -809,6 +796,217 @@ public sealed class LibraryPanelTests : IDisposable
         Assert.Equal(26, row.Bounds.Height);
         var name = row.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "Preset 2");
         Assert.Equal(Avalonia.Media.FontWeight.Bold, name.FontWeight);
+        window.Close();
+    }
+
+    // ---------- odd/tasks/studio-custom-dropdowns.md S2/S4: every menu of the panel is a HeaderMenu ----------
+
+    static string LabelOf(Button row) => string.Join(" ", row.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+
+    static void ClickButton(Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+    static Button KebabOf(Control scope, string name) =>
+        scope.GetLogicalDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+
+    static async Task Until(Func<bool> condition)
+    {
+        for (int i = 0; i < 200 && !condition(); i++) await Task.Delay(10);
+        Assert.True(condition(), "the action did not run");
+    }
+
+    static readonly string[] SlotMenuLabels =
+        ["Renombrar", "Duplicar en…", "Mover a…", "Intercambiar con…", "Exportar .prst", "Eliminar (vaciar slot)", "Copiar banco a…", "Mover banco a…"];
+
+    static int SeparatorBefore(HeaderMenu menu)
+    {
+        var stack = Assert.IsType<StackPanel>(menu.Frame.Child);
+        return stack.Children.Select((c, i) => (c, i)).Single(x => x.c is Border { Name: "HeaderMenuSeparator" }).i;
+    }
+
+    [AvaloniaFact]
+    public async Task The_slot_kebab_opens_a_HeaderMenu_with_the_slot_actions_in_order_and_an_action_fires()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var (panel, window) = Shown(new Host(pedal));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        var kebab = KebabOf(Named<Border>(window, "Slot2"), "Acciones de 01-C");
+        Assert.Null(kebab.Flyout);
+        Assert.Null(panel.OpenMenu);
+
+        ClickButton(kebab);
+
+        var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        Assert.True(menu.IsOpen);
+        Assert.Same(kebab, menu.Anchor);
+        Assert.Equal(SlotMenuLabels, menu.Rows.Select(LabelOf));
+        Assert.All(menu.Items, i => Assert.True(i.Enabled));
+        Assert.Equal(6, SeparatorBefore(menu)); // one rule between the slot actions and the bank ones
+        // Clicking the kebab again closes it (the toggle of the other custom dropdowns).
+        ClickButton(kebab);
+        Assert.False(menu.IsOpen);
+        Assert.Null(panel.OpenMenu);
+
+        ClickButton(kebab);
+        var again = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        ClickButton(again.Rows[5]); // Eliminar (vaciar slot)
+        Assert.False(again.IsOpen);
+        await Until(() => pedal.Calls.Count > 0);
+        Assert.Equal(["clear 2"], pedal.Calls);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_disabled_item_of_the_slot_menu_stays_disabled_and_does_nothing()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var (panel, window) = Shown(new Host(pedal) { SupportsBankMove = false });
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+
+        ClickButton(KebabOf(Named<Border>(window, "Slot2"), "Acciones de 01-C"));
+        var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        Assert.Equal(SlotMenuLabels, menu.Rows.Select(LabelOf));
+        Assert.False(menu.Rows[7].IsEnabled);
+        Assert.False(menu.Items[7].Enabled);
+        Assert.All(menu.Rows.Take(7), r => Assert.True(r.IsEnabled));
+        ClickButton(menu.Rows[7]);
+        await Task.Delay(50);
+        Assert.True(menu.IsOpen); // a disabled row neither closes the menu nor runs
+        Assert.Empty(pedal.Calls);
+        menu.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_bank_kebab_opens_a_HeaderMenu_with_copy_and_move_and_copy_fires()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var (panel, window) = Shown(new Host(pedal));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+
+        var kebab = KebabOf(Named<Control>(window, "Bank01"), "Acciones del banco 01");
+        ClickButton(kebab);
+        var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        Assert.Same(kebab, menu.Anchor);
+        Assert.Equal(["Copiar banco a…", "Mover banco a…"], menu.Rows.Select(LabelOf));
+        Assert.All(menu.Rows, r => Assert.True(r.IsEnabled));
+        ClickButton(menu.Rows[0]);
+        await Until(() => pedal.Calls.Count > 0);
+        Assert.Equal(["copybank 0->8"], pedal.Calls);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Bank_move_is_disabled_in_the_bank_menu_without_the_custom_profile()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var pedal = new FakePedal();
+        var (panel, window) = Shown(new Host(pedal) { SupportsBankMove = false });
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+
+        ClickButton(KebabOf(Named<Control>(window, "Bank01"), "Acciones del banco 01"));
+        var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        Assert.True(menu.Rows[0].IsEnabled);
+        Assert.False(menu.Rows[1].IsEnabled);
+        ClickButton(menu.Rows[1]);
+        Assert.Empty(pedal.Calls);
+        menu.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Right_clicking_a_pedal_row_opens_the_slot_menu_at_the_pointer_and_a_rebuild_closes_it()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(new FakePedal()));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+
+        Named<Border>(window, "Slot2").RaiseEvent(new ContextRequestedEventArgs());
+        var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        Assert.Equal(Avalonia.Controls.PlacementMode.Pointer, menu.Popup.Placement);
+        Assert.Equal(SlotMenuLabels, menu.Rows.Select(LabelOf));
+
+        // The rows are rebuilt on every refresh: the menu of a row that no longer exists closes with it.
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        Assert.False(menu.IsOpen);
+        Assert.Null(panel.OpenMenu);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Without_the_pedal_the_kebab_is_disabled_and_right_click_opens_nothing()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(null));
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+        var slot = window.GetLogicalDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "Slot2");
+        if (slot is not null)
+        {
+            Assert.False(KebabOf(slot, "Acciones de 01-C").IsEnabled);
+            slot.RaiseEvent(new ContextRequestedEventArgs());
+        }
+        Assert.Null(panel.OpenMenu);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_kebab_of_a_row_on_this_Mac_opens_a_HeaderMenu_with_the_hosts_actions_and_right_click_does_too()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(null));
+        panel.SetLocal(LocalSeed(), current: "f2");
+        var ran = new List<string>();
+        panel.LocalMenu = _ => [("Renombrar", () => ran.Add("rename")), ("Eliminar", () => ran.Add("delete"))];
+        panel.ShowSource(pedal: false);
+        window.UpdateLayout();
+
+        var rows = LocalRows(window);
+        var kebab = KebabOf(rows[0], "Acciones de 75 Chocolate");
+        ClickButton(kebab);
+        var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        Assert.Same(kebab, menu.Anchor);
+        Assert.Equal(["Renombrar", "Eliminar"], menu.Rows.Select(LabelOf));
+        ClickButton(menu.Rows[1]);
+        Assert.Equal(["delete"], ran);
+        Assert.False(menu.IsOpen);
+
+        rows[0].RaiseEvent(new ContextRequestedEventArgs());
+        var byRightClick = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        Assert.Equal(Avalonia.Controls.PlacementMode.Pointer, byRightClick.Popup.Placement);
+        Assert.Equal(["Renombrar", "Eliminar"], byRightClick.Rows.Select(LabelOf));
+        ClickButton(byRightClick.Rows[0]);
+        Assert.Equal(["delete", "rename"], ran);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_row_on_this_Mac_without_host_actions_opens_no_menu()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(null));
+        panel.SetLocal(LocalSeed(), current: "f2");
+        panel.LocalMenu = _ => [];
+        panel.ShowSource(pedal: false);
+        window.UpdateLayout();
+        var rows = LocalRows(window);
+        ClickButton(KebabOf(rows[0], "Acciones de 75 Chocolate"));
+        rows[0].RaiseEvent(new ContextRequestedEventArgs());
+        Assert.Null(panel.OpenMenu);
         window.Close();
     }
 }

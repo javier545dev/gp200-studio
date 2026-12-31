@@ -27,6 +27,9 @@ internal sealed class HeaderMenu
 {
     internal const double RowHeight = 30, MinWidth = 200;
 
+    /// <summary>The popup's drop shadow; the ComboBox dropdown style (<see cref="DropdownStyles"/>) uses the same one.</summary>
+    internal static BoxShadows Shadow => new(new BoxShadow { OffsetY = 12, Blur = 32, Color = Color.FromArgb(0x8C, 0, 0, 0) });
+
     readonly List<Button> rows = [];
     readonly List<HeaderMenuItem> actions = [];
     int highlight = -1;
@@ -57,7 +60,7 @@ internal sealed class HeaderMenu
             Name = "HeaderMenuFrame", MinWidth = MinWidth, Padding = new Thickness(4), Focusable = true,
             Background = UiTheme.Surface1, BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10), ClipToBounds = true,
-            BoxShadow = new BoxShadows(new BoxShadow { OffsetY = 12, Blur = 32, Color = Color.FromArgb(0x8C, 0, 0, 0) }),
+            BoxShadow = Shadow,
         };
         // A long list (the 32 Scene names) scrolls inside the frame instead of running off the window.
         Frame.Child = maxHeight is { } limit ? new ScrollViewer { Content = stack, MaxHeight = limit, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } : stack;
@@ -108,8 +111,19 @@ internal sealed class HeaderMenu
     internal void Toggle()
     {
         if (Popup.IsOpen) { Close(); return; }
-        if (dismissedAt is { } at && Environment.TickCount64 - at < 250) { dismissedAt = null; return; }
+        if (ConsumeRecentDismissal()) return;
         Open();
+    }
+
+    /// <summary>
+    /// True once when the popup was light-dismissed a moment ago: the press that closed it was on the anchor, and its click must
+    /// not open it again. Callers that make a menu per click (list kebabs) use this instead of <see cref="Toggle"/>.
+    /// </summary>
+    internal bool ConsumeRecentDismissal()
+    {
+        if (dismissedAt is not { } at || Environment.TickCount64 - at >= 250) return false;
+        dismissedAt = null;
+        return true;
     }
 
     Button Row(HeaderMenuItem item)

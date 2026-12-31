@@ -51,12 +51,15 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     internal string? SavePathForTest { get; set; }
     /// <summary>Replaces the Import file picker in tests (the picker is a native dialog).</summary>
     internal Func<Task>? ImportOverrideForTest { get; set; }
+    internal Func<Task>? BackupOverrideForTest { get; set; }
+    internal Func<Task>? RestoreOverrideForTest { get; set; }
     /// <summary>The custom dropdown behind the header's "…" button (odd/tasks/studio-header-polish.md S4).</summary>
     internal HeaderMenu? MoreMenuControl { get; private set; }
 
     public EditorWindow(string[] paths, bool autoConnect = true)
     {
         Title = MacText.T("GP200 Studio");
+        DropdownStyles.Install(); // every ComboBox dropdown in the look of HeaderMenu (studio-custom-dropdowns.md S3)
         // No grey macOS title bar: the dark header extends under it and keeps the traffic lights (user request).
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
@@ -484,6 +487,11 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             HeaderMenuItem.Separator,
             new(UiText.T("Deshacer"), Icons.Undo, () => Guard(() => UndoLastChange())),
             new(UiText.T("Rehacer"), Icons.Redo, () => Guard(() => RedoLastChange())),
+            HeaderMenuItem.Separator,
+            // The library's full backup and restore (moved here from the PRESETS header, studio-custom-dropdowns.md S5): same
+            // panel methods, so the connection/busy checks, confirmations and backup folder rules are the panel's own.
+            new(MacText.T("Respaldar los 256 presets"), Icons.Backup, () => { if (BackupOverrideForTest is { } run) _ = run(); else libraryPanel?.StartBackup(); }),
+            new(MacText.T("Restaurar un respaldo…"), Icons.Import, () => { if (RestoreOverrideForTest is { } run) _ = run(); else libraryPanel?.StartRestore(); }),
         ], MacText.T("Más acciones"));
         var menu = MoreMenuControl;
         more.Click += (_, _) => menu.Toggle();

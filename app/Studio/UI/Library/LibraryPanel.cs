@@ -182,34 +182,20 @@ internal sealed class LibraryPanel : DockPanel
         this.host = host;
         memory = Memories.GetValue(host, _ => new Memory());
         PedalSlots.AddRange(memory.Slots);
+        DropdownStyles.Install();
         Styles.Add(LibraryLook.CreateStyles());
         var top = new StackPanel { Margin = new Thickness(0, 10, 0, 6), Spacing = 6 };
 
-        // .lib-h: "PRESETS" · Respaldo · collapse.
-        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(12, 0) };
+        // .lib-h: "PRESETS" · collapse. Respaldo lives in the header "…" menu (studio-custom-dropdowns.md S5).
+        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(12, 0) };
         title.Children.Add(LibraryLook.Cap(MacText.T("PRESETS")));
-        // L2 .btn.sm.ico: 24 high, 0 9, 14 px icon + gap 5.
-        var backup = UiButtons.IconText(ButtonKind.Small, Icons.Backup, MacText.T("Respaldo"), 14, 5);
-        backup.Name = "LibraryBackup";
-        // The app's themed dropdown (the header "…" menu's HeaderMenu), not a native MenuFlyout (user 2026-12-31).
-        BackupMenu = new HeaderMenu(backup,
-        [
-            new(MacText.T("Respaldar los 256 presets"), Icons.Backup, () => Fire(() => BackupAsync())),
-            new(MacText.T("Restaurar un respaldo…"), Icons.Import, () => Fire(() => RestoreAsync())),
-        ], MacText.T("Respaldo"));
-        var backupMenu = BackupMenu;
-        backup.Click += (_, _) => backupMenu.Toggle();
-        var backupHost = new Grid { Name = "LibraryBackupHost", Children = { backup, backupMenu.Popup } };
-        Grid.SetColumn(backupHost, 1);
-        title.Children.Add(backupHost);
         // L1 .ib.libhide: 24x24, 1 px --line2 border on --s2, radius 6, icon 14x14.
         var collapse = UiButtons.IconOnly(ButtonKind.Icon, Icons.HideLibrary, 14);
         collapse.Name = "LibraryCollapse";
-        collapse.Margin = new Thickness(6, 0, 0, 0);
         ToolTip.SetTip(collapse, MacText.T("Ocultar la biblioteca"));
         Avalonia.Automation.AutomationProperties.SetName(collapse, MacText.T("Ocultar la biblioteca"));
         collapse.Click += (_, _) => RequestCollapse();
-        Grid.SetColumn(collapse, 2);
+        Grid.SetColumn(collapse, 1);
         title.Children.Add(collapse);
         top.Children.Add(title);
 
@@ -517,13 +503,6 @@ internal sealed class LibraryPanel : DockPanel
         return tab;
     }
 
-    sealed class Relay(Action action) : System.Windows.Input.ICommand
-    {
-        public event EventHandler? CanExecuteChanged { add { } remove { } }
-        public bool CanExecute(object? parameter) => true;
-        public void Execute(object? parameter) => action();
-    }
-
     /// <summary>Menu actions run in the background; any error is shown instead of being lost.</summary>
     void Fire(Func<Task> operation) => _ = Guarded(operation);
 
@@ -533,14 +512,45 @@ internal sealed class LibraryPanel : DockPanel
         catch (Exception error) when (error is not OutOfMemoryException) { host.Announce(MacText.T("No se pudo completar:") + $" {error.Message}"); }
     }
 
-    /// <summary>The "Respaldo" button's dropdown (back up / restore).</summary>
-    internal HeaderMenu BackupMenu { get; private set; } = null!;
+    /// <summary>The header "…" menu's "Respaldar los 256 presets": <see cref="BackupAsync"/> in the background, errors announced.</summary>
+    internal void StartBackup() => Fire(() => BackupAsync());
 
-    static MenuItem Item(string header, Action action)
+    /// <summary>The header "…" menu's "Restaurar un respaldo…": <see cref="RestoreAsync"/> in the background, errors announced.</summary>
+    internal void StartRestore() => Fire(() => RestoreAsync());
+
+    // ---------- kebab and context menus: the app's HeaderMenu (odd/tasks/studio-custom-dropdowns.md S2) ----------
+
+    HeaderMenu? lastMenu;
+
+    /// <summary>The kebab or right-click menu on screen, or null. Only one is open at a time.</summary>
+    internal HeaderMenu? OpenMenu => lastMenu is { IsOpen: true } ? lastMenu : null;
+
+    void CloseMenu() => lastMenu?.Close();
+
+    /// <summary>
+    /// Opens a <see cref="HeaderMenu"/> over <paramref name="anchor"/>. The popup lives in <paramref name="host"/> (a panel of the row)
+    /// only while it is open: the rows are rebuilt on every refresh, so nothing is built or kept per row up front.
+    /// </summary>
+    void ShowMenu(Control anchor, Panel? host, IReadOnlyList<HeaderMenuItem> items, string name, PlacementMode placement, double verticalOffset)
     {
-        var item = new MenuItem { Header = header };
-        item.Click += (_, _) => action();
-        return item;
+        CloseMenu();
+        if (host is null || items.Count == 0) return;
+        var menu = new HeaderMenu(anchor, items, name, placement, verticalOffset);
+        host.Children.Add(menu.Popup);
+        menu.Popup.Closed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => host.Children.Remove(menu.Popup));
+        lastMenu = menu;
+        menu.Open();
+    }
+
+    /// <summary>The kebab's own click: closes its open menu, ignores the press that just light-dismissed it, otherwise opens it.</summary>
+    void ToggleKebabMenu(Button kebab, Func<IReadOnlyList<HeaderMenuItem>?> items, string name)
+    {
+        if (lastMenu is { } last && ReferenceEquals(last.Anchor, kebab))
+        {
+            if (last.IsOpen) { last.Close(); return; }
+            if (last.ConsumeRecentDismissal()) return;
+        }
+        if (items() is { } list) ShowMenu(kebab, kebab.Parent as Panel, list, name, PlacementMode.BottomEdgeAlignedRight, 4);
     }
 
     // ---------- notice, search and selection ----------
@@ -624,6 +634,7 @@ internal sealed class LibraryPanel : DockPanel
 
     void RebuildLocal()
     {
+        CloseMenu();
         UpdatePickBar();
         syncingLocal = true;
         try
@@ -671,20 +682,15 @@ internal sealed class LibraryPanel : DockPanel
         };
         list.ContextRequested += (_, e) =>
         {
-            if ((e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { } row || list.ItemFromContainer(row) is not LocalPreset preset || LocalMenuFor(preset) is not { } menu) return;
+            if ((e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { } row || list.ItemFromContainer(row) is not LocalPreset preset || LocalMenuFor(preset) is not { } items) return;
             e.Handled = true;
-            menu.ShowAt(row, showAtPointer: true);
+            ShowMenu(row, row.GetVisualDescendants().OfType<Grid>().FirstOrDefault(), items, $"{MacText.T("Acciones de")} {preset.Name}", PlacementMode.Pointer, 0);
         };
         return list;
     }
 
-    MenuFlyout? LocalMenuFor(LocalPreset preset)
-    {
-        if (LocalMenu?.Invoke(preset.Id) is not { Count: > 0 } actions) return null;
-        var menu = new MenuFlyout();
-        foreach (var (header, run) in actions) menu.Items.Add(Item(header, run));
-        return menu;
-    }
+    IReadOnlyList<HeaderMenuItem>? LocalMenuFor(LocalPreset preset) =>
+        LocalMenu?.Invoke(preset.Id) is not { Count: > 0 } actions ? null : [.. actions.Select(a => new HeaderMenuItem(a.Header, null, a.Run))];
 
     /// <summary>
     /// .row for this Mac: [check 14 after 9] kind 11 px --tx3 in 30 px (after 9), gap 8, name 12.5 with ellipsis, date 10.5
@@ -711,7 +717,7 @@ internal sealed class LibraryPanel : DockPanel
         var date = new TextBlock { Text = DateLabel(preset.Modified, DateTime.Now), FontSize = 10.5, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), Classes = { "dt" } };
         var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = preset.Unsaved };
         ToolTip.SetTip(dot, MacText.T("Sin guardar"));
-        var more = Kebab($"{MacText.T("Acciones de")} {preset.Name}", () => LocalMenuFor(preset) ?? new MenuFlyout(), enabled: LocalMenu is not null);
+        var more = Kebab($"{MacText.T("Acciones de")} {preset.Name}", () => LocalMenuFor(preset), enabled: LocalMenu is not null);
         Grid.SetColumn(kind, 1);
         Grid.SetColumn(name, 2);
         Grid.SetColumn(date, 4);
@@ -790,6 +796,7 @@ internal sealed class LibraryPanel : DockPanel
 
     void RebuildPedalRows()
     {
+        CloseMenu();
         UpdatePickBar();
         rebuilding = true;
         try { BuildRows(); }
@@ -846,7 +853,7 @@ internal sealed class LibraryPanel : DockPanel
     /// <summary>L9: three 3 px dots, 3 px apart, drawn (a text glyph sits high or low depending on the font).</summary>
     const string KebabDots = "M0 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M6 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0";
 
-    Button Kebab(string name, Func<MenuFlyout> menu, bool? enabled = null)
+    Button Kebab(string name, Func<IReadOnlyList<HeaderMenuItem>?> items, bool? enabled = null)
     {
         var more = new Button
         {
@@ -855,7 +862,7 @@ internal sealed class LibraryPanel : DockPanel
         };
         Avalonia.Automation.AutomationProperties.SetName(more, name);
         // Built on demand: 256 rows with their menus built up front would slow every refresh.
-        more.Click += (_, _) => menu().ShowAt(more);
+        more.Click += (_, _) => ToggleKebabMenu(more, items, name);
         return more;
     }
 
@@ -913,7 +920,11 @@ internal sealed class LibraryPanel : DockPanel
         if (current) row.Classes.Add("cur");
         if (slot.Empty) row.Classes.Add("empty");
         if (Selecting && selected.Contains(slot.Slot)) row.Classes.Add("sel");
-        row.ContextRequested += (_, e) => { e.Handled = true; if (Online) SlotMenu(slot).ShowAt(row, showAtPointer: true); };
+        row.ContextRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (Online) ShowMenu(row, grid, SlotMenu(slot), $"{MacText.T("Acciones de")} {slot.Position}", PlacementMode.Pointer, 0);
+        };
         // Drag a slot onto another to swap them (that is how presets are reordered on the pedal).
         DragDrop.SetAllowDrop(row, true);
         if (Online) DragCursor.Apply(row);
@@ -1041,34 +1052,24 @@ internal sealed class LibraryPanel : DockPanel
         if (target is not null) Pick(target.Slot, load: !Selecting);
     }
 
-    MenuFlyout BankMenu(int bank) => new()
-    {
-        Items =
-        {
-            Item(MacText.T("Copiar banco a…"), () => Fire(() => CopyBankAsync(bank / 4))),
-            new MenuItem { Header = MacText.T("Mover banco a…"), IsEnabled = host.SupportsBankMove, Command = new Relay(() => Fire(() => MoveBankAsync(bank / 4))) },
-        },
-    };
+    /// <summary>The items of a bank's menu; <paramref name="bank"/> is the bank's first slot.</summary>
+    IReadOnlyList<HeaderMenuItem> BankMenu(int bank) =>
+    [
+        new(MacText.T("Copiar banco a…"), null, () => Fire(() => CopyBankAsync(bank / 4))),
+        new(MacText.T("Mover banco a…"), null, () => Fire(() => MoveBankAsync(bank / 4)), Enabled: host.SupportsBankMove),
+    ];
 
-    MenuFlyout SlotMenu(PedalSlot slot)
-    {
-        int bank = slot.Slot / 4 * 4;
-        return new MenuFlyout
-        {
-            Items =
-            {
-                Item(MacText.T("Renombrar"), () => BeginRename(slot.Slot)),
-                Item(MacText.T("Duplicar en…"), () => Fire(() => DuplicatePedalAsync(slot.Slot))),
-                Item(MacText.T("Mover a…"), () => Fire(() => MovePedalAsync(slot.Slot))),
-                Item(MacText.T("Intercambiar con…"), () => Fire(() => SwapWithAsync(slot.Slot))),
-                Item(MacText.T("Exportar .prst"), () => Fire(() => ExportAsync(slot.Slot))),
-                Item(MacText.T("Eliminar (vaciar slot)"), () => Fire(() => ClearPedalAsync(slot.Slot))),
-                new Separator(),
-                Item(MacText.T("Copiar banco a…"), () => Fire(() => CopyBankAsync(bank / 4))),
-                new MenuItem { Header = MacText.T("Mover banco a…"), IsEnabled = host.SupportsBankMove, Command = new Relay(() => Fire(() => MoveBankAsync(bank / 4))) },
-            },
-        };
-    }
+    IReadOnlyList<HeaderMenuItem> SlotMenu(PedalSlot slot) =>
+    [
+        new(MacText.T("Renombrar"), null, () => BeginRename(slot.Slot)),
+        new(MacText.T("Duplicar en…"), null, () => Fire(() => DuplicatePedalAsync(slot.Slot))),
+        new(MacText.T("Mover a…"), null, () => Fire(() => MovePedalAsync(slot.Slot))),
+        new(MacText.T("Intercambiar con…"), null, () => Fire(() => SwapWithAsync(slot.Slot))),
+        new(MacText.T("Exportar .prst"), Icons.Export, () => Fire(() => ExportAsync(slot.Slot))),
+        new(MacText.T("Eliminar (vaciar slot)"), null, () => Fire(() => ClearPedalAsync(slot.Slot))),
+        HeaderMenuItem.Separator,
+        .. BankMenu(slot.Slot / 4 * 4),
+    ];
 
     // ---------- Custom not detected on the Custom catalog (usb-fixes S1) ----------
 
@@ -1155,7 +1156,7 @@ internal sealed class LibraryPanel : DockPanel
         return true;
     }
 
-    string Backup(string what) => $"{what}\n\n" + MacText.T("Antes de escribir se guarda un respaldo automático en") + $" {host.AutomaticBackupFolder}. " + MacText.T("Para poder restaurar todo desde «Respaldo», usa antes «Respaldar los 256 presets».");
+    string Backup(string what) => $"{what}\n\n" + MacText.T("Antes de escribir se guarda un respaldo automático en") + $" {host.AutomaticBackupFolder}. " + MacText.T("Para poder restaurar todo después, usa antes «…» → «Respaldar los 256 presets».");
     string SlotName(int slot) => PedalSlots.FirstOrDefault(s => s.Slot == slot) is { Empty: false } s ? $"{s.Position} «{s.Name}»" : BankService.Position(slot);
 
     internal Task RefreshPedalSafeAsync() => Guarded(RefreshPedalAsync);
