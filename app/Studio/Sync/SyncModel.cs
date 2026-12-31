@@ -35,11 +35,13 @@ internal sealed record SyncResourceSlot(bool Occupied, string Name, uint? Sum = 
 /// <summary>
 /// What the pedal holds now, for the kinds that were asked for; a group that is null could not be read. <see cref="Unsupported"/>
 /// maps a kind this build or firmware cannot send to the reason; <see cref="ScenesUnsupported"/> is why a preset's scenes cannot be written.
+/// <see cref="Unreadable"/> maps a kind whose read failed to that failure: only the items of that kind are held back, the other kinds still plan.
 /// </summary>
 internal sealed record PedalSnapshot(
     IReadOnlyList<PedalSlot>? Presets = null, IReadOnlyList<SyncResourceSlot>? Ir = null, IReadOnlyList<SyncResourceSlot>? SnapTone = null,
     IReadOnlyList<SyncResourceSlot>? Nam = null, IReadOnlyDictionary<int, int>? Globals = null,
-    IReadOnlyDictionary<SyncKind, string>? Unsupported = null, string? ScenesUnsupported = null);
+    IReadOnlyDictionary<SyncKind, string>? Unsupported = null, string? ScenesUnsupported = null,
+    IReadOnlyDictionary<SyncKind, string>? Unreadable = null);
 
 /// <summary>The fingerprints the queue stores for what a target held on the pedal, and how they are compared.</summary>
 internal static class SyncFingerprint

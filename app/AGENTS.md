@@ -230,9 +230,9 @@ dotnet test Gateway.Tests
 - "Sincronizar" rail area (roadmap T12, key `SyncWindow`, after Historial, no Cmd+number): local queue in
   `AppPaths.Root/sync-queue/` (one `<id>.json` + `.payload`/`.scenes` per item; format documented at the top of
   `Studio/Sync/SyncQueue.cs`, so the gateway can append items later), `SyncPlanner` (ready / conflict / invalid /
-  unchecked), `SyncRunner` (rereads, one confirmation, full backup via `LibraryPanel.BackupAsync`, sends in queue order;
+  unchecked), `SyncRunner` (rereads, one confirmation, full backup via `SyncBackup` (FullBackup over ILibraryHost, independent of the library panel), sends in queue order;
   conflicts need "Sobrescribir igual"), `PedalSyncHost` (preset via BankService, NAM via NamLoader, IR via IrService,
-  settings via DeviceSettings). `SyncBadge` ("N cambios pendientes") sits in the header's left panel. Queue from "En
+  settings via DeviceSettings; MIDI calls behind `PedalSyncDevice`; IR import must confirm or the item stays queued; a failed IR/NAM/settings/preset-list read only marks that kind via `PedalSnapshot.Unreadable`). `SyncBadge` ("N cambios pendientes") sits in the header's left panel. Queue from "En
   este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
   invalid (no send path yet); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
   `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.

@@ -22,7 +22,7 @@ public sealed partial class EditorWindow
         Busy: () => ((ILibraryHost)this).Busy,
         Bank: () => ((ILibraryHost)this).Pedal,
         Confirm: message => LibraryDialogs.ConfirmAsync(this, message),
-        Backup: async () => libraryPanel is { } panel ? await panel.BackupAsync() : null,
+        Backup: () => SyncBackup.RunAsync(this),   // the window itself is the ILibraryHost: no dependence on the library panel
         SlotsWritten: slots => ((ILibraryHost)this).PedalSlotsWritten(slots),
         AfterWrites: () => ((ILibraryHost)this).AfterPedalWriteAsync()));
 

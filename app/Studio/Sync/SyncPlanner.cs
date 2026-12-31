@@ -35,6 +35,7 @@ internal static class SyncPlanner
         if (pedal?.Unsupported is { } unsupported && unsupported.TryGetValue(item.Kind, out var reason)) return Make(SyncStatus.Invalid, plain, reason);
         if (StaticProblem(item) is { } bad) return Make(SyncStatus.Invalid, plain, bad);
         if (item.Scenes is not null && pedal?.ScenesUnsupported is { } noScenes) return Make(SyncStatus.Invalid, plain, noScenes);
+        if (pedal?.Unreadable is { } unreadable && unreadable.TryGetValue(item.Kind, out var readFailure)) return Make(SyncStatus.Invalid, plain, readFailure);
         if (pedal is null) return Make(SyncStatus.Unchecked, plain, MacText.T("Conecta la GP-200 para revisar este cambio."));
 
         return item.Kind switch
