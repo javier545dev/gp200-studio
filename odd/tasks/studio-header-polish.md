@@ -30,13 +30,18 @@ Branch `feat/studio-ai-area` (UI polish continues there).
   strip with an expand button (same icon, tooltip "Mostrar la lista de presets") so it can always be reopened; the
   existing keyboard shortcut/auto-hide behaviour (narrow windows) keeps working through the same visibility logic.
 
+- **S8** (L6) "el logo lo vamos a poner en la barra vertical del aside de primero asi ocupamos tambien ese espacio que
+  esta alli": the app logo (cable mark, `appLogo`, design/app-logo/01-cable-onda.html) leaves the header and becomes
+  the first element at the top of the vertical area rail, filling the empty corner above "Editor"; the header then
+  starts with the preset code/name.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S5 | gentle-ai-worker | done | feat(studio) header polish |
 | T2 | S6 | gentle-ai-worker | done | |
-| T3 | S7 | gentle-ai-worker | in progress | |
+| T3 | S7 S8 | gentle-ai-worker | in progress | |
 
 ## Log
 
@@ -79,3 +84,4 @@ Branch `feat/studio-ai-area` (UI polish continues there).
   - Screenshots regenerated (`dotnet run --project tools/Screenshots -- ../docs/screenshots`, exit 0). The untracked
     `docs/screenshots/area-ajustes.png` reappeared (byte-identical to `settings-general.png`, `cmp`): left for the parent to delete.
 - **L5** (user, 2026-12-31): "el boton de preset con su icono en el header quitalo, ya tenemos uno en la misma barra aside"
+- **L6** (user, 2026-12-31): "el logo lo vamos a poner en la barra vertical del aside de primero asi ocupamos tambien ese espacio que esta alli"
