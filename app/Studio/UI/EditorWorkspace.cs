@@ -258,7 +258,7 @@ internal sealed class EditorWorkspace : Grid
         {
             var effect = document.GetEffect(module);
             var algorithm = catalog.Find(module, effect.Code);
-            var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule, effect.Enabled);
+            var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule, effect.Enabled, algorithm);
             block.Click += (_, _) =>
             {
                 bool pick = block.TakePointerClick();
@@ -282,6 +282,9 @@ internal sealed class EditorWorkspace : Grid
         BuildInspector(selectedModule);
         BuildSidePanel();
     }
+
+    /// <summary>The picture layer behind the inspector header of the selected block, or null when its model has none.</summary>
+    internal Border? InspectorArtwork { get; private set; }
 
     // Artboard .insp: header on top, the parameter cards in the middle, the scene strip at the bottom.
     void BuildInspector(byte module)
@@ -380,7 +383,15 @@ internal sealed class EditorWorkspace : Grid
         if (previewScene is not null)
             left.Children.Add(InspectorKit.Tag(string.Format(MacText.T("viendo escena {0}"), previewScene)));
         header.Children.Add(left);
-        content.Children.Add(header);
+        // studio-effect-artwork S1: the selected model's picture behind the header, under a dark gradient. The banner reaches 8 px past the
+        // text on each side (negative margin, same padding) so nothing moves; a model without a picture keeps the plain header.
+        InspectorArtwork = ArtworkBackdrop.Create(EffectArtwork.Shared, algorithm, ArtworkStyle.Header, "InspectorArt", new CornerRadius(8));
+        if (InspectorArtwork is not null)
+        {
+            header.Margin = new Thickness(8, 0);
+            content.Children.Add(new Grid { Name = "InspectorHeader", Margin = new Thickness(-8, 0), Children = { InspectorArtwork, header } });
+        }
+        else content.Children.Add(header);
 
         // Parameters (.pwrap / .params): one row, one card per knob, switch or menu (name, big value, range), then the hint.
         // LayoutInspector sizes the cards and the knobs from the inspector's height and width.

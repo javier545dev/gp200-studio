@@ -7,6 +7,19 @@ internal static partial class MacText
     {
         ["GP-200 · Ajustes"] = "GP-200 · Settings",
         ["Ajustes"] = "Settings",
+        // Ajustes -> App -> Imágenes (odd/tasks/studio-effect-artwork.md S2)
+        ["Imágenes"] = "Images",
+        ["Carpeta de imágenes propia"] = "Own images folder",
+        ["Sin carpeta propia: se usan las imágenes de la app."] = "No own folder: the app's images are used.",
+        ["La carpeta no se encuentra: se usan las imágenes de la app."] = "The folder cannot be found: the app's images are used.",
+        ["Carpeta elegida: sus imágenes se usan antes que las de la app."] = "Folder chosen: its images are used before the app's.",
+        ["Carpeta elegida, pero no se pudo guardar en las preferencias: vale hasta cerrar la app."] = "Folder chosen, but it could not be saved in the preferences: it applies until the app closes.",
+        ["Carpeta quitada: se usan las imágenes de la app."] = "Folder removed: the app's images are used.",
+        ["Carpeta quitada, pero no se pudo guardar en las preferencias."] = "Folder removed, but it could not be saved in the preferences.",
+        ["Las imágenes de esa carpeta se usan antes que las de la app, como fondo de cada bloque, del inspector y del selector de efectos. Usa los mismos nombres: effects_bg/<TIPO>/<Modelo>.png, y effects_bg/NAM/NAM_<Modelo>.png para NAM."] =
+            "Images in that folder are used before the app's, as the background of each block, the inspector and the effect picker. Use the same names: effects_bg/<TYPE>/<Model>.png, and effects_bg/NAM/NAM_<Model>.png for NAM.",
+        ["La carpeta solo se guarda como ruta en las preferencias: no se copia nada. Si no existe o una imagen no se puede leer, se usa la imagen de la app o el color del bloque."] =
+            "The folder is only saved as a path in the preferences: nothing is copied. If it does not exist or an image cannot be read, the app's image or the block colour is used.",
         ["Leer GP-200"] = "Read GP-200",
         ["Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."] = "Global settings of the GP-200. Every change is confirmed and verified.",
         ["Ajustes no leídos"] = "Settings not read",

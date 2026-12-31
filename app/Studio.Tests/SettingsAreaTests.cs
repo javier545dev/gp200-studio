@@ -339,7 +339,7 @@ public sealed class SettingsAreaTests : IDisposable
 
     // studio-settings-firmware.md S1: Firmware closes «Pedalera» (row 7), so «App» starts at row 8 and Language is row 9.
     static readonly string[] SpanishNav =
-        ["PEDALERA", "General", "EXP / Footswitch externo", "EQ global", "MIDI", "Lista MIDI", "Ritmos", "Firmware", "APP", "Idioma"];
+        ["PEDALERA", "General", "EXP / Footswitch externo", "EQ global", "MIDI", "Lista MIDI", "Ritmos", "Firmware", "APP", "Idioma", "Imágenes"];
     static readonly int[] TitleRows = [0, 8];
     const int FirmwareRow = 7, LanguageRow = 9;
 
@@ -443,7 +443,7 @@ public sealed class SettingsAreaTests : IDisposable
         window.Close();
 
         (window, _) = await Open(language: "en");
-        Assert.Equal(["PEDAL", "General", "EXP / external footswitch", "Global EQ", "MIDI", "MIDI list", "Rhythms", "Firmware", "APP", "Language"], NavLabels(window));
+        Assert.Equal(["PEDAL", "General", "EXP / external footswitch", "Global EQ", "MIDI", "MIDI list", "Rhythms", "Firmware", "APP", "Language", "Images"], NavLabels(window));
         window.Close();
     }
 
@@ -581,10 +581,10 @@ public sealed class SettingsAreaTests : IDisposable
             double itemTop = item.TranslatePoint(new Avalonia.Point(0, 0), nav)!.Value.Y, iconTop = icon.TranslatePoint(new Avalonia.Point(0, 0), nav)!.Value.Y;
             Assert.Equal(itemTop + (item.Bounds.Height - 16) / 2, iconTop, 1.5);
         }
-        // Nine different drawings (the Agentes item only exists with agent mode, see AgentModeTests); eight items here.
-        string[] used = [Icons.Settings, Icons.Footswitch, Icons.Eq, Icons.Midi, Icons.MidiList, Icons.Drums, Icons.Firmware, Icons.Language, Icons.Agent];
+        // Ten different drawings (the Agentes item only exists with agent mode, see AgentModeTests); nine items here (Imágenes closes «App»).
+        string[] used = [Icons.Settings, Icons.Footswitch, Icons.Eq, Icons.Midi, Icons.MidiList, Icons.Drums, Icons.Firmware, Icons.Language, Icons.Effects, Icons.Agent];
         Assert.Equal(used.Length, used.Distinct().Count());
-        Assert.Equal(8, items.Count(i => i.GetVisualDescendants().OfType<Viewbox>().Any()));
+        Assert.Equal(9, items.Count(i => i.GetVisualDescendants().OfType<Viewbox>().Any()));
         window.Close();
     }
 
@@ -599,7 +599,7 @@ public sealed class SettingsAreaTests : IDisposable
         Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 0;
         await window.Idle();
         window.UpdateLayout();
-        Assert.Equal(["PEDAL", "General", "EXP / external footswitch", "Global EQ", "MIDI", "MIDI list", "Rhythms", "Firmware", "APP", "Language"], NavLabels(window));
+        Assert.Equal(["PEDAL", "General", "EXP / external footswitch", "Global EQ", "MIDI", "MIDI list", "Rhythms", "Firmware", "APP", "Language", "Images"], NavLabels(window));
         Assert.All(nav.Items.OfType<ListBoxItem>().Where((_, i) => !TitleRows.Contains(i)), item => Assert.Single(item.GetVisualDescendants().OfType<Viewbox>()));
         // Opening Firmware again after the rebuild still shows one assistant, now in English.
         nav.SelectedIndex = FirmwareRow;

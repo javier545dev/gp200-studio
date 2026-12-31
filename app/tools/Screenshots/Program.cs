@@ -66,7 +66,16 @@ public static class Program
         SceneBadgeFile.DefaultPath = Path.Combine(sandbox, "scene-counts.json");
         SyncQueue.DefaultRoot = Path.Combine(sandbox, "sync-queue");
         HistoryStore.DefaultRoot = Path.Combine(sandbox, "Documents", "GP200 Respaldos");
+        EffectArtworkPreferences.DefaultPath = Path.Combine(sandbox, EffectArtworkPreferences.FileName);
         Directory.CreateDirectory(output);
+        // studio-effect-artwork S4: the block pictures come from this tool's own build output (Data/OfficialImages, copied from Editor/Data
+        // by the Core project, next to the executable), never from the user's folder. No pictures = the captures would silently lack them.
+        if (!Directory.Exists(Path.Combine(EffectArtwork.DefaultRoot, "effects_bg")))
+        {
+            Console.Error.WriteLine($"error: effect pictures not found in the build output: {EffectArtwork.DefaultRoot}");
+            return 2;
+        }
+        Console.WriteLine($"effect pictures: {EffectArtwork.DefaultRoot}");
 
         try
         {

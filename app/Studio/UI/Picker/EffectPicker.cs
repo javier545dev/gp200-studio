@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 
 namespace Gp200.Replica;
@@ -25,6 +26,13 @@ internal sealed class EffectPicker
     readonly ScrollViewer scroller;
     readonly TextBlock empty;
     readonly List<Border> rows = [];
+    // studio-effect-artwork S1: each row shows its model's picture (under a dark shade) once it is near the visible part of the list;
+    // decoding the 87 amps when the popup opens would stall the UI, and a row without a picture keeps the plain look.
+    readonly EffectArtwork artwork = EffectArtwork.Shared;
+    readonly HashSet<Border> artTried = [];
+    readonly Dictionary<Border, Border> artLayers = [];
+    const int ArtBuffer = 3;
+    const double HighlightedArtOpacity = 0.5;
     List<AlgorithmInfo> visible = [];
     int highlight = -1;
 
@@ -92,6 +100,7 @@ internal sealed class EffectPicker
         list.Margin = new Thickness(6, 0, 6, 6);
         scroller = new ScrollViewer { Name = "PickerList", Content = list, MaxHeight = ListMaxHeight, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         panel.Children.Add(scroller);
+        scroller.ScrollChanged += (_, _) => EnsureArtwork();
 
         var frame = new Border
         {
@@ -124,9 +133,13 @@ internal sealed class EffectPicker
     internal IReadOnlyList<AlgorithmInfo> Visible => visible;
     internal AlgorithmInfo? Highlighted => highlight >= 0 && highlight < visible.Count ? visible[highlight] : null;
 
+    /// <summary>The picture layer behind a row (a row's <see cref="Border.Tag"/> is its model), or null: no picture, or the row is not near the visible part yet.</summary>
+    internal Border? ArtworkOf(AlgorithmInfo model) => rows.FirstOrDefault(r => r.Tag is AlgorithmInfo a && a.Code == model.Code && a.Module == model.Module) is { } row && artLayers.TryGetValue(row, out var layer) ? layer : null;
+
     internal void Open()
     {
         Popup.IsOpen = true;
+        EnsureArtwork();
         Search.Focus();
         if (highlight >= 0 && highlight < rows.Count) rows[highlight].BringIntoView();
     }
@@ -180,7 +193,30 @@ internal sealed class EffectPicker
         foreach (var row in rows) list.Children.Add(row);
         empty.IsVisible = visible.Count == 0;
         highlight = -1;
+        artTried.Clear();
+        artLayers.Clear();
         if (visible.Count > 0) Highlight(0);
+        EnsureArtwork();
+    }
+
+    /// <summary>Gives the rows in (and a few around) the visible part of the list their picture layer, once each.</summary>
+    void EnsureArtwork()
+    {
+        if (rows.Count == 0) return;
+        double height = scroller.Viewport.Height > 0 ? scroller.Viewport.Height : ListMaxHeight;
+        int first = Math.Max(0, (int)(scroller.Offset.Y / RowHeight) - ArtBuffer);
+        int last = Math.Min(rows.Count - 1, (int)((scroller.Offset.Y + height) / RowHeight) + ArtBuffer);
+        for (int i = first; i <= last; i++)
+        {
+            var row = rows[i];
+            if (!artTried.Add(row) || row.Tag is not AlgorithmInfo model || row.Child is not Control content) continue;
+            if (ArtworkBackdrop.AttachToRow(artwork, row, content, model, "PickerArt") is not { } layer) continue;
+            artLayers[row] = layer;
+            // The source mark is 10 px grey text: lift it one step so it keeps its contrast over the picture.
+            foreach (var mark in content.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Name == "PickerMark" && ReferenceEquals(t.Foreground, UiTheme.Text3)))
+                mark.Foreground = UiTheme.Text2;
+            if (i == highlight) layer.Opacity = HighlightedArtOpacity;
+        }
     }
 
     Border Row(AlgorithmInfo model)
@@ -233,9 +269,15 @@ internal sealed class EffectPicker
     void Highlight(int index)
     {
         if (index < 0 || index >= rows.Count) return;
-        if (highlight >= 0 && highlight < rows.Count) rows[highlight].Background = Brushes.Transparent;
+        if (highlight >= 0 && highlight < rows.Count)
+        {
+            rows[highlight].Background = Brushes.Transparent;
+            if (artLayers.TryGetValue(rows[highlight], out var old)) old.Opacity = 1;
+        }
         highlight = index;
         rows[index].Background = UiTheme.Surface3;
+        // The picture sits over the row's background: dim it on the highlighted row so the highlight still reads.
+        if (artLayers.TryGetValue(rows[index], out var lit)) lit.Opacity = HighlightedArtOpacity;
         rows[index].BringIntoView();
     }
 }

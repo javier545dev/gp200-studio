@@ -43,6 +43,7 @@ internal sealed class ChainBlock : Button
     };
     static readonly IBrush OffFill = new SolidColorBrush(Color.FromArgb(0x8C, 0x16, 0x1E, 0x28));
     readonly Border card;
+    readonly Border? artwork;
     readonly Border ring;
     readonly Border strip;
     readonly Border led;
@@ -61,7 +62,7 @@ internal sealed class ChainBlock : Button
     bool sceneChanged;
     string? sceneName;
 
-    internal ChainBlock(byte module, string label, bool selected, bool enabled)
+    internal ChainBlock(byte module, string label, bool selected, bool enabled, AlgorithmInfo? model = null)
     {
         Module = module;
         this.selected = selected;
@@ -72,6 +73,9 @@ internal sealed class ChainBlock : Button
         Caption = $"{module + 1:00} {PresetDocument.Modules[module]}";
 
         var body = new Grid { ClipToBounds = true };
+        // studio-effect-artwork S1: the model's picture under a dark gradient, below the strip and the labels; no picture = today's card.
+        artwork = ArtworkBackdrop.Create(EffectArtwork.Shared, model, ArtworkStyle.Tile, "TileArt", new CornerRadius(8));
+        if (artwork is not null) body.Children.Add(artwork);
         strip = new Border { Height = 3, VerticalAlignment = VerticalAlignment.Top, Background = category, CornerRadius = new CornerRadius(8, 8, 0, 0) };
         body.Children.Add(strip);
         slot = new TextBlock { LetterSpacing = 0.6, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap };
@@ -154,6 +158,9 @@ internal sealed class ChainBlock : Button
     /// <summary>What the small caption over the name shows now ("01 PRE", or "PRE" when the zoom drops the number).</summary>
     internal string SlotText => string.Concat(slot.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
 
+    /// <summary>The picture layer behind the card (picture + shade), or null when the model has none (the card keeps its module-coloured look).</summary>
+    internal Border? Artwork => artwork;
+
     /// <summary>The model name under the caption.</summary>
     internal TextBlock NameBlock => name;
 
@@ -232,6 +239,7 @@ internal sealed class ChainBlock : Button
         led.BorderThickness = new Thickness(on ? 0 : 1.5);
         led.BoxShadow = on ? new BoxShadows(new BoxShadow { Blur = 7, Color = colour }) : default;
         strip.Opacity = on ? 1 : 0.45;
+        if (artwork is not null) artwork.Opacity = on ? 1 : 0.4;
         name.Foreground = on ? UiTheme.Text : UiTheme.Text2;
         name.FontWeight = on ? FontWeight.Bold : FontWeight.SemiBold;
         thru.IsVisible = !on;

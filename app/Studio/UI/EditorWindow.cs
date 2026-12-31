@@ -117,8 +117,13 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             if (autoReconnect)
                 await TryAutoConnectAsync();
         };
+        // studio-effect-artwork S2: another own images folder (Ajustes -> Imágenes) changes the pictures behind blocks and inspector: redraw.
+        var artwork = EffectArtwork.Shared;
+        Action artworkChanged = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (IsVisible) RenderDocument(); });
+        artwork.Changed += artworkChanged;
         Closed += (_, _) =>
         {
+            artwork.Changed -= artworkChanged;
             refreshTimer.Stop();
             EndAgentModeOnClose();
             PedalLock.Release();

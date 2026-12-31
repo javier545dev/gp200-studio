@@ -22,7 +22,7 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S4 | gentle-ai-worker | in progress | |
+| T1 | S1-S4 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 
 ## Log
 
@@ -31,3 +31,26 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   repo images are project-created AI artwork, not Valeton's (upstream README "The source includes AI images in order to
   not distribute all original images"; docs/LIMITATIONS.md: original manufacturer illustrations omitted). Official
   Valeton images are never committed (copyright); the own-folder option covers them locally.
+- **L3** (T1, 2026-12-31) Implementation. No csproj change was needed: Core already has `Content Include="../Editor/Data/**/*" LinkBase="Data"
+  CopyToOutputDirectory`, which flows to Studio, Studio.Tests and `tools/Screenshots` (371 files under `Data/OfficialImages` in each output, 323 of them
+  `effects_bg`). New: `Studio/UI/Artwork/EffectArtwork.cs` (service), `ArtworkBackdrop.cs` (layer), `Studio/UI/EffectArtwork.cs` (now
+  `EffectArtworkPreferences`; the old unused port stub with that name was replaced, since files cannot be deleted by the worker the name stayed),
+  `SettingsAreaWindow.Artwork.cs` (Ajustes → App → «Imágenes», one nav row after Audio: seven existing nav assertions in `SettingsAreaTests` /
+  `AudioMonitorTests` were updated for the extra row). Backgrounds: `ChainBlock(..., model)` (`TileArt`), inspector header (`InspectorArt` in an
+  `InspectorHeader` grid), `EffectPicker` rows (`PickerArt`, lazy: only rows near the viewport), Efectos list rows (`EffectsArt`, lazy).
+- **L4** (T1) Coverage report (S3, `EffectArtworkTests.Coverage_of_the_default_MX42_catalog_...`, default MX42 catalog, unique module+resource pairs,
+  resolved against the build output's `Data/OfficialImages`): **286/308 models have a picture (92.9 %)**; the test only asserts ≥ 80 % and > 250 models.
+  Missing per module: AMP 72/73, CAB 61/72, DLY 22/23, DST 39/40, EQ 6/7, MOD 28/29, NAM 1/2, NR 4/5, PRE 31/32, RVB 15/16, VOL 1/2, WAH 6/7.
+  Every module's gap includes `NONE` (12 in all); the only other gaps are ten CAB models: AC, AC Dream, OM, JUMBO, Bird, GA, Classic AC, Mandolin,
+  Fretless Bass, Double Bass. Those keep today's module colour.
+- **L5** (T1) Evidence. Contrast guard (`Over_the_brightest_possible_picture_...`): over pure white (the pictures have a white background on their
+  right half) the shade keeps Text ≥ 8.6:1 (tile 9.3), Text2 ≥ 4.8:1 (tile 5.2), Accent ≥ 5.5:1 in the text zones of every style. RED/GREEN: the
+  worker wrote the implementation before the tests, so there is no test-first RED. Instead each test group was checked by mutation (tests fail with the
+  fault, pass without it): own folder ignored → `The_own_folder_wins...` and the corrupt-own-file test fail; cache bound removed → the entries, bytes
+  and threads tests fail; `ChainBlock` ignoring its model → 4 UI tests fail; picker decoding every row up front → the lazy/scroll tests fail; decoder
+  exceptions escaping → the missing/corrupt-file tests fail. A first run also caught a real bug (`AttachToRow` re-parented a control that still had its
+  parent: picker and Efectos rows threw). Final: `dotnet test Studio.Tests` exit 0, 1220 passed / 0 failed (45 new: 27 in `EffectArtworkTests` and
+  `EffectArtworkDecodeTests`, 18 in `EffectArtworkUiTests`); `dotnet build Studio` and `dotnet build tools/Screenshots` exit 0, 0 warnings.
+- **L6** (T1) Screenshots regenerated in Spanish (`docs/screenshots`, 26 PNGs; the tool now stops if the pictures are not in its build output):
+  the editor, compact editor and Efectos captures show the pictures; the new `settings-imagenes.png` is the Imágenes page; the other Settings captures
+  changed only by the extra nav row. `area-ajustes.png` was written again by the tool (untracked, the worker cannot delete it).

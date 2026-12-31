@@ -146,6 +146,19 @@ dotnet test Gateway.Tests
   scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and, later, the app use it. Tests:
   `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`.
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
+- Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S4): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
+  NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580; they reach every output folder through Core's `Content Include="../Editor/Data/**/*"`, so
+  Studio, Studio.Tests and `tools/Screenshots` need no csproj item) are the background of each chain block card, the inspector header of the selected block and
+  the rows of the effect picker and of the Efectos list, under a dark gradient. `Studio/UI/Artwork/EffectArtwork.cs` (service: upstream's path rules, own folder
+  first, `Bitmap.DecodeToWidth/Height`, LRU bounded by entries and pixel bytes, thread-safe, a missing/corrupt file gives null, never throws; `EffectArtwork.Shared`
+  is what the UI reads and tests swap with `ArtworkScope`), `ArtworkBackdrop.cs` (the layer: image brush + gradient stops per `ArtworkStyle`, contrast guard
+  `WorstCaseContrast`), `Studio/UI/EffectArtwork.cs` (`EffectArtworkPreferences`: own folder in `AppPaths.Root/effect-artwork.json`, `DefaultPath` seam like
+  `RailLayoutStore`). Models without a file keep the old look. `ChainBlock(.., model)` exposes `Artwork`, the workspace `InspectorArtwork`, the picker and the Efectos
+  list `ArtworkOf(model)`; list rows get their picture lazily (only rows near the viewport), so opening the 73-amp list does not decode 73 PNGs. Ajustes → App →
+  «Imágenes» (`SettingsAreaWindow.Artwork.cs`, row `ImagesRow`, last of «App») chooses/clears the own folder (`ArtworkFolderChoose/Clear/Path/Status`; the picker is
+  injectable). Never commit third-party images; the own folder is referenced by path only. Tests: `EffectArtworkTests` (resolver, cache, coverage report S3),
+  `EffectArtworkDecodeTests` (real Skia session: sizes, corrupt files), `EffectArtworkUiTests`. The default headless test platform decodes anything as a
+  blank bitmap of the requested width; real decoding needs `HeadlessUnitTestSession.StartNew(typeof(SkiaApp))`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
   It is **not** a rail area: it is the last page of Ajustes → Pedalera (after Ritmos), hosted by `SettingsAreaWindow`
