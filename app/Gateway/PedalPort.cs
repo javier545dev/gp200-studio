@@ -76,6 +76,13 @@ internal interface IPedalSettings
     Task<IReadOnlyList<WireRecord>> ReadAsync();
     /// <summary>Sends the change (unless already set) and returns the records read after it; throws if they do not confirm it.</summary>
     Task<IReadOnlyList<WireRecord>> ApplyAsync(DeviceSettingChange change);
+    /// <summary>
+    /// The footswitch ON/OFF colors (Custom 0.8.5, firmware-0.8.5 T3); null when the firmware has none (Custom 0.8.4, Stock). Asked exactly as
+    /// upstream does: only on a universal Custom pedal whose Scene FS table is ready with 22 assignments.
+    /// </summary>
+    Task<PedalFootswitchColors?> ReadColorsAsync();
+    /// <summary>Upstream's color write (re-read, backup, a single send, acknowledgement, fresh readback); throws if the readback does not confirm it.</summary>
+    Task<PedalFootswitchColors> ApplyColorsAsync(PedalFootswitchColors before, byte[] pairs);
 }
 
 /// <summary>A Scene bank as the gateway handles it: the .gpscene file, the stored (BASE) preset it carries, and its view.</summary>
@@ -106,7 +113,12 @@ internal interface IPedalScenes
     (int Bytes, int Limit) Size(SceneBank bank);
     /// <summary>One Scene (0 = A) with new owned values and block switches.</summary>
     SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches);
-    /// <summary>Same persisted Scenes and BASE.</summary>
+    /// <summary>
+    /// One Scene's name (Custom 0.8.5): <paramref name="id"/> is the firmware's word (0 = the letter alone, 1-31 the predefined names, see
+    /// <see cref="SceneNameCatalog"/>). The bundle upstream imports as .gpscene v2; the Scenes, BASE and the other names stay as they are.
+    /// </summary>
+    SceneBank WithName(SceneBank bank, int scene, byte id);
+    /// <summary>Same persisted Scenes, BASE and Scene names.</summary>
     bool Same(SceneBank a, SceneBank b);
     /// <summary>Writes the preset and its Scene bank (upstream import: STORE, persisted bank verified after reload).</summary>
     Task WriteAsync(int slot, SceneBank bank);
@@ -208,6 +220,12 @@ internal sealed class UsbPedalLink : IPedalLink
     {
         public async Task<IReadOnlyList<WireRecord>> ReadAsync() => (await DeviceSettings.ReadAsync()).Records;
         public async Task<IReadOnlyList<WireRecord>> ApplyAsync(DeviceSettingChange change) => (await DeviceSettings.ApplyAsync(change)).Records;
+
+        readonly UsbFootswitchColorsDevice colors = new();
+
+        public Task<PedalFootswitchColors?> ReadColorsAsync() => colors.ReadWhenSupportedAsync();
+
+        public Task<PedalFootswitchColors> ApplyColorsAsync(PedalFootswitchColors before, byte[] pairs) => colors.ApplyAsync(before, pairs);
     }
 
     /// <summary>Upstream Scene transactions; each keeps its own backup folder and restores the active preset.</summary>
@@ -234,6 +252,7 @@ internal sealed class UsbPedalLink : IPedalLink
         public (int Bytes, int Limit) Size(SceneBank bank) => SceneBanks.Size(SceneBanks.Parse(bank.File));
         public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches) =>
             Wrap(SceneBanks.WithScene(SceneBanks.Parse(bank.File), scene, values, switches));
+        public SceneBank WithName(SceneBank bank, int scene, byte id) => Wrap(SceneBanks.WithName(SceneBanks.Parse(bank.File), scene, id));
         public bool Same(SceneBank a, SceneBank b) => SceneBanks.SameBank(SceneBanks.Parse(a.File), SceneBanks.Parse(b.File));
         public Task WriteAsync(int slot, SceneBank bank) => new Mx42PresetTransactions("gateway-scenes-write").ImportAsync(slot, SceneBanks.Parse(bank.File));
     }

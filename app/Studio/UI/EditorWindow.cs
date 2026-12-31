@@ -557,6 +557,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Detached(sceneToolbar);
         sceneToolbar.Execute = ExecuteToolbarSceneAsync;
         sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
+        sceneToolbar.Rename = RenameSceneAsync;
         sceneToolbar.Preview = id => workspace?.PreviewScene(id);
         sceneToolbar.ShownChanged = _ => UpdateSceneSummary();
         sceneToolbar.Margin = new Thickness(10, 0, 0, 0);
@@ -1811,6 +1812,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             {
                 sceneToolbar.Confirm(result);
                 await ProbeSceneBadgeAsync(session, entry, slot);
+                await RefreshSceneNamesAsync(session, entry, slot, result.Value);
             }
         }
         catch { sceneToolbar.Confirm(null); }

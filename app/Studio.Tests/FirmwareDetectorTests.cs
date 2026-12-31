@@ -65,7 +65,7 @@ public sealed class FirmwareDetectorTests
         Assert.True(found.FxLab);
         Assert.Equal(7, found.EqModels);
         Assert.Equal("01 02 A0 FF", found.IdentityHex);
-        Assert.Equal([(0, 0), (7, 7), (6, 9)], probe.Sent.Select(s => ((int)s.Service, (int)s.Op)));
+        Assert.Equal([(0, 0), (7, 7), (7, 8), (6, 9)], probe.Sent.Select(s => ((int)s.Service, (int)s.Op)));
         Assert.Equal(0, probe.Idles);
     }
 

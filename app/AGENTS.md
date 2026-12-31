@@ -107,6 +107,36 @@ dotnet test Gateway.Tests
   are remembered in `scene-counts.json` under `AppPaths.Root` (`Studio/Device/SceneBadgeFile.cs`) with a SHA-256 fingerprint of each slot's preset bytes;
   restored at connect only for slots the list read confirms unchanged, dropped on change and after app writes (`PedalSlotsWritten`). Tests: `SceneScanTests`
   (its `[ModuleInitializer]` points `SceneBadgeFile.DefaultPath` at a temp folder for the whole test assembly).
+- Scene names on the pedal (Custom 0.8.5, `odd/tasks/firmware-0.8.5.md` T2, S3/S5). **Detection** = upstream's own: `FirmwareDetector` asks MXE1 7/8
+  right after a universal 7/7 and sets `DetectedFirmware.SceneNames` (`true` = valid "SN01" reply parsed by `SceneLabels.Parse`; `false` = status 2 with
+  no payload, i.e. 0.8.4; `null` = not asked or inconclusive, treated as unsupported; `SupportsSceneNames`); `FirmwareSession.SceneNames` is the gate
+  (Scenes gate + names, reason "Los nombres de escena necesitan el firmware Custom 0.8.5.") and `Summary` adds "nombres de escena". There is no
+  version number in the protocol: the capability is the version. `Studio/Device/SceneNames.cs`: `SceneNameCatalog` (the 31 names = `SceneLabels.Words[1..]`,
+  `TryParse`, `ForSpecLabel` = exact case-insensitive match of the label's short name), `PedalSceneNames`, `ISceneNamesDevice`/`UsbSceneNamesDevice`
+  (upstream `SceneLabels.Read/Set` under `DeviceMidi.OperationGate`), `SceneRename.RunAsync` (read fresh, refuse no bank / other preset / Scene beyond the
+  bank, ask once, write once, never retry). **UI**: `SceneToolbar.SetPedalNames` shows a pedal name next to the letter, taking priority over the song
+  spec label (a letter-only Scene keeps the spec label, else the bare letter); `NamesSupported` turns the right-click on a Scene from "capture" into a
+  menu (Capturar escena X / Nombre de escena… -> `HeaderMenu` picker with "Solo la letra" and the 31 names, `maxHeight` scrolls); on 0.8.4 right-click
+  still captures. `EditorWindow.SceneNames.cs` polls the names with the scene status (first read, another preset/Scene, or every 10 s) and `RenameSceneAsync`
+  runs the confirmed write (`LibraryDialogs.ConfirmAsync`; seams `SceneNamesFactory`, `ConfirmSceneNameForTest`, `RenameSceneForTestAsync`). The write is
+  **RAM only**: "Guarda el preset para conservarlo" (upstream: "Name edits apply in RAM"). `LiveState.SceneNames` feeds "En vivo" (current/next label, scene
+  buttons, tooltips; navigation order still follows the spec's stored scenes) and practice labels (`LiveStageView.LabelAt`: a derived section label becomes the
+  pedal name, an authored one gets " · name" appended). Tests: `SceneNamesDetectionTests`, `SceneNamesTests`, `SceneNameBarTests`, `LiveSceneNamesTests`, `SceneNamesWindowTests`.
+- Footswitch ON/OFF colors and the 0.8.5 layout (Custom 0.8.5, `odd/tasks/firmware-0.8.5.md` T3, S4/S5). **Detection** = upstream's own, asked where upstream
+  asks it, not at connect: `UI/FootswitchColorSettings.cs:28` (`ReadLedColors`) reads colors only on a Custom pedal with universal scenes whose Scene FS table is
+  ready with 22 assignments, then `FootswitchColors.ReadAsync()` decides: `null` (`Model/FootswitchColors.cs:40-44`, the legacy SFU2 assignment error, status 1 or 2) =
+  assignment-only firmware (0.8.4) = no color UI and nothing sent; status 0 = colors; another status = "LED Colors is open on the pedal" notice, no pickers; a
+  malformed reply throws (`InvalidDataException`, shown as "could not be read"). It is not an MXE1 probe, so `FirmwareDetector`/`DetectedFirmware` are unchanged and the
+  capability is not in `pedal_status`. `Studio/Device/FootswitchLedColors.cs`: `FootswitchColorCatalog` (upstream's palette, `UI/FootswitchColorSettings.cs:46-48`: 0 Default,
+  1 Off, 2 Red, 3 Green, 4 Yellow, 5 Blue, 6 Magenta, 7 Cyan, 8 White, 9 Auto = OFF only, kept where it is, never chosen; ES names too), `PedalFootswitchColors` (8 pair
+  bytes, ON = low nibble, OFF = high nibble, `With` refuses what `FootswitchColors.Request` refuses), `IFootswitchColorsDevice`/`UsbFootswitchColorsDevice` (upstream
+  `FootswitchColors` under the app's gate; `ReadWhenSupportedAsync` = the whole upstream rule for the gateway, which has no Scene FS table at hand). The write is upstream's
+  `FootswitchColors.ApplyAsync`: re-read, backup under `Backups/…-led-colors-*`, ONE send (never retried), acknowledgement, fresh readback; the colors are **persistent and
+  shared by every footswitch mode**. Studio: `FootswitchAreaWindow` adds ON/OFF swatch pickers (`Led<n>On`/`Led<n>Off`) to each FS tile in every template, one confirmed
+  write per change (`Color ON de FS 3: Azul`), no draft/Apply bar like upstream's WPF window; after a failed write the area asks to read again (like every write there).
+  **Layout**: upstream 0.8.5 no longer writes "Inherit" (63; `SceneFootswitchProtocol.Request` refuses it), so the Scene pickers do not offer "Heredar" any more and a stored 63 is
+  displayed as "Usuario · action" (User template slot, or "EXT · action" for slots 20-21) and sends nothing (`SceneFootswitchSettings.cs`, d82d96c). Tests:
+  `FootswitchColorsTests` (palette, nibbles, upstream's reply semantics with hand-built replies), `FootswitchAreaTests` (colors and inherited display).
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway), `NamInventory` (installed NAM names with the occupied flag, read like upstream
   `ReadNamNames`; used by the gateway's `inventory` / `read_preset`), `NamLoader` (the app's NAM check and upload for the gateway's
@@ -138,6 +168,12 @@ dotnet test Gateway.Tests
 - **EXP at STORE** (`odd/tasks/exp-store-investigation.md`): native STORE saves LIVE; selecting the slot applies the
   physical EXP position to the assigned param (EXP1 -> VOL Volume in most presets), so readback mismatched. Fixed by
   staging EXP/tempo BASE values before STORE (`5570107`).
+- **Custom 0.8.5 Scene names** (`odd/tasks/firmware-0.8.5.md` T2; upstream sources, no `Public_Protocol.zip` ships in the 0.8.5 tree we merged): MXE1 7/8 reads
+  `SN01` + slot + generation + Scene count (0/4/8) + 8 name IDs (24-byte payload, CRC in the revision), 7/9 writes them (`SceneLabels.cs:12-39`); IDs 0 = letter
+  only, 1-31 = the names (`SceneLabels.Words`, line 5); support = 7/8 answered (status 2 + empty = no, `SceneLabels.cs:22-27`, run from
+  `Mx42Integration.Probe` only when 7/7 is universal, `Mx42Integration.cs:23-28`); writes are RAM until the preset is saved; `.gpscene` v2 carries `NameIds`
+  (`Mx42PresetTransactions.cs:11-26`) and the import restores them after the preset and verifies them after the reload (`:191`, `:206`). A Universal pedal
+  whose 7/8 was inconclusive refuses every bundle write (`:176`). Not verified on a real 0.8.5 pedal (T4).
 - **CHAIN words normalization**: on Custom, STORE upgrades legacy Stock CHAIN metadata to MX42 VOL words 13/14.
   Gateway readback accepts it only when the expected preset has no saved CHAIN config (`90e5aaa`, merge `e05c330`,
   fixtures in `Gateway.Tests/Fixtures/`).
@@ -164,18 +200,18 @@ dotnet test Gateway.Tests
 | `pedal_status`, `list_slots`, `read_slot(slot, folder?)`, `inventory`, `backup_full` | read | `feat/macos-port` |
 | `read_preset(slot)` (structured preset: blocks, models, parameters, CAB user IR / AMP NAM-SnapTone slot and name, Scene summary; `inventory` also lists the 32 NAM slots when the firmware reports `NamNames`) | read (Scene part = the `read_scenes` export round trip, no file saved; no approval) | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S1, S2) |
 | `write_preset(slot, prstPath)`, `undo_last_write` | write after approval | `feat/macos-port` |
-| `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes)` | write after approval | merged `d83bc37` (S8-S10) |
+| `edit_preset(slot, changes)`, `reorder_chain(slot, order?, dual?)`, `write_scene(slot, scene, changes?, name?)` (`name` = one of the 31 Scene names or `"letter"`, Custom 0.8.5 only: 0.8.4 refuses it before anything is journaled; `changes` may be omitted when only the name changes; the name travels in the .gpscene v2 bundle through the same import, and every Scene-bank transformation in `Studio/Device/SceneBanks.cs` carries `NameIds`) | write after approval | merged `d83bc37` (S8-S10); names `firmware/0.8.5` (T2) |
 | `set_block_model(slot, module, model)`, `set_block_resource(slot, module, ir \| snaptone \| nam)` (change a block's model from the catalog's picker list, or put an occupied user IR / SnapTone / NAM in it: all are the block's model code; parameters go to the new model's factory defaults, assignments of the block restart, **Scenes are cleared** because the upstream bundle check ties each Scene key and mask to the block's model, undo restores everything; agent-mode group `edit`, but any Scene or assignment loss is a warning, so the dialog still shows) | write after approval | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S3, S4, S6) |
 | `upload_nam(slot, file, name?)` (NAM model to NAM slot 1-32 through `Studio/Device/NamLoader` -> upstream `Mx42NamService.Upload`; the file is checked first with upstream `A2LiteModel` (A2 Lite WaveNet 48 kHz); needs `NamUpload`+`NamRecovery`+`NamNames`; cannot be undone, so always the dialog; agent-mode group `resources`) | write after approval | `feat/studio-ai-area` (`odd/tasks/gateway-presets-resources.md` S5, S6) |
 | `create_scenes(slot)` | write after approval (first Scene bank, every Scene = BASE; undo removes it; agent-mode group `edit`) | `feat/gateway-create-scenes` (`odd/tasks/gateway-create-scenes.md` S2-S6) |
 | `load_song(songsFile, song, slot, scenes?)` (song of a `presets/songs/*.json` spec file to a slot in one guarded write and one dialog: preset + first Scene bank + Scenes A-D from the spec's `scenes`; core in `Studio/Songs/SongLibrary.cs` over `Ai/Song/SongBuilder`; a non-empty slot always shows the overwritten name; undo restores preset and bank; agent-mode group `write`) | write after approval | `feat/studio-ai-area` (`odd/tasks/roadmap-songs-live.md` T1/S1) |
 | `load_setlist(songsFile, songs, firstSlot, scenes?)` (songs to consecutive slots in one guarded multi-slot bank operation and one dialog listing every slot, song and overwritten name; per-slot preset + bank backups, readback, undo restores the range; stops and reports written/unwritten slots on a mid-way failure; song texts in dialogs sanitized by `SongText.Clean`; agent-mode group `write`, overwrites always ask) | write after approval | `feat/studio-ai-area` (`odd/tasks/roadmap-songs-live.md` T2/S2) |
-| `read_scenes(slot)` | read | merged `d83bc37` (S10) |
+| `read_scenes(slot)` | read (Custom 0.8.5: each Scene A-H also carries its `name`, `"letter"` = none; `sceneNames` says whether the firmware has them) | merged `d83bc37` (S10) |
 | `live_set(changes)`, `live_revert` | live only, not saved | merged `d83bc37` (S11) |
 | `read_drums`, `build_drum_pattern`, `audition_drums`, `drums_revert`, `save_drum_pattern` | read / live / write after approval | merged `b7ad0d7` (S12) |
 | `rename_preset`, `swap_presets`, `move_preset` | write after approval, both slots journaled | merged `b7ad0d7` (S13) |
 | `upload_ir`, `upload_snaptone` | write after approval, inventory before/after | merged `b7ad0d7` (S14) |
-| `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval | merged `b7ad0d7` (S15) |
+| `read_footswitch`, `set_footswitch`, `read_settings`, `set_setting` | read / write after approval (Custom 0.8.5: `read_footswitch` also reports `colors`, `set_footswitch` takes `{footswitch, onColor, offColor}`; 0.8.4 refuses colors with nothing sent) | merged `b7ad0d7` (S15) |
 - 35 tools in total. Each batch (S1-S7, S8-S11, S12-S15) was independently verified and its defects fixed: `odd/tasks/agent-gateway-verify.md`, `-reverify.md`, `-t2-verify.md`, `-t3-verify.md`. Pi caches the tool list at connect: restart Pi (or reconnect the MCP server) after rebuilding the gateway.
 - Safety model: validation before asking (file, size 44 B-64 KiB, checksum, decodes, models exist in the detected
   firmware's catalog); native macOS dialog per write (only "Aplicar" writes; 50 s budget per call = no write); pedal released

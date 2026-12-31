@@ -71,6 +71,7 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
     internal const string ReasonStockChosen = "El perfil Stock está elegido: funciones Custom desactivadas.";
     internal const string ReasonMissingFlag = "El firmware Custom detectado no anuncia esta función.";
     internal const string ReasonNoFxLab = "El firmware Custom detectado no tiene FX Lab.";
+    internal const string ReasonNoSceneNames = "Los nombres de escena necesitan el firmware Custom 0.8.5.";
     internal const string ReasonOffline = "Conecta la GP-200 para detectar el firmware.";
 
     internal DeviceProfileStore Store => store;
@@ -148,6 +149,16 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
     FirmwareGate Area(Func<FirmwareGate> gate) => Detected is null && !RestartPending ? FirmwareGate.On : gate();
 
     internal FirmwareGate Scenes => Capability(FirmwareFlags.SceneSnapshot);
+    /// <summary>Scene names stored on the pedal (Custom 0.8.5, S5): the Scenes gate plus a detected 7/8 names service.</summary>
+    internal FirmwareGate SceneNames
+    {
+        get
+        {
+            var scenes = Scenes;
+            if (!scenes.Enabled) return scenes;
+            return Detected!.SupportsSceneNames ? FirmwareGate.On : new(false, ReasonNoSceneNames);
+        }
+    }
     internal FirmwareGate MoveBank => Capability(FirmwareFlags.SceneSnapshot | FirmwareFlags.SceneRestore | FirmwareFlags.PresetAdmission);
     internal FirmwareGate FootswitchScenes => CustomBlocked() is { } reason ? new(false, reason) : FirmwareGate.On;
     internal FirmwareGate DrumLive => Area(() => Capability(FirmwareFlags.DrumLive));
@@ -186,6 +197,7 @@ internal sealed class FirmwareSession(IFirmwareEnvironment environment, DevicePr
     {
         var parts = new List<string>();
         parts.Add(detected.Scenes == 0 ? MacText.T("sin escenas") : string.Format(MacText.T("{0} escenas"), detected.Scenes));
+        if (detected.SupportsSceneNames) parts.Add(MacText.T("nombres de escena"));
         if (detected.FxLab) parts.Add("FX Lab");
         parts.Add(EqText(detected.EqModels, prefix: true));
         return string.Join(" · ", parts);

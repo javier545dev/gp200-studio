@@ -31,6 +31,13 @@ public sealed class FootswitchAreaTests : IDisposable
         public List<string> Calls { get; } = [];
         public List<DeviceSettingChange> Applied { get; } = [];
 
+        // odd/tasks/firmware-0.8.5.md T3: footswitch colors. null = the firmware has none (Custom 0.8.4).
+        public PedalFootswitchColors? Colors { get; set; }
+        public Exception? ColorReadFails { get; set; }
+        public Exception? ColorWriteFails { get; set; }
+        public int ColorReads { get; private set; }
+        public List<byte[]> ColorWrites { get; } = [];
+
         public Task<bool> ConfirmAsync(string message) { Confirmations.Add(message); return Task.FromResult(ConfirmAnswer); }
         public Task<DeviceSettings> ReadSettingsAsync() { Reads++; return Task.FromResult(State); }
         public Task<SceneTable> ReadSceneTableAsync() => Task.FromResult(Table);
@@ -53,6 +60,19 @@ public sealed class FootswitchAreaTests : IDisposable
             if (FailWith is not null) throw FailWith;
             Calls.Add($"reset {template}");
             return Task.FromResult(State);
+        }
+        public Task<PedalFootswitchColors?> ReadColorsAsync()
+        {
+            ColorReads++;
+            if (ColorReadFails is not null) throw ColorReadFails;
+            return Task.FromResult(Colors);
+        }
+        public Task<PedalFootswitchColors> ApplyColorsAsync(PedalFootswitchColors before, byte[] pairs)
+        {
+            if (ColorWriteFails is not null) throw ColorWriteFails;
+            ColorWrites.Add(pairs);
+            Colors = new PedalFootswitchColors(pairs, 0);
+            return Task.FromResult(Colors);
         }
         public Task<SceneTable> SetSceneAsync(int slot, int action)
         {
@@ -344,6 +364,223 @@ public sealed class FootswitchAreaTests : IDisposable
         read.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await window.Idle();
         Assert.Equal(reads + 1, host.Reads);
+        window.Close();
+    }
+
+    // ---------- odd/tasks/firmware-0.8.5.md T3 (S4, S5): footswitch ON/OFF colors ----------
+
+    static SceneTable Wide(int? value = null, int at = 0)
+    {
+        var actions = Enumerable.Range(0, 22).Select(i => i % 2 == 0 ? 27 : 0).ToArray();
+        if (value is { } v) actions[at] = v;
+        return new SceneTable(actions, 0);
+    }
+
+    /// <summary>A Custom pedal with universal scenes (22 assignments) and, when <paramref name="pairs"/> is given, the 0.8.5 colors.</summary>
+    static Host Custom(byte[]? pairs = null, int status = 0) => new()
+    {
+        IsMx42 = true, SceneStatus = 4, Table = Wide(),
+        Colors = pairs is null ? null : new PedalFootswitchColors(pairs, status),
+    };
+
+    static IReadOnlyList<string> Names(ComboBox combo) => [.. combo.Items.Cast<FootswitchColorChoice>().Select(c => c.Name)];
+
+    [AvaloniaFact]
+    public async Task Custom_0_8_4_has_no_color_pickers_and_nothing_is_written()
+    {
+        // The pedal answers the color question like upstream's assignment-only SFU2: null. The area is the 0.8.4 area.
+        var (window, host) = await Open(Custom());
+        Assert.Equal(1, host.ColorReads);
+        Assert.DoesNotContain(SettingsAreaTests.Controls(window), c => c.Name is { } n && n.StartsWith("Led", StringComparison.Ordinal));
+        Assert.DoesNotContain(Texts(window), t => t?.Contains("LED", StringComparison.Ordinal) == true);
+        Assert.Empty(host.ColorWrites);
+        Assert.Equal("Asignaciones leídas de GP-200.", Status(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Colors_are_only_asked_when_upstream_asks_them()
+    {
+        // UI/FootswitchColorSettings.cs:28: only on a Custom pedal whose Scene FS table is ready with 22 assignments.
+        var (window, host) = await Open(new Host { IsMx42 = true, SceneStatus = 4, Colors = new PedalFootswitchColors(new byte[8], 0) }); // 16 assignments
+        Assert.Equal(0, host.ColorReads);
+        Assert.DoesNotContain(SettingsAreaTests.Controls(window), c => c.Name is { } n && n.StartsWith("Led", StringComparison.Ordinal));
+        window.Close();
+
+        (window, host) = await Open(new Host { IsMx42 = false, Table = Wide(), Colors = new PedalFootswitchColors(new byte[8], 0) }); // Stock profile
+        Assert.Equal(0, host.ColorReads);
+        window.Close();
+
+        var notReady = Custom([0, 0, 0, 0, 0, 0, 0, 0]);
+        notReady.Table = new SceneTable(Wide().Actions, 3); // Scene FS not ready
+        (window, host) = await Open(notReady);
+        Assert.Equal(0, host.ColorReads);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Custom_0_8_5_shows_each_footswitch_ON_and_OFF_color_read_from_the_pedal()
+    {
+        byte[] pairs = [0x12, 0x53, 0x00, 0x08, 0x91, 0, 0, 0x87];
+        var (window, host) = await Open(Custom(pairs));
+        Assert.Equal(1, host.ColorReads);
+        for (int i = 0; i < 8; i++)
+        {
+            Assert.Equal(pairs[i] & 15, Named<ComboBox>(window, $"Led{i}On").SelectedIndex);
+            Assert.Equal(pairs[i] >> 4, Named<ComboBox>(window, $"Led{i}Off").SelectedIndex);
+        }
+        Assert.Equal(["Por defecto", "Apagado", "Rojo", "Verde", "Amarillo", "Azul", "Magenta", "Cian", "Blanco"], Names(Named<ComboBox>(window, "Led0On")));
+        // OFF "Auto" (9) is shown where the pedal has it, and only there.
+        Assert.Equal(10, Named<ComboBox>(window, "Led4Off").ItemCount);
+        Assert.Equal("Auto", Names(Named<ComboBox>(window, "Led4Off"))[9]);
+        Assert.Equal(9, Named<ComboBox>(window, "Led4Off").SelectedIndex);
+        Assert.Equal(9, Named<ComboBox>(window, "Led0Off").ItemCount);
+        Assert.Equal(0xff8077u, Assert.IsType<FootswitchColorChoice>(Named<ComboBox>(window, "Led0On").Items.Cast<object>().ElementAt(2)).Rgb);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_color_pickers_follow_the_footswitch_in_every_template_and_say_they_are_shared()
+    {
+        var (window, host) = await Open(Custom(new byte[8]));
+        Assert.Equal(0, Named<ComboBox>(window, "FootswitchTemplate").SelectedIndex);
+        Assert.NotNull(Named<ComboBox>(window, "Led7On"));
+        Assert.Contains(Texts(window), t => t?.Contains("comunes a todos los modos", StringComparison.Ordinal) == true);
+        window.Close();
+
+        var scenes = Custom(new byte[8]);
+        scenes.SceneStatus = 0;
+        (window, _) = await Open(scenes);
+        Assert.Equal(3, Named<ComboBox>(window, "FootswitchTemplate").SelectedIndex);
+        Assert.NotNull(Named<ComboBox>(window, "Led0On"));
+        Assert.NotNull(Named<ComboBox>(window, "Scene0Tap"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Changing_a_color_asks_writes_every_pair_once_and_shows_the_verified_result()
+    {
+        byte[] pairs = [0x12, 0x53, 0, 0, 0, 0, 0, 0];
+        var (window, host) = await Open(Custom(pairs));
+        Named<ComboBox>(window, "Led2On").SelectedIndex = 5; // Blue
+        await window.Idle();
+        Assert.Equal("¿Enviar a la GP-200: Color ON de FS 3: Azul?", Assert.Single(host.Confirmations));
+        Assert.Equal([0x12, 0x53, 0x05, 0, 0, 0, 0, 0], Assert.Single(host.ColorWrites));
+        Assert.Equal("Verificado: Color ON de FS 3: Azul", Status(window));
+        Assert.Equal(5, Named<ComboBox>(window, "Led2On").SelectedIndex);
+        Assert.Equal(0x12, host.Colors!.Pairs[0]);
+
+        Named<ComboBox>(window, "Led0Off").SelectedIndex = 4; // Yellow
+        await window.Idle();
+        Assert.Equal([0x42, 0x53, 0x05, 0, 0, 0, 0, 0], host.ColorWrites[^1]);
+        Assert.Equal(2, host.ColorWrites.Count);
+        Assert.Empty(host.Applied);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_declined_color_change_sends_nothing_and_puts_the_picker_back()
+    {
+        var host = Custom([0x12, 0, 0, 0, 0, 0, 0, 0]);
+        host.ConfirmAnswer = false;
+        var (window, _) = await Open(host);
+        Named<ComboBox>(window, "Led0On").SelectedIndex = 7;
+        await window.Idle();
+        Assert.Single(host.Confirmations);
+        Assert.Empty(host.ColorWrites);
+        Assert.Equal("Cambio cancelado; no se envió nada.", Status(window));
+        Assert.Equal(2, Named<ComboBox>(window, "Led0On").SelectedIndex);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Color_changes_are_refused_while_a_live_edit_runs()
+    {
+        var host = Custom(new byte[8]);
+        var (window, _) = await Open(host);
+        host.Busy = true;
+        Named<ComboBox>(window, "Led0On").SelectedIndex = 3;
+        await window.Idle();
+        Assert.Empty(host.Confirmations);
+        Assert.Empty(host.ColorWrites);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_color_write_is_shown_and_asks_for_a_new_read_without_retrying()
+    {
+        var host = Custom(new byte[8]);
+        host.ColorWriteFails = new IOException("La lectura de colores LED no coincide. Vuelve a leer antes de reintentar.");
+        var (window, _) = await Open(host);
+        Named<ComboBox>(window, "Led1Off").SelectedIndex = 2;
+        await window.Idle();
+        Assert.Equal("La lectura de colores LED no coincide. Vuelve a leer antes de reintentar.", Status(window));
+        Assert.Empty(host.ColorWrites);
+        Assert.Equal(1, host.ColorReads); // never re-read or re-sent on its own
+        Assert.DoesNotContain(SettingsAreaTests.Controls(window), c => c.Name == "Led1Off"); // the area asks to read again first
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Colors_busy_on_the_pedal_show_a_notice_and_no_pickers()
+    {
+        var (window, host) = await Open(Custom(new byte[8], status: 3));
+        Assert.DoesNotContain(SettingsAreaTests.Controls(window), c => c.Name is { } n && n.StartsWith("Led", StringComparison.Ordinal));
+        Assert.Contains(Texts(window), t => t?.StartsWith("Colores no disponibles.", StringComparison.Ordinal) == true);
+        Assert.Empty(host.ColorWrites);
+        window.Close();
+
+        var broken = Custom(new byte[8]);
+        broken.ColorReadFails = new InvalidDataException("Respuesta de colores LED inválida.");
+        (window, _) = await Open(broken);
+        Assert.Contains(Texts(window), t => t?.StartsWith("No se pudieron leer los colores LED. Respuesta de colores LED inválida.", StringComparison.Ordinal) == true);
+        Assert.NotNull(Named<ComboBox>(window, "Fs0Tap"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_color_picker_texts_are_translated()
+    {
+        var (window, host) = await Open(Custom([0x12, 0, 0, 0, 0, 0, 0, 0]), language: "en");
+        Assert.Equal(["Default", "Off", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"], Names(Named<ComboBox>(window, "Led0On")));
+        Assert.Contains(Texts(window), t => t?.Contains("shared by every mode", StringComparison.Ordinal) == true);
+        Named<ComboBox>(window, "Led0On").SelectedIndex = 3;
+        await window.Idle();
+        Assert.Equal("Send to the GP-200: ON color of FS 1: Green?", Assert.Single(host.Confirmations));
+        Assert.Equal("Verified: ON color of FS 1: Green", Status(window));
+        window.Close();
+    }
+
+    // Upstream 0.8.5 no longer writes "Inherit" (63): SceneFootswitchProtocol.Request refuses it. A stored 63 is shown as the assignment it inherits.
+    [AvaloniaFact]
+    public async Task An_inherited_scene_assignment_shows_the_assignment_it_inherits_and_inherit_is_not_offered()
+    {
+        var host = Custom(null);
+        host.SceneStatus = 0;
+        host.Table = Wide(63, at: 0);
+        var (window, _) = await Open(host);
+        var tap = Named<ComboBox>(window, "Scene0Tap");
+        Assert.Equal("Usuario · CTRL 1", tap.SelectedItem);
+        Assert.DoesNotContain("Heredar", tap.Items.Cast<object>().Select(i => i?.ToString()));
+        Assert.True(tap.IsEnabled);
+        Named<ComboBox>(window, "Scene0Hold").SelectedIndex = 28;
+        await window.Idle();
+        Assert.Equal("scene 1 28", host.Calls[^1]); // other slots still write
+
+        tap.SelectedIndex = tap.ItemCount - 1; // the display row is not a choice
+        await window.Idle();
+        Assert.DoesNotContain(host.Calls, c => c == "scene 0 63");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_inherited_EXT_assignment_names_the_EXT_footswitch_and_english_is_translated()
+    {
+        var host = Custom(null);
+        host.SceneStatus = 0;
+        host.Table = Wide(63, at: 20);
+        var (window, _) = await Open(host, language: "en");
+        Assert.Equal("EXT · None", Named<ComboBox>(window, "SceneExtra4").SelectedItem);
         window.Close();
     }
 }

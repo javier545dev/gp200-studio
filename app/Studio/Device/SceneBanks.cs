@@ -12,9 +12,14 @@ internal sealed record SceneBlockState(bool Enabled, float[] Values);
 
 /// <summary>
 /// A Scene bank as data: which parameter words each block's Scenes own (11 bit masks), the saved BASE and the A-H states.
+/// <paramref name="NameIds"/> are the Scene names Custom 0.8.5 stores with the bank (one wire ID per Scene A-H, 0 = the letter alone; see
+/// <see cref="SceneNameCatalog"/>); null when the bundle carries none (0.8.4, or a bank nobody named).
 /// </summary>
-internal sealed record SceneBankView(bool HasScenes, bool HasBase, int Active, ushort[] Owned, SceneBlockState[]? Base, SceneBlockState[][] Scenes)
+internal sealed record SceneBankView(bool HasScenes, bool HasBase, int Active, ushort[] Owned, SceneBlockState[]? Base, SceneBlockState[][] Scenes, byte[]? NameIds = null)
 {
+    /// <summary>The name of Scene <paramref name="scene"/> (0 = A), or null when it only has its letter.</summary>
+    internal string? NameOf(int scene) => NameIds is { } ids && scene >= 0 && scene < Count && scene < ids.Length ? SceneNameCatalog.NameOf(ids[scene]) : null;
+
     internal int Count => Scenes.Length;
     internal bool Owns(int module, int slot) => module is >= 0 and < 11 && slot is >= 0 and < 15 && (Owned[module] & (1 << slot)) != 0;
 }
@@ -47,7 +52,8 @@ internal static class SceneBanks
         return new(snapshot.HasScenes, snapshot.HasBase, snapshot.Active,
             [.. Enumerable.Range(0, 11).Select(m => snapshot.Mask(m))],
             snapshot.HasBase ? State(snapshot.BaseWords) : null,
-            snapshot.HasScenes ? [.. Enumerable.Range(0, snapshot.Count).Select(i => State(SceneLayout.SceneAt(i)))] : []);
+            snapshot.HasScenes ? [.. Enumerable.Range(0, snapshot.Count).Select(i => State(SceneLayout.SceneAt(i)))] : [],
+            bundle.NameIds is { } ids && ids.Any(id => id != 0) ? [.. ids] : null);
     }
 
     /// <summary>
@@ -70,7 +76,7 @@ internal static class SceneBanks
         Put(p, snapshot.BaseWords + SceneLayout.BypassInState, on);
         Put(p, SceneLayout.HasBase, 1);
         stored.Chain.CopyTo(p, SceneLayout.Order);
-        return Mx42PresetBundle.Create(stored, Sealed(p));
+        return Mx42PresetBundle.Create(stored, Sealed(p), bundle.NameIds); // the Scene names stay with the Scenes
     }
 
     /// <summary>
@@ -121,12 +127,30 @@ internal static class SceneBanks
             on = enabled ? on | (1u << module) : on & ~(1u << module);
         }
         Put(p, state + SceneLayout.BypassInState, on);
-        return Mx42PresetBundle.Create(new PresetDocument(bundle.LivePreset), Sealed(p));
+        return Mx42PresetBundle.Create(new PresetDocument(bundle.LivePreset), Sealed(p), bundle.NameIds);
+    }
+
+    /// <summary>
+    /// One Scene's name (0 = A … 7 = H; <paramref name="id"/> is the wire ID, 0 = the letter alone) in a Custom 0.8.5 bundle: the bundle upstream
+    /// writes as .gpscene v2, whose import restores the names after the preset (SceneLabels.Restore) and verifies them after the reload. The other
+    /// names, the Scenes, BASE and LIVE stay as they are; with every name gone it is the plain v1 bundle again.
+    /// </summary>
+    internal static Mx42PresetBundle WithName(Mx42PresetBundle bundle, int scene, byte id)
+    {
+        var snapshot = new Mx42SceneSnapshot(bundle.Snapshot);
+        if (!snapshot.HasScenes || scene < 0 || scene >= snapshot.Count) throw new ArgumentOutOfRangeException(nameof(scene));
+        if (id >= SceneNameCatalog.Ids.Count) throw new ArgumentOutOfRangeException(nameof(id));
+        var ids = (byte[])(bundle.NameIds ?? new byte[8]).Clone();
+        ids[scene] = id;
+        return Mx42PresetBundle.Create(new PresetDocument(bundle.LivePreset), snapshot, ids);
     }
 
     /// <summary>Same persisted Scenes and BASE (upstream comparison; LIVE may follow physical EXP).</summary>
     internal static bool SameBank(Mx42PresetBundle a, Mx42PresetBundle b) =>
-        new Mx42SceneSnapshot(a.Snapshot).SamePersistentBank(new Mx42SceneSnapshot(b.Snapshot));
+        new Mx42SceneSnapshot(a.Snapshot).SamePersistentBank(new Mx42SceneSnapshot(b.Snapshot)) && SameNames(a.NameIds, b.NameIds);
+
+    /// <summary>The Scene names are part of what a bank persists on Custom 0.8.5; no IDs and all-zero IDs are the same (no names).</summary>
+    internal static bool SameNames(byte[]? a, byte[]? b) => (a ?? new byte[8]).AsSpan().SequenceEqual(b ?? new byte[8]);
 
     static Mx42SceneSnapshot Sealed(byte[] p)
     {

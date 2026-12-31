@@ -1,0 +1,109 @@
+# GP200 Studio and the MCP gateway on Goaltoday Custom 0.8.5
+
+Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable branch for Custom 0.8.4.
+
+## Specs
+
+- **S1** (L1) Support Goaltoday Custom 0.8.5 in a separate branch while 0.8.4 stays supported: "dejamos la rama aparte
+  para 0.8.4 y hacemos la otra rama para 0.8.5 y las dejamos documentadas en el readme".
+- **S2** Bring Goaltoday's editor 0.8.5 engine changes into `app/` (upstream GP200_Custom_Editor `b7c6615` (0.8.4, our
+  base) -> `726e1f5` (0.8.5, 2026-12-28): one commit, 26 files, ~550 lines; adds `SceneLabels`, `SceneLabelSettings`,
+  `FootswitchColors`, `FootswitchColorSettings`, changes `Mx42SceneUsb`, `Mx42PresetTransactions`, `BankService`,
+  `Mx42Integration`, `DeviceSession`, `SceneToolbar`, `SceneFootswitchSettings`; ships
+  `Protocol/GP200_Custom_0.8.5_Public_Protocol.zip`). Use `git subtree pull` (or a reviewed cherry-pick) on `app/`.
+- **S3** Scene names stored on the pedal (0.8.5: "Choose from 31 names or use the Scene letter"): GP200 Studio shows them
+  on the scene bar, "En vivo" and practice mode, and lets the user set them; the gateway reads them (read_scenes,
+  read_preset) and can set them (write_scene / load_song from the song spec labels when they map to the 31 names).
+- **S4** Footswitch ON/OFF colors and the 0.8.5 footswitch layout in the Footswitch area and the gateway
+  (read_footswitch / set_footswitch).
+- **S5** Firmware detection distinguishes 0.8.4 from 0.8.5 and keeps 0.8.4 working on this branch where possible; when
+  a feature needs 0.8.5 the UI says so.
+- **S6** Real-pedal check on 0.8.5 (user flashes; agents never flash) before the README table marks the branch tested.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S2 | parent: subtree update of app/ to upstream 726e1f5, resolve conflicts, all suites green | done | d82d96c |
+| T2 | S3 S5 | worker | done | 5ce1c03 f80f4ea 972d1d3 |
+| T3 | S4 S5 | worker | done | 6914b8c 5ea5781 4e45aca 01db5b6 |
+| T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | blocked | |
+
+## Log
+
+- **L1** (user, 2026-12-31): "si vamos con eso pero dejamos la rama aparte para 0.8.4 y hacemos la otra rama para 0.8.5 y las dejamos documentadas en el readme"
+- **L2** (evidence): upstream compare b7c6615...726e1f5 via the GitHub API (files listed in S2); Custom 0.8.5 README
+  facts in `docs/firmware-comparison.md` "Update 2026-12-31".
+- **L3** (T1): `git subtree pull --prefix=app https://github.com/Goaltoday/GP200_Custom_Editor.git 0.8.5` merged with no
+  conflicts as d82d96c (upstream also removed the 0.8.2-0.8.4 protocol zips, AUTHORS.md, CONTRIBUTING.md, SECURITY.md).
+  Gate after the merge: npm 309/309, Core 26/26, Ai 156/156, Gateway 492/492, Studio 1085/1085, Studio and Gateway
+  builds 0 errors. The new upstream sources compile; GP200 Studio does not use them yet (T2/T3).
+- **L4** (T2, worker, uncommitted): scene names stored on the pedal. Upstream facts used (`app/Editor/Source`): `Services/SceneLabels.cs:5` (32 words, 0 = letter
+  only), `:6` (`Supported` = `DeviceSession.NamesSupported == true`), `:12-20` (7/8 reply "SN01", 24 bytes, CRC in the revision), `:22-27` (`Discover`: status 2 + empty
+  payload = unsupported), `:29-30` (`Read`, `Set` = 7/9 revision-checked, verified by a fresh read); `Transport/Mx42Integration.cs:23-28` (7/8 asked only after a
+  universal 7/7), `Transport/DeviceSession.cs:19` (`NamesSupported`), `Transport/DeviceOperationKind.cs:14-15,31-32` (7/8 query, 7/9 volatile),
+  `Services/Mx42PresetTransactions.cs:11-26,176,191,206` (`.gpscene` v2 `NameIds`, restore after the preset, verify after the reload, refusal when 7/8 was
+  inconclusive on a Universal pedal), `UI/SceneLabelSettings.cs` (upstream's own rename row: the name lives in RAM until SAVE), `docs/LIMITATIONS.md:14`.
+  `Protocol/GP200_Custom_0.8.5_Public_Protocol.zip` is NOT in the merged tree (the upstream commit `726e1f5` only deletes the 0.8.2-0.8.4 zips), so the 7/8 and 7/9
+  layout comes from the sources, not from a protocol document. **There is no version number in the protocol**: the capability (7/8 answered) is the version.
+  - S5: `FirmwareDetector` asks 7/8 after a universal 7/7 and sets `DetectedFirmware.SceneNames` (`true` 0.8.5, `false` 0.8.4 = status 2 + no payload, `null` = not asked
+    or inconclusive, counted as unsupported); `FirmwareSession.SceneNames` gate; connection summary says "nombres de escena" only on 0.8.5; `pedal_status.sceneNames`.
+    0.8.4 behaves as before (the one existing test that listed the probe's requests now lists 7/8 too).
+  - S3 Studio: scene bar, "En vivo" and practice show the pedal name (priority over the spec label; a letter-only Scene keeps the spec label, else the letter);
+    right-click on a Scene opens "Capturar escena X / Nombre de escena…" **only where the firmware has names** (on 0.8.4 right-click still captures at once); the
+    picker lists "Solo la letra" + the 31 names; the write is `SceneRename` (fresh read, confirmation, `SceneLabels.Set`, no retry) and stays in RAM until the user saves.
+  - S3 gateway: `read_scenes`/`read_preset` report names (`sceneNames` + per-Scene `name`, `"letter"` = none); `write_scene` takes `name` (one of the 31 or `"letter"`,
+    `changes` optional then), 0.8.4 refuses it before journaling anything; `load_song`/`load_setlist` map a spec label to a name only when its short name (text before `:`)
+    equals one of the 31 names ignoring case, and the dialog lists, per Scene, the name set or "queda la letra". Every Scene-bank transformation
+    (`WithScene`, `Rebase`, `SameBank`, view) now carries `NameIds`; before this a `write_scene` or a plain-write restore would have silently dropped names on 0.8.5.
+  - Decisions to review: (1) right-click now opens a menu on 0.8.5 (capture is one click further); (2) "exact match" for `load_song` is on the label's short name, because
+    the whole shipped labels ("Chorus: MOD on.") never equal a name (none of the four `01-Chocolate` labels maps, `03-Robbers` A "Chorus" and B "Outro" do);
+    (3) `load_setlist` shares `FillSongScenes`, so it maps names the same way (not asked for, consistent).
+  - Evidence (from `app/`, exit 0 each): `dotnet test Studio.Tests` 1141/1141 (was 1085, +56), `dotnet test Gateway.Tests` 524/524 (was 492, +32), `dotnet test Core.Tests` 26/26,
+    `dotnet build Studio` 0 warnings 0 errors, `dotnet build Gateway -c Release` 0 warnings 0 errors. Not run on a real pedal (T4).
+
+- **L5** (parent, T2 commits): split for native review into 5ce1c03 (detection + scene banks keep NameIds, approved
+  review-9104d576a504e39d), f80f4ea (Studio display/rename, approved review-bff215b71dfdc999) and 972d1d3 (gateway,
+  same patch approved as review-10f95526700b3572). Final tree identical to the gated one (npm 309, Core 26, Ai 156,
+  Gateway 524, Studio 1141, builds 0 errors). Advisory follow-ups: an unknown stored name id reads as "no name" in
+  read_scenes; detection and rename read the 0.8.5 capability from different places (no test ties them); rename paths
+  in the window and RefreshSceneNamesAsync caching are lightly tested.
+
+- **L6** (T3, worker, uncommitted): footswitch ON/OFF colors and the 0.8.5 layout. Upstream facts used (`app/Editor/Source`): `Model/FootswitchColors.cs:8` (8 pairs),
+  `:11` (`Valid`: ON 0-8, OFF 0-9), `:13-31` (SFU2 request: op 2 read, 3 write, revision CRC at 16, pairs at 20), `:27-28` (Auto OFF only where it already is),
+  `:33-51` (`Decode`, legacy check at `:40-44`: a legacy assignment reply with 22 actions and status 1 or 2 = `null` = no colors; status 0 = colors; anything malformed throws),
+  `:53-69` (`Exchange`/`ReadAsync`) and `:72-97` (`ApplyAsync`: re-read, backup `…-led-colors-*`, one send never repeated, ack, fresh readback), `UI/FootswitchColorSettings.cs:28` (`ReadLedColors`:
+  asked only after a ready 22-action Scene FS table on a universal Custom pedal), `:35-37` (not-ready status notice), `:46-48` (palette: Default, Off, Red, Green,
+  Yellow, Blue, Magenta, Cyan, White, Auto = OFF only; ES names; swatch RGBs), `:92` (ON = low nibble, OFF = high nibble), `UI/SceneFootswitchSettings.cs` +
+  `Model/SceneFootswitchProtocol.cs:11` (d82d96c: "Inherit" 63 no longer written, a stored 63 shown as "User · action"/"EXT · action"). Colors are persistent and shared by
+  every footswitch mode. `Protocol/GP200_Custom_0.8.5_Public_Protocol.zip` is still not in the tree: the 0.8.4 reply to the color read (status 1/2 with 22 actions) is inferred from
+  upstream's own comment and `Decode`, not seen on a pedal.
+  - S5: detection is upstream's own rule, asked where upstream asks it (the Footswitch read), not an MXE1 probe at connect; `FirmwareDetector`/`DetectedFirmware`/`pedal_status` unchanged.
+    `null` = 0.8.4 = no color UI, gateway refuses color writes before journaling/asking/sending. Shared layer: `Studio/Device/FootswitchLedColors.cs`.
+  - S4 Studio: ON/OFF swatch pickers on every FS tile in every template; each change = confirmation (`¿Enviar a la GP-200: Color ON de FS 3: Azul?`) + upstream write + readback shown
+    ("Verificado: …"); after a failed write the area asks to read again. No upstream-style draft/Apply/Reset bar (one confirmed write per change, like the area's other writes). Layout:
+    "Heredar" is no longer offered, a stored 63 is displayed as the inherited assignment and sends nothing.
+  - S4 gateway: `read_footswitch.colors` (`supported`/`available`/`footswitches`/`palette`); `set_footswitch` item `{footswitch 1-8, onColor?, offColor?}` (no `template/press/action` in the same
+    item; English or Spanish names; Auto refused as a choice); journal `leds-antes.json`/`leds-despues.json`, one approval listing `Color FS3 ON: Default -> Blue`, all colors of the call in one
+    upstream write, readback check, undo (same flow; refuses with nothing sent if the firmware has no colors by then).
+  - Decisions to review: (1) per-change confirmation instead of upstream's Apply bar; (2) no "Reset to default" button; (3) capability is read at the Footswitch read / gateway call, not at connect;
+    (4) removing "Heredar" also on 0.8.4 (the shared upstream `Request` refuses 63 on any firmware).
+  - Evidence (from `app/`, exit 0 each): `dotnet test Studio.Tests` 1175/1175 (was 1141, +34), `dotnet test Gateway.Tests` 551/551 (was 524, +27), `dotnet test Core.Tests` 26/26,
+    `dotnet build Studio` 0 warnings 0 errors, `dotnet build Gateway -c Release` 0 warnings 0 errors. Not run on a real pedal (T4).
+
+- **L7** (T3 gateway fixes after native review review-f84dbb91537e34d1, worker, uncommitted; only `app/Gateway`, `app/Gateway.Tests`): test first (RED 9 failures in `FootswitchColorsToolsTests`, then GREEN).
+  - R3-001/R4-004 `read_footswitch`: the color query is isolated; any exception (not only I/O, timeout, malformed) gives `colors: { supported: null, available: false, reason }` and the assignments are returned as before; the 0.8.4 answer is now `{ supported: false, available: false, reason }` (no error, one asking, no retry). The log gets the failure. A query that hangs without throwing is still bounded only by upstream's own exchange timeout.
+  - R1-001/R4-001 `set_footswitch`: a call mixing color items with assignments, `activeTemplate` or `mode` is refused whole ("Cambia asignaciones y colores en llamadas separadas…") before the pedal is touched, journaled, asked or sent; `Gateway/README.md` and the tool description say so. The old test "assignments and colors in one call = one approval" became the refusal test; separate calls and their undo are tested.
+  - R4-001 tail (undo warning): characterization tests only, no code change: undo of a color-only entry with nothing changed afterwards already shows no "algún ajuste cambió…" warning (the warning compares the live color with what the agent wrote); the mixed entry that could have confused it can no longer be created.
+  - R3-002..R4-003: the review text was not available to the worker, so lines ~300-377 were re-read. Real bug fixed: replacing an `Auto` OFF color cannot be undone (upstream `With` refuses choosing Auto, Model/FootswitchColors.cs:27-28), yet the write promised "undo_last_write lo deshace" and the undo failed with "Valor fuera de rango"; now that entry is declared `NoUndo` before the dialog (and undo explains it). Judged non-issues: a failed colors re-read after a write already says "no se pudo verificar" without "No se escribió nada" (`GatewayTools.Guarded.cs` strips it for refusals in the verify step); the ready/null checks in the re-read before writing are refusals with nothing sent (the journal is cancelled); each color edit is range-checked on its own against the original pairs (ON/OFF of one LED are independent nibbles); duplicate ON/OFF of the same LED is already refused; `Same` uses float compare on small integers. Not fixed, pre-existing and outside the color commit: two assignment items for the same template/slot in one call write both and then report "no se confirman" for the first.
+  - Evidence (from `app/`): `dotnet test Gateway.Tests` exit 0, 566/566 (was 551, +15); `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. Never opened MIDI (fakes only).
+- **L8** (user, 2026-12-31): kept both branches active ("Mantener las dos ramas activas"), then: "ok pero si tenemos retro
+  compatibilidad deberiamos ir pasando a develop o main" -> plan: merge firmware/0.8.5 into develop by PR (gated), run a
+  0.8.4 regression on the real pedal with that build, then promote to main; firmware/0.8.4 and firmware/0.8.5 stay
+  active. T3 fix 01db5b6 approved (review-fe7b4204f3ef9ecb).
+- **L9** (real pedal on Custom 0.8.4, develop 2691e3f gateway build, agent mode on, 2026-12-31): pedal_status Custom,
+  8 scenes, `sceneNames: false`; read_scenes 01-A unchanged (8 scenes, A MOD off / DLY Mix 8, B DST on, C Depth 65,
+  D VOL 95); read_footswitch returns assignments with `colors {supported: false, available: false}`; write_scene with
+  `name` and set_footswitch with `onColor` refused with "No se escribió nada."; write_scene 01-A E DLY Mix 15 -> 16
+  verified ("aprobado por permiso", journal 000054) and undo verified back to 15, other scenes unchanged. No 0.8.4
+  regression found.
