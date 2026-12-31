@@ -42,7 +42,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
     readonly Grid pages = new() { Name = "SettingsPages" };
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
     readonly Button read = AreaKit.ReloadButton("ReadSettings");
-    readonly Control?[] page = new Control?[AgentsRow + 1];
+    readonly Control?[] page = new Control?[AgentsRow + 2]; // + the audio page after Agentes
     // The firmware assistant is created the first time its page is shown (it checks the releases when it opens) and
     // kept while the pages are rebuilt; a language change drops it so it is rebuilt in the new language.
     readonly Func<FirmwareWindow>? firmwareFactory;
@@ -57,11 +57,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
     /// <summary>Completes when the operation started by the last user action has finished (tests await it).</summary>
     internal Task Idle() => pending;
 
-    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null, Func<FirmwareWindow>? firmware = null)
+    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null, Func<FirmwareWindow>? firmware = null, AudioMonitor? audio = null)
         : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640)
     {
         this.host = host;
         this.agents = agents;
+        this.audio = audio;
         firmwareFactory = firmware;
         AddHeaderAction(read);
         FullBleed();
@@ -71,6 +72,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
         nav.SelectionChanged += (_, _) => ShowPage();
         Localize();
         Say(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales."));
+        HookAudio();
         Opened += (_, _) => pending = Work(async () => { state = await host.ReadAsync(); Render(); return MacText.T("Ajustes leídos de GP-200."); });
     }
 
@@ -116,6 +118,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
         nav.Items.Add(SectionTitle(MacText.T("App")));
         nav.Items.Add(NavItem(Icons.Language, MacText.T("Idioma")));
         if (agents is not null) nav.Items.Add(NavItem(Icons.Agent, MacText.T("Agentes")));
+        if (audio is not null) nav.Items.Add(NavItem(Icons.Laptop, "Audio"));
         ShowConnection();
         Render();
         nav.SelectedIndex = selected is PedalTitle or AppTitle ? selected + 1 : selected;
@@ -302,6 +305,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
         pages.Children.Add(firmwareHost);
         LanguagePage(Page(Language), Card);
         if (agents is not null) AgentsPage(Page(AgentsRow), Card);
+        if (audio is not null) AudioPage(Page(AudioRow), Card);
         foreach (var rows in cards) AreaControls.Divide(rows);
         ShowConnection();
         ShowPage();

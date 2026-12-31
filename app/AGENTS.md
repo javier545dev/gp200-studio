@@ -221,3 +221,9 @@ dotnet test Gateway.Tests
   (`AreaKit.SessionSlots<T>`, invalidated on reconnect, failed/partial reads and any write from those areas); icon-only
   reload button in the header; SnapTone shows its 10 slots as a list like IR (`AreaKit.SlotPane/SlotList/SlotRow`),
   the selected row is the upload target. Tests: `IrAreaTests`, `SnapToneAreaTests`.
+- Audio monitor (roadmap T14): Ajustes → App → «Audio» (`Studio/Audio/AudioMonitor.cs`, owned by `EditorWindow`,
+  survives language rebuilds, stops on disconnect/close). Engine: one `ffmpeg -f avfoundation` → `audiotoolbox` process
+  (`FfmpegAudioMonitorEngine.cs`, channels 1-2 of "GP-200 Audio", live volume via `cvolume@mon`, latency Baja/Normal/
+  Segura = 256/512/1024 frames, estimated 55-190 ms, not measured end to end). Refuses when the Mac output is the
+  GP-200 (feedback). Switch never persisted (always off at start); volume/latency in `audio-monitor.json`. Tests:
+  `AudioMonitorTests`.
