@@ -7,7 +7,7 @@ using System.Buffers.Binary;
 namespace Gp200.Replica;
 
 /// <summary>An MXE1 reply as the detector sees it (Core's Mx42Reply stays internal to Core).</summary>
-internal sealed record MxeReply(ushort Status, uint Arg0, uint Arg1, byte[] Payload);
+internal sealed record MxeReply(ushort Status, uint Arg0, uint Arg1, byte[] Payload, uint Revision = 0);
 
 /// <summary>HELLO capability bits (Core's Mx42Capability), readable from the Mac tests.</summary>
 internal static class FirmwareFlags
@@ -30,15 +30,21 @@ internal static class FirmwareFlags
 internal enum FirmwareKind { NotDetected, Custom }
 
 /// <summary>What the connection found. NotDetected is never "proven stock": a busy or silent pedal looks the same.</summary>
-internal sealed record DetectedFirmware(FirmwareKind Kind, uint Flags, int Chunk, bool EightScenes, bool FxLab, int EqModels, byte[] Identity, string? Reason)
+internal sealed record DetectedFirmware(FirmwareKind Kind, uint Flags, int Chunk, bool EightScenes, bool FxLab, int EqModels, byte[] Identity, string? Reason, bool? SceneNames = null)
 {
-    internal static DetectedFirmware Custom(uint flags, int chunk, bool eightScenes, bool fxLab, int eqModels, byte[] identity) =>
-        new(FirmwareKind.Custom, flags, chunk, eightScenes, fxLab, eqModels, identity, null);
+    /// <param name="sceneNames">
+    /// Custom 0.8.5 Scene names (odd/tasks/firmware-0.8.5.md S5), as upstream SceneLabels.Discover finds them: true = a valid 7/8 reply,
+    /// false = 7/8 refused with status 2 and no payload (0.8.4), null = not asked (no universal scenes) or not conclusive.
+    /// </param>
+    internal static DetectedFirmware Custom(uint flags, int chunk, bool eightScenes, bool fxLab, int eqModels, byte[] identity, bool? sceneNames = null) =>
+        new(FirmwareKind.Custom, flags, chunk, eightScenes, fxLab, eqModels, identity, null, sceneNames);
 
     internal static DetectedFirmware NotDetected(string reason, byte[] identity) =>
         new(FirmwareKind.NotDetected, 0, 0, false, false, 0, identity, reason);
 
     internal bool IsCustom => Kind == FirmwareKind.Custom;
+    /// <summary>The pedal stores a name for each Scene (Custom 0.8.5); unknown counts as not supported, like upstream SceneLabels.Supported.</summary>
+    internal bool SupportsSceneNames => IsCustom && SceneNames == true;
     internal bool Has(uint flags) => IsCustom && (Flags & flags) == flags;
     /// <summary>0 without SceneSnapshot, 8 when 7/7 matched the universal layout, else 4 (A-D).</summary>
     internal int Scenes => !Has(FirmwareFlags.SceneSnapshot) ? 0 : EightScenes ? 8 : 4;
@@ -80,6 +86,7 @@ internal sealed class FirmwareDetector(IFirmwareProbe probe)
         uint flags = U(hello.Payload, MxeCapabilitiesLayout.Flags);
         int chunk = (int)U(hello.Payload, MxeCapabilitiesLayout.Chunk);
         bool eight = false;
+        bool? sceneNames = null;
         if ((flags & FirmwareFlags.SceneSnapshot) != 0)
         {
             try
@@ -88,11 +95,29 @@ internal sealed class FirmwareDetector(IFirmwareProbe probe)
                 eight = Mx42SceneUsb.IsUniversal(new Mx42Reply(scenes.Status, 0, scenes.Arg0, scenes.Arg1, scenes.Payload));
             }
             catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException) { /* Legacy devices may ignore discovery. */ }
+            if (eight) sceneNames = await DiscoverSceneNamesAsync();
         }
         bool fxLab = false;
         try { fxLab = await probe.RequestAsync(6, 9) is { Status: 0, Arg0: FxLabProfile, Arg1: FxLabDestinations, Payload.Length: 0 }; }
         catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException) { }
-        return DetectedFirmware.Custom(flags, chunk, eight, fxLab, probe.EqModels, identity);
+        return DetectedFirmware.Custom(flags, chunk, eight, fxLab, probe.EqModels, identity, sceneNames);
+    }
+
+    /// <summary>
+    /// Upstream SceneLabels.Discover (Mx42Integration.Probe runs it after a universal 7/7): status 2 with no payload = this firmware has no
+    /// Scene names (0.8.4); a reply that parses as "SN01" with a matching CRC and valid IDs = supported (0.8.5); a timeout or any other reply
+    /// is inconclusive (upstream would fail the connection; the detector only stays unknown, so the names stay off).
+    /// </summary>
+    async Task<bool?> DiscoverSceneNamesAsync()
+    {
+        try
+        {
+            var reply = await probe.RequestAsync(7, 8);
+            if (reply.Status == 2 && reply.Payload.Length == 0) return false;
+            _ = SceneLabels.Parse(new Mx42Reply(reply.Status, reply.Revision, reply.Arg0, reply.Arg1, reply.Payload));
+            return true;
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException) { return null; }
     }
 
     async Task<MxeReply> HelloAsync()
@@ -130,7 +155,7 @@ internal sealed class UsbFirmwareProbe : IFirmwareProbe
     public async Task<MxeReply> RequestAsync(byte service, byte op)
     {
         var r = await Mx42Integration.Request(service, op);
-        return new MxeReply(r.Status, r.Arg0, r.Arg1, r.Payload);
+        return new MxeReply(r.Status, r.Arg0, r.Arg1, r.Payload, r.Revision);
     }
 
     public Task WaitIdleAsync() => Task.Delay(250);
