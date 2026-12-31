@@ -103,6 +103,21 @@ public sealed class LanguageTests : IDisposable
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void The_switch_translates_the_Sincronizar_rail_item()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var window = new EditorWindow([], autoConnect: false);
+        window.Show();
+        Assert.Equal("Sincronizar", RailLabelOf(window, "Sincronizar"));
+
+        window.SwitchLanguageForTest();
+
+        window.UpdateLayout();
+        Assert.Equal("Sync", RailLabelOf(window, "Sincronizar"));
+        window.Close();
+    }
+
     // The rail button keeps its Spanish automation name in both languages; its visible label is the translated one.
     static string? RailLabelOf(Window window, string automationName)
     {

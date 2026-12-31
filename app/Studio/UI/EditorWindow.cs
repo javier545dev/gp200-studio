@@ -91,6 +91,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
 
         HookUsbMeter();
         HookUpdateBanner();
+        HookSyncQueue();
         if (autoConnect) Opened += (_, _) => _ = CheckForUpdatesAsync();
         // Cmd +/−/0 zoom the signal flow from anywhere in the window.
         AddHandler(KeyDownEvent, (_, e) => { if (activeArea is null && workspace?.Flow?.HandleZoomKey(e.Key, e.KeyModifiers) == true) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -310,6 +311,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         ("En vivo", Icons.Live, LiveStageView.WindowKey),
         // odd/tasks/roadmap-songs-live.md S5/S6: backups and the agent journal close the top group after En vivo, no Cmd+number either.
         ("Historial", Icons.History, HistoryAreaView.WindowKey),
+        // odd/tasks/roadmap-songs-live.md S9: changes prepared offline wait here for the pedal; closes the top group after Historial, no Cmd+number.
+        ("Sincronizar", Icons.Sync, SyncAreaView.WindowKey),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, SettingsArea),
     ];
@@ -468,6 +471,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         Detached(saveChip).Child = save;
         preset.Children.Add(saveChip);
         preset.Children.Add(Detached(abSwitch)); // roadmap-songs-live.md S5: visible only while an A/B comparison is open
+        preset.Children.Add(BuildSyncBadge()); // roadmap-songs-live.md S9: "N cambios pendientes", visible while the sync queue is not empty
         Grid.SetColumn(preset, 1);
         header.Children.Add(preset);
 
@@ -1084,6 +1088,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             On(MacText.T("Renombrar"), () => _ = GuardAsync(RenameLocalAsync, MacText.T("Renombrar"))),
             On(MacText.T("Duplicar"), () => Guard(DuplicateLocal)),
             On(MacText.T("Enviar a la GP-200…"), () => _ = GuardAsync(SendSelectedToPedalAsync, MacText.T("Enviar a la GP-200…"))),
+            // roadmap-songs-live.md S9: no pedal needed; the preset waits in the sync queue until the user confirms it in "Sincronizar".
+            On(MacText.T("Enviar a la GP-200 al conectar…"), () => QueueForSyncFromMenu(entry)),
             On(MacText.T("Quitar de la lista"), () => Guard(RemoveLocal)),
             On(MacText.T("Mover el archivo a la papelera"), () => _ = GuardAsync(TrashLocalAsync, MacText.T("Mover el archivo a la papelera"))),
         ];
@@ -1557,6 +1563,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
                 Firmware.Apply(detected);
                 ApplyFirmwareUi();
                 status.Text = Firmware.ConnectStatus;
+                OnSyncConnected();
             }
             await RefreshSceneToolbarAsync(force: true);
         }
@@ -2127,6 +2134,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case AiDraftWindow.WindowKey: CreateAiArea(ref view); break;
             case LiveStageView.WindowKey: CreateLiveArea(ref view); break;
             case HistoryAreaView.WindowKey: CreateHistoryArea(ref view); break;
+            case SyncAreaView.WindowKey: CreateSyncArea(ref view); break;
         }
         return view;
     }
@@ -2143,6 +2151,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     partial void CreateAiArea(ref AreaView? view);
     partial void CreateLiveArea(ref AreaView? view);
     partial void CreateHistoryArea(ref AreaView? view);
+    partial void CreateSyncArea(ref AreaView? view);
 
     // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
     AreaView? activeArea;

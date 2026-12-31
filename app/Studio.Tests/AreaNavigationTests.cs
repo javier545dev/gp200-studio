@@ -246,6 +246,23 @@ public sealed class AreaNavigationTests
         window.Close();
     }
 
+    // roadmap-songs-live.md S9: "Sincronizar" follows "Historial" (still above Perfil and Ajustes) and takes no Cmd+number either.
+    [AvaloniaFact]
+    public void The_Sincronizar_rail_entry_opens_the_sync_area_after_Historial_and_has_no_cmd_number()
+    {
+        var shell = new Shell();
+        var window = shell.Window;
+        Click(Entry(window, "Sincronizar"));
+        Assert.Equal("SyncWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Assert.Equal(["Sincronizar"], MarkedEntries(window));
+        Press(window, Key.Escape);
+        Press(window, Key.D9, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        Press(window, Key.D0, KeyModifiers.Meta);
+        Assert.Equal("AiDraftWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Each_area_has_one_view_at_a_time_and_a_fresh_one_each_visit()
     {

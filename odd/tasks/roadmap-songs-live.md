@@ -57,7 +57,7 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T9 | S8b | worker, after T8 and T3 | pending | |
 | T10 | S8c | worker | done | ddadb03 |
 | T11 | S8d | worker | pending | |
-| T12 | S9 | worker (Studio sync core + view) | in progress | |
+| T12 | S9 | worker (Studio sync core + view) | done | feat(studio) sync |
 | T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | done | 2718f80 |
 | T14 | S10 | worker (Studio audio monitor) | done | feat(studio) audio monitor |
 

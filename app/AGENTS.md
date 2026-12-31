@@ -227,3 +227,12 @@ dotnet test Gateway.Tests
   Segura = 256/512/1024 frames, estimated 55-190 ms, not measured end to end). Refuses when the Mac output is the
   GP-200 (feedback). Switch never persisted (always off at start); volume/latency in `audio-monitor.json`. Tests:
   `AudioMonitorTests`.
+- "Sincronizar" rail area (roadmap T12, key `SyncWindow`, after Historial, no Cmd+number): local queue in
+  `AppPaths.Root/sync-queue/` (one `<id>.json` + `.payload`/`.scenes` per item; format documented at the top of
+  `Studio/Sync/SyncQueue.cs`, so the gateway can append items later), `SyncPlanner` (ready / conflict / invalid /
+  unchecked), `SyncRunner` (rereads, one confirmation, full backup via `LibraryPanel.BackupAsync`, sends in queue order;
+  conflicts need "Sobrescribir igual"), `PedalSyncHost` (preset via BankService, NAM via NamLoader, IR via IrService,
+  settings via DeviceSettings). `SyncBadge` ("N cambios pendientes") sits in the header's left panel. Queue from "En
+  este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
+  invalid (no send path yet); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
+  `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.
