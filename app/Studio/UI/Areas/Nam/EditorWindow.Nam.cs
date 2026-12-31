@@ -5,6 +5,10 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
+    // The 32 NAM slots this connection already read (areas are created fresh on each visit, so the window keeps them); a new
+    // connection (another `live`), a failed or partial read or a write from the area drops them (studio-ir-snaptone-lists.md S5).
+    readonly SessionSlots<NamSlotInfo> namSlots = new();
+
     // No live edits from the editor while it writes: the view's busy state holds them (AreaView.IsBusy).
     partial void CreateNamArea(ref AreaView? view) => view = new NamWindow(new NamHost(this));
 
@@ -20,6 +24,9 @@ public sealed partial class EditorWindow
         public bool LiveEditing => editor.liveBusy || editor.liveEdits.Running || editor.liveEdits.Pending is not null;
         public bool HasLoader => Supports(Mx42Capability.NamUpload);
         public bool HasRecovery => Supports(Mx42Capability.NamRecovery);
+        public IReadOnlyList<NamSlotInfo>? RememberedSlots => editor.namSlots.Fresh(editor.live);
+        public void SlotsRead(IReadOnlyList<NamSlotInfo> slots) => editor.namSlots.Store(editor.live, slots, 32);
+        public void ForgetSlots() => editor.namSlots.Forget();
         public IReadOnlyList<string> StoredNames => CatalogRuntime.Current.Mx42NamLabels;
 
         bool Supports(Mx42Capability capability)

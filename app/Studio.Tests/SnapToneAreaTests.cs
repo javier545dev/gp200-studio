@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
@@ -28,6 +29,13 @@ public sealed class SnapToneAreaTests : IDisposable
         public Queue<string?> Picks { get; } = new();
         public Exception? LoadFailure { get; set; }
         public int Reads { get; private set; }
+        public Exception? ReadFailure { get; set; }
+        /// <summary>The connection the pedal is in; a new object is a new connection (the pedal may have changed).</summary>
+        public object Session { get; set; } = new();
+        readonly SessionSlots<SnapToneSlot> remembered = new();
+        public IReadOnlyList<SnapToneSlot>? RememberedSlots => remembered.Fresh(Connected ? Session : null);
+        public void ForgetSlots() => remembered.Forget();
+        public void Set(int slot, string name) => Slots[slot] = new SnapToneSlot(slot, 0, name);
         public List<string> Questions { get; } = [];
         public List<SnapToneJob> Conversions { get; } = [];
         public List<(SnapToneJob Job, int Slot, string Name)> Loads { get; } = [];
@@ -36,7 +44,12 @@ public sealed class SnapToneAreaTests : IDisposable
         public SnapToneSlot[] Slots { get; } = Enumerable.Range(0, 10).Select(i => new SnapToneSlot(i, (ushort)(i < 3 ? 0 : 1), i < 3 ? $"Tone {i + 1}" : "Empty")).ToArray();
 
         public void SaveLibraryRoot(string path) => LibraryRoot = path;
-        public Task<IReadOnlyList<SnapToneSlot>> ReadSlotsAsync() { Reads++; return Task.FromResult<IReadOnlyList<SnapToneSlot>>(Slots.ToArray()); }
+        public Task<IReadOnlyList<SnapToneSlot>> ReadSlotsAsync()
+        {
+            Reads++;
+            if (ReadFailure is not null) throw ReadFailure;
+            return Task.FromResult<IReadOnlyList<SnapToneSlot>>(Slots.ToArray());
+        }
         public TaskCompletionSource? Gate { get; set; }
         public async Task ConvertAsync(SnapToneJob job, IProgress<string> progress, CancellationToken token)
         {
@@ -54,7 +67,11 @@ public sealed class SnapToneAreaTests : IDisposable
         public Task<string?> PickFileAsync(Window owner, string title, string typeName, IReadOnlyList<string> patterns) => Task.FromResult(Picks.Dequeue());
         public Task<string?> PickFolderAsync(Window owner, string? start) => Task.FromResult(Picks.Dequeue());
         public void OpenFolder(string path) => Opened.Add(path);
-        public void CatalogRead(IReadOnlyList<SnapToneSlot> slots) => Published.Add(slots);
+        public void CatalogRead(IReadOnlyList<SnapToneSlot> slots)
+        {
+            Published.Add(slots);
+            remembered.Store(Connected ? Session : null, slots, 10);
+        }
     }
 
     string Library => Path.Combine(folder, "library");
@@ -69,7 +86,9 @@ public sealed class SnapToneAreaTests : IDisposable
     }
 
     /// <summary>The text of a plain button or of an icon button (icon + text).</summary>
-    static string? Label(Button button) => button.Content as string ?? (button.Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
+    static string? Label(Button button) => button.Content as string
+        ?? (button.Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text
+        ?? Avalonia.Automation.AutomationProperties.GetName(button);
 
     static string Status(Control window) => Named<TextBlock>(window, "SnapToneStatus").Text ?? "";
 
@@ -94,8 +113,15 @@ public sealed class SnapToneAreaTests : IDisposable
         var window = await Open(host);
         host.Picks.Enqueue(Nam());
         await Click(window, "SnapToneBrowseSource");
-        Named<ComboBox>(window, "SnapToneTarget").SelectedIndex = slot;
+        Named<ListBox>(window, "SnapToneSlots").SelectedIndex = slot;
         return window;
+    }
+
+    /// <summary>The cells of one list row, built by the list's own template (no layout needed).</summary>
+    static string[] RowTexts(ListBox list, object item)
+    {
+        var row = list.ItemTemplate!.Build(item)!;
+        return row.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
     }
 
     int Jobs() => Directory.Exists(Library) ? Directory.GetDirectories(Library).Length : 0;
@@ -109,12 +135,216 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.Equal(16, Named<TextBox>(window, "SnapToneName").MaxLength);
         Assert.Equal("Solo convertir", Named<Button>(window, "SnapToneConvert").Content);
         Assert.Equal("Cargar", Named<Button>(window, "SnapToneLoad").Content);
-        Assert.Equal("Leer slots", Label(Named<Button>(window, "SnapToneRead")));
+        Assert.Equal("Recargar", Label(Named<Button>(window, "SnapToneRead")));
         Assert.Equal(Library, Named<TextBlock>(window, "SnapToneLibrary").Text);
-        Assert.Equal(10, Named<ComboBox>(window, "SnapToneTarget").ItemCount);
+        Assert.Equal(10, Named<ListBox>(window, "SnapToneSlots").ItemCount);
         Assert.Equal(1, host.Reads);
         Assert.Single(host.Published);
         Assert.False(Named<TextBlock>(window, "SnapToneConverterNote").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_connected_reads_the_slots_by_itself_and_lists_them()
+    {
+        var host = new Host(Library);
+        var window = await Open(host);
+        Assert.Equal(1, host.Reads);
+        Assert.Single(host.Published);
+        var list = Named<ListBox>(window, "SnapToneSlots");
+        Assert.Equal(10, list.ItemCount);
+        Assert.False(Named<Border>(window, "SnapToneEmpty").IsVisible);
+        Assert.Equal("10 de 10", Named<TextBlock>(window, "SnapToneCount").Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_offline_reads_nothing_and_shows_the_unread_state_without_an_error()
+    {
+        var host = new Host(Library) { Connected = false };
+        var window = await Open(host);
+        Assert.Equal(0, host.Reads);
+        Assert.Equal("GP-200 desconectada: solo está disponible «Solo convertir».", Status(window));
+        Assert.Equal(UiTheme.Text2, Named<TextBlock>(window, "SnapToneStatus").Foreground);
+        Assert.Equal(0, Named<ListBox>(window, "SnapToneSlots").ItemCount);
+        Assert.True(Named<Border>(window, "SnapToneEmpty").IsVisible);
+        Assert.False(Named<Button>(window, "SnapToneReadEmpty").IsEnabled);
+        Assert.Equal("0 de 10", Named<TextBlock>(window, "SnapToneCount").Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_again_in_the_same_connection_shows_the_slots_without_reading_again()
+    {
+        var host = new Host(Library);
+        (await Open(host)).Close();
+        host.Set(4, "Changed");
+        var again = await Open(host);
+        Assert.Equal(1, host.Reads);
+        var list = Named<ListBox>(again, "SnapToneSlots");
+        Assert.Equal(10, list.ItemCount);
+        Assert.Equal("AMP 5 · Empty", list.Items.Cast<object>().ElementAt(4).ToString()); // what this session read, not the pedal's news
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Arriving_after_the_pedal_changed_reads_again()
+    {
+        var host = new Host(Library);
+        (await Open(host)).Close();
+        host.Session = new object(); // reconnected: another connection
+        host.Set(4, "Changed");
+        var again = await Open(host);
+        Assert.Equal(2, host.Reads);
+        Assert.Equal("AMP 5 · Changed", Named<ListBox>(again, "SnapToneSlots").Items.Cast<object>().ElementAt(4).ToString());
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_upload_leaves_the_new_names_remembered_and_a_failed_one_forgets_them()
+    {
+        var host = new Host(Library);
+        var window = await Ready(host, 7);
+        Named<TextBox>(window, "SnapToneName").Text = "Lead";
+        await Click(window, "SnapToneLoad");
+        window.Close();
+        int reads = host.Reads;
+        var again = await Open(host);
+        Assert.Equal(reads, host.Reads);
+        Assert.Equal("DST 3 · Lead", Named<ListBox>(again, "SnapToneSlots").Items.Cast<object>().ElementAt(7).ToString());
+        host.LoadFailure = new IOException("SnapTone upload was not positively confirmed.");
+        host.Picks.Enqueue(Nam());
+        await Click(again, "SnapToneBrowseSource");
+        await Click(again, "SnapToneLoad");
+        again.Close();
+        var last = await Open(host);
+        Assert.Equal(reads + 1, host.Reads);
+        last.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_arrival_read_is_shown_and_the_next_visit_tries_again()
+    {
+        var host = new Host(Library) { ReadFailure = new IOException("Sin respuesta de la GP-200.") };
+        var window = await Open(host);
+        Assert.StartsWith("Sin respuesta de la GP-200.", Status(window));
+        window.Close();
+        host.ReadFailure = null;
+        var again = await Open(host);
+        Assert.Equal(2, host.Reads);
+        Assert.Equal(10, Named<ListBox>(again, "SnapToneSlots").ItemCount);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_header_reload_button_is_icon_only_and_reads_the_slots_again()
+    {
+        var host = new Host(Library);
+        var window = await Open(host);
+        var reload = Named<Button>(Named<Grid>(window, "AreaHeader"), "SnapToneRead");
+        Assert.Equal("Recargar", ToolTip.GetTip(reload));
+        Assert.Equal("Recargar", Avalonia.Automation.AutomationProperties.GetName(reload));
+        Assert.Empty(reload.GetLogicalDescendants().OfType<TextBlock>());
+        host.Set(6, "Fresh");
+        await Click(window, "SnapToneRead");
+        Assert.Equal(2, host.Reads);
+        Assert.Equal("DST 2 · Fresh", Named<ListBox>(window, "SnapToneSlots").Items.Cast<object>().ElementAt(6).ToString());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_reload_button_follows_the_english_language()
+    {
+        var window = await Open(new Host(Library), "en");
+        var reload = Named<Button>(window, "SnapToneRead");
+        Assert.Equal("Reload", ToolTip.GetTip(reload));
+        Assert.Equal("Reload", Avalonia.Automation.AutomationProperties.GetName(reload));
+        Assert.Equal("10 of 10", Named<TextBlock>(window, "SnapToneCount").Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_list_rows_show_number_name_and_occupied_or_empty_from_the_inventory()
+    {
+        var window = await Open(new Host(Library));
+        var list = Named<ListBox>(window, "SnapToneSlots");
+        var items = list.Items.Cast<object>().ToList();
+        Assert.Equal(["AMP 1", "Tone 1"], RowTexts(list, items[0]));
+        Assert.Equal(["AMP 3", "Tone 3"], RowTexts(list, items[2]));
+        Assert.Equal(["AMP 4", "vacío"], RowTexts(list, items[3])); // empty: italic "vacío", not the stored name
+        Assert.Equal(["DST 5", "vacío"], RowTexts(list, items[9]));
+        var cell = Assert.IsType<Grid>(list.ItemTemplate!.Build(items[3])).Children.OfType<TextBlock>().Last();
+        Assert.Equal(Avalonia.Media.FontStyle.Italic, cell.FontStyle);
+        var name = Assert.IsType<Grid>(list.ItemTemplate!.Build(items[0])).Children.OfType<TextBlock>().Last();
+        Assert.Equal(Avalonia.Media.FontStyle.Normal, name.FontStyle);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_list_rows_say_empty_in_english()
+    {
+        var window = await Open(new Host(Library), "en");
+        var list = Named<ListBox>(window, "SnapToneSlots");
+        Assert.Equal(["AMP 4", "empty"], RowTexts(list, list.Items.Cast<object>().ElementAt(3)));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Selecting_a_slot_sets_the_destination_and_enables_the_load()
+    {
+        var host = new Host(Library);
+        var window = await Open(host);
+        var list = Named<ListBox>(window, "SnapToneSlots");
+        var load = Named<Button>(window, "SnapToneLoad");
+        var convert = Named<Button>(window, "SnapToneConvert");
+        Assert.Equal(0, list.SelectedIndex); // the read keeps the first slot selected, like the IR list
+        Assert.Equal("AMP 1 · Tone 1", Named<TextBlock>(window, "SnapToneTarget").Text);
+        Assert.True(load.IsEnabled);
+        list.SelectedIndex = 7;
+        Assert.Equal("DST 3 · Empty", Named<TextBlock>(window, "SnapToneTarget").Text);
+        Assert.True(load.IsEnabled);
+        list.SelectedIndex = -1;
+        Assert.Equal("Selecciona un slot de la lista.", Named<TextBlock>(window, "SnapToneTarget").Text);
+        Assert.False(load.IsEnabled);
+        Assert.True(convert.IsEnabled); // converting needs no slot
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Offline_the_load_is_disabled_and_convert_only_stays_available()
+    {
+        var window = await Open(new Host(Library) { Connected = false });
+        Assert.False(Named<Button>(window, "SnapToneLoad").IsEnabled);
+        Assert.True(Named<Button>(window, "SnapToneConvert").IsEnabled);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_list_and_the_actions_wait_while_an_upload_runs()
+    {
+        var host = new Host(Library) { Gate = new TaskCompletionSource() };
+        var window = await Ready(host, 5);
+        Named<Button>(window, "SnapToneLoad").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.False(Named<ListBox>(window, "SnapToneSlots").IsEnabled);
+        Assert.False(Named<Button>(window, "SnapToneLoad").IsEnabled);
+        Assert.False(Named<Button>(window, "SnapToneRead").IsEnabled);
+        host.Gate.SetResult();
+        await window.Idle();
+        Assert.True(Named<ListBox>(window, "SnapToneSlots").IsEnabled);
+        Assert.True(Named<Button>(window, "SnapToneLoad").IsEnabled);
+        Assert.True(Named<Button>(window, "SnapToneRead").IsEnabled);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_list_pane_matches_the_ir_one()
+    {
+        var window = await Open(new Host(Library));
+        var pane = Named<Border>(window, "SnapToneSlotsPane");
+        Assert.Same(UiTheme.Surface1, pane.Background);
+        Assert.Equal(new Thickness(0, 0, 1, 0), pane.BorderThickness);
+        Assert.Equal(288, pane.Width);
+        Assert.Contains("SLOTS SNAPTONE", pane.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text?.ToUpperInvariant()));
         window.Close();
     }
 
@@ -190,7 +420,7 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.Equal(2, host.Reads);
         Assert.Equal(1, Jobs());
         Assert.Equal("Catálogo SnapTone confirmado. Archivos guardados en:\n" + job.Directory, Status(window));
-        Assert.Equal("DST 3 · My Lead", Named<ComboBox>(window, "SnapToneTarget").SelectedItem?.ToString());
+        Assert.Equal("DST 3 · My Lead", Named<ListBox>(window, "SnapToneSlots").SelectedItem?.ToString());
         window.Close();
     }
 
@@ -245,7 +475,7 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.Equal("Elige un archivo NAM o CLO.", Status(window));
         host.Picks.Enqueue(Nam());
         await Click(window, "SnapToneBrowseSource");
-        Named<ComboBox>(window, "SnapToneTarget").SelectedIndex = -1;
+        Named<ListBox>(window, "SnapToneSlots").SelectedIndex = -1;
         await Click(window, "SnapToneLoad");
         Assert.Equal("Lee los slots y elige un destino primero.", Status(window));
         Assert.Empty(host.Questions);
@@ -305,7 +535,8 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.Equal("Load SnapTone", window.Title);
         Assert.Equal("Convert only", Named<Button>(window, "SnapToneConvert").Content);
         Assert.Equal("Load", Named<Button>(window, "SnapToneLoad").Content);
-        Assert.Equal("Read slots", Label(Named<Button>(window, "SnapToneRead")));
+        Assert.Equal("Reload", Label(Named<Button>(window, "SnapToneRead")));
+        Assert.Equal("Read slots", Label(Named<Button>(window, "SnapToneReadEmpty")));
         Assert.Equal("Cancel", Named<Button>(window, "SnapToneCancel").Content);
         Assert.Equal("GP-200 disconnected: only “Convert only” is available.", MacText.T("GP-200 desconectada: solo está disponible «Solo convertir»."));
         window.Close();
@@ -319,14 +550,14 @@ public sealed class SnapToneAreaTests : IDisposable
         var window = await Open(new Host(Library));
         // S3 + header: short title, icon, subtitle, live chip, plain Read with a 14 px icon.
         Assert.Equal("SnapTone", Named<TextBlock>(window, "AreaTitle").Text);
-        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         Assert.Equal("Convierte un NAM a CLO y cárgalo en un slot", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.Contains("GP-200 conectada", Texts(Named<Border>(window, "AreaChip")));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         var read = Named<Button>(window, "SnapToneRead");
         Assert.DoesNotContain("primary", read.Classes);
         Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);
         // Size: 860x520, min 760x480, no max height.
-        Assert.Equal((860, 520, 760, 480), (window.DesignWidth, window.DesignHeight, window.MinWidth, window.MinHeight));
+        Assert.Equal((1040, 520, 900, 480), (window.DesignWidth, window.DesignHeight, window.MinWidth, window.MinHeight));
         Assert.True(double.IsPositiveInfinity(window.MaxHeight));
         // S2 + S8: scroll body, two columns *,16,*.
         Assert.NotNull(Named<ScrollViewer>(window, "AreaScroll"));
@@ -434,7 +665,7 @@ public sealed class SnapToneAreaTests : IDisposable
         Assert.Contains("primary", Named<Button>(window, "SnapToneLoad").Classes);
         // The loader has no destructive action: cancelling a conversion keeps every file.
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         window.Close();
     }
 }

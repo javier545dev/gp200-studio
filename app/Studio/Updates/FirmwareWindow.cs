@@ -22,7 +22,7 @@ internal interface IFirmwareHost
     /// <summary>Opens a URL, file or app (with <paramref name="application"/> when given).</summary>
     void Launch(string target, string? application = null);
     /// <summary>
-    /// Whether a GP-200 is connected (header chip). The default reads <see cref="PedalState"/>, whose only offline text is
+    /// Whether a GP-200 is connected (the area header shows no chip: the main header does). The default reads <see cref="PedalState"/>, whose only offline text is
     /// "No conectada"; a host that knows the session should override it.
     /// </summary>
     bool Connected => PedalState != MacText.T("No conectada");
@@ -45,6 +45,8 @@ internal sealed class FirmwareWindow : AreaView
     readonly TextBlock status = new() { Name = "FirmwareStatus" };
     readonly CheckBox haveBackup = new() { Name = "HaveBackup" };
     readonly Button backup;
+    readonly Button check;
+    readonly StackPanel content;
     readonly Button valetonPage = new() { Name = "ValetonPage" };
     readonly Button download = new() { Name = "DownloadPatcher" };
     readonly Button valeton = new() { Name = "OpenValeton" };
@@ -53,6 +55,38 @@ internal sealed class FirmwareWindow : AreaView
     readonly Border[] badges = new Border[4];
     readonly TextBlock[] numbers = new TextBlock[4];
     readonly TextBlock[] titles = new TextBlock[4];
+
+    // Hosted inside Ajustes (studio-settings-firmware.md S1): the host's status bar replaces this view's own.
+    Action<string, bool>? forwardStatus;
+    string lastStatus = "";
+    bool lastError;
+
+    /// <summary>Same as the base status line, and the hosting page's status bar when embedded.</summary>
+    internal new void SetStatus(string text, bool error = false)
+    {
+        base.SetStatus(text, error);
+        (lastStatus, lastError) = (text, error);
+        forwardStatus?.Invoke(text, error);
+    }
+
+    /// <summary>
+    /// Embeds the assistant as a page of Ajustes: its status messages go to <paramref name="status"/> (the page's status
+    /// bar) and its own status bar hides. One header only (roadmap-songs-live.md S7): the title bar (title and subtitle repeat Ajustes' own) hides
+    /// too, and "Buscar ahora" moves from it into the top of the page body. The guide and the four steps are unchanged.
+    /// </summary>
+    internal void Embed(Action<string, bool> status)
+    {
+        forwardStatus = status;
+        if (this.GetLogicalDescendants().OfType<Grid>().FirstOrDefault(g => g.Name == "AreaStatusBar")?.Parent is Control bar) bar.IsVisible = false;
+        if (this.GetLogicalDescendants().OfType<Grid>().FirstOrDefault(g => g.Name == "AreaHeader")?.Parent is Control header) header.IsVisible = false;
+        if (check.Parent is Panel actions && !ReferenceEquals(actions, content))
+        {
+            actions.Children.Remove(check);
+            check.HorizontalAlignment = HorizontalAlignment.Right;
+            content.Children.Insert(0, check);
+        }
+        if (lastStatus.Length > 0) status(lastStatus, lastError);
+    }
 
     /// <summary>Raised when the user turns automatic checks on (true) or off (false).</summary>
     internal event Action<bool>? AutoCheckChanged;
@@ -64,7 +98,7 @@ internal sealed class FirmwareWindow : AreaView
     internal Task Idle() => pending;
 
     internal FirmwareWindow(IFirmwareHost host)
-        : base(MacText.T(AreaName), MacText.T("Guía para instalar el firmware Custom"), 660, 720, Icons.Firmware)
+        : base(MacText.T(AreaName), MacText.T("Guía para instalar el firmware Custom"), 660, 720)
     {
         this.host = host;
         Title = MacText.T("Instalar firmware Custom"); // window list name; the header shows the short title
@@ -75,7 +109,7 @@ internal sealed class FirmwareWindow : AreaView
         download.Content = MacText.T("Abrir generador");
         valeton.Content = host.ValetonApp is null ? MacText.T("Descargar software de Valeton") : MacText.T("Abrir software de Valeton");
         mark.Content = MacText.T("Marcar como instalado");
-        var check = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Buscar ahora"), "CheckFirmware");
+        check = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Buscar ahora"), "CheckFirmware");
         autoCheck = AreaKit.Toggle(MacText.T("Buscar versiones nuevas automáticamente"));
         autoCheck.Name = "AutoCheck";
         autoCheck.IsChecked = host.Updates.AutoCheck;
@@ -120,12 +154,12 @@ internal sealed class FirmwareWindow : AreaView
         var steps = AreaKit.TablePanel(list);
         steps.Name = "FirmwareSteps";
 
-        ScrollBody(AreaKit.Stack(notice, AreaKit.Section(MacText.T("Versiones"), versions), AreaKit.Section(MacText.T("Pasos"), steps)));
+        content = AreaKit.Stack(notice, AreaKit.Section(MacText.T("Versiones"), versions), AreaKit.Section(MacText.T("Pasos"), steps));
+        ScrollBody(content);
         AddHeaderAction(check);
         SetFooter(guide, mark);
         UseStatus(status);
         SetStatus(MacText.T("Sigue los pasos en orden."));
-        SetConnection(host.Connected);
 
         RefreshInstalled();
         UpdateLocks();

@@ -279,7 +279,7 @@ public sealed class FxLabAreaTests : IDisposable
         Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("danger"));
         // Refresh lives in the header, next to the connection chip.
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b.Name == "FxLabRefresh");
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         Assert.False(Named<Border>(window, "FxLabEmpty").IsVisible);
 
         // Fable F9: the kit's empty state with the FX Lab icon and a Refresh action, disabled while offline (K6.5).
@@ -304,7 +304,7 @@ public sealed class FxLabAreaTests : IDisposable
         var (window, _) = await Open();
         Assert.Equal("FX Lab", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("Instala un paquete .fxlab en un destino de la pedalera", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.Equal(20, Named<Viewbox>(window, "AreaIcon").Width);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         Assert.Equal(780, window.DesignWidth);
         Assert.Equal(640, window.DesignHeight);
 

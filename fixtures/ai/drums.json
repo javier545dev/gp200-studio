@@ -1,0 +1,2776 @@
+[
+  {
+    "name": "base pattern",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "4/4",
+        "beats": 4,
+        "unit": 4,
+        "bars": 1,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 16,
+        "steps": 16,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 0,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 2,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 4,
+            "instrument": "Snare",
+            "velocity": 100
+          },
+          {
+            "step": 4,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 6,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 8,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 8,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 10,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 10,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 12,
+            "instrument": "Snare",
+            "velocity": 100
+          },
+          {
+            "step": 12,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 14,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          }
+        ],
+        "bytes": 46
+      }
+    }
+  },
+  {
+    "name": "minimal",
+    "pattern": {
+      "name": "Min",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 100,
+      "genre": [
+        "rock"
+      ],
+      "source": "user",
+      "steps": {
+        "Kick": "x"
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Min",
+        "meter": "4/4",
+        "beats": 4,
+        "unit": 4,
+        "bars": 1,
+        "bpm": 100,
+        "genre": [
+          "rock"
+        ],
+        "source": "user",
+        "stepsPerBar": 16,
+        "steps": 16,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          }
+        ],
+        "bytes": 8
+      }
+    }
+  },
+  {
+    "name": "grid characters and lists",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "X..O | -... x...",
+        " closed hi-hat ": [
+          2,
+          {
+            "step": 6,
+            "velocity": 127
+          },
+          {
+            "step": 10
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "4/4",
+        "beats": 4,
+        "unit": 4,
+        "bars": 1,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 16,
+        "steps": 16,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 127
+          },
+          {
+            "step": 2,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          },
+          {
+            "step": 3,
+            "instrument": "Kick",
+            "velocity": 60
+          },
+          {
+            "step": 6,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 127
+          },
+          {
+            "step": 8,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 10,
+            "instrument": "Closed Hi-Hat",
+            "velocity": 100
+          }
+        ],
+        "bytes": 28
+      }
+    }
+  },
+  {
+    "name": "3/4 two bars",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "3/4",
+      "bars": 2,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x"
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "3/4",
+        "beats": 3,
+        "unit": 4,
+        "bars": 2,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 12,
+        "steps": 24,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          }
+        ],
+        "bytes": 8
+      }
+    }
+  },
+  {
+    "name": "6/8",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": " 6/8 ",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.....x.....",
+        "Snare": [
+          6
+        ]
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "6/8",
+        "beats": 6,
+        "unit": 8,
+        "bars": 1,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 12,
+        "steps": 12,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 6,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 6,
+            "instrument": "Snare",
+            "velocity": 100
+          }
+        ],
+        "bytes": 14
+      }
+    }
+  },
+  {
+    "name": "12/8",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "12/8",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x"
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "12/8",
+        "beats": 12,
+        "unit": 8,
+        "bars": 1,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 24,
+        "steps": 24,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          }
+        ],
+        "bytes": 8
+      }
+    }
+  },
+  {
+    "name": "12/4 sixteen bars",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "12/4",
+      "bars": 16,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x"
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "12/4",
+        "beats": 12,
+        "unit": 4,
+        "bars": 16,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 48,
+        "steps": 768,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          }
+        ],
+        "bytes": 8
+      }
+    }
+  },
+  {
+    "name": "four instruments at once",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x",
+        "Snare": "x",
+        "Clap": "x",
+        "Ride": "x"
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "4/4",
+        "beats": 4,
+        "unit": 4,
+        "bars": 1,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 16,
+        "steps": 16,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 0,
+            "instrument": "Clap",
+            "velocity": 100
+          },
+          {
+            "step": 0,
+            "instrument": "Snare",
+            "velocity": 100
+          },
+          {
+            "step": 0,
+            "instrument": "Ride",
+            "velocity": 100
+          }
+        ],
+        "bytes": 14
+      }
+    }
+  },
+  {
+    "name": "a pattern of exactly 400 bytes",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 8,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    "expect": {
+      "ok": true,
+      "pattern": {
+        "name": "Rock 8ths",
+        "meter": "4/4",
+        "beats": 4,
+        "unit": 4,
+        "bars": 8,
+        "bpm": 110,
+        "genre": [
+          "rock",
+          "pop-rock"
+        ],
+        "source": "ai-draft",
+        "stepsPerBar": 16,
+        "steps": 128,
+        "hits": [
+          {
+            "step": 0,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 1,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 2,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 3,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 4,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 5,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 6,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 7,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 8,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 9,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 10,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 11,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 12,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 13,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 14,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 15,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 16,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 17,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 18,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 19,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 20,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 21,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 22,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 23,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 24,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 25,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 26,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 27,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 28,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 29,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 30,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 31,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 32,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 33,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 34,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 35,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 36,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 37,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 38,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 39,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 40,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 41,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 42,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 43,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 44,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 45,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 46,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 47,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 48,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 49,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 50,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 51,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 52,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 53,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 54,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 55,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 56,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 57,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 58,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 59,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 60,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 61,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 62,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 63,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 64,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 65,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 66,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 67,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 68,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 69,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 70,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 71,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 72,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 73,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 74,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 75,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 76,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 77,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 78,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 79,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 80,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 81,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 82,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 83,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 84,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 85,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 86,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 87,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 88,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 89,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 90,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 91,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 92,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 93,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 94,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 95,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 96,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 97,
+            "instrument": "Kick",
+            "velocity": 100
+          },
+          {
+            "step": 98,
+            "instrument": "Kick",
+            "velocity": 100
+          }
+        ],
+        "bytes": 400
+      }
+    }
+  },
+  {
+    "name": "an array",
+    "pattern": [],
+    "expect": {
+      "ok": false,
+      "error": "expected a JSON object"
+    }
+  },
+  {
+    "name": "null",
+    "pattern": null,
+    "expect": {
+      "ok": false,
+      "error": "expected a JSON object"
+    }
+  },
+  {
+    "name": "text",
+    "pattern": "x",
+    "expect": {
+      "ok": false,
+      "error": "expected a JSON object"
+    }
+  },
+  {
+    "name": "an unknown field",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      },
+      "tempo": 5
+    },
+    "expect": {
+      "ok": false,
+      "error": "unknown field \"tempo\""
+    }
+  },
+  {
+    "name": "format 2",
+    "pattern": {
+      "format": 2,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "format must be 1"
+    }
+  },
+  {
+    "name": "no name",
+    "pattern": {
+      "format": 1,
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "name is required (1-40 printable ASCII characters)"
+    }
+  },
+  {
+    "name": "a numeric name",
+    "pattern": {
+      "format": 1,
+      "name": 7,
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "name must be text"
+    }
+  },
+  {
+    "name": "an empty name",
+    "pattern": {
+      "format": 1,
+      "name": "  ",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "name must be 1-40 printable ASCII characters"
+    }
+  },
+  {
+    "name": "a 41 character name",
+    "pattern": {
+      "format": 1,
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "name must be 1-40 printable ASCII characters"
+    }
+  },
+  {
+    "name": "a non ASCII name",
+    "pattern": {
+      "format": 1,
+      "name": "Ñandú",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "name must be 1-40 printable ASCII characters"
+    }
+  },
+  {
+    "name": "a numeric description",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": 7,
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "description must be text of up to 200 characters"
+    }
+  },
+  {
+    "name": "a 201 character description",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "description must be text of up to 200 characters"
+    }
+  },
+  {
+    "name": "no meter",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "meter is required (for example \"4/4\")"
+    }
+  },
+  {
+    "name": "a numeric meter",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": 44,
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "meter must be text such as \"4/4\""
+    }
+  },
+  {
+    "name": "meter 4/5",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/5",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "meter \"4/5\" is not valid (1-12 beats of quarter or eighth notes, such as \"4/4\" or \"6/8\")"
+    }
+  },
+  {
+    "name": "meter 13/4",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "13/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "meter \"13/4\" is not valid (1-12 beats of quarter or eighth notes, such as \"4/4\" or \"6/8\")"
+    }
+  },
+  {
+    "name": "meter 0/4",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "0/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "meter \"0/4\" is not valid (1-12 beats of quarter or eighth notes, such as \"4/4\" or \"6/8\")"
+    }
+  },
+  {
+    "name": "no bars",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bars is required (1-16)"
+    }
+  },
+  {
+    "name": "text bars",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": "1",
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bars must be a number"
+    }
+  },
+  {
+    "name": "fractional bars",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1.5,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bars must be a whole number 1..16"
+    }
+  },
+  {
+    "name": "bars 0",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 0,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bars 0 outside 1..16"
+    }
+  },
+  {
+    "name": "bars 17",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 17,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bars 17 outside 1..16"
+    }
+  },
+  {
+    "name": "no bpm",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bpm is required (40-250)"
+    }
+  },
+  {
+    "name": "text bpm",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": "fast",
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bpm must be a number"
+    }
+  },
+  {
+    "name": "fractional bpm",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 100.5,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bpm must be a whole number 40..250"
+    }
+  },
+  {
+    "name": "bpm 39",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 39,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bpm 39 outside 40..250"
+    }
+  },
+  {
+    "name": "bpm 251",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 251,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "bpm 251 outside 40..250"
+    }
+  },
+  {
+    "name": "no genre",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre is required (a list of 1-5 tags)"
+    }
+  },
+  {
+    "name": "genre text",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": "rock",
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre must be a list of 1-5 tags"
+    }
+  },
+  {
+    "name": "empty genre",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre must be a list of 1-5 tags"
+    }
+  },
+  {
+    "name": "six genre tags",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre must be a list of 1-5 tags"
+    }
+  },
+  {
+    "name": "an uppercase tag",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "Rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre tag \"Rock\" must be lowercase letters, digits and hyphens (1-24 characters)"
+    }
+  },
+  {
+    "name": "a tag with a space",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "pop rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre tag \"pop rock\" must be lowercase letters, digits and hyphens (1-24 characters)"
+    }
+  },
+  {
+    "name": "a numeric tag",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        7
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre tag \"7\" must be lowercase letters, digits and hyphens (1-24 characters)"
+    }
+  },
+  {
+    "name": "a 25 character tag",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre tag \"aaaaaaaaaaaaaaaaaaaaaaaaa\" must be lowercase letters, digits and hyphens (1-24 characters)"
+    }
+  },
+  {
+    "name": "a repeated tag",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "genre tag \"rock\" appears twice"
+    }
+  },
+  {
+    "name": "no source",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "source is required (\"ai-draft\" or \"user\")"
+    }
+  },
+  {
+    "name": "another source",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "bot",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "source must be \"ai-draft\" or \"user\""
+    }
+  },
+  {
+    "name": "a numeric request",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": 5,
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "request must be text of up to 200 characters"
+    }
+  },
+  {
+    "name": "a numeric provider",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": 5,
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "provider must be text of up to 200 characters"
+    }
+  },
+  {
+    "name": "a long model",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+      "steps": {
+        "Kick": "x.......x.x.....",
+        "Snare": "....x.......x...",
+        "Closed Hi-Hat": "x.x.x.x.x.x.x.x."
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "model must be text of up to 200 characters"
+    }
+  },
+  {
+    "name": "no steps",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6"
+    },
+    "expect": {
+      "ok": false,
+      "error": "steps must be an object with at least one instrument (E-Kick, Kick, Rim / Snare, E-Snare, Clap, Snare, Closed Hi-Hat, Open Hi-Hat, Ride)"
+    }
+  },
+  {
+    "name": "steps as a list",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": []
+    },
+    "expect": {
+      "ok": false,
+      "error": "steps must be an object with at least one instrument (E-Kick, Kick, Rim / Snare, E-Snare, Clap, Snare, Closed Hi-Hat, Open Hi-Hat, Ride)"
+    }
+  },
+  {
+    "name": "empty steps",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {}
+    },
+    "expect": {
+      "ok": false,
+      "error": "steps must be an object with at least one instrument (E-Kick, Kick, Rim / Snare, E-Snare, Clap, Snare, Closed Hi-Hat, Open Hi-Hat, Ride)"
+    }
+  },
+  {
+    "name": "an unknown instrument",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Cowbell": "x"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "unknown instrument \"Cowbell\" (use: E-Kick, Kick, Rim / Snare, E-Snare, Clap, Snare, Closed Hi-Hat, Open Hi-Hat, Ride)"
+    }
+  },
+  {
+    "name": "a repeated instrument",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x",
+        " kick ": "x"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "instrument \"Kick\" appears twice"
+    }
+  },
+  {
+    "name": "a bad grid character",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x..z"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Kick: character \"z\" is not valid in the grid (use X, x, o, . or -)"
+    }
+  },
+  {
+    "name": "a grid with too many silent steps",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x................"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Kick: the grid has more than 16 steps"
+    }
+  },
+  {
+    "name": "a hit past the last step",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "................x"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Kick: step 16 outside 0..15 (16 sixteenths per bar)"
+    }
+  },
+  {
+    "name": "a listed step past the end",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          16
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: step 16 outside 0..15 (16 sixteenths per bar)"
+    }
+  },
+  {
+    "name": "a negative step",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          -1
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: step -1 outside 0..15 (16 sixteenths per bar)"
+    }
+  },
+  {
+    "name": "a fractional step",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          1.5
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: step 1.5 must be a whole number"
+    }
+  },
+  {
+    "name": "a repeated step",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          4,
+          4
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: step 4 appears twice"
+    }
+  },
+  {
+    "name": "velocity 0",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          {
+            "step": 4,
+            "velocity": 0
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: velocity 0 outside 1..127"
+    }
+  },
+  {
+    "name": "velocity 128",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          {
+            "step": 4,
+            "velocity": 128
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: velocity 128 outside 1..127"
+    }
+  },
+  {
+    "name": "a fractional velocity",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          {
+            "step": 4,
+            "velocity": 99.5
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: velocity must be a whole number 1..127"
+    }
+  },
+  {
+    "name": "a text velocity",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          {
+            "step": 4,
+            "velocity": "loud"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: velocity must be a number"
+    }
+  },
+  {
+    "name": "a text step",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          "x"
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: each step is a number (0 = first sixteenth) or {step, velocity}"
+    }
+  },
+  {
+    "name": "an object without step",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": [
+          {
+            "velocity": 5
+          }
+        ]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: each step is a number (0 = first sixteenth) or {step, velocity}"
+    }
+  },
+  {
+    "name": "a number as the row",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Snare": 5
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "Snare: use a grid (\"x...x...\") or a list of steps"
+    }
+  },
+  {
+    "name": "a silent grid",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "................"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "the pattern has no hits"
+    }
+  },
+  {
+    "name": "an empty list",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "the pattern has no hits"
+    }
+  },
+  {
+    "name": "five instruments at once",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 1,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "x",
+        "Snare": "x",
+        "Clap": "x",
+        "Ride": "x",
+        "E-Kick": "x"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "at most four instruments at once: step 0 has 5"
+    }
+  },
+  {
+    "name": "a pattern of 404 bytes",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 8,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "the pattern needs 404 bytes, over the pedal's 400-byte limit"
+    }
+  },
+  {
+    "name": "a pattern over 400 bytes",
+    "pattern": {
+      "format": 1,
+      "name": "Rock 8ths",
+      "description": "Straight eighth-note rock groove.",
+      "meter": "4/4",
+      "bars": 16,
+      "bpm": 110,
+      "genre": [
+        "rock",
+        "pop-rock"
+      ],
+      "source": "ai-draft",
+      "request": "rock",
+      "provider": "claude",
+      "model": "claude-opus-5-6",
+      "steps": {
+        "Kick": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "the pattern needs 1028 bytes, over the pedal's 400-byte limit"
+    }
+  }
+]

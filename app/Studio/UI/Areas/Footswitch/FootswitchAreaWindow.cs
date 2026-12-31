@@ -48,7 +48,7 @@ internal sealed class FootswitchAreaWindow : AreaView
     readonly StackPanel page = AreaKit.Stack();
     readonly ScrollViewer scroll;
     readonly TextBlock status = AreaControls.Status("FootswitchStatus");
-    readonly Button read = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer GP-200"), "ReadFootswitch");
+    readonly Button read = AreaKit.ReloadButton("ReadFootswitch");
     readonly Button readEmpty = AreaKit.Primary(new Button { Name = "ReadFootswitchEmpty", Content = MacText.T("Leer GP-200") });
     DeviceSettings? state;
     SceneTable? table;
@@ -67,14 +67,13 @@ internal sealed class FootswitchAreaWindow : AreaView
         sceneStatus is >= 0 and <= 3 or 5 or >= 6 and <= 9 ? 3 : stock is >= 0 and <= 2 ? stock : -1;
 
     internal FootswitchAreaWindow(IFootswitchHost host)
-        : base("Footswitch", MacText.T("Qué hace cada footswitch en TAP y en HOLD"), 880, 700, Icons.Footswitch)
+        : base("Footswitch", MacText.T("Qué hace cada footswitch en TAP y en HOLD"), 880, 700)
     {
         this.host = host;
         Title = MacText.T("GP-200 · Asignación de footswitch"); // window list name; the header shows the short title
         AddHeaderAction(read);
         scroll = ScrollBody(page);
         UseStatus(status);
-        ShowConnection();
         Say(host.Connected ? MacText.T("Ajustes no leídos.") : MacText.T("GP-200 desconectada."));
         Render();
         read.Click += (_, _) => ReadNow();
@@ -125,11 +124,8 @@ internal sealed class FootswitchAreaWindow : AreaView
             busy = false;
             read.IsEnabled = page.IsEnabled = true;
             readEmpty.IsEnabled = host.Connected;
-            ShowConnection();
         }
     }
-
-    void ShowConnection() => SetConnection(host.Connected);
 
     /// <summary>A capital section label 6 px above tiles that are themselves the cards (no frame around them).</summary>
     void Group(string title, Control content)

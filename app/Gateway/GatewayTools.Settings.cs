@@ -79,6 +79,12 @@ internal sealed partial class GatewayTools
         };
     });
 
+    static string? EqWord(DeviceSettings settings, int word)
+    {
+        try { return Number(settings.Eq(word)); }
+        catch (Exception error) when (error is ArgumentException or IndexOutOfRangeException or InvalidOperationException or KeyNotFoundException) { return null; }
+    }
+
     Task<object> ReadSettingsAsync() => WithPedal("read_settings", async session =>
     {
         var settings = ReadSettings(await session.Settings.ReadAsync());
@@ -93,6 +99,9 @@ internal sealed partial class GatewayTools
             {
                 selector = e.Selector, name = "EQ " + e.Name, value = Number(settings.Eq(e.Selector)), minimum = Number(e.Minimum), maximum = Number(e.Maximum),
             }),
+            // Every float word of the global EQ record, including the ones no setting names yet (per-band on/off probe,
+            // odd/tasks/studio-global-eq-graph.md L3). Read-only.
+            eqWords = Enumerable.Range(0, 31).Select(word => new { word, value = EqWord(settings, word) }),
         };
     });
 

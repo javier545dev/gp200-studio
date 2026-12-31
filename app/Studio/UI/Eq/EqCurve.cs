@@ -28,6 +28,24 @@ internal static partial class EqCurve
     /// <summary>The curve at one frequency: the bells add up in dB.</summary>
     internal static double ResponseDb(double hz, IEnumerable<EqPoint> bands) => bands.Sum(b => BellDb(hz, b.Hz, b.Gain, b.Q));
 
+    /// <summary>Global EQ cut "off" edges: Low Cut 19 and High Cut 20001 (the ends of their ranges) mean the cut is off.</summary>
+    internal const double LowCutOff = 19, HighCutOff = 20001;
+
+    internal static bool LowCutOn(double hz) => hz > LowCutOff;
+    internal static bool HighCutOn(double hz) => hz < HighCutOff;
+
+    /// <summary>
+    /// Indicative slope of a cut at <paramref name="hz"/>: a 2nd-order Butterworth high-pass (<paramref name="high"/> false)
+    /// or low-pass (true) at <paramref name="cutHz"/>, -3 dB at the cut and 12 dB per octave beyond it. The pedal's real
+    /// slope is not documented, so this is a drawing aid, not a measurement.
+    /// </summary>
+    internal static double CutDb(double hz, double cutHz, bool high)
+    {
+        if (hz <= 0 || cutHz <= 0) return 0;
+        double ratio = high ? hz / cutHz : cutHz / hz;
+        return -10 * Math.Log10(1 + Math.Pow(ratio, 4));
+    }
+
     /// <summary>The curve on <paramref name="count"/> frequencies spaced evenly on a log axis from 20 Hz to 20 kHz.</summary>
     internal static double[] Response(IReadOnlyList<EqPoint> bands, int count) => LogGrid(count).Select(hz => ResponseDb(hz, bands)).ToArray();
 

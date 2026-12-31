@@ -87,10 +87,24 @@ public sealed class SettingsAreaTests : IDisposable
     {
         MacText.SetLanguage(language, persist: false);
         host ??= new Host();
-        var window = new SettingsAreaWindow(host);
+        var window = new SettingsAreaWindow(host, null, () => new FirmwareWindow(new FirmwareStub()));
         window.Show();
         await window.Idle();
         return (window, host);
+    }
+
+    /// <summary>The assistant's host without a network: the release check answers an empty listing.</summary>
+    internal sealed class FirmwareStub : IFirmwareHost
+    {
+        public UpdateChecker Updates { get; } = new((_, _) => Task.FromResult("[]"), Path.Combine(Directory.CreateTempSubdirectory("gp200-settings-fw-").FullName, "updates.json"), () => DateTime.UtcNow);
+        public List<string> Launched { get; } = [];
+        public int Backups { get; private set; }
+        public string PedalState => "No conectada";
+        public string DownloadRoot => Path.Combine(Path.GetTempPath(), "gp200-settings-fw-download");
+        public string? ValetonApp => null;
+        public Task<string> GetAsync(Uri uri, CancellationToken token) => Task.FromResult("");
+        public Task<string?> BackupAllAsync() { Backups++; return Task.FromResult<string?>(null); }
+        public void Launch(string target, string? application = null) => Launched.Add(target);
     }
 
     static string Status(Control window) => Named<TextBlock>(window, "SettingsStatus").Text ?? "";
@@ -219,7 +233,10 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Equal(["en"], host.Languages);
         Assert.Equal("en", UiText.Language);
         Assert.Equal("GP-200 · Settings", window.Title);
-        Assert.Contains(Named<Button>(window, "ReadSettings").GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Read GP-200");
+        var reload = Named<Button>(window, "ReadSettings");
+        Assert.Equal("Reload", ToolTip.GetTip(reload));
+        Assert.Equal("Reload", Avalonia.Automation.AutomationProperties.GetName(reload));
+        Assert.Empty(reload.GetLogicalDescendants().OfType<TextBlock>());
         Assert.Empty(host.Applied);
         window.Close();
     }
@@ -233,12 +250,98 @@ public sealed class SettingsAreaTests : IDisposable
         // The header read button is plain (fable-review-areas.md G3); nothing in Settings is destructive.
         Assert.DoesNotContain("primary", Named<Button>(window, "ReadSettings").Classes);
         Assert.DoesNotContain(Controls(window).OfType<Button>(), b => b.Classes.Contains("danger"));
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         window.Close();
     }
 
+    // studio-area-header-cleanup.md S1-S3.
+    [AvaloniaTheory]
+    [InlineData("es", "Recargar")]
+    [InlineData("en", "Reload")]
+    public async Task The_header_has_no_icon_or_chip_and_a_reload_that_only_shows_an_icon(string language, string name)
+    {
+        var (window, host) = await Open(language: language);
+        var header = Named<Grid>(window, "AreaHeader");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
+        Assert.Empty(header.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>());
+        var reload = Named<Button>(header, "ReadSettings");
+        Assert.Empty(reload.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Single(reload.GetLogicalDescendants().OfType<Viewbox>());
+        Assert.Equal(name, ToolTip.GetTip(reload));
+        Assert.Equal(name, Avalonia.Automation.AutomationProperties.GetName(reload));
+        // Same action as the former «Leer GP-200»: read the pedal again and render it.
+        int reads = host.Reads;
+        Click(window, "ReadSettings");
+        await window.Idle();
+        Assert.Equal(reads + 1, host.Reads);
+        window.Close();
+    }
+
+    // S2: the embedded Firmware sub-header (its own AreaView) shows no connection chip or icon either.
+    [AvaloniaFact]
+    public async Task The_embedded_firmware_header_has_no_chip_or_icon()
+    {
+        var (window, _) = await Open();
+        Named<ListBox>(window, "SettingsNav").SelectedIndex = 7;
+        await window.Idle();
+        var headers = Controls(window).OfType<Grid>().Where(g => g.Name == "AreaHeader").ToArray();
+        Assert.Equal(2, headers.Length);
+        Assert.DoesNotContain(Controls(window), c => c.Name is "AreaChip" or "AreaIcon");
+        Assert.All(headers, h => Assert.Empty(h.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>()));
+        Assert.Contains(headers[1].GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "AreaTitle" && t.Text == "Firmware");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Switching_the_language_relabels_the_reload_button()
+    {
+        var (window, _) = await Open();
+        Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 0;
+        await window.Idle();
+        var reload = Named<Button>(window, "ReadSettings");
+        Assert.Equal("Reload", ToolTip.GetTip(reload));
+        Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 1;
+        await window.Idle();
+        Assert.Equal("Recargar", ToolTip.GetTip(Named<Button>(window, "ReadSettings")));
+        window.Close();
+    }
+
+    // studio-area-header-cleanup.md S4: clear space under «PEDALERA» / «APP» before their items, sections still apart.
+    [AvaloniaFact]
+    public async Task Section_titles_leave_space_below_before_their_items()
+    {
+        var (window, _) = await Open();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        var items = nav.Items.OfType<ListBoxItem>().ToArray();
+        foreach (int row in TitleRows)
+        {
+            var title = items[row];
+            Assert.False(title.IsEnabled);
+            Assert.True(title.Padding.Bottom >= 8, $"row {row}: bottom padding {title.Padding.Bottom}");
+            Assert.True(title.Padding.Top >= 8, $"row {row}: top padding {title.Padding.Top} (sections stay apart)");
+            var label = (TextBlock)title.Content!;
+            Assert.True(title.Bounds.Height >= title.Padding.Top + title.Padding.Bottom + label.Bounds.Height, "the padding does not clip the caption");
+            // Rendered gap between the title text and the first item of its section.
+            double textBottom = label.TranslatePoint(new Point(0, label.Bounds.Height), nav)!.Value.Y;
+            double itemTop = items[row + 1].TranslatePoint(new Point(0, 0), nav)!.Value.Y;
+            Assert.True(itemTop - textBottom >= 8, $"row {row}: gap {itemTop - textBottom}");
+        }
+        window.Close();
+    }
+
+    // A page item is an icon + label row (studio-settings-firmware.md S2); a section title is a bare TextBlock.
+    static string LabelOf(ListBoxItem item) =>
+        item.Content as string ?? (item.Content as TextBlock)?.Text ?? ((Panel)item.Content!).Children.OfType<TextBlock>().Single().Text ?? "";
+
     static string[] NavLabels(Control window) =>
-        Named<ListBox>(window, "SettingsNav").Items.OfType<ListBoxItem>().Select(i => i.Content as string ?? "").ToArray();
+        Named<ListBox>(window, "SettingsNav").Items.OfType<ListBoxItem>().Select(LabelOf).ToArray();
+
+    // studio-settings-firmware.md S1: Firmware closes «Pedalera» (row 7), so «App» starts at row 8 and Language is row 9.
+    static readonly string[] SpanishNav =
+        ["PEDALERA", "General", "EXP / Footswitch externo", "EQ global", "MIDI", "Lista MIDI", "Ritmos", "Firmware", "APP", "Idioma"];
+    static readonly int[] TitleRows = [0, 8];
+    const int FirmwareRow = 7, LanguageRow = 9;
 
     // odd/tasks/fable-review-areas.md 2.9 (G1-G5, G8): header, navigation pane with every group, empty state.
     [AvaloniaFact]
@@ -247,35 +350,38 @@ public sealed class SettingsAreaTests : IDisposable
         var (window, host) = await Open(new Host { Connected = false });
         Assert.Equal("Ajustes", Named<TextBlock>(window, "AreaTitle").Text);
         Assert.Equal("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica.", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
-        Assert.Equal("GP-200 desconectada", Named<Border>(window, "AreaChip").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         Assert.Equal(900, window.DesignWidth);
         Assert.Equal(640, window.DesignHeight);
 
-        // G3: header read button is plain with the 14 px read icon.
+        // G3 + studio-area-header-cleanup.md S3: the header button is a plain, icon-only reload (14 px icon).
         var read = Named<Button>(window, "ReadSettings");
         Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b == read);
         Assert.Equal(14, read.GetLogicalDescendants().OfType<Viewbox>().Single().Width);
+        Assert.Empty(read.GetLogicalDescendants().OfType<TextBlock>());
 
-        // G1, G5: every group listed, then a rule, then Language last; no placeholder "Ajustes" tab.
+        // G1, G5 (S2 of studio-ai-area): the «Pedalera» section, then the «App» section with Language last; no placeholder "Ajustes" tab.
         var labels = NavLabels(window);
-        Assert.Equal(["General", "EXP / Footswitch externo", "EQ global", "MIDI", "Ritmos", "Lista MIDI", "", "Idioma"], labels);
+        Assert.Equal(SpanishNav, labels);
         var nav = Named<ListBox>(window, "SettingsNav");
-        var rule = nav.Items.OfType<ListBoxItem>().ElementAt(6);
-        Assert.False(rule.IsEnabled);
-        Assert.Equal(new Avalonia.Thickness(12, 6), ((Border)rule.Content!).Margin);
+        var title = (TextBlock)nav.Items.OfType<ListBoxItem>().ElementAt(0).Content!;
+        Assert.Equal(10.5, title.FontSize);
+        Assert.Equal(Avalonia.Media.FontWeight.Bold, title.FontWeight);
+        Assert.Equal(UiTheme.Text2, title.Foreground);
+        Assert.Equal(0.9, title.LetterSpacing);
         var pane = Named<Border>(window, "SettingsNavPane");
         Assert.Equal(UiTheme.Surface1, pane.Background);
         Assert.Equal(new Avalonia.Thickness(0, 0, 1, 0), pane.BorderThickness);
         Assert.Equal(new Avalonia.Thickness(0, 8), pane.Padding);
         Assert.Equal(200, pane.Bounds.Width, 0.5);
-        var item = nav.Items.OfType<ListBoxItem>().First();
+        var item = nav.Items.OfType<ListBoxItem>().ElementAt(1);
         Assert.Equal(30, item.Bounds.Height);
         Assert.Equal(12.5, item.FontSize);
         Assert.Equal(Avalonia.Media.FontWeight.SemiBold, item.FontWeight);
 
         // G4: empty state centred in the detail, with the amber read action (disabled while offline, K6.5).
-        Assert.Equal(0, nav.SelectedIndex);
+        Assert.Equal(1, nav.SelectedIndex); // General: a section title is never the initial selection
         var empty = Named<StackPanel>(window, "SettingsEmpty");
         Assert.True(empty.IsEffectivelyVisible);
         Assert.Contains(empty.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Ajustes no leídos");
@@ -285,7 +391,7 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Single(Controls(window).OfType<Button>(), b => b.Classes.Contains("primary"));
 
         // Language never needs the pedal.
-        nav.SelectedIndex = 7;
+        nav.SelectedIndex = LanguageRow;
         Assert.False(empty.IsEffectivelyVisible);
         Assert.True(Named<ComboBox>(window, "SettingsLanguage").IsEffectivelyVisible);
         Assert.Equal(180, Named<ComboBox>(window, "SettingsLanguage").Width);
@@ -313,7 +419,7 @@ public sealed class SettingsAreaTests : IDisposable
         var rows = (StackPanel)row.Parent!;
         Assert.Contains(rows.Children.OfType<Border>(), b => b.Height == 1 && b.Background == UiTheme.Line);
 
-        Named<ListBox>(window, "SettingsNav").SelectedIndex = 4;
+        Named<ListBox>(window, "SettingsNav").SelectedIndex = 6;
         var tempo = Named<TextBox>(window, "DrumTempo");
         Assert.Equal(88, tempo.Width);
         var host = (StackPanel)tempo.Parent!;
@@ -325,6 +431,181 @@ public sealed class SettingsAreaTests : IDisposable
 
         // G7: no action button is pinned to the left.
         Assert.NotEqual(Avalonia.Layout.HorizontalAlignment.Left, AreaControls.Action("X", "x").HorizontalAlignment);
+        window.Close();
+    }
+
+    // odd/tasks/studio-ai-area.md S2, S3: titled sections instead of a bare separator, in both languages.
+    [AvaloniaFact]
+    public async Task Nav_groups_the_pages_in_the_Pedalera_and_App_sections()
+    {
+        var (window, _) = await Open();
+        Assert.Equal(SpanishNav, NavLabels(window));
+        window.Close();
+
+        (window, _) = await Open(language: "en");
+        Assert.Equal(["PEDAL", "General", "EXP / external footswitch", "Global EQ", "MIDI", "MIDI list", "Rhythms", "Firmware", "APP", "Language"], NavLabels(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Nav_section_titles_are_not_selectable_and_selection_skips_them()
+    {
+        var (window, _) = await Open();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        var items = nav.Items.OfType<ListBoxItem>().ToArray();
+        foreach (int row in TitleRows)
+        {
+            Assert.False(items[row].IsEnabled);
+            Assert.False(items[row].Focusable);
+            Assert.IsType<TextBlock>(items[row].Content); // section titles stay text-only
+        }
+        Assert.All(items.Where((_, i) => !TitleRows.Contains(i)), i => Assert.True(i.IsEnabled && i.Focusable));
+
+        // Forcing the selection onto a title moves it to the first item of that section.
+        nav.SelectedIndex = 8;
+        Assert.Equal(LanguageRow, nav.SelectedIndex);
+        nav.SelectedIndex = 0;
+        Assert.Equal(1, nav.SelectedIndex);
+
+        // Switching the language rebuilds the list and keeps the selection on a real item.
+        nav.SelectedIndex = 6;
+        Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 0;
+        await window.Idle();
+        Assert.Equal(6, nav.SelectedIndex);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Every_nav_item_still_opens_its_own_page()
+    {
+        var (window, _) = await Open();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        (int Row, string Marker)[] expected =
+        [
+            (1, "Global2"), (2, "Global12"), (3, "Global30"), (4, "Global14"), (5, "MidiListHint"), (6, "DrumTempo"), (FirmwareRow, "FirmwareSteps"), (LanguageRow, "SettingsLanguage"),
+        ];
+        foreach (var (row, marker) in expected)
+        {
+            nav.SelectedIndex = row;
+            Assert.Equal(row, nav.SelectedIndex);
+            Assert.Contains(Controls(window), c => c.IsEffectivelyVisible && (c.Name == marker
+                || (marker == "MidiListHint" && c is TextBlock { Text: { } t } && t.StartsWith("Referencia del manual", StringComparison.Ordinal))));
+            Assert.Single(Named<Grid>(window, "SettingsPages").Children, c => c.IsVisible);
+        }
+        window.Close();
+    }
+
+    // odd/tasks/studio-settings-firmware.md S1: the firmware assistant is the last page of «Pedalera».
+    [AvaloniaFact]
+    public async Task Pedalera_ends_with_Firmware_and_that_page_hosts_the_assistant()
+    {
+        var (window, _) = await Open();
+        var labels = NavLabels(window);
+        Assert.Equal("Ritmos", labels[FirmwareRow - 1]);
+        Assert.Equal("Firmware", labels[FirmwareRow]);
+        Assert.Equal("APP", labels[FirmwareRow + 1]); // right after it the «App» section begins
+        var nav = Named<ListBox>(window, "SettingsNav");
+        Assert.Equal(FirmwareRow, SettingsAreaWindow.FirmwareRow);
+        Assert.Equal(LanguageRow, SettingsAreaWindow.AgentsRow - 1);
+
+        // The assistant only appears on its page, and it is the same assistant (versions card, four steps, safety notice).
+        Assert.DoesNotContain(Controls(window), c => c is FirmwareWindow);
+        nav.SelectedIndex = FirmwareRow;
+        var assistant = Assert.Single(Controls(window).OfType<FirmwareWindow>());
+        Assert.True(assistant.IsEffectivelyVisible);
+        Assert.Equal(4, Controls(assistant).Count(c => c.Name is "FirmwareStep1" or "FirmwareStep2" or "FirmwareStep3" or "FirmwareStep4"));
+        Assert.Equal("Esta app nunca escribe firmware. Lo instala el software oficial de Valeton, así que un error aquí no puede inutilizar la pedalera.",
+            Controls(assistant).OfType<Control>().First(c => c.Name == "FirmwareNotice").GetLogicalDescendants().OfType<TextBlock>().Single().Text);
+        // The device groups' empty state does not cover it, and the other pages hide.
+        Assert.DoesNotContain(Controls(window), c => c.Name == "SettingsEmpty" && c.IsEffectivelyVisible);
+        Assert.Single(Named<Grid>(window, "SettingsPages").Children, c => c.IsVisible);
+
+        // Leaving and coming back keeps one assistant (no second release check, no duplicate view).
+        nav.SelectedIndex = LanguageRow;
+        Assert.False(assistant.IsEffectivelyVisible);
+        nav.SelectedIndex = FirmwareRow;
+        Assert.Same(assistant, Assert.Single(Controls(window).OfType<FirmwareWindow>()));
+        Assert.True(assistant.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_assistant_reports_in_the_Settings_status_bar_and_never_writes_firmware()
+    {
+        var (window, _) = await Open();
+        Named<ListBox>(window, "SettingsNav").SelectedIndex = FirmwareRow;
+        var assistant = Controls(window).OfType<FirmwareWindow>().Single();
+        // One status bar: the nested assistant hands its messages to the Settings one.
+        Assert.Equal("Sigue los pasos en orden.", Status(window));
+        Assert.Single(window.GetVisualDescendants().OfType<Grid>(), g => g.Name == "AreaStatusBar" && g.IsEffectivelyVisible);
+        // The assistant only guides: its steps open pages/apps and its buttons never name a flash/write action.
+        var buttons = Controls(assistant).OfType<Button>().Select(b => b.Name).ToArray();
+        Assert.DoesNotContain(buttons, name => name?.Contains("Flash", StringComparison.OrdinalIgnoreCase) == true || name?.Contains("Write", StringComparison.OrdinalIgnoreCase) == true);
+        window.Close();
+    }
+
+    // odd/tasks/studio-settings-firmware.md S2: a 16 px line icon before every item label, titles stay text-only.
+    [AvaloniaTheory]
+    [InlineData("es")]
+    [InlineData("en")]
+    public async Task Every_nav_item_has_a_16_px_line_icon_before_its_label_and_titles_have_none(string language)
+    {
+        var (window, _) = await Open(language: language);
+        window.UpdateLayout();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        var items = nav.Items.OfType<ListBoxItem>().ToArray();
+        double? iconLeft = null, labelLeft = null;
+        for (int row = 0; row < items.Length; row++)
+        {
+            var item = items[row];
+            if (TitleRows.Contains(row))
+            {
+                Assert.Empty(item.GetVisualDescendants().OfType<Viewbox>());
+                continue;
+            }
+            var icon = Assert.Single(item.GetVisualDescendants().OfType<Viewbox>());
+            Assert.Equal(16, icon.Width);
+            Assert.Equal(16, icon.Height);
+            var path = Assert.Single(icon.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+            Assert.Equal(1.6, path.StrokeThickness, 3);
+            Assert.Equal(Avalonia.Media.PenLineCap.Round, path.StrokeLineCap);
+            Assert.Null(path.Fill);
+            var label = Assert.Single(item.GetVisualDescendants().OfType<TextBlock>());
+            Assert.False(string.IsNullOrWhiteSpace(label.Text));
+            // Icon first, label after it, and every row uses the same two left edges.
+            double x = icon.TranslatePoint(new Avalonia.Point(0, 0), nav)!.Value.X, lx = label.TranslatePoint(new Avalonia.Point(0, 0), nav)!.Value.X;
+            Assert.True(lx >= x + 16, $"{label.Text}: label overlaps its icon");
+            Assert.Equal(iconLeft ??= x, x, 0.5);
+            Assert.Equal(labelLeft ??= lx, lx, 0.5);
+            // Vertically centred in the row.
+            double itemTop = item.TranslatePoint(new Avalonia.Point(0, 0), nav)!.Value.Y, iconTop = icon.TranslatePoint(new Avalonia.Point(0, 0), nav)!.Value.Y;
+            Assert.Equal(itemTop + (item.Bounds.Height - 16) / 2, iconTop, 1.5);
+        }
+        // Nine different drawings (the Agentes item only exists with agent mode, see AgentModeTests); eight items here.
+        string[] used = [Icons.Settings, Icons.Footswitch, Icons.Eq, Icons.Midi, Icons.MidiList, Icons.Drums, Icons.Firmware, Icons.Language, Icons.Agent];
+        Assert.Equal(used.Length, used.Distinct().Count());
+        Assert.Equal(8, items.Count(i => i.GetVisualDescendants().OfType<Viewbox>().Any()));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Switching_the_language_keeps_an_icon_on_every_item_and_the_assistant_page()
+    {
+        var (window, _) = await Open();
+        var nav = Named<ListBox>(window, "SettingsNav");
+        nav.SelectedIndex = FirmwareRow;
+        Controls(window).OfType<FirmwareWindow>().Single();
+        Named<ListBox>(window, "SettingsNav").SelectedIndex = LanguageRow;
+        Named<ComboBox>(window, "SettingsLanguage").SelectedIndex = 0;
+        await window.Idle();
+        window.UpdateLayout();
+        Assert.Equal(["PEDAL", "General", "EXP / external footswitch", "Global EQ", "MIDI", "MIDI list", "Rhythms", "Firmware", "APP", "Language"], NavLabels(window));
+        Assert.All(nav.Items.OfType<ListBoxItem>().Where((_, i) => !TitleRows.Contains(i)), item => Assert.Single(item.GetVisualDescendants().OfType<Viewbox>()));
+        // Opening Firmware again after the rebuild still shows one assistant, now in English.
+        nav.SelectedIndex = FirmwareRow;
+        var assistant = Assert.Single(Controls(window).OfType<FirmwareWindow>());
+        Assert.True(assistant.IsEffectivelyVisible);
+        Assert.Equal("Goaltoday's guide", Controls(assistant).OfType<Button>().Single(b => b.Name == "FirmwareGuide").Content);
         window.Close();
     }
 }

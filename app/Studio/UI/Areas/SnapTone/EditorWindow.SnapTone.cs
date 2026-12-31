@@ -5,6 +5,10 @@ namespace Gp200.Replica;
 
 public sealed partial class EditorWindow
 {
+    // The SnapTone slots this connection already read (areas are created fresh on each visit, so the window keeps them); a new
+    // connection (another `live`) or an upload drops them (studio-ir-snaptone-lists.md S3).
+    readonly SessionSlots<SnapToneSlot> snapToneSlots = new();
+
     partial void CreateSnapToneArea(ref AreaView? view)
     {
         var area = new SnapToneAreaWindow(new SnapToneAreaHost(this));
@@ -18,6 +22,8 @@ public sealed partial class EditorWindow
         static string Worker => Path.Combine(AppContext.BaseDirectory, "Converter", OperatingSystem.IsWindows() ? "GP200ConversionWorker.exe" : "GP200ConversionWorker");
 
         public bool Connected => editor.live is not null;
+        public IReadOnlyList<SnapToneSlot>? RememberedSlots => editor.snapToneSlots.Fresh(editor.live);
+        public void ForgetSlots() => editor.snapToneSlots.Forget();
         public bool LiveEditRunning => editor.liveBusy || editor.liveEdits.Running || editor.liveEdits.Pending is not null;
         public bool ConverterAvailable => File.Exists(Worker);
         public string LibraryRoot => SnapToneLibrary.DefaultRoot;
@@ -47,6 +53,10 @@ public sealed partial class EditorWindow
         }
 
         public void OpenFolder(string path) => Launch(path);
-        public void CatalogRead(IReadOnlyList<SnapToneSlot> slots) => CatalogRuntime.Current.UpdateSnapToneNames(slots);
+        public void CatalogRead(IReadOnlyList<SnapToneSlot> slots)
+        {
+            CatalogRuntime.Current.UpdateSnapToneNames(slots);
+            editor.snapToneSlots.Store(editor.live, slots, 10);
+        }
     }
 }

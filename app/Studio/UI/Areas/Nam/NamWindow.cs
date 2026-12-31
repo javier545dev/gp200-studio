@@ -43,11 +43,19 @@ internal interface INamHost
     Task AfterWriteAsync();
     Task<bool> ConfirmAsync(Window owner, string message);
     Task<string?> PickFileAsync(Window owner);
+    /// <summary>The 32 slots already read in this connection and not written since, or null (then arriving reads the pedal).</summary>
+    IReadOnlyList<NamSlotInfo>? RememberedSlots => null;
+    /// <summary>A complete, verified read of the 32 slots: remembered for this connection.</summary>
+    void SlotsRead(IReadOnlyList<NamSlotInfo> slots) { }
+    /// <summary>A write (or a failed/partial read) makes what was remembered stale until the next read.</summary>
+    void ForgetSlots() { }
 }
 
 /// <summary>
 /// Loads or renames one of the 32 native A2 Lite NAM positions (port of Goaltoday's <c>Mx42NamWindow</c>). The device
 /// work is upstream <c>Mx42NamService</c>: it keeps a recovery copy of the previous record and verifies byte for byte.
+/// The 32 slots are a list like the IR bank and the SnapTone slots (studio-ir-snaptone-lists.md S5): the selected row is
+/// the upload target, arriving reads them by itself (once per connection) and the header reload reads them again.
 /// </summary>
 internal sealed class NamWindow : AreaView
 {
@@ -56,7 +64,12 @@ internal sealed class NamWindow : AreaView
     readonly INamHost host;
     readonly TextBox file = new() { Name = "NamFile", IsReadOnly = true };
     readonly TextBox name = new() { Name = "NamName", MaxLength = 16 };
-    readonly ComboBox destination = new() { Name = "NamDestination", HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly ListBox list = AreaKit.SlotList<NamSlotInfo>("NamSlots", SlotRow);
+    readonly Border empty = new() { Name = "NamEmpty", Padding = new Thickness(16) };
+    readonly TextBlock count = new() { Name = "NamCount", FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock target = new() { Name = "NamTarget", TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    readonly Button read = AreaKit.ReloadButton("NamRead"); // the header reload: icon only
+    readonly Button emptyRead = AreaKit.Primary(AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer posiciones"), "NamReadEmpty"));
     readonly TextBlock status = AreaControls.Status("NamStatus");
     readonly Button browse = new() { Name = "NamBrowse" };
     readonly Button load = AreaKit.Primary(new Button { Name = "NamLoad" });
@@ -64,15 +77,15 @@ internal sealed class NamWindow : AreaView
     bool busy;
     Task pending = Task.CompletedTask;
 
-    /// <summary>Completes when the slots read on opening have arrived (tests await it).</summary>
-    internal new Task Loaded { get; }
+    /// <summary>Completes when the last started action (the arrival read included) has finished (tests await it).</summary>
     internal Task Idle() => pending;
 
     internal NamWindow(INamHost host)
-        : base("NAM", MacText.T("32 posiciones de modelo en la pedalera"), 580, 500, Icons.Nam)
+        : base("NAM", MacText.T("32 posiciones de modelo en la pedalera"), 860, 500)
     {
         this.host = host;
         Title = MacText.T("Cargar NAM"); // window list name; the header shows the short title
+        MinWidth = 760;
         MinHeight = 500;
 
         browse.Content = MacText.T("Examinar…");
@@ -82,9 +95,13 @@ internal sealed class NamWindow : AreaView
         load.Click += (_, _) => pending = RunBusy(LoadAsync);
         rename.Click += (_, _) => pending = RunBusy(RenameAsync);
         file.Watermark = MacText.T("Ningún archivo elegido. Pulsa Examinar… para elegir un .nam.");
-        // Fable N2: slots that were not read are never listed; until then the select is disabled and says why.
-        destination.PlaceholderText = host.Connected ? MacText.T("Leyendo las 32 posiciones…") : MacText.T("Conecta la GP-200 para leer las 32 posiciones");
-        destination.IsEnabled = false;
+        target.Text = MacText.T("Selecciona una posición de la lista.");
+        // Fable N2: slots that were not read are never listed; until then the empty state says so.
+        read.Click += (_, _) => pending = RunBusy(Reload);
+        emptyRead.Click += (_, _) => pending = RunBusy(Reload);
+        emptyRead.IsEnabled = host.Connected;
+        AddHeaderAction(read);
+        empty.Child = AreaKit.Empty(Icons.Nam, MacText.T("Posiciones no leídas"), MacText.T("Lee las 32 posiciones para ver los modelos NAM."), emptyRead);
 
         // What you choose: the model file.
         var fileRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
@@ -96,54 +113,100 @@ internal sealed class NamWindow : AreaView
         model.Children.Add(AreaKit.Hint(MacText.T("A2 Lite nativo · 48 kHz · sin conversión CLO.")));
 
         // Where it goes and under which name; the actions live in the footer.
-        var target = new StackPanel { Spacing = 12 };
-        target.Children.Add(AreaKit.Field(MacText.T("Posición"), destination));
-        target.Children.Add(AreaKit.Field(MacText.T("Nombre"), name, MacText.T("1–16 caracteres: letras, números, espacios, _ o -")));
-        target.Children.Add(AreaKit.Hint(MacText.T("Un bloque NAM por preset. No se puede reemplazar un modelo en uso.")));
+        var where = new StackPanel { Spacing = 12 };
+        where.Children.Add(AreaKit.Field(MacText.T("Posición"), target, MacText.T("Elige la posición en la lista de la izquierda.")));
+        where.Children.Add(AreaKit.Field(MacText.T("Nombre"), name, MacText.T("1–16 caracteres: letras, números, espacios, _ o -")));
+        where.Children.Add(AreaKit.Hint(MacText.T("Un bloque NAM por preset. No se puede reemplazar un modelo en uso.")));
 
-        ScrollBody(AreaKit.Stack(AreaKit.Section(MacText.T("Modelo"), model), AreaKit.Section(MacText.T("Destino"), target)));
+        // Split like the IR and SnapTone areas: the slot list on the left, the loader (model, destination) scrolling on the right.
+        var scroll = ScrollBody(AreaKit.Stack(AreaKit.Section(MacText.T("Modelo"), model), AreaKit.Section(MacText.T("Destino"), where)));
+        Body = null;
+        FullBleed();
+        scroll.Margin = new Thickness(16, 16, 0, 16);
+        var pane = AreaKit.SlotPane("NamSlotsPane", MacText.T("Posiciones NAM"), count, list, empty);
+        var split = new Grid { ColumnDefinitions = new ColumnDefinitions("288,*") };
+        split.Children.Add(pane);
+        Grid.SetColumn(scroll, 1);
+        split.Children.Add(scroll);
+        Body = split;
         SetFooter(rename, load);
         UseStatus(status);
-        SetConnection(host.Connected);
 
-        destination.SelectionChanged += (_, _) => { UpdateLoad(); ShowAvailability(); };
+        list.SelectionChanged += (_, _) => { ShowTarget(); UpdateLoad(); ShowAvailability(); };
         file.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) UpdateLoad(); };
         name.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) UpdateLoad(); };
 
+        ShowCount(0);
         UpdateLoad();
-        if (!host.Connected)
-        {
-            status.Text = MacText.T("Conecta la GP-200 para leer y cargar modelos NAM.");
-            Loaded = Task.CompletedTask;
-        }
-        else
-        {
-            if (host.HasLoader) ShowAvailability();
-            else status.Text = MacText.T("Este firmware no tiene cargador NAM32 directo. Los nombres se leen del equipo. No se usa NH04; instala la ampliación de firmware correspondiente para cargar modelos.");
-            Loaded = RunBusy(ReadAsync);
-        }
-        pending = Loaded;
+        if (!host.Connected) status.Text = MacText.T("Conecta la GP-200 para leer y cargar modelos NAM.");
+        else if (host.HasLoader) ShowAvailability();
+        else status.Text = MacText.T("Este firmware no tiene cargador NAM32 directo. Los nombres se leen del equipo. No se usa NH04; instala la ampliación de firmware correspondiente para cargar modelos.");
+        // Arriving reads the slots by itself (S5); offline keeps the unread state and its note.
+        Opened += (_, _) => { if (host.Connected) pending = RunBusy(Arrive); };
     }
+
+    /// <summary>A slot row: its number in tx3, then the name, or italic tx3 "vacío" for an empty position.</summary>
+    static Control SlotRow(NamSlotInfo slot) => AreaKit.SlotRow($"{slot.Index + 1:00}", slot.Name, slot.Name.Length == 0);
 
     NamSlotInfo[] Unread() =>
         [.. host.StoredNames.Take(32).Select((label, i) => new NamSlotInfo(i, label.Split('·', 2).Last().Trim(), 0, Verified: false))];
 
-    NamSlotInfo? Selected => destination.SelectedItem as NamSlotInfo;
+    NamSlotInfo? Selected => list.SelectedItem as NamSlotInfo;
 
-    async Task ReadAsync()
+    void ShowCount(int slots) => count.Text = string.Format(MacText.T("{0} de 32"), slots);
+
+    void ShowTarget() => target.Text = list.SelectedItem is NamSlotInfo slot ? slot.ToString() : MacText.T("Selecciona una posición de la lista.");
+
+    /// <summary>Shows the slots in the list, keeping the selected one (or the first).</summary>
+    void Show(IReadOnlyList<NamSlotInfo> slots)
     {
         int selected = Selected?.Index ?? 0;
+        list.ItemsSource = slots;
+        empty.IsVisible = slots.Count == 0;
+        ShowCount(slots.Count);
+        list.SelectedItem = slots.FirstOrDefault(s => s.Index == selected);
+        ShowTarget();
+        UpdateLoad();
+    }
+
+    /// <summary>On arrival: the slots this connection already read and nobody wrote since, else a fresh read.</summary>
+    async Task Arrive()
+    {
+        if (host.HasLoader && host.RememberedSlots is { } remembered)
+        {
+            Show(remembered);
+            ShowAvailability();
+        }
+        else await ReadAsync();
+    }
+
+    /// <summary>The header and empty-state reload: needs the pedal.</summary>
+    async Task Reload()
+    {
+        if (!host.Connected) { status.Text = MacText.T("Conecta la GP-200 para leer y cargar modelos NAM."); return; }
+        await ReadAsync();
+    }
+
+    /// <summary>
+    /// Reads the slots. Only a complete, verified read (32 slots, all verified) is remembered for this connection;
+    /// a failed or partial one forgets what was remembered.
+    /// </summary>
+    async Task ReadAsync()
+    {
         if (!host.HasLoader)
         {
+            host.ForgetSlots();
             await host.RefreshNamesAsync();
-            destination.ItemsSource = Unread();
-            destination.SelectedIndex = selected;
+            Show(Unread());
             status.Text = MacText.T("Nombres actualizados. La carga directa no está disponible en este firmware.");
             return;
         }
-        destination.ItemsSource = (await host.ReadSlotsAsync()).ToArray();
-        destination.SelectedIndex = selected;
-        UpdateLoad();
+        IReadOnlyList<NamSlotInfo> slots;
+        try { slots = await host.ReadSlotsAsync(); }
+        catch { host.ForgetSlots(); throw; }
+        Show(slots);
+        if (slots.Count == 32 && slots.All(s => s.Verified)) host.SlotsRead(slots);
+        else host.ForgetSlots();
         ShowAvailability();
     }
 
@@ -202,6 +265,7 @@ internal sealed class NamWindow : AreaView
             MacText.T("Los presets que usen esta posición global usarán el nuevo modelo. Se conservará una copia de recuperación del registro anterior. No se seleccionará ni guardará ningún preset.");
         if (!await host.ConfirmAsync(OwnerWindow, message)) return;
         await RecheckAsync(slot.Index);
+        host.ForgetSlots(); // the write changes the slots: what was remembered is stale until the next read
         await host.UploadAsync(file.Text!, slot.Index, newName, new Progress<string>(x => status.Text = x));
         await ReadAsync();
         await host.AfterWriteAsync();
@@ -220,6 +284,7 @@ internal sealed class NamWindow : AreaView
             MacText.T("El editor respaldará y reescribirá el modelo completo y después lo verificará byte a byte.");
         if (!await host.ConfirmAsync(OwnerWindow, message)) return;
         await RecheckAsync(slot.Index);
+        host.ForgetSlots();
         await host.RenameAsync(slot.Index, newName, new Progress<string>(x => status.Text = x));
         await ReadAsync();
         await host.AfterWriteAsync();
@@ -248,16 +313,16 @@ internal sealed class NamWindow : AreaView
     {
         if (busy) return;
         busy = true;
-        browse.IsEnabled = load.IsEnabled = rename.IsEnabled = false;
-        file.IsEnabled = name.IsEnabled = destination.IsEnabled = false;
+        browse.IsEnabled = load.IsEnabled = rename.IsEnabled = read.IsEnabled = emptyRead.IsEnabled = false;
+        file.IsEnabled = name.IsEnabled = list.IsEnabled = false;
         try { await action(); }
         catch (Exception error) { status.Text = error.Message; }
         finally
         {
             busy = false;
-            browse.IsEnabled = true;
-            file.IsEnabled = name.IsEnabled = true;
-            destination.IsEnabled = destination.ItemCount > 0;
+            browse.IsEnabled = read.IsEnabled = true;
+            emptyRead.IsEnabled = host.Connected;
+            file.IsEnabled = name.IsEnabled = list.IsEnabled = true;
             UpdateLoad();
         }
     }

@@ -73,6 +73,34 @@ internal static class SceneBanks
         return Mx42PresetBundle.Create(stored, Sealed(p));
     }
 
+    /// <summary>
+    /// The first Scene bank of a preset that has none (odd/tasks/gateway-create-scenes.md S2): what the app builds on its first
+    /// capture (SceneMailbox.UniversalCommand: Seed, then Capture), with LIVE = BASE = the stored preset so every Scene A-H is
+    /// a copy of BASE (LIVE must equal the stored preset: EXP1 -> VOL staging, 5570107). Also the SC10 bytes the bank needs
+    /// and the pedal's limit. The bundle is what the upstream import writes; nothing here talks to the pedal.
+    /// </summary>
+    internal static (Mx42PresetBundle Bundle, int Bytes, int Limit) FirstBank(Mx42PresetBundle bundle, PresetDocument stored)
+    {
+        var rebased = new Mx42SceneSnapshot(Rebase(bundle, stored).Snapshot);
+        // Seed refuses anything but a legacy bank without Scenes and with BASE; Capture(0) widens it to eight Scenes (LIVE = BASE
+        // is copied into A) and AtBase puts it where the import leaves it: BASE recalled, no Scene active.
+        var first = rebased.Seed().Capture(0);
+        return (Mx42PresetBundle.Create(stored, first.AtBase()), Sc10Capacity.WideSize(first), SceneLayout.Sc10Capacity);
+    }
+
+    /// <summary>
+    /// The bank without its Scenes (upstream WithoutScenes, what a plain write leaves), BASE kept: the legacy shape a first bank is built from.
+    /// A bank that has none is returned as is. load_song replaces a whole preset, so the old Scenes are not carried over.
+    /// </summary>
+    internal static Mx42PresetBundle WithoutScenes(Mx42PresetBundle bundle)
+    {
+        var snapshot = new Mx42SceneSnapshot(bundle.Snapshot);
+        return snapshot.HasScenes ? Mx42PresetBundle.Create(new PresetDocument(bundle.BasePreset), snapshot.WithoutScenes()) : bundle;
+    }
+
+    /// <summary>The scene memory a bank needs (upstream SC10 estimate for eight Scenes) and the pedal's limit.</summary>
+    internal static (int Bytes, int Limit) Size(Mx42PresetBundle bundle) => (Sc10Capacity.WideSize(new Mx42SceneSnapshot(bundle.Snapshot)), SceneLayout.Sc10Capacity);
+
     /// <summary>One Scene (0 = A … 7 = H) with new owned words and block switches; BASE and LIVE stay as they are.</summary>
     internal static Mx42PresetBundle WithScene(Mx42PresetBundle bundle, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches)
     {

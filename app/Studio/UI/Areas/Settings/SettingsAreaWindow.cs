@@ -28,8 +28,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
     internal override bool IsBusy => busy;
     internal override string BusyMessage => MacText.T("Espera a que termine la lectura o verificación en curso.");
 
-    // Navigation rows (fable-review-areas.md 2.9): the device groups, the MIDI reference, a rule, then Language.
-    const int DeviceGroups = 5, MidiList = 5, Rule = 6, Language = 7;
+    // Navigation rows (studio-ai-area.md S2): the «Pedalera» title and its pages, then the «App» title and its pages.
+    // Titles are rows too (disabled), so the row index doubles as the page index.
+    // studio-settings-firmware.md S1: the firmware assistant is the last page of «Pedalera», after Ritmos.
+    const int PedalTitle = 0, General = 1, External = 2, GlobalEq = 3, Midi = 4, MidiList = 5, Drum = 6, FirmwarePage = 7, AppTitle = 8, Language = 9;
+    /// <summary>Row (and page) of the firmware assistant.</summary>
+    internal const int FirmwareRow = FirmwarePage;
     /// <summary>S16: Ajustes -> Agentes, after Language (only when the app offers agent mode).</summary>
     internal const int AgentsRow = Language + 1;
 
@@ -37,8 +41,13 @@ internal sealed partial class SettingsAreaWindow : AreaView
     readonly ListBox nav = new() { Name = "SettingsNav" };
     readonly Grid pages = new() { Name = "SettingsPages" };
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
-    readonly Button read = AreaKit.IconButton(AreaKit.ReadIcon, "", "ReadSettings");
-    readonly Control?[] page = new Control?[AgentsRow + 1];
+    readonly Button read = AreaKit.ReloadButton("ReadSettings");
+    readonly Control?[] page = new Control?[AgentsRow + 2]; // + the audio page after Agentes
+    // The firmware assistant is created the first time its page is shown (it checks the releases when it opens) and
+    // kept while the pages are rebuilt; a language change drops it so it is rebuilt in the new language.
+    readonly Func<FirmwareWindow>? firmwareFactory;
+    FirmwareWindow? firmwareView;
+    Border? firmwareHost;
     Control? empty;
     Button? readEmpty;
     DeviceSettings? state;
@@ -48,11 +57,13 @@ internal sealed partial class SettingsAreaWindow : AreaView
     /// <summary>Completes when the operation started by the last user action has finished (tests await it).</summary>
     internal Task Idle() => pending;
 
-    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null)
-        : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640, Icons.Settings)
+    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null, Func<FirmwareWindow>? firmware = null, AudioMonitor? audio = null)
+        : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640)
     {
         this.host = host;
         this.agents = agents;
+        this.audio = audio;
+        firmwareFactory = firmware;
         AddHeaderAction(read);
         FullBleed();
         Body = Layout();
@@ -61,6 +72,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
         nav.SelectionChanged += (_, _) => ShowPage();
         Localize();
         Say(MacText.T("Pulsa Leer GP-200 para cargar los ajustes actuales."));
+        HookAudio();
         Opened += (_, _) => pending = Work(async () => { state = await host.ReadAsync(); Render(); return MacText.T("Ajustes leídos de GP-200."); });
     }
 
@@ -92,27 +104,46 @@ internal sealed partial class SettingsAreaWindow : AreaView
         Title = MacText.T("GP-200 · Ajustes"); // window list name; the header shows the short title
         if (this.GetLogicalDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "AreaTitle") is { } heading) heading.Text = MacText.T("Ajustes");
         SetSubtitle(MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."));
-        if (read.Content is StackPanel content && content.Children.OfType<TextBlock>().FirstOrDefault() is { } label) label.Text = MacText.T("Leer GP-200");
-        Avalonia.Automation.AutomationProperties.SetName(read, MacText.T("Leer GP-200"));
-        int selected = Math.Max(nav.SelectedIndex, 0);
+        AreaKit.RelabelReload(read);
+        int selected = nav.SelectedIndex < 0 ? General : nav.SelectedIndex;
         nav.Items.Clear();
-        string[] labels = ["General", MacText.T("EXP / Footswitch externo"), MacText.T("EQ global"), "MIDI", MacText.T("Ritmos"), MacText.T("Lista MIDI")];
-        foreach (var text in labels) nav.Items.Add(new ListBoxItem { Content = text });
-        nav.Items.Add(new ListBoxItem
-        {
-            Content = new Border { Height = 1, Background = UiTheme.Line, Margin = new Thickness(12, 6) },
-            IsEnabled = false, Focusable = false, Height = 13, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-        });
-        nav.Items.Add(new ListBoxItem { Content = MacText.T("Idioma") });
-        if (agents is not null) nav.Items.Add(new ListBoxItem { Content = MacText.T("Agentes") });
+        firmwareView = null;
+        nav.Items.Add(SectionTitle(MacText.T("Pedalera")));
+        (string Icon, string Label)[] pedal =
+        [
+            (Icons.Settings, "General"), (Icons.Footswitch, MacText.T("EXP / Footswitch externo")), (Icons.Eq, MacText.T("EQ global")),
+            (Icons.Midi, "MIDI"), (Icons.MidiList, MacText.T("Lista MIDI")), (Icons.Drums, MacText.T("Ritmos")), (Icons.Firmware, "Firmware"),
+        ];
+        foreach (var (icon, text) in pedal) nav.Items.Add(NavItem(icon, text));
+        nav.Items.Add(SectionTitle(MacText.T("App")));
+        nav.Items.Add(NavItem(Icons.Language, MacText.T("Idioma")));
+        if (agents is not null) nav.Items.Add(NavItem(Icons.Agent, MacText.T("Agentes")));
+        if (audio is not null) nav.Items.Add(NavItem(Icons.Laptop, "Audio"));
         ShowConnection();
         Render();
-        nav.SelectedIndex = selected == Rule ? 0 : selected;
+        nav.SelectedIndex = selected is PedalTitle or AppTitle ? selected + 1 : selected;
     }
+
+    /// <summary>A page row (studio-settings-firmware.md S2): a 16 px line icon, then the label; the icon follows the row's foreground.</summary>
+    static ListBoxItem NavItem(string icon, string label)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        row.Children.Add(Icons.Small(icon));
+        row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        var item = new ListBoxItem { Content = row };
+        Avalonia.Automation.AutomationProperties.SetName(item, label); // the icon row has no text of its own for screen readers
+        return item;
+    }
+
+    /// <summary>A section title row: the small capital caption, neither selectable nor focusable.</summary>
+    static ListBoxItem SectionTitle(string text) => new()
+    {
+        Content = AreaKit.SectionLabel(text), IsEnabled = false, Focusable = false, Height = 36, // 4-pt scale: 12 above (sections stay apart), 8 below the caption
+        Padding = new Thickness(12, 12, 12, 8), VerticalContentAlignment = VerticalAlignment.Bottom,
+    };
 
     void ShowConnection()
     {
-        SetConnection(host.Connected);
         if (readEmpty is not null) readEmpty.IsEnabled = host.Connected && !busy;
     }
 
@@ -120,11 +151,24 @@ internal sealed partial class SettingsAreaWindow : AreaView
     void ShowPage()
     {
         int selected = nav.SelectedIndex;
-        if (selected == Rule) { nav.SelectedIndex = Language; return; }
-        bool unread = state is null && selected is >= 0 and < DeviceGroups;
+        if (selected is PedalTitle or AppTitle) { nav.SelectedIndex = selected + 1; return; }
+        if (selected == FirmwarePage) EnsureFirmware();
+        bool unread = state is null && selected is >= General and <= Drum && selected != MidiList;
         if (empty is not null) empty.IsVisible = unread;
         for (int i = 0; i < page.Length; i++)
             if (page[i] is { } p) p.IsVisible = i == selected && !unread;
+    }
+
+    /// <summary>Opens the firmware page (the update button and the other entry points that used to open the Firmware area).</summary>
+    internal void ShowFirmware() => nav.SelectedIndex = FirmwarePage;
+
+    /// <summary>Builds the assistant on first use; it only guides, so nothing here touches the pedal.</summary>
+    void EnsureFirmware()
+    {
+        if (firmwareView is not null || firmwareFactory is null || firmwareHost is null) return;
+        firmwareView = firmwareFactory();
+        firmwareView.Embed(Say);
+        firmwareHost.Child = firmwareView;
     }
 
     async Task Work(Func<Task<string>> action)
@@ -153,16 +197,27 @@ internal sealed partial class SettingsAreaWindow : AreaView
 
     void Request(Func<DeviceSettingChange> make) => pending = Apply(make);
 
-    async Task Apply(Func<DeviceSettingChange> make)
+    /// <summary>Several settings changed by one gesture (a node dragged sideways and up): one confirmation, each written and verified in turn.</summary>
+    void RequestAll(Func<IReadOnlyList<DeviceSettingChange>> make) => pending = ApplyAll(make);
+
+    Task Apply(Func<DeviceSettingChange> make) => ApplyAll(() => [make()]);
+
+    async Task ApplyAll(Func<IReadOnlyList<DeviceSettingChange>> make)
     {
         await Task.Yield(); // leave the control's change event before the pages are rebuilt
         if (busy) return;
         if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Render(); Say(refusal); return; }
-        DeviceSettingChange change;
-        try { change = make(); }
+        IReadOnlyList<DeviceSettingChange> changes;
+        try { changes = make(); }
         catch (ArgumentOutOfRangeException ex) { Render(); Say(ex.Message, error: true); return; }
-        if (!await host.ConfirmAsync(AreaControls.Confirm(change.Description))) { Render(); Say(AreaControls.Cancelled); return; }
-        await Work(async () => { state = await host.ApplyAsync(change); Render(); return MacText.T("Verificado: ") + change.Description; });
+        string description = string.Join("; ", changes.Select(c => c.Description));
+        if (!await host.ConfirmAsync(AreaControls.Confirm(description))) { Render(); Say(AreaControls.Cancelled); return; }
+        await Work(async () =>
+        {
+            foreach (var change in changes) state = await host.ApplyAsync(change);
+            Render();
+            return MacText.T("Verificado: ") + description;
+        });
     }
 
     void Reject(string message) => Say(message, error: true);
@@ -193,20 +248,21 @@ internal sealed partial class SettingsAreaWindow : AreaView
 
     void Render()
     {
+        if (firmwareHost is not null) firmwareHost.Child = null; // a view has one parent: free it before the pages are rebuilt
         pages.Children.Clear();
         Array.Clear(page);
         var cards = new List<StackPanel>();
         StackPanel Card(StackPanel tab, string title) { var rows = Group(tab, title); cards.Add(rows); return rows; }
         if (state is { } s)
         {
-            var general = Page(0);
+            var general = Page(General);
             Globals(Card(general, MacText.T("Entrada / salida")), s, [2, 1, 3, 4]);
             Globals(Card(general, MacText.T("Audio USB")), s, [5, 6, 7, 8, 9]);
             Globals(Card(general, "Auto Cab Match"), s, [36]);
             Globals(Card(general, MacText.T("Pantalla del equipo")), s, [40]);
 
             string externalTitle = MacText.T("EXP / Footswitch externo");
-            var externalTab = Page(1);
+            var externalTab = Page(External);
             var external = Card(externalTab, externalTitle);
             Globals(external, s, [12]);
             if (s.Global(12) > 0)
@@ -216,19 +272,22 @@ internal sealed partial class SettingsAreaWindow : AreaView
             }
             externalTab.Children.Add(AreaKit.Hint(MacText.T("Las asignaciones de los footswitch del equipo están en el área Footswitch.")));
 
-            var eq = Card(Page(2), MacText.T("EQ global"));
+            var eq = Card(Page(GlobalEq), MacText.T("EQ global"));
             Globals(eq, s, [30]);
-            foreach (var item in DeviceSettings.Equalizer)
-                eq.Children.Add(AreaControls.Number($"Eq{item.Selector}", UiText.T(item.Name), s.Eq(item.Selector), item.Minimum, item.Maximum, false,
-                    v => Request(() => DeviceSettings.SetEq(item.Selector, v)), Reject));
+            // studio-global-eq-graph.md S1-S2: the inspector's EQ graph with the four bands and both cuts, then the master volume.
+            eq.Children.Add(new GlobalEqView(s, UiTheme.Category[Array.IndexOf(PresetDocument.Modules, "EQ")],
+                changes => RequestAll(() => changes.Select(c => DeviceSettings.SetEq(c.Selector, c.Value)).ToList()), Reject));
+            var master = DeviceSettings.Equalizer.Single(d => d.Selector == 30);
+            eq.Children.Add(AreaControls.Number("Eq30", MacText.T("Volumen maestro"), s.Eq(30), master.Minimum, master.Maximum, false,
+                v => Request(() => DeviceSettings.SetEq(30, v)), Reject));
 
-            var midi = Page(3);
+            var midi = Page(Midi);
             Globals(Card(midi, MacText.T("Entrada MIDI")), s, [14, 15, 16]);
             Globals(Card(midi, MacText.T("Salida MIDI")), s, [17, 18]);
             Globals(Card(midi, MacText.T("Reloj MIDI")), s, [19, 20, 21]);
             midi.Children.Add(AreaKit.Hint(MacText.T("Omni recibe en todos los canales. DIN Only, USB Only y External usan reloj externo; en esos modos TAP Tempo no controla el tempo. Clock Out habilita la salida de reloj del equipo.")));
 
-            var drumTab = Page(4);
+            var drumTab = Page(Drum);
             var drum = Card(drumTab, MacText.T("Ritmos"));
             drum.Children.Add(AreaControls.Choice("DrumPattern", MacText.T("Patrón"), DeviceSettings.DrumPatterns, s.Drum(0), 0, v => Request(() => DeviceSettings.SetDrum(0, v))));
             drum.Children.Add(AreaControls.Number("DrumVolume", MacText.T("Volumen"), s.Drum(1), 0, 100, true, v => Request(() => DeviceSettings.SetDrum(1, (int)v)), Reject));
@@ -255,8 +314,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
         }
         if (state is not null) { empty = null; readEmpty = null; }
         MidiReference(Page(MidiList));
+        firmwareHost = new Border { Name = "SettingsFirmwarePage", Child = firmwareView };
+        page[FirmwarePage] = firmwareHost;
+        pages.Children.Add(firmwareHost);
         LanguagePage(Page(Language), Card);
         if (agents is not null) AgentsPage(Page(AgentsRow), Card);
+        if (audio is not null) AudioPage(Page(AudioRow), Card);
         foreach (var rows in cards) AreaControls.Divide(rows);
         ShowConnection();
         ShowPage();

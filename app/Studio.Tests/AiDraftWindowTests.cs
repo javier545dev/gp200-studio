@@ -20,7 +20,7 @@ public sealed class AiDraftWindowTests
         throw new DirectoryNotFoundException("fixtures/ai not found");
     }
 
-    static AiDraftWindow NewWindow(string songs, Action<byte[], string>? open = null) =>
+    static AiAreaView NewWindow(string songs, Action<byte[], string>? open = null) =>
         new(new AiDraftService(environment: _ => null), songs, open);
 
     [AvaloniaFact]

@@ -13,6 +13,8 @@ namespace Gp200.Replica;
 internal sealed class EffectPicker
 {
     internal const double PopupWidth = 300, ListMaxHeight = 420, RowHeight = 30;
+    /// <summary>Rows PageUp / PageDown move the highlight by.</summary>
+    internal const int PageStep = 8;
     const string CheckPath = "M3.5 8.5l3 3 6-7";
     const string SearchPath = "M7 12.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11zM11 11l3.5 3.5";
 
@@ -156,6 +158,11 @@ internal sealed class EffectPicker
             case Key.Escape: Close(); break;
             case Key.Down: Highlight(Math.Min(highlight + 1, visible.Count - 1)); break;
             case Key.Up: Highlight(Math.Max(highlight - 1, 0)); break;
+            case Key.PageDown: Highlight(Math.Min(highlight + PageStep, visible.Count - 1)); break;
+            case Key.PageUp: Highlight(Math.Max(highlight - PageStep, 0)); break;
+            // Home and End are the search box's caret keys as soon as it holds text: the list takes them only while it is empty.
+            case Key.Home when string.IsNullOrEmpty(Search.Text): Highlight(0); break;
+            case Key.End when string.IsNullOrEmpty(Search.Text): Highlight(visible.Count - 1); break;
             case Key.Enter when Highlighted is { } model: Choose(model); break;
             case Key.Enter: break;
             default: return;

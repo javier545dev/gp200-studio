@@ -25,10 +25,24 @@ internal sealed partial class GatewayTools
         Func<IPedalSession, Task> write,
         Func<IPedalSession, Task<ActionCheck>> verify,
         Func<ActionPlan, Dictionary<string, object?>>? extra,
-        CancellationToken cancel)
+        CancellationToken cancel,
+        Func<IPedalSession, Task<DrumsStage?>>? drums = null)
     {
         ActionPlan p;
-        await using (var session = await OpenAsync()) p = await plan(session);
+        DrumsStage? stage = null;
+        await using (var session = await OpenAsync())
+        {
+            // S8a: the song's drums (or the ones an undo restores) are read first, so the plan's own warnings can use them, and become one more
+            // line of this operation, journaled before anything is sent.
+            if (drums is not null) stage = await drums(session);
+            p = await plan(session);
+            if (stage is not null)
+            {
+                var files = new Dictionary<string, byte[]>(p.Files);
+                if (stage.Changes) files[BeforeDrumsFile] = DrumsFile(stage.Before);
+                p = p with { Lines = [.. p.Lines, DrumsLine(stage)], Files = files };
+            }
+        }
         string folder = journal.BeginAction(kind, p.Target, p.Slot, p.Position, p.BeforeName, p.NewName, p.Files, source, now(), undoOf, tool, p.Lines, p.NoUndo, p.Slots);
         var request = p.Ask(folder);
         string message = request.Message;
@@ -52,7 +66,8 @@ internal sealed partial class GatewayTools
         // S16: only bank operations touch preset slots; drums, IR and settings are checked by action alone.
         IReadOnlyCollection<int> touched = p.Target == BankTarget ? p.Slots ?? [p.Slot] : [];
         // T4 D3: a plan warning is for the human: it forces the dialog.
-        var approval = await ApproveAsync(tool, touched, undoable: p.NoUndo is null, warned: p.Warning is not null, folder, request, cancel);
+        // A drum change is a global setting no slot grant covers: it always asks the human.
+        var approval = await ApproveAsync(tool, touched, undoable: p.NoUndo is null, warned: p.Warning is not null || stage is { Changes: true }, folder, request, cancel);
         if (cancel.IsCancellationRequested) throw AgentCancelled();
         if (approval == Approval.Refused)
             throw Stop(WriteJournal.Cancelled, $"{NotApproved(p.Position)}{NothingSent} Diario: {folder}");
@@ -95,7 +110,9 @@ internal sealed partial class GatewayTools
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 ConnectionLog.Write($"gateway {tool} {p.Position}: {WriteJournal.Unverified}", error);
-                throw Stop(WriteJournal.Unverified, $"Se escribió en {p.Position} pero no se pudo verificar: la lectura posterior falló ({error.Message}). Revisa la pedalera; el estado previo está en {folder}.", error.Message);
+                // A reader's refusal ends in "No se escribió nada" (true of its own read); after the write that would be false.
+                string reason = error is GatewayRefusal ? error.Message.Replace(NothingSent, "").Trim().TrimEnd('.') : error.Message;
+                throw Stop(WriteJournal.Unverified, $"Se escribió en {p.Position} pero no se pudo verificar: la lectura posterior falló ({reason}). Revisa la pedalera; el estado previo está en {folder}.", error.Message);
             }
             if (!check.Ok)
             {
@@ -104,6 +121,19 @@ internal sealed partial class GatewayTools
                 throw new GatewayRefusal($"Se escribió en {p.Position} pero la lectura posterior no coincide: {check.Problem}. Revisa la pedalera; el estado previo está en {folder}" +
                     (p.NoUndo is null ? "; undo_last_write lo restaura." : "."));
             }
+            if (stage is { Changes: true })
+            {
+                var (problem, drumsFile) = await ApplyDrumsStageAsync(session2, stage, folder);
+                var withDrums = new Dictionary<string, byte[]>(check.Files ?? new Dictionary<string, byte[]>());
+                if (drumsFile is not null) withDrums[AfterDrumsFile] = drumsFile;
+                check = check with { Files = withDrums };
+                if (problem is not null)
+                {
+                    journal.Finish(folder, WriteJournal.Mismatch, now(), files: check.Files, error: "batería: " + problem);
+                    ConnectionLog.Write($"gateway {tool} {p.Position}: {WriteJournal.Mismatch} drums journal {folder}", null);
+                    throw new GatewayRefusal(DrumsMismatchText(p.Position, problem, folder, p.NoUndo is null));
+                }
+            }
             journal.Finish(folder, WriteJournal.Applied, now(), files: check.Files);
             ConnectionLog.Write($"gateway {tool} {p.Position}: {WriteJournal.Applied} {string.Join("; ", p.Lines)} journal {folder}", null);
             var result = new Dictionary<string, object?>
@@ -111,6 +141,7 @@ internal sealed partial class GatewayTools
                 ["position"] = p.Position, ["before"] = p.BeforeName, ["after"] = p.NewName, ["changes"] = p.Lines, ["verified"] = true,
                 ["undo"] = undo, ["journal"] = folder,
             };
+            if (stage is not null) result["drums"] = DrumsNode(stage);
             foreach (var (key, value) in extra?.Invoke(p) ?? []) result[key] = value;
             return result;
         }

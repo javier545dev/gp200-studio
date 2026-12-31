@@ -26,10 +26,24 @@ internal static class AgentActions
     static readonly Dictionary<string, string> Groups = new(StringComparer.Ordinal)
     {
         ["edit_preset"] = Edit, ["reorder_chain"] = Edit, ["write_scene"] = Edit,
+        // create_scenes (odd/tasks/gateway-create-scenes.md L9): the user put it in the edit group; its undo still asks.
+        ["create_scenes"] = Edit,
+        // set_block_model / set_block_resource (odd/tasks/gateway-presets-resources.md S6): edits of the stored preset like edit_preset; a plan that
+        // clears Scenes or restarts assignments carries a warning, so those still show the dialog.
+        ["set_block_model"] = Edit, ["set_block_resource"] = Edit,
         ["write_preset"] = Write, ["rename_preset"] = Write,
+        // load_song (odd/tasks/roadmap-songs-live.md T1): it writes a preset (and its Scenes), so it is a write; overwriting a non-empty slot
+        // carries a warning with the overwritten name, so that case always shows the dialog.
+        ["load_song"] = Write,
+        // load_setlist (roadmap-songs-live T2): load_song for consecutive slots. It writes presets from song files (it creates content, it does not
+        // reorder existing presets as the bank group does) and the grant's slot ranges already bound every slot it touches. Overwriting any
+        // non-empty slot carries a warning naming each overwritten preset, so that case always shows the dialog.
+        ["load_setlist"] = Write,
         ["swap_presets"] = Bank, ["move_preset"] = Bank, ["save_drum_pattern"] = Bank,
         // upload_ir only into an empty slot: an overwrite cannot be undone, so it always keeps the dialog.
-        ["upload_ir"] = Resources, ["set_setting"] = Resources, ["set_footswitch"] = Resources,
+        // upload_nam is in the group too (S6), but no NAM upload can be undone (the editor cannot read or delete a NAM), so the "cannot be
+        // undone -> dialog" rule keeps the dialog for empty and occupied slots alike until the editor can delete a NAM.
+        ["upload_ir"] = Resources, ["upload_nam"] = Resources, ["set_setting"] = Resources, ["set_footswitch"] = Resources,
     };
 
     /// <summary>The group a tool belongs to; null for tools a grant never approves (undo, upload_snaptone...).</summary>

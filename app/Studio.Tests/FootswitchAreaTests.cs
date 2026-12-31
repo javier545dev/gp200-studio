@@ -231,9 +231,9 @@ public sealed class FootswitchAreaTests : IDisposable
         // W1 + W3 offline: empty state with a disabled amber read and the connect text; status "GP-200 desconectada.".
         var (window, host) = await Open(new Host { Connected = false });
         Assert.Equal("Footswitch", Named<TextBlock>(window, "AreaTitle").Text);
-        Assert.NotNull(Named<Viewbox>(window, "AreaIcon"));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Viewbox>(), v => v.Name == "AreaIcon");
         Assert.Equal("Qué hace cada footswitch en TAP y en HOLD", Named<TextBlock>(window, "AreaSubtitle").Text);
-        Assert.Contains("GP-200 desconectada", Texts(Named<Border>(window, "AreaChip")));
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
         var empty = Named<StackPanel>(window, "FootswitchEmpty");
         Assert.Equal(320, empty.MaxWidth);
         Assert.Equal(HorizontalAlignment.Center, empty.HorizontalAlignment);
@@ -314,14 +314,36 @@ public sealed class FootswitchAreaTests : IDisposable
         var (window, _) = await Open();
         Assert.IsAssignableFrom<AreaView>(window);
         Assert.Contains(Named<Grid>(window, "AreaStatusBar").GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "FootswitchStatus");
-        // W2: the header Read is plain with a 14 px icon.
+        // W2 + studio-area-header-cleanup.md S3: the header reload is plain, icon-only (14 px), named «Recargar».
         var read = Named<Button>(window, "ReadFootswitch");
         Assert.DoesNotContain("primary", read.Classes);
         Assert.Equal(14, Assert.Single(read.GetLogicalDescendants().OfType<Viewbox>()).Width);
+        Assert.Empty(read.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Equal("Recargar", ToolTip.GetTip(read));
+        Assert.Equal("Recargar", Avalonia.Automation.AutomationProperties.GetName(read));
         // W6: resetting a template opens a confirmation, so the button is red text, not the solid danger.
         Assert.Contains("danger-text", Named<Button>(window, "ResetTemplate").Classes);
         Assert.DoesNotContain("danger", Named<Button>(window, "ResetTemplate").Classes);
-        Assert.True(Named<Border>(window, "AreaChip").IsVisible);
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "AreaChip");
+        window.Close();
+    }
+
+    // studio-area-header-cleanup.md S3: icon-only reload in both languages, same action as the former «Leer GP-200».
+    [AvaloniaTheory]
+    [InlineData("es", "Recargar")]
+    [InlineData("en", "Reload")]
+    public async Task The_header_reload_is_icon_only_with_a_localized_name_and_reads_again(string language, string name)
+    {
+        var (window, host) = await Open(language: language);
+        var read = Named<Button>(window, "ReadFootswitch");
+        Assert.Contains(Named<Grid>(window, "AreaHeader").GetLogicalDescendants().OfType<Button>(), b => b == read);
+        Assert.Empty(read.GetLogicalDescendants().OfType<TextBlock>());
+        Assert.Equal(name, ToolTip.GetTip(read));
+        Assert.Equal(name, Avalonia.Automation.AutomationProperties.GetName(read));
+        int reads = host.Reads;
+        read.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await window.Idle();
+        Assert.Equal(reads + 1, host.Reads);
         window.Close();
     }
 }

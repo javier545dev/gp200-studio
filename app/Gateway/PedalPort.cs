@@ -59,8 +59,15 @@ internal interface IPedalResources
     /// <summary>One IR record (import or delete) through the app's IR transport.</summary>
     Task SendIrAsync(WireRecord record);
     Task<IReadOnlyList<SnapToneSlot>> ReadSnapToneAsync();
+    /// <summary>The 32 installed NAM slots (occupied, name); NotSupportedException when the firmware does not report NAM names (S2 of gateway-presets-resources).</summary>
+    Task<IReadOnlyList<NamSlotName>> ReadNamAsync();
     /// <summary>Uploads a CLO (upstream SnapToneImportService confirms the catalog itself); its job folder goes under work.</summary>
     Task LoadSnapToneAsync(string clo, string work, int slot, string name);
+    /// <summary>
+    /// Uploads a NAM model file to NAM <paramref name="slot"/> (0-31) through the app's loader (upstream Mx42NamService.Upload: its own
+    /// preflight, recovery folder and full physical readback) and returns that recovery folder (S5 of gateway-presets-resources).
+    /// </summary>
+    Task<string> UploadNamAsync(string nam, int slot, string name);
 }
 
 /// <summary>Upstream DeviceSettings: the state records and one verified change.</summary>
@@ -74,6 +81,9 @@ internal interface IPedalSettings
 /// <summary>A Scene bank as the gateway handles it: the .gpscene file, the stored (BASE) preset it carries, and its view.</summary>
 internal sealed record SceneBank(byte[] File, byte[] Stored, SceneBankView View);
 
+/// <summary>The first bank of a preset without Scenes (S2): the bank, the scene-memory bytes it needs and the pedal's limit (S4).</summary>
+internal sealed record FirstScenes(SceneBank Bank, int Bytes, int Limit);
+
 /// <summary>The editor's Scene bank transactions (upstream Mx42PresetTransactions export/import) and bundle helpers.</summary>
 internal interface IPedalScenes
 {
@@ -82,6 +92,18 @@ internal interface IPedalScenes
     SceneBank Parse(byte[] file);
     /// <summary>The bank rebuilt around the preset the pedal stored (same blocks): Scenes kept, BASE = stored.</summary>
     SceneBank Rebase(SceneBank bank, byte[] stored);
+    /// <summary>
+    /// The bank the app builds on its first capture for a preset without Scenes (upstream Seed + Capture, LIVE = stored):
+    /// <paramref name="count"/> Scenes, each a copy of BASE (= <paramref name="stored"/>). Nothing is sent to the pedal.
+    /// </summary>
+    FirstScenes CreateFirst(SceneBank bank, byte[] stored, int count);
+    /// <summary>
+    /// <see cref="CreateFirst"/> for a preset that REPLACES the slot's: <paramref name="bank"/> may already hold Scenes (they are dropped, the
+    /// journal keeps them), and the new bank is built around <paramref name="stored"/> (load_song).
+    /// </summary>
+    FirstScenes CreateFresh(SceneBank bank, byte[] stored, int count);
+    /// <summary>The scene memory a bank needs (the app's SC10 estimate) and the pedal's limit.</summary>
+    (int Bytes, int Limit) Size(SceneBank bank);
     /// <summary>One Scene (0 = A) with new owned values and block switches.</summary>
     SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches);
     /// <summary>Same persisted Scenes and BASE.</summary>
@@ -176,8 +198,10 @@ internal sealed class UsbPedalLink : IPedalLink
             finally { DeviceMidi.OperationGate.Release(); }
         }
         public async Task<IReadOnlyList<SnapToneSlot>> ReadSnapToneAsync() => SnapToneSlots.Catalog(await DeviceMidi.ReadCatalogAsync(0x1012));
+        public Task<IReadOnlyList<NamSlotName>> ReadNamAsync() => NamInventory.ReadAsync();
         public Task LoadSnapToneAsync(string clo, string work, int slot, string name) =>
             SnapToneImportService.LoadAsync(SnapToneLibrary.Archive(work, clo), slot, name);
+        public Task<string> UploadNamAsync(string nam, int slot, string name) => NamLoader.UploadAsync(nam, slot, name);
     }
 
     sealed class UsbSettings : IPedalSettings
@@ -193,6 +217,21 @@ internal sealed class UsbPedalLink : IPedalLink
         public async Task<SceneBank> ReadAsync(int slot) => Wrap(await new Mx42PresetTransactions("gateway-scenes-read").ExportAsync(slot));
         public SceneBank Parse(byte[] file) => Wrap(SceneBanks.Parse(file));
         public SceneBank Rebase(SceneBank bank, byte[] stored) => Wrap(SceneBanks.Rebase(SceneBanks.Parse(bank.File), new PresetDocument(stored)));
+        public FirstScenes CreateFirst(SceneBank bank, byte[] stored, int count)
+        {
+            if (count != 8)
+                throw new GatewayRefusal($"Crear escenas necesita el firmware Custom con ocho escenas (Scenes Universal); este ofrece {count}. No se escribió nada.");
+            var (bundle, bytes, limit) = SceneBanks.FirstBank(SceneBanks.Parse(bank.File), new PresetDocument(stored));
+            return new(Wrap(bundle), bytes, limit);
+        }
+        public FirstScenes CreateFresh(SceneBank bank, byte[] stored, int count)
+        {
+            if (count != 8)
+                throw new GatewayRefusal($"Crear escenas necesita el firmware Custom con ocho escenas (Scenes Universal); este ofrece {count}. No se escribió nada.");
+            var (bundle, bytes, limit) = SceneBanks.FirstBank(SceneBanks.WithoutScenes(SceneBanks.Parse(bank.File)), new PresetDocument(stored));
+            return new(Wrap(bundle), bytes, limit);
+        }
+        public (int Bytes, int Limit) Size(SceneBank bank) => SceneBanks.Size(SceneBanks.Parse(bank.File));
         public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches) =>
             Wrap(SceneBanks.WithScene(SceneBanks.Parse(bank.File), scene, values, switches));
         public bool Same(SceneBank a, SceneBank b) => SceneBanks.SameBank(SceneBanks.Parse(a.File), SceneBanks.Parse(b.File));

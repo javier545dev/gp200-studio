@@ -28,6 +28,10 @@ internal interface ISnapToneHost
     void OpenFolder(string path);
     /// <summary>The freshly read catalog, so the editor shows the new SnapTone names.</summary>
     void CatalogRead(IReadOnlyList<SnapToneSlot> slots);
+    /// <summary>The slots already read in this connection and not written since, or null (then arriving reads the pedal).</summary>
+    IReadOnlyList<SnapToneSlot>? RememberedSlots => null;
+    /// <summary>An upload is about to change the slots: what was remembered is stale until the next read.</summary>
+    void ForgetSlots() { }
 }
 
 /// <summary>
@@ -49,7 +53,13 @@ internal sealed class SnapToneAreaWindow : AreaView
     };
     readonly TextBox name = new() { Name = "SnapToneName", MaxLength = 16 };
     readonly ToggleButton useIr = AreaKit.Toggle(MacText.T("IR correctivo")), useReference = AreaKit.Toggle(MacText.T("WAV de referencia para Tone Match"));
-    readonly ComboBox target = new() { Name = "SnapToneTarget", HorizontalAlignment = HorizontalAlignment.Stretch };
+    // The slots as a list, like the IR bank (studio-ir-snaptone-lists.md S3); the selected row is the upload destination.
+    readonly ListBox list = AreaKit.SlotList<SnapToneSlot>("SnapToneSlots", SlotRow);
+    readonly Border empty = new() { Name = "SnapToneEmpty", Padding = new Thickness(16) };
+    readonly TextBlock count = new() { Name = "SnapToneCount", FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock target = new() { Name = "SnapToneTarget", TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    readonly Button emptyRead;
+    readonly Button loadButton;
     readonly TextBlock status = new() { Name = "SnapToneStatus" };
     readonly Border converterNote = AreaKit.Notice(MacText.T("Falta el conversor NAM nativo (GP200ConversionWorker): solo se pueden cargar archivos CLO."), onBackground: true);
     readonly ProgressBar bar = new() { Height = 4, Width = 180, IsVisible = false, Foreground = UiTheme.Accent, VerticalAlignment = VerticalAlignment.Center };
@@ -64,23 +74,25 @@ internal sealed class SnapToneAreaWindow : AreaView
     internal Task Idle() => pending;
 
     internal SnapToneAreaWindow(ISnapToneHost host)
-        : base("SnapTone", MacText.T("Convierte un NAM a CLO y cárgalo en un slot"), 860, 520, Icons.SnapTone)
+        : base("SnapTone", MacText.T("Convierte un NAM a CLO y cárgalo en un slot"), 1040, 520)
     {
         this.host = host;
         Title = MacText.T("Cargar SnapTone"); // window list name; the header shows the short title
-        MinWidth = 760;
+        MinWidth = 900;
         MinHeight = 480;
 
         useIr.Name = "SnapToneUseIr";
         useReference.Name = "SnapToneUseReference";
         cancel.Content = MacText.T("Cancelar");
         source.Watermark = MacText.T("Elige un archivo NAM o CLO.");
-        target.PlaceholderText = MacText.T("Pulsa «Leer slots» para ver los destinos.");
+        target.Text = MacText.T("Selecciona un slot de la lista.");
 
-        var read = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer slots"), "SnapToneRead");
+        var read = AreaKit.ReloadButton("SnapToneRead"); // the header reload: icon only, same read as the empty state's
         Register(read, Refresh);
         AddHeaderAction(read);
-        SetConnection(host.Connected);
+        emptyRead = AreaKit.Primary(AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Leer slots"), "SnapToneReadEmpty"));
+        Register(emptyRead, Refresh);
+        empty.Child = AreaKit.Empty(Icons.SnapTone, MacText.T("Slots no leídos"), MacText.T("Lee los slots para ver los 10 slots SnapTone."), emptyRead);
 
         // Left column. SOURCE: the NAM or CLO file.
         ((TextBlock)converterNote.Child!).Name = "SnapToneConverterNote";
@@ -115,7 +127,7 @@ internal sealed class SnapToneAreaWindow : AreaView
 
         // Right column. DESTINATION: slot and name.
         var destination = new StackPanel { Spacing = 10 };
-        destination.Children.Add(AreaKit.Field(MacText.T("Slot de destino"), target));
+        destination.Children.Add(AreaKit.Field(MacText.T("Slot de destino"), target, MacText.T("Elige el slot en la lista de la izquierda.")));
         destination.Children.Add(AreaKit.Field(MacText.T("Nombre"), name, MacText.T("1–16 caracteres: letras, números, espacios, _ o -")));
 
         // LIBRARY: a preference, so last and small: path, Choose… and Open on one row, one hint under it.
@@ -156,21 +168,53 @@ internal sealed class SnapToneAreaWindow : AreaView
         page.Children.Add(left);
         Grid.SetColumn(right, 2);
         page.Children.Add(right);
-        ScrollBody(page);
+        // Split like the IR area: the slot list on the left, the loader (source, conversion, destination, library) scrolling on the right.
+        var scroll = ScrollBody(page);
+        Body = null;
+        FullBleed();
+        scroll.Margin = new Thickness(16, 16, 0, 16);
+        var pane = AreaKit.SlotPane("SnapToneSlotsPane", MacText.T("Slots SnapTone"), count, list, empty);
+        var split = new Grid { ColumnDefinitions = new ColumnDefinitions("288,*") };
+        split.Children.Add(pane);
+        Grid.SetColumn(scroll, 1);
+        split.Children.Add(scroll);
+        Body = split;
 
         // Footer: progress + Cancel (only while converting) on the left; Convert only, then the amber Load.
         cancel.Click += (_, _) => cancellation?.Cancel();
         var progressSlot = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         progressSlot.Children.Add(bar);
         progressSlot.Children.Add(cancel);
-        SetFooter(progressSlot,
-            Action("SnapToneConvert", MacText.T("Solo convertir"), () => Run(false)),
-            AreaKit.Primary(Action("SnapToneLoad", MacText.T("Cargar"), () => Run(true))));
+        loadButton = AreaKit.Primary(Action("SnapToneLoad", MacText.T("Cargar"), () => Run(true)));
+        SetFooter(progressSlot, Action("SnapToneConvert", MacText.T("Solo convertir"), () => Run(false)), loadButton);
         UseStatus(status);
 
-        if (host.Connected) pending = Guarded(Refresh);
-        else Say(MacText.T("GP-200 desconectada: solo está disponible «Solo convertir»."));
+        list.SelectionChanged += (_, _) => { ShowTarget(); Enable(); };
+        ShowCount(0);
+        Enable();
+        if (!host.Connected) Say(MacText.T("GP-200 desconectada: solo está disponible «Solo convertir»."));
         if (!host.ConverterAvailable) Say(MacText.T("Falta el conversor NAM nativo (GP200ConversionWorker): solo se pueden cargar archivos CLO."), error: true);
+        // Arriving reads the slots by itself (S3); offline keeps the unread state and its note.
+        Opened += (_, _) => { if (host.Connected) pending = Guarded(Arrive); };
+    }
+
+    /// <summary>A slot row: the pedal's own label ("AMP 1" .. "DST 5"), then the name, or italic "vacío" for an empty slot.</summary>
+    static Control SlotRow(SnapToneSlot slot) => AreaKit.SlotRow(Label(slot), slot.Name, IsEmpty(slot), 50);
+
+    static string Label(SnapToneSlot slot) => $"{(slot.Index < 5 ? "AMP" : "DST")} {slot.Index % 5 + 1}";
+
+    /// <summary>The same rule as the overwrite question: only state 0 holds a SnapTone.</summary>
+    static bool IsEmpty(SnapToneSlot slot) => slot.State != 0;
+
+    void ShowCount(int slots) => count.Text = string.Format(MacText.T("{0} de 10"), slots);
+
+    void ShowTarget() => target.Text = list.SelectedItem is SnapToneSlot slot ? slot.ToString() : MacText.T("Selecciona un slot de la lista.");
+
+    /// <summary>The upload needs the pedal and a selected slot; reading needs neither a slot nor a source file. Everything waits while one runs.</summary>
+    void Enable()
+    {
+        loadButton.IsEnabled = !busy && host.Connected && list.SelectedItem is SnapToneSlot;
+        emptyRead.IsEnabled = !busy && host.Connected;
     }
 
     static TextBox Field(string id) => new() { Name = id, IsReadOnly = true };
@@ -224,13 +268,30 @@ internal sealed class SnapToneAreaWindow : AreaView
         return false;
     }
 
+    /// <summary>Shows the slots in the list, keeping the selected slot (or the first).</summary>
+    void Show(IReadOnlyList<SnapToneSlot> values)
+    {
+        int slot = (list.SelectedItem as SnapToneSlot)?.Index ?? 0;
+        list.ItemsSource = values;
+        empty.IsVisible = values.Count == 0;
+        ShowCount(values.Count);
+        list.SelectedItem = values.FirstOrDefault(s => s.Index == slot);
+        ShowTarget();
+        Enable();
+    }
+
+    /// <summary>On arrival: the slots this connection already read and nobody wrote since, else a fresh read.</summary>
+    async Task Arrive()
+    {
+        if (host.RememberedSlots is { } remembered) Show(remembered);
+        else await Refresh();
+    }
+
     async Task Refresh()
     {
         if (RefuseDevice(write: false)) return;
-        int slot = (target.SelectedItem as SnapToneSlot)?.Index ?? 0;
         var values = await host.ReadSlotsAsync();
-        target.ItemsSource = values;
-        target.SelectedItem = values.FirstOrDefault(s => s.Index == slot);
+        Show(values);
         host.CatalogRead(values);
     }
 
@@ -238,7 +299,7 @@ internal sealed class SnapToneAreaWindow : AreaView
     {
         if (load && RefuseDevice(write: true)) return;
         if (!File.Exists(source.Text)) throw new FileNotFoundException(MacText.T("Elige un archivo NAM o CLO."));
-        var slot = target.SelectedItem as SnapToneSlot;
+        var slot = list.SelectedItem as SnapToneSlot;
         string requested = (name.Text ?? "").Trim();
         bool nam = IsNam(source.Text);
         if (load)
@@ -260,7 +321,7 @@ internal sealed class SnapToneAreaWindow : AreaView
 
         busy = true;
         foreach (var a in actions) a.IsEnabled = false;
-        target.IsEnabled = name.IsEnabled = useIr.IsEnabled = useReference.IsEnabled = false;
+        list.IsEnabled = name.IsEnabled = useIr.IsEnabled = useReference.IsEnabled = false;
         bar.IsVisible = true;
         bar.IsIndeterminate = true;
         cancellation = new CancellationTokenSource();
@@ -275,6 +336,7 @@ internal sealed class SnapToneAreaWindow : AreaView
             if (load)
             {
                 uploading = true;
+                host.ForgetSlots(); // the upload changes the slots: what was remembered is stale until the next read
                 await host.LoadAsync(job, slot!.Index, requested, progress);
                 uploading = false;
                 await Refresh();
@@ -300,8 +362,9 @@ internal sealed class SnapToneAreaWindow : AreaView
             bar.IsVisible = false;
             cancel.IsVisible = false;
             foreach (var a in actions) a.IsEnabled = true;
-            target.IsEnabled = name.IsEnabled = true;
+            list.IsEnabled = name.IsEnabled = true;
             useIr.IsEnabled = useReference.IsEnabled = nam;
+            Enable();
             cancellation.Dispose();
             cancellation = null;
         }

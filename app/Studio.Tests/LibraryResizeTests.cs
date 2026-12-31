@@ -124,7 +124,7 @@ public sealed class LibraryResizeTests
     }
 
     [AvaloniaFact]
-    public async Task The_width_survives_the_presets_toggle_and_the_area_views()
+    public async Task The_width_survives_the_collapse_and_the_area_views()
     {
         var window = Open();
         var splitter = Named<Border>(window, "LibrarySplitter");
@@ -135,11 +135,11 @@ public sealed class LibraryResizeTests
         Assert.Equal(384, LibraryWidth(window), 0.5);
         double mainWidth = main.Bounds.Width;
 
-        window.LibraryToggle.IsChecked = false;
+        Named<Button>(window, "LibraryCollapse").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         window.UpdateLayout();
         Assert.False(splitter.IsVisible);
-        Assert.Equal(mainWidth + 384, main.Bounds.Width, 0.5);
-        window.LibraryToggle.IsChecked = true;
+        Assert.Equal(mainWidth + 384 - EditorWindow.LibraryStripWidth, main.Bounds.Width, 0.5); // the slim strip keeps its column
+        Named<Button>(window, "LibraryExpand").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         window.UpdateLayout();
         Assert.True(splitter.IsVisible);
         Assert.Equal(384, LibraryWidth(window), 0.5);

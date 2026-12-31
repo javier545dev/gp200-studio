@@ -44,14 +44,15 @@ public sealed class EffectsAreaTests : IDisposable
     static string Pretty(int count) => string.Format(MacText.T(count == 1 ? "{0} · {1} modelo" : "{0} · {1} modelos"), "", count);
 
     [AvaloniaFact]
-    public void The_rail_shows_efectos_above_firmware_with_perfil_and_ajustes_at_the_bottom()
+    public void The_rail_shows_efectos_then_IA_with_perfil_and_ajustes_at_the_bottom_and_no_firmware()
     {
         var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
         window.Show();
         window.UpdateLayout();
         var rail = window.GetVisualDescendants().OfType<Control>().First(c => c.Name == "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Perfil", "Ajustes"], labels);
+        Assert.DoesNotContain("Firmware", labels); // studio-settings-firmware.md S1: it is a page of Ajustes now
         window.Close();
     }
 

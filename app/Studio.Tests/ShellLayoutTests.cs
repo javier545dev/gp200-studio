@@ -21,6 +21,8 @@ public sealed class ShellLayoutTests
         return window;
     }
 
+    static void Click(Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
     static T Named<T>(Window window, string name) where T : Control =>
         window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
 
@@ -42,20 +44,19 @@ public sealed class ShellLayoutTests
     }
 
     [AvaloniaFact]
-    public void The_presets_button_hides_and_shows_the_library_and_the_workspace_takes_the_space()
+    public void The_panel_collapse_and_the_strip_expand_hide_and_show_the_library_and_the_workspace_takes_the_space()
     {
         var window = Open(1440, 900);
-        var toggle = Named<ToggleButton>(window, "LibraryToggle");
         var main = Named<Control>(window, "MainArea");
         double before = main.Bounds.Width;
-        Assert.True(toggle.IsChecked);
+        Assert.True(Named<Control>(window, "LibraryColumn").IsVisible);
 
-        toggle.IsChecked = false;
+        Click(Named<Button>(window, "LibraryCollapse"));
         window.UpdateLayout();
         Assert.False(Named<Control>(window, "LibraryColumn").IsVisible);
-        Assert.True(main.Bounds.Width > before + 200, $"main {before} -> {main.Bounds.Width}");
+        Assert.True(main.Bounds.Width > before + 150, $"main {before} -> {main.Bounds.Width}");
 
-        toggle.IsChecked = true;
+        Click(Named<Button>(window, "LibraryExpand"));
         window.UpdateLayout();
         Assert.True(Named<Control>(window, "LibraryColumn").IsVisible);
         window.Close();
@@ -65,8 +66,8 @@ public sealed class ShellLayoutTests
     public void A_narrow_window_starts_with_the_library_hidden()
     {
         var window = Open(1080, 760);
-        Assert.False(Named<ToggleButton>(window, "LibraryToggle").IsChecked);
         Assert.False(Named<Control>(window, "LibraryColumn").IsVisible);
+        Assert.True(Named<Control>(window, "LibraryStrip").IsVisible);
         window.Close();
     }
 
@@ -76,7 +77,7 @@ public sealed class ShellLayoutTests
         var window = Open(1440, 900);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Perfil", "Ajustes"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -102,8 +103,10 @@ public sealed class ShellLayoutTests
     public void The_header_shows_the_connection_state()
     {
         var window = Open(1440, 900);
-        var pill = Named<TextBlock>(window, "ConnectionPill");
-        Assert.Equal("GP-200 desconectada", pill.Text);
+        // studio-header-polish S6: the state lives in the one connection button (no separate pill).
+        var connect = Named<Button>(window, "ConnectButton");
+        Assert.Equal("Conectar", SceneBarTests.TextOf(connect));
+        Assert.Equal("GP-200 desconectada. Pulsa para conectar", ToolTip.GetTip(connect));
         window.Close();
     }
 
@@ -130,33 +133,32 @@ public sealed class ShellLayoutTests
         window.Close();
     }
 
+    // odd/tasks/studio-header-polish.md S1-S4: Conectar | separator | Guardar + "…"; the language switch left the header.
     [AvaloniaFact]
-    public void The_header_right_side_has_connect_ai_save_the_language_switch_and_a_more_menu_with_file_and_history()
+    public void The_header_right_side_has_connect_save_and_a_more_menu_with_file_and_history()
     {
         var window = Open(1440, 900);
         var header = Named<Control>(window, "HeaderBar");
-        var visible = header.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible && b is not ToggleButton).ToList();
+        var visible = header.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible).ToList();
         var buttons = visible.Select(SceneBarTests.TextOf).OfType<string>().ToList();
-        Assert.Equal(["Conectar", "Preset con IA", "Guardar", "EN"], buttons);
-        // Fable review H10: "More" is an icon button placed before the language switch, which stays last.
-        Assert.Equal("MoreMenu", visible[^2].Name);
-        Assert.Same(window.LanguageButton, visible[^1]);
+        Assert.Equal(["Conectar", "Guardar"], buttons);
+        // Fable review H10: "More" is an icon button; it is now the last control of the header.
+        Assert.Equal("MoreMenu", visible[^1].Name);
         Assert.DoesNotContain("Archivo", buttons);
-        Assert.Contains(header.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "ES");
+        Assert.DoesNotContain(header.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is "ES" or "EN");
         Assert.Single(header.GetVisualDescendants().OfType<Control>(), c => c.Name == "HeaderSeparator");
         var more = Named<Button>(window, "MoreMenu");
-        var items = ((MenuFlyout)more.Flyout!).Items.OfType<MenuItem>().Select(i => i.Header as string).ToList();
-        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer"], items);
+        Assert.Null(more.Flyout); // the dropdown is custom, not a native MenuFlyout (HeaderPolishTests)
+        Click(more);
+        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer"],
+            window.MoreMenuControl!.Rows.Select(r => r.GetVisualDescendants().OfType<TextBlock>().First().Text).ToList());
         window.Close();
     }
 
     [AvaloniaFact]
-    public void The_presets_button_has_its_icon_and_the_connect_button_is_amber()
+    public void The_connect_button_is_amber()
     {
         var window = Open(1440, 900);
-        var toggle = Named<ToggleButton>(window, "LibraryToggle");
-        Assert.Contains(toggle.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Presets");
-        Assert.Single(toggle.GetVisualDescendants().OfType<Control>(), c => c.Name == "LibraryIcon");
         var connect = Named<Button>(window, "ConnectButton");
         Assert.Same(UiTheme.Accent, connect.Background);
         window.Close();
@@ -183,7 +185,7 @@ public sealed class ShellLayoutTests
         Assert.Equal("Nuevo firmware disponible: Custom 0.9.0", window.UpdateBanner.Content);
         window.ShowUpdateNotice(new UpdateNotice(null, null, false, false));
         Assert.False(window.UpdateBanner.IsVisible);
-        Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Firmware");
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Firmware"); // no rail item since studio-settings-firmware.md S1
         window.Close();
     }
 
@@ -292,11 +294,13 @@ public sealed class ShellLayoutTests
     [AvaloniaFact]
     public void The_rail_stacks_every_area_from_the_top_with_three_separators()
     {
-        var window = Open(1440, 900);
+        var window = Open(1440, 930); // the app's default height: the logo block (S8) uses part of the rail's slack
         var rail = Named<Control>(window, "AreaRail");
         double Top(Control c) => c.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
-        Assert.Equal(6, Top(Area(rail, "Editor")), 1);
-        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "Firmware", "Perfil", "Ajustes"];
+        double logoBlock = Top(Named<Control>(window, "RailLogo")) + Named<Control>(window, "RailLogo").Bounds.Height;
+        Assert.Equal(6, Top(Named<Control>(window, "RailLogo")), 1); // the logo block opens the stack
+        Assert.Equal(logoBlock + 2, Top(Area(rail, "Editor")), 1); // then Editor, 2 px gap
+        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Perfil", "Ajustes"];
         for (int i = 1; i < order.Length; i++) Assert.True(Top(Area(rail, order[i])) > Top(Area(rail, order[i - 1])), order[i]);
         foreach (var name in order)
         {
@@ -316,7 +320,7 @@ public sealed class ShellLayoutTests
         // User (L7 of visual-close, again 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         Assert.Equal(rail.Bounds.Height - 6, Top(Area(rail, "Ajustes")) + 50, 1);
         Assert.Equal(Top(Area(rail, "Ajustes")) - 2, Top(Area(rail, "Perfil")) + 50, 1);
-        Assert.True(Top(Area(rail, "Perfil")) - Bottom("Firmware") > 40, "Perfil and Ajustes are not apart from the editing areas");
+        Assert.True(Top(Area(rail, "Perfil")) - Bottom("Sincronizar") > 40, "Perfil and Ajustes are not apart from the editing areas");
         window.Close();
     }
 
@@ -367,27 +371,19 @@ public sealed class ShellLayoutTests
         window.Close();
     }
 
-    // Fable review H2: the Presets toggle draws its 16 px vector icon (stroke 1.5); the left pane fills while the library shows.
+    // Fable review H2 (S7: the icon moved from the header toggle to the collapsed strip's expand button): 16 px vector icon, stroke 1.5.
     [AvaloniaFact]
-    public void The_presets_toggle_has_a_vector_icon_whose_left_pane_fills_while_the_library_shows()
+    public void The_strip_expand_button_draws_the_presets_icon_as_a_16_px_vector()
     {
         var window = Open(1440, 900);
-        var toggle = Named<ToggleButton>(window, "LibraryToggle");
-        var icon = Named<Control>(window, "LibraryIcon");
-        Assert.Equal(16, icon.Bounds.Width, 1);
-        Assert.Equal(16, icon.Bounds.Height, 1);
-        var paths = icon.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().ToList();
-        Assert.Equal(2, paths.Count);
-        Assert.Equal(1.5, paths[0].StrokeThickness, 3);
-        var pane = icon.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "LibraryPane");
-        Assert.True(pane.IsVisible);
-        toggle.IsChecked = false;
+        Click(Named<Button>(window, "LibraryCollapse"));
         window.UpdateLayout();
-        Assert.False(pane.IsVisible);
-        Assert.Equal(30, toggle.Height);
-        Assert.Equal(30, toggle.MinHeight);
-        Assert.Equal(new Thickness(8, 0, 10, 0), toggle.Padding);
-        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, toggle.HorizontalContentAlignment);
+        var expand = Named<Button>(window, "LibraryExpand");
+        var viewbox = Assert.Single(expand.GetVisualDescendants().OfType<Viewbox>());
+        Assert.Equal(16, viewbox.Bounds.Width, 1);
+        Assert.Equal(16, viewbox.Bounds.Height, 1);
+        var path = Assert.Single(expand.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+        Assert.Equal(1.5, path.StrokeThickness, 3);
         window.Close();
     }
 
@@ -397,7 +393,7 @@ public sealed class ShellLayoutTests
     {
         var window = Open(1440, 900);
         var header = Named<Control>(window, "HeaderBar");
-        foreach (var label in new[] { "Conectar", "Preset con IA", "Guardar" })
+        foreach (var label in new[] { "Conectar", "Guardar" })
         {
             var button = header.GetVisualDescendants().OfType<Button>().Single(b => SceneBarTests.TextOf(b) == label);
             Assert.Equal(30, button.Bounds.Height, 1);
@@ -427,43 +423,32 @@ public sealed class ShellLayoutTests
         window.Close();
     }
 
-    // Fable review H9: the language segment has a 1 px line2 border, radius 7, clipped; each half is 22 high.
+    // studio-header-polish S8: the cable logo is the first element of the rail, centred in its width, above "Editor".
     [AvaloniaFact]
-    public void The_language_switch_is_a_bordered_segment_of_22_px_halves()
+    public void The_rail_starts_with_the_cable_logo_centred_above_the_editor_entry()
     {
         var window = Open(1440, 900);
-        var segment = (Border)window.LanguageButton.Parent!.Parent!;
-        Assert.Equal(new Thickness(1), segment.BorderThickness);
-        Assert.Same(UiTheme.Line2, segment.BorderBrush);
-        Assert.Equal(new CornerRadius(7), segment.CornerRadius);
-        Assert.True(segment.ClipToBounds);
-        Assert.Equal(24, segment.Bounds.Height, 1);
-        foreach (var half in ((Panel)segment.Child!).Children)
-            Assert.Equal(22, half.Bounds.Height, 1);
-        Assert.Equal(22, window.LanguageButton.MinHeight);
-        window.Close();
-    }
-
-    [AvaloniaFact]
-    public void The_header_shows_the_cable_logo_right_before_the_presets_button()
-    {
-        var window = Open(1440, 900);
-        var header = Named<Control>(window, "HeaderBar");
+        var rail = Named<Control>(window, "AreaRail");
         var logo = Named<Control>(window, "AppLogo");
-        double Left(Control c) => c.TranslatePoint(new Point(0, 0), header)!.Value.X;
+        Assert.Contains(logo, rail.GetVisualDescendants());
+        Assert.DoesNotContain(Named<Control>(window, "HeaderBar").GetVisualDescendants(), c => c.Name == "AppLogo");
+        var stack = rail.GetVisualDescendants().OfType<StackPanel>().First();
+        Assert.Contains(logo, stack.Children[0].GetSelfAndVisualDescendants()); // first child of the rail's stack
+        double centre = logo.TranslatePoint(new Point(logo.Bounds.Width / 2, 0), rail)!.Value.X;
+        Assert.Equal(UiTheme.RailWidth / 2, centre, 1.5);
         Assert.Equal(22, logo.Bounds.Height, 1);
-        Assert.Equal(Left(window.LibraryToggle) - 10, Left(logo) + logo.Bounds.Width, 1);
-        Assert.True(Left(logo) >= UiTheme.TrafficLightsWidth - 1, "the logo must not sit under the window buttons");
+        double logoBottom = logo.TranslatePoint(new Point(0, logo.Bounds.Height), rail)!.Value.Y;
+        Assert.True(logo.TranslatePoint(new Point(0, 0), rail)!.Value.Y >= 0);
+        Assert.True(logoBottom <= Area(rail, "Editor").TranslatePoint(new Point(0, 0), rail)!.Value.Y, "the logo sits above Editor");
         Assert.Equal("GP-200 Editor", Avalonia.Automation.AutomationProperties.GetName(logo));
         window.Close();
     }
 
     [AvaloniaFact]
-    public void A_narrow_window_keeps_a_20_px_logo_and_an_icon_only_presets_button()
+    public void A_narrow_window_keeps_a_20_px_logo()
     {
         var wide = Open(1440, 900);
         Assert.Equal(22, Named<Control>(wide, "AppLogo").Bounds.Height, 1);
-        Assert.True(Named<Control>(wide, "LibraryLabel").IsVisible);
         wide.Close();
 
         var narrow = Open(1100, 760);
@@ -471,7 +456,6 @@ public sealed class ShellLayoutTests
         var logo = Named<Control>(narrow, "AppLogo");
         Assert.True(logo.IsVisible);
         Assert.Equal(20, logo.Bounds.Height, 1);
-        Assert.False(Named<Control>(narrow, "LibraryLabel").IsVisible); // "Presets" keeps only its icon
         narrow.Close();
     }
 }
