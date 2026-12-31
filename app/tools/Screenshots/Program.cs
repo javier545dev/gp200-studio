@@ -231,7 +231,21 @@ public static class Program
             var drum = new byte[6];
             System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(drum.AsSpan(2), 120);
             var templates = Enumerable.Range(0, 3).Select(_ => new WireRecord(0x100e, new byte[40]));
-            return new DeviceSettings([new(0x1007, globals), new(0x1004, new byte[124]), .. templates, new(0x1002, drum), new(0x1000, new byte[2])]);
+            // A realistic global EQ (the user's pedal, 2026-12-30) so the EQ page shows a meaningful curve.
+            var eq = new byte[124];
+            float[] hz = [110, 1200, 2000, 3900], db = [0, 0, 0, -2], q = [0.7f, 0.71f, 0.71f, 10];
+            int band = -1;
+            foreach (var d in DeviceSettings.Equalizer)
+            {
+                float value = d.Default ?? 50;
+                if (d.Selector == 1) value = 80;
+                else if (d.Selector == 28) value = 9500;
+                else if (d.Name.EndsWith("Hz")) value = hz[++band];
+                else if (d.Name.EndsWith("dB")) value = db[band];
+                else if (d.Name.EndsWith("Q")) value = q[band];
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(eq.AsSpan(d.Selector * 4), value);
+            }
+            return new DeviceSettings([new(0x1007, globals), new(0x1004, eq), .. templates, new(0x1002, drum), new(0x1000, new byte[2])]);
         }
     }
 

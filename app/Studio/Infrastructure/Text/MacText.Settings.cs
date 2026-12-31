@@ -32,6 +32,7 @@ internal static partial class MacText
         ["EXP / Footswitch externo"] = "EXP / external footswitch",
         ["Las asignaciones de los footswitch del equipo están en el área Footswitch."] = "The device footswitch assignments are in the Footswitch area.",
         ["EQ global"] = "Global EQ",
+        ["Volumen maestro"] = "Master volume",
         ["Entrada MIDI"] = "MIDI input",
         ["Salida MIDI"] = "MIDI output",
         ["Reloj MIDI"] = "MIDI clock",

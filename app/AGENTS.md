@@ -95,7 +95,7 @@ dotnet test Gateway.Tests
   title; `SongBuilds.Build` builds one song with `Ai/Song/SongBuilder` (the C# port of `tools/build.mjs`, errors prefixed by the song file as `build.mjs` prints them) and lists its
   scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and, later, the app use it. Tests:
   `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`.
-- `Studio/UI/Eq/` (EQ curve, points, level fader), `Studio/UI/Picker/EffectPicker.cs`.
+- `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
   It is **not** a rail area: it is the last page of Ajustes → Pedalera (after Ritmos), hosted by `SettingsAreaWindow`

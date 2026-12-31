@@ -197,16 +197,27 @@ internal sealed partial class SettingsAreaWindow : AreaView
 
     void Request(Func<DeviceSettingChange> make) => pending = Apply(make);
 
-    async Task Apply(Func<DeviceSettingChange> make)
+    /// <summary>Several settings changed by one gesture (a node dragged sideways and up): one confirmation, each written and verified in turn.</summary>
+    void RequestAll(Func<IReadOnlyList<DeviceSettingChange>> make) => pending = ApplyAll(make);
+
+    Task Apply(Func<DeviceSettingChange> make) => ApplyAll(() => [make()]);
+
+    async Task ApplyAll(Func<IReadOnlyList<DeviceSettingChange>> make)
     {
         await Task.Yield(); // leave the control's change event before the pages are rebuilt
         if (busy) return;
         if (AreaControls.Refusal(host.Connected, host.Busy) is { } refusal) { Render(); Say(refusal); return; }
-        DeviceSettingChange change;
-        try { change = make(); }
+        IReadOnlyList<DeviceSettingChange> changes;
+        try { changes = make(); }
         catch (ArgumentOutOfRangeException ex) { Render(); Say(ex.Message, error: true); return; }
-        if (!await host.ConfirmAsync(AreaControls.Confirm(change.Description))) { Render(); Say(AreaControls.Cancelled); return; }
-        await Work(async () => { state = await host.ApplyAsync(change); Render(); return MacText.T("Verificado: ") + change.Description; });
+        string description = string.Join("; ", changes.Select(c => c.Description));
+        if (!await host.ConfirmAsync(AreaControls.Confirm(description))) { Render(); Say(AreaControls.Cancelled); return; }
+        await Work(async () =>
+        {
+            foreach (var change in changes) state = await host.ApplyAsync(change);
+            Render();
+            return MacText.T("Verificado: ") + description;
+        });
     }
 
     void Reject(string message) => Say(message, error: true);
@@ -263,9 +274,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
 
             var eq = Card(Page(GlobalEq), MacText.T("EQ global"));
             Globals(eq, s, [30]);
-            foreach (var item in DeviceSettings.Equalizer)
-                eq.Children.Add(AreaControls.Number($"Eq{item.Selector}", UiText.T(item.Name), s.Eq(item.Selector), item.Minimum, item.Maximum, false,
-                    v => Request(() => DeviceSettings.SetEq(item.Selector, v)), Reject));
+            // studio-global-eq-graph.md S1-S2: the inspector's EQ graph with the four bands and both cuts, then the master volume.
+            eq.Children.Add(new GlobalEqView(s, UiTheme.Category[Array.IndexOf(PresetDocument.Modules, "EQ")],
+                changes => RequestAll(() => changes.Select(c => DeviceSettings.SetEq(c.Selector, c.Value)).ToList()), Reject));
+            var master = DeviceSettings.Equalizer.Single(d => d.Selector == 30);
+            eq.Children.Add(AreaControls.Number("Eq30", MacText.T("Volumen maestro"), s.Eq(30), master.Minimum, master.Maximum, false,
+                v => Request(() => DeviceSettings.SetEq(30, v)), Reject));
 
             var midi = Page(Midi);
             Globals(Card(midi, MacText.T("Entrada MIDI")), s, [14, 15, 16]);

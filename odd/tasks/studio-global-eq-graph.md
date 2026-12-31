@@ -19,8 +19,9 @@ Branch `feat/studio-ai-area`.
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S3 | gentle-ai-worker | in progress | |
+| T1 | S1-S3 | gentle-ai-worker | done | feat(studio) global EQ graph |
 
 ## Log
 
 - **L1** (user, 2026-12-30, screenshot of Ajustes → EQ global as a list of 17 numeric rows): "aca tambien usemos el EQ que habiamos hecho para el efecto solo que con mas bandas, es visualmente mejor y facil de entender"
+- **L2** (T1, 2026-12-31, gentle-ai-worker): Ajustes → EQ global now hosts `GlobalEqView` (`app/Studio/UI/Eq/GlobalEqView.cs`): `EqGraphView` in parametric mode (±20 dB) with the 4 bands as draggable nodes, Hz/dB/Q fields per band (Q shown `0.00`), Low Cut/High Cut fields drawn as slopes plus dashed markers (19 / 20001 stay the off edges, shown as OFF), then the ON/OFF and Volumen maestro rows. `EqGraphView` gained `LowCut`/`HighCut` and a `DragEnded` event (inspector unchanged); `EqCurve` gained `CutDb`/`LowCutOn`/`HighCutOn`. Writes: drag → on release; fields and reset → at once; wheel/arrows → after a 700 ms pause; one gesture = one confirmation (`SettingsAreaWindow.RequestAll`, each setting written and verified in turn, single-setting path unchanged). Cut slope shape (2nd-order Butterworth, 12 dB/oct) is [INFERENCIA]: a drawing aid, the pedal's real slope is unmeasured. Tests: `Studio.Tests/GlobalEqTests` (15). Screenshot `settings-eq-global.png` regenerated; the screenshot tool's fake host seeds all-zero EQ, so it shows clamped edge values (all bands 20 Hz, Q 0.10, High Cut 20 ON) until that fake gets realistic values.
