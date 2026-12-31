@@ -2,7 +2,7 @@
 //
 //   cd app && dotnet run --project tools/Screenshots -- ../docs/screenshots [--preset <file.prst>]
 //
-// Avalonia.Headless with real Skia drawing, a fixed 1440x900 window, Spanish UI, the dark theme the app ships.
+// Avalonia.Headless with real Skia drawing, a 1440x900 window (one extra capture at 1440x700), Spanish UI, the dark theme the app ships.
 // Offline by construction: no MIDI (the editor is created without auto-connect and every device read is a fake), no
 // pedal, no network (the update check is stubbed), and HOME is a temp folder so the user's preferences, backups,
 // connection log and pedal lock are never read or written.
@@ -29,6 +29,8 @@ public static class ShotApp
 public static class Program
 {
     const int Width = 1440, Height = 900;
+    // studio-rail-overflow S1: a short window, where the rail's top group does not fit and the "…" button appears.
+    const int CompactHeight = 700;
     const string SamplePreset = "presets/the-1975/01-Chocolate.prst";
 
     public static int Main(string[] args)
@@ -52,6 +54,7 @@ public static class Program
         Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(sandbox, ".local", "share"));
         Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", Path.Combine(sandbox, ".config"));
         ConnectionLog.Path = Path.Combine(sandbox, "conexion.log");
+        RailLayoutStore.DefaultPath = Path.Combine(sandbox, RailLayoutStore.FileName);
         PedalLock.DefaultPath = Path.Combine(sandbox, "pedal.lock");
         AgentMode.DefaultJournal = Path.Combine(sandbox, "diario");
         Directory.CreateDirectory(output);
@@ -133,6 +136,15 @@ public static class Program
                 results.Add(Save(window, Path.Combine(output, $"settings-{page}.png")));
             }
         }
+
+        // The same editor in a short window: the rail moves what does not fit into the "…" button. MinHeight (760) is lifted
+        // for the capture, as on a small screen; the rail layout file lives in the sandbox like everything else.
+        if (!await window.NavigateAsync(null)) { Console.Error.WriteLine("error: could not go back to the editor"); return 1; }
+        window.MinHeight = 0;
+        window.Height = CompactHeight;
+        await Pump(window);
+        if (!window.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "RailMore")) { Console.Error.WriteLine("error: no \"…\" button at the compact height"); return 1; }
+        results.Add(Save(window, Path.Combine(output, "area-editor-compacto.png")));
 
         window.Close();
         Console.WriteLine();

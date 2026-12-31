@@ -84,6 +84,19 @@ dotnet test Gateway.Tests
   editor; it auto-collapses on `Opened` below `UiTheme.LibraryAutoHideWidth`; areas hide both column and strip. There is no
   keyboard shortcut for the library (Cmd+1..9 are areas). The cable logo (`AppLogo`, 22 px, 20 px narrow) is the first child
   of the rail (`RailLogo`, 36 px block, centred); at 900 px height the rail is full, at the 930 px default it keeps ~30 px of slack.
+- Rail overflow, pins and order (`odd/tasks/studio-rail-overflow.md`): the rail is built in `Studio/UI/Rail/EditorWindow.Rail.cs`
+  (`Areas`, `BottomAreas`, `RuleAfter` stay in `EditorWindow.cs`). `RailLayoutPlanner.Plan` (pure) splits the top group into visible /
+  overflow from the host height (pinned never overflow, the "…" button takes its 50 px first, the first area that does not fit starts
+  the overflow); `ApplyRailLayout` re-plans on `SizeChanged`, on navigation (the selected marker moves to "…" when its area is
+  hidden) and on every layout change, rebuilding only when the plan changes. The "…" menu is the header's `HeaderMenu`
+  (generalized: `placement`, `IconViewBox`, `Selected`, `Enabled`, `Tooltip`; firmware-gated hidden areas are disabled rows).
+  Right-click (`ContextRequested`) on a top-group item: Fijar/Quitar fijación, Subir, Bajar, Personalizar barra… ;
+  `RailCustomizePanel` is a light-dismiss popup (pin, up, down per area, "Restablecer orden" = default order **and** no pins).
+  Order and pins persist in `AppPaths.Root/rail-layout.json` (`RailLayoutStore`; missing/corrupt = default, unknown ids ignored,
+  new areas appended); ids are the window key ("Editor" for the editor). **Cmd+1..9 stay bound to areas** (default `Areas`
+  index), never to rail positions. Tests: `RailLayoutTests` (pure), `RailOverflowTests` (headless; set `MinHeight = 0` to
+  simulate a short screen, the window's own minimum is 760). `TestAssembly` points `RailLayoutStore.DefaultPath` at a temp
+  file, and each rail test uses its own. Screenshots add `area-editor-compacto.png` (1440x700).
 - Scene badges in the pedal list (`odd/tasks/studio-scene-badges.md`): the firmware has **no per-slot scene table**
   (`SceneLayout.Identity/Keys` are per block, the snapshot is the active preset only), so `Studio/Device/SceneBadgeStore.cs` keeps
   one count per slot the app has read (active preset: on change, after scene commands and list reads via `SceneBadgeRead`),

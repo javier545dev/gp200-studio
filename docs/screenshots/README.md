@@ -12,6 +12,13 @@ Editor: preset header, scene bar (BASE, A-H), signal chain and the selected bloc
 
 ![area-editor](area-editor.png)
 
+## Editor in a short window
+
+Same editor at 1440x700: the rail moves the areas that do not fit into the "…" (Más) button, which opens the themed menu.
+Right-click on a rail item pins or moves it; "Personalizar barra…" opens the order panel.
+
+![area-editor-compacto](area-editor-compacto.png)
+
 ## NAM
 
 NAM: native Neural Amp Modeler slots.

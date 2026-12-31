@@ -14,6 +14,8 @@ directory).
 
 - `area-<key>.png` for every rail entry (`area-editor`, `area-nam`, `area-ir`, `area-snaptone`, `area-fx-lab`,
   `area-footswitch`, `area-bateria`, `area-efectos`, `area-ia`, `area-perfil`, `area-ajustes`).
+- `area-editor-compacto.png`: the editor in a short 1440x700 window (the window's 760 px minimum is lifted for this one
+  capture), where the rail moves what does not fit into the "…" button (`odd/tasks/studio-rail-overflow.md` S1).
 - `settings-<page>.png` for every enabled row of the Ajustes navigation (`settings-general`, `settings-firmware`, ...).
 
 Both lists come from the app itself (the rail buttons and the `SettingsNav` rows), so a new or moved area or page is
@@ -22,8 +24,8 @@ are overwritten; delete the ones that no longer exist.
 
 ## How it stays offline
 
-- Avalonia.Headless with real Skia drawing (`UseSkia()`, `UseHeadlessDrawing = false`), fixed 1440x900 window,
-  Spanish UI, the app's own dark theme.
+- Avalonia.Headless with real Skia drawing (`UseSkia()`, `UseHeadlessDrawing = false`), 1440x900 window (the compact
+  capture uses 1440x700), Spanish UI, the app's own dark theme.
 - The editor is created without auto-connect: no MIDI, no pedal. Ajustes is the real view over a fake connected host
   (fixed default settings), so its device pages show data instead of the "read the pedal" empty state; its header chip
   therefore says "GP-200 conectada" while the main header says "desconectada".

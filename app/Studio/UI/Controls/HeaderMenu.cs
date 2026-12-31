@@ -10,8 +10,14 @@ using Avalonia.Media;
 
 namespace Gp200.Replica;
 
-/// <summary>One dropdown row. <see cref="Hint"/> is a shortcut text and is only set for shortcuts that really exist.</summary>
-internal sealed record HeaderMenuItem(string Label, string? Icon, Action? Action, string? Hint = null)
+/// <summary>
+/// One dropdown row. <see cref="Hint"/> is a shortcut text and is only set for shortcuts that really exist. The rail's "…"
+/// menu (studio-rail-overflow.md S1) also uses <see cref="IconViewBox"/> (rail icons are drawn in a 24 box, stroke 1.6),
+/// <see cref="Selected"/> (the shown area: amber edge and a lifted row), <see cref="Enabled"/> (an area the firmware
+/// lacks) and <see cref="Tooltip"/> (why).
+/// </summary>
+internal sealed record HeaderMenuItem(string Label, string? Icon, Action? Action, string? Hint = null,
+    double IconViewBox = 16, bool Selected = false, bool Enabled = true, string? Tooltip = null)
 {
     internal static readonly HeaderMenuItem Separator = new("", null, null);
     internal bool IsSeparator => Action is null;
@@ -28,7 +34,9 @@ internal sealed class HeaderMenu
     bool closedByCode;
     long? dismissedAt;
 
-    internal HeaderMenu(Control anchor, IReadOnlyList<HeaderMenuItem> items, string accessibleName)
+    /// <param name="placement">Where the popup opens; the header's menu hangs under its button, the rail's beside it.</param>
+    internal HeaderMenu(Control anchor, IReadOnlyList<HeaderMenuItem> items, string accessibleName,
+        PlacementMode placement = PlacementMode.BottomEdgeAlignedRight, double verticalOffset = 6, double horizontalOffset = 0)
     {
         Anchor = anchor;
         var stack = new StackPanel { Spacing = 0 };
@@ -55,7 +63,7 @@ internal sealed class HeaderMenu
         Frame.AddHandler(InputElement.KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Popup = new Popup
         {
-            Child = Frame, PlacementTarget = anchor, Placement = PlacementMode.BottomEdgeAlignedRight, VerticalOffset = 6,
+            Child = Frame, PlacementTarget = anchor, Placement = placement, VerticalOffset = verticalOffset, HorizontalOffset = horizontalOffset,
             IsLightDismissEnabled = true,
         };
         Popup.Closed += (_, _) =>
@@ -64,6 +72,7 @@ internal sealed class HeaderMenu
             closedByCode = false;
             Paint(-1);
         };
+        Paint(-1);
     }
 
     internal Control Anchor { get; }
@@ -71,6 +80,8 @@ internal sealed class HeaderMenu
     internal Border Frame { get; }
     /// <summary>The action rows in order (separators are not rows).</summary>
     internal IReadOnlyList<Button> Rows => rows;
+    /// <summary>The items behind <see cref="Rows"/>, same order.</summary>
+    internal IReadOnlyList<HeaderMenuItem> Items => actions;
     /// <summary>The keyboard-highlighted row, or -1 while closed.</summary>
     internal int Highlighted => highlight;
     internal bool IsOpen => Popup.IsOpen;
@@ -80,7 +91,7 @@ internal sealed class HeaderMenu
         if (Popup.IsOpen || rows.Count == 0) return;
         Popup.IsOpen = true;
         Frame.Focus();
-        Highlight(0); // Enter right away picks the first row; nothing here is destructive
+        Highlight(Step(-1, 1)); // Enter right away picks the first row; nothing here is destructive
     }
 
     internal void Close()
@@ -102,7 +113,7 @@ internal sealed class HeaderMenu
     Button Row(HeaderMenuItem item)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("16,*,Auto"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        if (item.Icon is { } icon) grid.Children.Add(Icons.Make(icon, 16));
+        if (item.Icon is { } icon) grid.Children.Add(Icons.Make(icon, 16, item.IconViewBox, item.IconViewBox > 16 ? 1.6 : 1.5));
         var label = new TextBlock { Text = item.Label, FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
@@ -123,8 +134,16 @@ internal sealed class HeaderMenu
         row.Resources["ButtonBackgroundPressed"] = UiTheme.Surface2;
         row.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
         row.Resources["ButtonForegroundPressed"] = UiTheme.Text;
-        row.Resources["ButtonBorderBrushPointerOver"] = Brushes.Transparent;
-        row.Resources["ButtonBorderBrushPressed"] = Brushes.Transparent;
+        var edge = item.Selected ? UiTheme.Accent : Brushes.Transparent;
+        if (item.Selected) { row.BorderThickness = new Thickness(3, 0, 0, 0); row.BorderBrush = edge; }
+        row.Resources["ButtonBorderBrushPointerOver"] = edge;
+        row.Resources["ButtonBorderBrushPressed"] = edge;
+        row.IsEnabled = item.Enabled;
+        if (item.Tooltip is { Length: > 0 } tip)
+        {
+            ToolTip.SetTip(row, tip);
+            ToolTip.SetShowOnDisabled(row, true);
+        }
         Avalonia.Automation.AutomationProperties.SetName(row, item.Label);
         row.PointerEntered += (_, _) => Paint(rows.IndexOf(row));
         row.Click += (_, _) => Choose(item);
@@ -134,6 +153,7 @@ internal sealed class HeaderMenu
     /// <summary>Closes the dropdown, then runs the item (what a click, Enter or Space on a row does).</summary>
     void Choose(HeaderMenuItem item)
     {
+        if (!item.Enabled) return; // a disabled row (an area the firmware lacks) neither closes the menu nor runs
         Close();
         item.Action?.Invoke();
     }
@@ -143,15 +163,23 @@ internal sealed class HeaderMenu
         switch (e.Key)
         {
             case Key.Escape: Close(); break;
-            case Key.Down: Highlight(Math.Min(highlight + 1, rows.Count - 1)); break;
-            case Key.Up: Highlight(Math.Max(highlight - 1, 0)); break;
-            case Key.Home: Highlight(0); break;
-            case Key.End: Highlight(rows.Count - 1); break;
+            case Key.Down: Highlight(Step(highlight, 1)); break;
+            case Key.Up: Highlight(Step(highlight, -1)); break;
+            case Key.Home: Highlight(Step(-1, 1)); break;
+            case Key.End: Highlight(Step(rows.Count, -1)); break;
             case Key.Enter or Key.Space when highlight >= 0 && highlight < actions.Count: Choose(actions[highlight]); break;
             case Key.Enter or Key.Space: break;
             default: return;
         }
         e.Handled = true;
+    }
+
+    /// <summary>The next enabled row from <paramref name="from"/> in direction <paramref name="direction"/>; stays put at an end.</summary>
+    int Step(int from, int direction)
+    {
+        for (int i = from + direction; i >= 0 && i < rows.Count; i += direction)
+            if (actions[i].Enabled) return i;
+        return Math.Clamp(from, 0, rows.Count - 1);
     }
 
     void Highlight(int index)
@@ -166,8 +194,10 @@ internal sealed class HeaderMenu
         highlight = index;
         for (int i = 0; i < rows.Count; i++)
         {
-            rows[i].Background = i == index ? UiTheme.Surface3 : Brushes.Transparent;
-            rows[i].Foreground = i == index ? UiTheme.Text : UiTheme.Text2;
+            // The row of the shown area stays lifted (surface 2) and bright; hover/keyboard goes one step lighter.
+            bool selected = actions[i].Selected;
+            rows[i].Background = i == index ? UiTheme.Surface3 : selected ? UiTheme.Surface2 : Brushes.Transparent;
+            rows[i].Foreground = i == index || selected ? UiTheme.Text : UiTheme.Text2;
         }
     }
 }

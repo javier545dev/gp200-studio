@@ -23,10 +23,19 @@ Branch `feat/studio-ai-area`.
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S4 | gentle-ai-worker | in progress | |
+| T1 | S1-S4 | gentle-ai-worker | done | feat(studio) rail overflow |
 
 ## Log
 
 - **L1** (user, 2026-12-31): "podemos hacer que si la pantalla es muy chica salgan un icono de tres puntos para ver las demas funcionalidades, la opcion de ordenar o fijar para que el usuario pueda tener control de lo que ve primero o no"
 - **L2** (parent decisions): shortcuts stay bound to areas (no surprise when reordering); Perfil/Ajustes stay docked
   at the bottom; "…" lives at the end of the top group.
+- **L3** (T1 implementation, 2026-12-31): `Studio/UI/Rail/` holds the pure planner (`RailLayoutPlanner`), the order/pins model
+  (`RailLayoutState`), the json store (`RailLayoutStore`, `AppPaths.Root/rail-layout.json`, injectable `DefaultPath`), the
+  customize panel (`RailCustomizePanel`) and the rail itself (`EditorWindow.Rail.cs`); `HeaderMenu` gained placement, icon box,
+  selected marker and disabled rows without changing the header's behaviour. Decisions: "Restablecer orden" resets the order and
+  clears the pins; "Personalizar barra…" is also in the right-click menu so it is reachable without overflow; Subir/Bajar are
+  omitted at the ends; a separator rule shows only while an area is still followed by its default successor. The window keeps
+  its 760 px `MinHeight` (the rail already overflows there); tests and the compact screenshot lift it. Tests: 23 pure
+  + 26 headless (`RailLayoutTests`, `RailOverflowTests`), 1085 total green. Screenshots regenerated, plus
+  `docs/screenshots/area-editor-compacto.png` (1440x700); `area-ajustes.png` was produced again by the tool.

@@ -50,6 +50,12 @@ internal static class Icons
     internal const string Laptop = "M4 3.5h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM1.5 12.5h13";
     internal const string More = "M2.5 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M6.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M10.9 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0";
 
+    // Rail customization (studio-rail-overflow.md S2): pin, move up / down, sliders. viewBox 16, 16 px in menus, stroke 1.5.
+    internal const string Pin = "M9.5 2.5l4 4M10.3 3.3l-3 .3-2.2 2.2 5.1 5.1 2.2-2.2.3-3M5.6 10.4l-3.1 3.1";
+    internal const string ArrowUp = "M8 13V3M4 7l4-4 4 4";
+    internal const string ArrowDown = "M8 3v10M4 9l4 4 4-4";
+    internal const string Customize = "M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6M8.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M4.5 11a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0";
+
     // Preset list scene badge (studio-scene-badges.md S1): three stacked layers, viewBox 16, drawn at 11 px.
     internal const string Scenes = "M8 2l5.5 3L8 8 2.5 5zM2.5 8L8 11l5.5-3M2.5 11L8 14l5.5-3";
 

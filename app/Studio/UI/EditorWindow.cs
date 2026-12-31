@@ -356,88 +356,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// <summary>The block that holds the logo at the top of the rail (the logo itself is 22 px, 20 when narrow).</summary>
     internal const double RailLogoHeight = 36;
 
-    Control BuildRail()
-    {
-        // Fable review section 1: .rail is one column, padding 6 0, gap 2, nothing docked at the bottom.
-        var rail = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Top };
-        var bottom = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Bottom };
-        railEntries.Clear();
-        // studio-header-polish S8: the cable logo opens the rail, centred in its width, above "Editor".
-        var logo = Icons.Logo(22);
-        appLogo = logo;
-        logo.HorizontalAlignment = HorizontalAlignment.Center;
-        Avalonia.Automation.AutomationProperties.SetName(logo, "GP-200 Editor");
-        ToolTip.SetTip(logo, "GP-200 Editor");
-        rail.Children.Add(new Border { Name = "RailLogo", Height = RailLogoHeight, Child = logo });
-        ApplyNarrowHeader(EffectiveWidth);
-        foreach (var (label, icon, window) in Areas)
-        {
-            bool selected = window == activeAreaKey; // null: the Editor
-            var button = RailButton(label, icon, selected);
-            button.Click += async (_, _) => await NavigateAsync(window);
-            // R2: the selected item is marked by a 3 px amber bar on the rail's very left edge, 8 px inset.
-            var bar = new Border
-            {
-                Width = 3, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8), CornerRadius = new CornerRadius(0, 3, 3, 0),
-                Background = UiTheme.Accent, IsVisible = selected, IsHitTestVisible = false,
-            };
-            bar.Classes.Add("rail-bar");
-            railEntries.Add((window, button, bar));
-            if (RailGate(window) is { } gate)
-            {
-                // firmware-detection S3: an area the detected firmware lacks is disabled and says why.
-                button.IsEnabled = gate.Enabled;
-                ToolTip.SetTip(button, gate.Reason is { } reason ? MacText.T(reason) : MacText.T(label));
-                ToolTip.SetShowOnDisabled(button, true);
-            }
-            (BottomAreas.Contains(label) ? bottom : rail).Children.Add(new Grid { Children = { button, bar } });
-            if (RuleAfter.Contains(label))
-            {
-                // R5: hr, 36 x 1 px line, centred, margin 4 auto.
-                var rule = new Border { Width = 36, Height = 1, Background = UiTheme.Line, Margin = new Thickness(0, 4), HorizontalAlignment = HorizontalAlignment.Center };
-                rule.Classes.Add("rail-rule");
-                rail.Children.Add(rule);
-            }
-        }
-        var column = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
-        column.Children.Add(rail);
-        Grid.SetRow(bottom, 1);
-        column.Children.Add(bottom);
-        return new Border { Name = "AreaRail", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = column, ClipToBounds = true };
-    }
-
-    /// <summary>
-    /// Rail item (Fable review R1-R4, R8): full rail width, 50 high (Height = MinHeight), padding 7 2, a 20 px line icon,
-    /// gap 3 and a 10 px SemiBold label; transparent at rest and on hover, text tx2 (tx when selected or hovered).
-    /// </summary>
-    static Button RailButton(string label, string icon, bool selected)
-    {
-        string shown = MacText.T(label);
-        var content = new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(Icons.Rail(icon));
-        content.Children.Add(new TextBlock
-        {
-            Text = shown, FontSize = 10, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        var foreground = selected ? UiTheme.Text : UiTheme.Text2;
-        var button = new Button
-        {
-            Content = content, Height = 50, MinHeight = 50, MinWidth = 0, Padding = new Thickness(2, 7), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Background = Brushes.Transparent, Foreground = foreground, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
-        };
-        button.Resources["ButtonBackgroundPointerOver"] = Brushes.Transparent;
-        button.Resources["ButtonBackgroundPressed"] = Brushes.Transparent;
-        button.Resources["ButtonForegroundPointerOver"] = UiTheme.Text;
-        button.Resources["ButtonForegroundPressed"] = UiTheme.Text;
-        button.Resources["ButtonBorderBrushPointerOver"] = Brushes.Transparent;
-        button.Resources["ButtonBorderBrushPressed"] = Brushes.Transparent;
-        Avalonia.Automation.AutomationProperties.SetName(button, label);
-        ToolTip.SetTip(button, shown);
-        return button;
-    }
-
     // Main window fidelity T1 (odd/tasks/main-fidelity.md S2): the header of artboard 04 (.top).
     readonly TextBlock slotChip = new() { Name = "SlotChip", FontSize = 12, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock saveChipText = new() { Name = "SaveChip", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
@@ -2218,11 +2136,14 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             bar.IsVisible = selected;
             button.Foreground = selected ? UiTheme.Text : UiTheme.Text2;
         }
+        ApplyRailLayout(); // the selected area may be hidden in "…": the marker moves there
     }
 
     void OnNavigationKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Handled) return;
+        // Cmd+number is bound to the area at that place of the default `Areas` order, never to a rail position: a custom order, a pin
+        // or an area hidden in "…" (studio-rail-overflow.md S3) change nothing here.
         if (e.KeyModifiers == Avalonia.Input.KeyModifiers.Meta && RailIndex(e.Key) is int index && index < Areas.Length)
         {
             e.Handled = true;
