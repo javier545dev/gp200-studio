@@ -18,6 +18,14 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 - **S3** Coverage report: a test or dev check lists catalog models without artwork (by module) so the gaps are known.
 - **S4** Strings via MacText.T; headless tests; screenshots regenerated (images must appear in the offscreen tool too).
 
+- **S5** (L7) "podemos poner la imagen de fondo completo" (screenshot of the inspector for V-Wah: the artwork shows only
+  as a thin band behind the header row): the inspector shows the selected block's artwork as the background of the
+  WHOLE inspector panel (header, knobs area and the "En cada escena" row), not just the header band. A dark overlay
+  keeps knobs, labels and values readable (contrast as in S1); the image covers the panel without distortion
+  (UniformToFill, anchored so the pedal/amp stays visible, i.e. the left part of the upstream images where the device
+  is drawn) and the white upstream background never shows as a bright area. Knob cards may get a slightly translucent
+  surface so the art reads through. Fallback without image: today's look. The header band of S1 is replaced by this.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -54,3 +62,4 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 - **L6** (T1) Screenshots regenerated in Spanish (`docs/screenshots`, 26 PNGs; the tool now stops if the pictures are not in its build output):
   the editor, compact editor and Efectos captures show the pictures; the new `settings-imagenes.png` is the Imágenes page; the other Settings captures
   changed only by the extra nav row. `area-ajustes.png` was written again by the tool (untracked, the worker cannot delete it).
+- **L7** (user, 2026-12-31, screenshot of the V-Wah inspector): "podemos poner la imagen de fondo completo"
