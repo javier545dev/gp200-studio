@@ -141,8 +141,8 @@ internal sealed partial class GatewayTools
     /// size check and the refusals: its identity keys and ownership masks are the old preset's, so the pedal would reject it. What is imported is built
     /// after the preset is stored, from the bank the pedal reports then (<see cref="SeedSongScenes"/>).
     /// </summary>
-    static SongScenesPlan PlanSongScenes(IPedalScenes scenes, SceneBank old, SongBuild build, PresetDocument document, Catalog catalog, int sceneCount) =>
-        FillSongScenes(scenes, scenes.CreateFresh(old, build.Preset, sceneCount).Bank, build, document, catalog);
+    static SongScenesPlan PlanSongScenes(IPedalScenes scenes, SceneBank old, SongBuild build, PresetDocument document, Catalog catalog, int sceneCount, bool names = false) =>
+        FillSongScenes(scenes, scenes.CreateFresh(old, build.Preset, sceneCount).Bank, build, document, catalog, names);
 
     /// <summary>
     /// Phase 2 of a song write: <paramref name="fresh"/> is the bank the pedal reports for the slot AFTER the preset was stored (identity of the new models).
@@ -153,14 +153,14 @@ internal sealed partial class GatewayTools
     {
         var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes);
         var first = scenes.CreateFirst(fresh, stored, session.Detected.Scenes);
-        var planned = FillSongScenes(scenes, first.Bank, build, new PresetDocument(stored), session.Catalog);
+        var planned = FillSongScenes(scenes, first.Bank, build, new PresetDocument(stored), session.Catalog, session.Detected.SupportsSceneNames);
         if (planned.Size > planned.Limit)
             throw new GatewayRefusal($"Las escenas no caben en la memoria de escenas de la pedalera: se estiman {planned.Size} bytes y el límite es {planned.Limit}.");
         return planned.Bank;
     }
 
     /// <summary>Each scene of the song through <see cref="PlanScene"/> on <paramref name="first"/> (every Scene a copy of BASE), then the pedal's own size estimate. Refusals carry no slot context.</summary>
-    static SongScenesPlan FillSongScenes(IPedalScenes scenes, SceneBank first, SongBuild build, PresetDocument document, Catalog catalog)
+    static SongScenesPlan FillSongScenes(IPedalScenes scenes, SceneBank first, SongBuild build, PresetDocument document, Catalog catalog, bool names = false)
     {
         var current = first;
         int count = current.View.Count;
@@ -174,10 +174,30 @@ internal sealed partial class GatewayTools
             lines.Add($"Escena {scene.Id} ({SongText.Clean(scene.Label)})");
             lines.AddRange(plan.Lines);
             if (plan.Values.Count > 0 || plan.Switches.Count > 0) current = scenes.WithScene(current, scene.Index, plan.Values, plan.Switches);
+            if (names) current = NameSongScene(scenes, current, scene, lines);
             filled.Add(scene.Id);
         }
         var (size, limit) = scenes.Size(current);
         return new(current, count, lines, filled, size, limit);
+    }
+
+    /// <summary>
+    /// Custom 0.8.5 (odd/tasks/firmware-0.8.5.md T2, S3): the song scene's label becomes the Scene's name on the pedal only when its short name
+    /// ("Chorus" of "Chorus: MOD on.") is exactly one of the 31 names, ignoring case; otherwise the Scene keeps its letter. Either way a line
+    /// tells the human, because the dialog is where they decide.
+    /// </summary>
+    static SceneBank NameSongScene(IPedalScenes scenes, SceneBank current, SongScene scene, List<string> lines)
+    {
+        string label = SongText.Clean(scene.Label);
+        if (string.IsNullOrWhiteSpace(scene.Label) || scene.Label.Trim().Equals(scene.Id, StringComparison.OrdinalIgnoreCase)) return current; // the spec gives no name
+        string shortName = SongText.Clean(SceneToolbar.ShortName(scene.Label));
+        if (SceneNameCatalog.ForSpecLabel(scene.Label) is not byte id)
+        {
+            lines.Add($"Escena {scene.Id}: sin nombre en la pedalera: «{shortName}» no es uno de los 31 nombres; queda la letra");
+            return current;
+        }
+        lines.Add($"Escena {scene.Id}: nombre «{SceneNameCatalog.NameOf(id)}» (la etiqueta «{shortName}» coincide con uno de los 31 nombres)");
+        return scenes.WithName(current, scene.Index, id);
     }
 
     async Task<object> LoadSongAsync(JsonElement arguments, CancellationToken cancel)
@@ -223,7 +243,7 @@ internal sealed partial class GatewayTools
 
                 var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + PresetOnlyHint + NothingSent);
                 if (bank is null) throw new GatewayRefusal(NoScenes + PresetOnlyHint + NothingSent);
-                var planned = PlanSongScenes(scenes, bank, build, document, catalog, session.Detected.Scenes);
+                var planned = PlanSongScenes(scenes, bank, build, document, catalog, session.Detected.Scenes, session.Detected.SupportsSceneNames);
                 filled.AddRange(planned.Filled);
                 (size, limit) = (planned.Size, planned.Limit);
                 if (size > limit)
@@ -394,7 +414,7 @@ internal sealed partial class GatewayTools
                     try
                     {
                         PresetValidator.RequireModels(document, catalog);
-                        planned = PlanSongScenes(session.Scenes!, state.Read![slot], build, document, catalog, session.Detected.Scenes);
+                        planned = PlanSongScenes(session.Scenes!, state.Read![slot], build, document, catalog, session.Detected.Scenes, session.Detected.SupportsSceneNames);
                     }
                     catch (GatewayRefusal refusal) { throw new GatewayRefusal($"«{entry.File}» ({Pos(slot)}): {refusal.Message}"); }
                     if (planned.Size > planned.Limit)

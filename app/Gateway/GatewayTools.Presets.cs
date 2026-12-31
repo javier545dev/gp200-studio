@@ -38,7 +38,7 @@ internal sealed partial class GatewayTools
                 ["chain"] = document.Chain.Select(m => PresetDocument.Modules[m]).ToList(),
                 ["routing"] = PresetRouting(document, catalog),
                 ["blocks"] = blocks,
-                ["scenes"] = bank is null ? new { available = false, note = NoScenes } : SceneSummary(document, catalog, bank),
+                ["scenes"] = bank is null ? new { available = false, note = NoScenes } : SceneSummary(document, catalog, bank, session.Detected.SupportsSceneNames),
             };
             if (CatalogWarning(session) is { } warning) preset["warning"] = warning;
             return (object)preset;
@@ -192,10 +192,10 @@ internal sealed partial class GatewayTools
     // ---------- Scene summary ----------
 
     /// <summary>Per Scene A-H, only what differs from BASE: owned parameter values and block switches, in the shape write_scene takes.</summary>
-    static object SceneSummary(PresetDocument document, Catalog catalog, SceneBank bank)
+    static object SceneSummary(PresetDocument document, Catalog catalog, SceneBank bank, bool names)
     {
         var view = bank.View;
-        if (!view.HasScenes) return new { available = true, count = 0, scenes = Array.Empty<object>() };
+        if (!view.HasScenes) return new { available = true, count = 0, sceneNames = names, scenes = Array.Empty<object>() };
         var baseState = view.Base ?? [.. Enumerable.Range(0, 11).Select(m => document.GetEffect(m)).Select(e => new SceneBlockState(e.Enabled, e.Parameters))];
         string Name(int module, int word) => catalog.Find(module, document.GetEffect(module).Code)?.Parameters.FirstOrDefault(p => p.Slot == word)?.Name ?? $"palabra {word}";
         object Changes(SceneBlockState[] scene)
@@ -215,13 +215,17 @@ internal sealed partial class GatewayTools
         {
             available = true,
             count = view.Count,
+            sceneNames = names,
             active = view.Active is >= 0 and < 8 ? SceneLetter(view.Active) : "BASE",
             owned = Enumerable.Range(0, 11).Where(m => view.Owned[m] != 0).Select(m => new
             {
                 module = Label(document, catalog, m),
                 parameters = Enumerable.Range(0, 15).Where(i => view.Owns(m, i)).Select(i => Name(m, i)),
             }),
-            scenes = view.Scenes.Select((scene, i) => new { scene = SceneLetter(i), changes = Changes(scene) }),
+            // Custom 0.8.5: the Scene's name on the pedal ("letter" = none), as write_scene takes it; 0.8.4 has no «name».
+            scenes = view.Scenes.Select((scene, i) => names
+                ? (object)new { scene = SceneLetter(i), name = view.NameOf(i) ?? SceneNameCatalog.Letter, changes = Changes(scene) }
+                : new { scene = SceneLetter(i), changes = Changes(scene) }),
         };
     }
 

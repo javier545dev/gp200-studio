@@ -106,7 +106,12 @@ internal interface IPedalScenes
     (int Bytes, int Limit) Size(SceneBank bank);
     /// <summary>One Scene (0 = A) with new owned values and block switches.</summary>
     SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches);
-    /// <summary>Same persisted Scenes and BASE.</summary>
+    /// <summary>
+    /// One Scene's name (Custom 0.8.5): <paramref name="id"/> is the firmware's word (0 = the letter alone, 1-31 the predefined names, see
+    /// <see cref="SceneNameCatalog"/>). The bundle upstream imports as .gpscene v2; the Scenes, BASE and the other names stay as they are.
+    /// </summary>
+    SceneBank WithName(SceneBank bank, int scene, byte id);
+    /// <summary>Same persisted Scenes, BASE and Scene names.</summary>
     bool Same(SceneBank a, SceneBank b);
     /// <summary>Writes the preset and its Scene bank (upstream import: STORE, persisted bank verified after reload).</summary>
     Task WriteAsync(int slot, SceneBank bank);
@@ -234,6 +239,7 @@ internal sealed class UsbPedalLink : IPedalLink
         public (int Bytes, int Limit) Size(SceneBank bank) => SceneBanks.Size(SceneBanks.Parse(bank.File));
         public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches) =>
             Wrap(SceneBanks.WithScene(SceneBanks.Parse(bank.File), scene, values, switches));
+        public SceneBank WithName(SceneBank bank, int scene, byte id) => Wrap(SceneBanks.WithName(SceneBanks.Parse(bank.File), scene, id));
         public bool Same(SceneBank a, SceneBank b) => SceneBanks.SameBank(SceneBanks.Parse(a.File), SceneBanks.Parse(b.File));
         public Task WriteAsync(int slot, SceneBank bank) => new Mx42PresetTransactions("gateway-scenes-write").ImportAsync(slot, SceneBanks.Parse(bank.File));
     }

@@ -1,0 +1,389 @@
+using System.Text.Json.Nodes;
+
+namespace Gp200.Replica.Gateway;
+
+/// <summary>
+/// odd/tasks/firmware-0.8.5.md T2 (S3, S5): Scene names stored on the pedal (Custom 0.8.5). pedal_status says whether the firmware has them,
+/// read_scenes / read_preset report them, write_scene sets one (one of the 31 names or "letter") through the guarded flow, 0.8.4 refuses
+/// with nothing sent, and load_song maps spec labels to names only on an exact case-insensitive match. Fakes only: no MIDI, no dialog.
+/// </summary>
+public class SceneNamesToolsTests : IDisposable
+{
+    const int Dly = 8, Mix = 0;
+    const string Nothing = " No se escribió nada.";
+    const int Empty = 5; // 02-B: "EMPTY"
+
+    readonly Harness h = new();
+    public void Dispose() => h.Dispose();
+
+    static ushort[] OwnsDlyMix() { var owned = new ushort[11]; owned[Dly] = 1 << Mix; return owned; }
+    static ushort[] OwnsAll() => [.. Enumerable.Repeat((ushort)0x7fff, 11)];
+    static object Change(object module, string parameter, object value) => new { module, parameter, value };
+
+    const uint Flags = FirmwareFlags.SceneSnapshot | FirmwareFlags.SceneRestore | FirmwareFlags.PresetAdmission;
+
+    /// <summary>Custom 0.8.5: 7/8 answered with Scene names. 0.8.4 is the harness default (names not supported).</summary>
+    void Firmware085() => h.Link.Detected = DetectedFirmware.Custom(Flags, 1024, true, true, 7, [1, 2, 3, 4], sceneNames: true);
+    void Firmware084() => h.Link.Detected = DetectedFirmware.Custom(Flags, 1024, true, true, 7, [1, 2, 3, 4], sceneNames: false);
+
+    static JsonNode Json(ToolResult result)
+    {
+        Assert.False(result.IsError, result.Text);
+        return JsonNode.Parse(result.Text)!;
+    }
+
+    static string RepoFile(params string[] parts)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            string candidate = Path.Combine([dir.FullName, .. parts]);
+            if (File.Exists(candidate)) return candidate;
+        }
+        throw new FileNotFoundException(Path.Combine(parts));
+    }
+
+    // ---------- S5: detection reaches the gateway ----------
+
+    [Fact]
+    public async Task PedalStatusSaysWhetherTheFirmwareStoresSceneNames()
+    {
+        Firmware085();
+        Assert.True(Json(await h.Call("pedal_status"))["sceneNames"]!.GetValue<bool>());
+        Firmware084();
+        Assert.False(Json(await h.Call("pedal_status"))["sceneNames"]!.GetValue<bool>());
+        h.Link.Detected = DetectedFirmware.Custom(Flags, 1024, true, true, 7, [1, 2, 3, 4]); // 7/8 inconclusive
+        Assert.False(Json(await h.Call("pedal_status"))["sceneNames"]!.GetValue<bool>());
+    }
+
+    // ---------- reading ----------
+
+    [Fact]
+    public async Task ReadScenesReportsTheNamesTheBankStores()
+    {
+        Firmware085();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix(), [4, 0, 1, 0, 0, 0, 0, 0]);
+
+        var json = Json(await h.Call("read_scenes", new { slot = 2 }));
+
+        Assert.True(json["sceneNames"]!.GetValue<bool>());
+        var states = json["states"]!.AsArray();
+        Assert.Equal(["BASE", "A", "B", "C", "D"], states.Select(s => s!["scene"]!.GetValue<string>()));
+        Assert.Null(states[0]!["name"]); // BASE is the saved preset: no name
+        Assert.Equal(["Lead", "letter", "Clean", "letter"], states.Skip(1).Select(s => s!["name"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task ReadScenesOn084HasNoNamesAndSaysSo()
+    {
+        Firmware084();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix());
+
+        var json = Json(await h.Call("read_scenes", new { slot = 2 }));
+
+        Assert.False(json["sceneNames"]!.GetValue<bool>());
+        Assert.All(json["states"]!.AsArray(), s => Assert.Null(s!["name"]));
+        Assert.Equal(["BASE", "A", "B", "C", "D"], json["states"]!.AsArray().Select(s => s!["scene"]!.GetValue<string>())); // the 0.8.4 output otherwise unchanged
+    }
+
+    [Fact]
+    public async Task ReadPresetSceneSummaryIncludesTheNames()
+    {
+        Firmware085();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix(), [0, 23, 0, 0, 0, 0, 0, 0]);
+
+        var scenes = Json(await h.Call("read_preset", new { slot = 2 }))["scenes"]!;
+
+        Assert.True(scenes["sceneNames"]!.GetValue<bool>());
+        var list = scenes["scenes"]!.AsArray();
+        Assert.Equal("letter", list[0]!["name"]!.GetValue<string>());
+        Assert.Equal("Build Up", list[1]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ReadPresetOn084KeepsItsSceneSummary()
+    {
+        Firmware084();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix());
+
+        var scenes = Json(await h.Call("read_preset", new { slot = 2 }))["scenes"]!;
+
+        Assert.False(scenes["sceneNames"]!.GetValue<bool>());
+        Assert.All(scenes["scenes"]!.AsArray(), s => Assert.Null(s!["name"]));
+    }
+
+    // ---------- write_scene { name } ----------
+
+    [Fact]
+    public async Task WriteSceneSetsAScenesNameThroughTheGuardedFlow()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B", name = "clean" });
+
+        var json = Json(result);
+        Assert.Equal([0, 1, 0, 0, 0, 0, 0, 0], scenes.Banks[2].View.NameIds);
+        var request = Assert.Single(h.Approver.Requests);
+        Assert.Contains("Escena B", request.Message);
+        Assert.Contains("nombre", request.Message);
+        Assert.Contains("write 2", scenes.Calls);
+        Assert.Contains("name 1=1", scenes.Calls);
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.True(json["verified"]!.GetValue<bool>());
+        var entry = WriteJournal.Read(json["journal"]!.GetValue<string>());
+        Assert.Equal("write_scene", entry.Tool);
+        Assert.Equal(WriteJournal.Applied, entry.Status);
+    }
+
+    [Fact]
+    public async Task TheApprovalDialogListsTheNameChange()
+    {
+        Firmware085();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix(), [0, 4, 0, 0, 0, 0, 0, 0]);
+
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", name = "Drive" }));
+
+        // The Approve dialog is built from the plan lines: the old and the new name of the Scene.
+        string message = Assert.Single(h.Approver.Requests).Message;
+        Assert.Contains("Escena B", message);
+        Assert.Contains("Lead", message);
+        Assert.Contains("Drive", message);
+    }
+
+    [Fact]
+    public async Task LetterRemovesAName()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix(), [0, 4, 0, 0, 0, 0, 0, 0]);
+
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", name = "letter" }));
+
+        Assert.Equal(new byte[8], scenes.Banks[2].View.NameIds);
+    }
+
+    [Fact]
+    public async Task ANameAndParameterChangesGoInOneWrite()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix(), [4, 0, 0, 0, 0, 0, 0, 0]);
+
+        Json(await h.Call("write_scene", new { slot = 2, scene = "C", name = "Chorus", changes = new[] { Change("DLY", "Mix", 70) } }));
+
+        var view = scenes.Banks[2].View;
+        Assert.Equal(70f, view.Scenes[2][Dly].Values[Mix]);
+        Assert.Equal([4, 0, 15, 0, 0, 0, 0, 0], view.NameIds); // the other names stay
+        Assert.Single(h.Approver.Requests);
+        Assert.Equal(1, scenes.Calls.Count(c => c.StartsWith("write", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ChangingOnlyParametersKeepsTheSceneNames()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix(), [4, 1, 0, 0, 0, 0, 0, 0]);
+
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", changes = new[] { Change("DLY", "Mix", 70) } }));
+
+        Assert.Equal([4, 1, 0, 0, 0, 0, 0, 0], scenes.Banks[2].View.NameIds);
+    }
+
+    [Fact]
+    public async Task WriteSceneOn084RefusesANameAndSendsNothing()
+    {
+        Firmware084();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+        byte[] original = (byte[])h.Link.Bank.Slots[2].Clone();
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B", name = "Clean", changes = new[] { Change("DLY", "Mix", 70) } });
+
+        Assert.True(result.IsError);
+        Assert.Equal("Esta pedalera no guarda nombres de escena: hace falta el firmware Custom 0.8.5." + Nothing, result.Text);
+        Assert.Empty(h.Approver.Requests);
+        Assert.DoesNotContain(scenes.Calls, c => c.StartsWith("write", StringComparison.Ordinal) || c.StartsWith("name", StringComparison.Ordinal));
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.Equal(original, h.Link.Bank.Slots[2]);
+        Assert.Null(scenes.Banks[2].View.NameIds);
+        Assert.False(Directory.Exists(h.Paths.Journal)); // refused before anything was journaled, so not even the parameter change went in
+    }
+
+    [Fact]
+    public async Task WriteSceneOn084WithoutANameWorksAsBefore()
+    {
+        Firmware084();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix());
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B", changes = new[] { Change("DLY", "Mix", 70) } });
+
+        Assert.False(result.IsError, result.Text);
+        Assert.Equal(70f, h.Link.Scenes.Banks[2].View.Scenes[1][Dly].Values[Mix]);
+    }
+
+    [Theory]
+    [InlineData("Default", "«Default»")]
+    [InlineData("Clean verse", "«Clean verse»")]
+    [InlineData("", "«»")]
+    public async Task AnUnknownNameIsRefusedListingTheValidOnes(string name, string hint)
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B", name });
+
+        Assert.True(result.IsError);
+        Assert.Contains(hint + " no es uno de los 31 nombres", result.Text);
+        Assert.Contains("Clean", result.Text);
+        Assert.Contains("Tremolo", result.Text);
+        Assert.Contains("letter", result.Text);
+        Assert.EndsWith(Nothing, result.Text);
+        Assert.Empty(h.Approver.Requests);
+        Assert.DoesNotContain(scenes.Calls, c => c.StartsWith("write", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ANameTheSceneAlreadyHasChangesNothingAndIsRefused()
+    {
+        Firmware085();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix(), [0, 1, 0, 0, 0, 0, 0, 0]);
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B", name = "Clean" });
+
+        Assert.True(result.IsError);
+        Assert.Contains("no cambian nada", result.Text);
+        Assert.Empty(h.Approver.Requests);
+    }
+
+    [Fact]
+    public async Task WriteSceneNeedsChangesOrAName()
+    {
+        Firmware085();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix());
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B" });
+        Assert.True(result.IsError);
+        Assert.Empty(h.Approver.Requests);
+    }
+
+    [Fact]
+    public async Task ANameForASceneTheBankDoesNotHaveIsRefused()
+    {
+        Firmware085();
+        h.Link.Scenes!.Bank(2, 4, OwnsDlyMix());
+        var result = await h.Call("write_scene", new { slot = 2, scene = "F", name = "Clean" });
+        Assert.True(result.IsError);
+        Assert.Contains("A … D", result.Text);
+        Assert.Empty(h.Approver.Requests);
+    }
+
+    [Fact]
+    public async Task UndoRestoresThePreviousSceneNames()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix(), [4, 0, 0, 0, 0, 0, 0, 0]);
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", name = "Clean" }));
+        Assert.Equal([4, 1, 0, 0, 0, 0, 0, 0], scenes.Banks[2].View.NameIds);
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        Assert.Equal([4, 0, 0, 0, 0, 0, 0, 0], scenes.Banks[2].View.NameIds);
+    }
+
+    [Fact]
+    public async Task AReadbackThatLostTheNamesIsAMismatch()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+        scenes.StoreDifferent = view => view with { NameIds = null }; // the pedal kept the Scenes but not the names
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B", name = "Clean" });
+
+        Assert.True(result.IsError);
+        Assert.Contains("no coinciden", result.Text);
+    }
+
+    // ---------- load_song ----------
+
+    string Spec(params (string Scene, string Label)[] labels)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(RepoFile("presets", "songs", "the-1975.json")))!.AsObject();
+        var scenes = root["songs"]!.AsArray()[0]!["scenes"]!.AsObject();
+        foreach (var (scene, label) in labels) scenes[scene]!["label"] = label;
+        string path = Path.Combine(h.Folder, "names.json");
+        File.WriteAllText(path, root.ToJsonString());
+        return path;
+    }
+
+    [Fact]
+    public async Task LoadSongMapsSpecLabelsToNamesOnlyOnAnExactMatchAndSaysSo()
+    {
+        Firmware085();
+        h.Link.Scenes!.EmptyOwned = OwnsAll();
+        string file = Spec(("A", "Clean: MOD off, DLY Mix 8."), ("B", "lead: DST on, DLY Mix 25, Feedback 25."), ("C", "Wall of sound: MOD Depth 65."));
+
+        var result = await h.Call("load_song", new { songsFile = file, song = "01-Chocolate", slot = Empty, drums = false });
+
+        Json(result);
+        var view = h.Link.Scenes.Banks[Empty].View;
+        Assert.Equal([1, 4, 0, 0, 0, 0, 0, 0], view.NameIds); // A Clean, B Lead (case-insensitive); C and D keep their letters
+        string message = Assert.Single(h.Approver.Requests).Message;
+        Assert.Contains("Escena A", message);
+        Assert.Contains("nombre «Clean»", message);
+        Assert.Contains("nombre «Lead»", message);
+        Assert.Contains("Escena C", message);
+        Assert.Contains("queda la letra", message);        // C: "Wall of sound" is not one of the 31 names
+        Assert.Contains("«Wall of sound»", message);
+    }
+
+    [Fact]
+    public async Task LoadSongOn084SetsNoNamesAndMentionsNone()
+    {
+        Firmware084();
+        h.Link.Scenes!.EmptyOwned = OwnsAll();
+        string file = Spec(("A", "Clean: MOD off, DLY Mix 8."));
+
+        var result = await h.Call("load_song", new { songsFile = file, song = "01-Chocolate", slot = Empty, drums = false });
+
+        Json(result);
+        Assert.Null(h.Link.Scenes.Banks[Empty].View.NameIds);
+        string message = Assert.Single(h.Approver.Requests).Message;
+        Assert.DoesNotContain("nombre «", message);
+        Assert.DoesNotContain("queda la letra", message);
+        Assert.DoesNotContain(h.Link.Scenes.Calls, c => c.StartsWith("name", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LoadSongWithoutAnyMatchLeavesEveryLetterAndSaysSo()
+    {
+        Firmware085();
+        h.Link.Scenes!.EmptyOwned = OwnsAll();
+
+        // The shipped 01-Chocolate labels (Dry rhythm, Lead line, Big chorus, Solo/level boost) are none of the 31 names.
+        Json(await h.Call("load_song", new { songsFile = RepoFile("presets", "songs", "the-1975.json"), song = "01-Chocolate", slot = Empty, drums = false }));
+
+        Assert.True(h.Link.Scenes.Banks[Empty].View.NameIds is null || h.Link.Scenes.Banks[Empty].View.NameIds!.All(id => id == 0));
+        string message = Assert.Single(h.Approver.Requests).Message;
+        Assert.Contains("queda la letra", message);
+        Assert.DoesNotContain("nombre «", message);
+    }
+
+    [Fact]
+    public async Task LoadSongNamesAreVerifiedByTheReadback()
+    {
+        Firmware085();
+        h.Link.Scenes!.EmptyOwned = OwnsAll();
+        h.Link.Scenes.StoreDifferent = view => view with { NameIds = null };
+        string file = Spec(("A", "Clean: MOD off, DLY Mix 8."));
+
+        var result = await h.Call("load_song", new { songsFile = file, song = "01-Chocolate", slot = Empty, drums = false });
+
+        Assert.True(result.IsError);
+        Assert.Contains("no coinciden", result.Text);
+    }
+}

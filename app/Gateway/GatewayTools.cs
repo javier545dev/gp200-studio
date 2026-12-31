@@ -5,6 +5,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Gp200.Replica.Songs;
 
 namespace Gp200.Replica.Gateway;
 
@@ -98,10 +99,11 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         new("reorder_chain", "Mueve bloques en la cadena de señal y, en firmware Custom con la capacidad Chain, define Dual Chain (ramas Pre / A / B / Post). Misma escritura protegida que write_preset. Conserva las escenas si el enrutado no cambia.",
             Schema(("slot", "slot", SlotHelp, true), ("order", BlockList(), "Los 11 bloques en el nuevo orden (cadena en serie, o el mismo reparto Pre/A/B/Post si Dual Chain ya está activa).", false),
                 ("dual", DualSchema(), "Dual Chain: {pre, a, b, post} con los 11 bloques repartidos, o false para volver a la cadena en serie.", false))),
-        new("read_scenes", "Lee el banco de escenas de un preset (BASE y A-H, qué parámetros guarda cada escena y sus valores) y lo guarda como .gpscene en ~/Documents/GP200 Respaldos/agente/escenas. No guarda nada, pero para leerlo la pedalera carga esa posición un momento y vuelve al preset activo con sus cambios sin guardar (transacción de la app). Necesita firmware Custom con Scenes.",
+        new("read_scenes", "Lee el banco de escenas de un preset (BASE y A-H, qué parámetros guarda cada escena y sus valores; en firmware Custom 0.8.5 también el nombre de cada escena) y lo guarda como .gpscene en ~/Documents/GP200 Respaldos/agente/escenas. No guarda nada, pero para leerlo la pedalera carga esa posición un momento y vuelve al preset activo con sus cambios sin guardar (transacción de la app). Necesita firmware Custom con Scenes.",
             Schema(("slot", "slot", SlotHelp, true))),
-        new("write_scene", "Cambia una escena (A-H) de un preset: valores de los parámetros que la escena guarda y bloques encendidos o apagados. Misma escritura protegida (diario con .gpscene, aprobación, relectura).",
-            Schema(("slot", "slot", SlotHelp, true), ("scene", "string", "Letra de la escena: A … H.", true), ("changes", ChangesSchema(), "Cambios: {module, parameter, value} y/o {module, enabled}.", true))),
+        new("write_scene", "Cambia una escena (A-H) de un preset: valores de los parámetros que la escena guarda, bloques encendidos o apagados y, en firmware Custom 0.8.5, su nombre en la pedalera (uno de 31 o «letter»). Misma escritura protegida (diario con .gpscene, aprobación, relectura).",
+            Schema(("slot", "slot", SlotHelp, true), ("scene", "string", "Letra de la escena: A … H.", true), ("changes", ChangesSchema(), "Cambios: {module, parameter, value} y/o {module, enabled}. Obligatorio salvo que se dé «name».", false),
+                ("name", "string", "Nombre de la escena en la pedalera (firmware Custom 0.8.5): uno de los 31 nombres (" + SceneNamesText + ") o «letter» para dejar solo la letra. Sin «changes» solo cambia el nombre.", false))),
         new("create_scenes", "Crea el banco de escenas de un preset que no tiene ninguna, como la primera captura de la app: las escenas A-H (8 en firmware Custom con Scenes Universal) empiezan como copia de BASE, sin cambiar el preset. Después write_scene puede editarlas. Misma escritura protegida (diario con .gpscene, aprobación en el diálogo de macOS, relectura del banco) y undo_last_write quita el banco. Se niega si el preset ya tiene escenas, si el firmware no las ofrece o si no caben en la memoria de escenas (380 bytes). Necesita firmware Custom con Scenes.",
             Schema(("slot", "slot", SlotHelp, true))),
         new("live_set", "Aplica cambios de parámetros al preset activo SIN guardar (para escuchar): no pide aprobación porque nada queda guardado; se pierde al cambiar de preset. live_revert vuelve al estado leído.",
@@ -215,6 +217,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         catalog = session.Catalog.IsMx42 ? "MX42" : "Stock",
         capabilities = FirmwareFlags.Names(session.Detected.Flags),
         scenes = session.Detected.Scenes,
+        sceneNames = session.Detected.SupportsSceneNames,
         fxLab = session.Detected.FxLab,
         eqModels = session.Detected.EqModels,
         identity = session.Detected.IdentityHex,
@@ -534,6 +537,26 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             throw new GatewayRefusal($"La cadena necesita los 11 bloques, cada uno una vez (llegaron {modules.Length}): {string.Join(", ", PresetDocument.Modules)}." + NothingSent);
     }
 
+    /// <summary>The 31 Scene names of Custom 0.8.5 as one text (tool help and refusals).</summary>
+    static string SceneNamesText => string.Join(", ", SceneNameCatalog.Names);
+
+    /// <summary>Scene names exist only on Custom 0.8.5 (7/8 answered with names); 0.8.4 and an inconclusive detection refuse them before anything is sent.</summary>
+    const string NoSceneNames = "Esta pedalera no guarda nombres de escena: hace falta el firmware Custom 0.8.5." + NothingSent;
+
+    /// <summary>
+    /// The optional «name» of write_scene: null when absent; otherwise the wire ID of one of the 31 names (exact, case-insensitive) or 0 for «letter»
+    /// (the Scene letter alone). Anything else is refused, listing the valid ones.
+    /// </summary>
+    static byte? SceneNameArgument(JsonElement arguments)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object || !arguments.TryGetProperty("name", out var node) || node.ValueKind == JsonValueKind.Null) return null;
+        string text = node.ValueKind == JsonValueKind.String ? node.GetString() ?? "" : "";
+        if (node.ValueKind == JsonValueKind.String && SceneNameCatalog.TryParse(text, out byte id)) return id;
+        throw new GatewayRefusal($"«{SongText.Clean(text, 60)}» no es uno de los 31 nombres de escena de la pedalera: {SceneNamesText}; o «{SceneNameCatalog.Letter}» para dejar solo la letra." + NothingSent);
+    }
+
+    static string ShowSceneName(byte id) => SceneNameCatalog.NameOf(id) is { } name ? $"«{name}»" : "solo la letra";
+
     async Task<object> WriteSceneAsync(JsonElement arguments, CancellationToken cancel)
     {
         int slot = Slot(arguments);
@@ -541,8 +564,15 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         if (sceneName.Length != 1 || sceneName[0] is < 'A' or > 'H')
             throw new GatewayRefusal("«scene» es la letra de la escena: A … H. BASE es el preset: cámbialo con edit_preset." + NothingSent);
         int index = sceneName[0] - 'A';
-        var changes = Changes(arguments);
-        return await Locked(() => GuardedWriteAsync("write_scene", WriteJournal.Write, slot, "write_scene", null, RequireFirmware,
+        byte? nameId = SceneNameArgument(arguments);
+        // «changes» is required unless the call only names the Scene.
+        var changes = nameId is not null && !arguments.TryGetProperty("changes", out _) ? [] : Changes(arguments);
+        return await Locked(() => GuardedWriteAsync("write_scene", WriteJournal.Write, slot, "write_scene", null,
+            session =>
+            {
+                RequireFirmware(session);
+                if (nameId is not null && !session.Detected.SupportsSceneNames) throw new GatewayRefusal(NoSceneNames);
+            },
             (session, before, bank) =>
             {
                 var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
@@ -554,8 +584,17 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 var catalog = session.Catalog;
                 PresetValidator.RequireModels(document, catalog);
                 var (values, switches, lines) = PlanScene(bank, index, document, catalog, changes);
-                if (lines.Count == 0) throw new GatewayRefusal("Los cambios no cambian nada: la escena ya tiene esos valores." + NothingSent);
-                var edited = scenes.WithScene(bank, index, values, switches);
+                var edited = lines.Count > 0 ? scenes.WithScene(bank, index, values, switches) : bank;
+                if (nameId is byte wanted)
+                {
+                    byte current = bank.View.NameIds is { } ids && index < ids.Length ? ids[index] : (byte)0;
+                    if (wanted != current)
+                    {
+                        edited = scenes.WithName(edited, index, wanted);
+                        lines.Add($"Escena {SceneLetter(index)}: nombre {ShowSceneName(current)} -> {ShowSceneName(wanted)}");
+                    }
+                }
+                if (lines.Count == 0) throw new GatewayRefusal(nameId is null ? "Los cambios no cambian nada: la escena ya tiene esos valores." + NothingSent : "Los cambios no cambian nada: la escena ya tiene ese nombre y esos valores." + NothingSent);
                 // D3: the Scene import stores the bundle's BASE as the slot; list anything it changes in the stored preset.
                 lines.AddRange(Differences(document, new PresetDocument(edited.Stored), catalog).Select(line => "Preset guardado: " + line));
                 return new WritePlan(edited.Stored, lines, SceneOnly: edited);
@@ -722,7 +761,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
 
     /// <summary>Same Scenes A-H: ownership masks, active Scene, block switches and every owned word (D8).</summary>
     static bool SameScenes(SceneBankView expected, SceneBankView actual) =>
-        expected.HasScenes == actual.HasScenes && expected.Count == actual.Count &&
+        expected.HasScenes == actual.HasScenes && expected.Count == actual.Count && SceneBanks.SameNames(expected.NameIds, actual.NameIds) &&
         expected.Owned.SequenceEqual(actual.Owned) && expected.Active == actual.Active &&
         Enumerable.Range(0, expected.Count).All(s => Enumerable.Range(0, 11).All(m =>
             expected.Scenes[s][m].Enabled == actual.Scenes[s][m].Enabled &&
@@ -1028,22 +1067,22 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             var catalog = session.Catalog;
             var view = bank.View;
             string Name(int module, int word) => catalog.Find(module, document.GetEffect(module).Code)?.Parameters.FirstOrDefault(p => p.Slot == word)?.Name ?? $"palabra {word}";
-            object State(string scene, SceneBlockState[] blocks) => new
+            bool names = session.Detected.SupportsSceneNames;
+            IEnumerable<object> Blocks(SceneBlockState[] blocks) => Enumerable.Range(0, 11).Select(m => (object)new
             {
-                scene,
-                blocks = Enumerable.Range(0, 11).Select(m => new
-                {
-                    module = Label(document, catalog, m),
-                    enabled = blocks[m].Enabled,
-                    values = Enumerable.Range(0, 15).Where(i => view.Owns(m, i)).ToDictionary(i => Name(m, i), i => (double)blocks[m].Values[i]),
-                }),
-            };
+                module = Label(document, catalog, m),
+                enabled = blocks[m].Enabled,
+                values = Enumerable.Range(0, 15).Where(i => view.Owns(m, i)).ToDictionary(i => Name(m, i), i => (double)blocks[m].Values[i]),
+            });
+            object State(string scene, SceneBlockState[] blocks) => new { scene, blocks = Blocks(blocks) };
+            // Custom 0.8.5: each Scene's name on the pedal ("letter" = none, the Scene letter alone), the word write_scene takes back.
+            object Named(int index, SceneBlockState[] blocks) => new { scene = SceneLetter(index), name = view.NameOf(index) ?? SceneNameCatalog.Letter, blocks = Blocks(blocks) };
             var states = new List<object>();
             if (view.Base is { } baseState) states.Add(State("BASE", baseState));
-            states.AddRange(view.Scenes.Select((s, i) => State(SceneLetter(i), s)));
+            states.AddRange(view.Scenes.Select((s, i) => names ? Named(i, s) : State(SceneLetter(i), s)));
             return (object)new
             {
-                slot, position, name = document.Name, scenes = view.Count,
+                slot, position, name = document.Name, scenes = view.Count, sceneNames = names,
                 active = view.Active is >= 0 and < 8 ? SceneLetter(view.Active) : "BASE",
                 owned = Enumerable.Range(0, 11).Where(m => view.Owned[m] != 0).Select(m => new
                 {

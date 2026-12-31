@@ -194,10 +194,10 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     }
 
     /// <summary>A bank with <paramref name="count"/> Scenes owning <paramref name="owned"/> words, each Scene a copy of the preset.</summary>
-    public SceneBank Bank(int slot, int count, ushort[] owned)
+    public SceneBank Bank(int slot, int count, ushort[] owned, byte[]? nameIds = null)
     {
         byte[] stored = link.Bank.Slots[slot];
-        var bank = Register(stored, new SceneBankView(count > 0, true, 255, owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]));
+        var bank = Register(stored, new SceneBankView(count > 0, true, 255, owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))], nameIds));
         Banks[slot] = bank;
         return bank;
     }
@@ -224,6 +224,15 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         foreach (var (module, slot, value) in values) scenes[scene][module].Values[slot] = value;
         foreach (var (module, enabled) in switches) scenes[scene][module] = scenes[scene][module] with { Enabled = enabled };
         return Register(bank.Stored, bank.View with { Scenes = scenes }, IdentityOf(bank));
+    }
+
+    /// <summary>One Scene's name (Custom 0.8.5): the bank with its name IDs changed, everything else as it was.</summary>
+    public SceneBank WithName(SceneBank bank, int scene, byte id)
+    {
+        var ids = (byte[])(bank.View.NameIds ?? new byte[8]).Clone();
+        ids[scene] = id;
+        Calls.Add($"name {scene}={id}");
+        return Register(bank.Stored, bank.View with { NameIds = ids }, IdentityOf(bank));
     }
 
     public bool Same(SceneBank a, SceneBank b) => a.File.AsSpan().SequenceEqual(b.File);
