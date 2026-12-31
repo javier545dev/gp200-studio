@@ -191,9 +191,17 @@ internal sealed class LibraryPanel : DockPanel
         // L2 .btn.sm.ico: 24 high, 0 9, 14 px icon + gap 5.
         var backup = UiButtons.IconText(ButtonKind.Small, Icons.Backup, MacText.T("Respaldo"), 14, 5);
         backup.Name = "LibraryBackup";
-        backup.Flyout = new MenuFlyout { Items = { Item(MacText.T("Respaldar los 256 presets"), () => Fire(() => BackupAsync())), Item(MacText.T("Restaurar un respaldo…"), () => Fire(() => RestoreAsync())) } };
-        Grid.SetColumn(backup, 1);
-        title.Children.Add(backup);
+        // The app's themed dropdown (the header "…" menu's HeaderMenu), not a native MenuFlyout (user 2026-12-31).
+        BackupMenu = new HeaderMenu(backup,
+        [
+            new(MacText.T("Respaldar los 256 presets"), Icons.Backup, () => Fire(() => BackupAsync())),
+            new(MacText.T("Restaurar un respaldo…"), Icons.Import, () => Fire(() => RestoreAsync())),
+        ], MacText.T("Respaldo"));
+        var backupMenu = BackupMenu;
+        backup.Click += (_, _) => backupMenu.Toggle();
+        var backupHost = new Grid { Name = "LibraryBackupHost", Children = { backup, backupMenu.Popup } };
+        Grid.SetColumn(backupHost, 1);
+        title.Children.Add(backupHost);
         // L1 .ib.libhide: 24x24, 1 px --line2 border on --s2, radius 6, icon 14x14.
         var collapse = UiButtons.IconOnly(ButtonKind.Icon, Icons.HideLibrary, 14);
         collapse.Name = "LibraryCollapse";
@@ -524,6 +532,9 @@ internal sealed class LibraryPanel : DockPanel
         try { await operation(); }
         catch (Exception error) when (error is not OutOfMemoryException) { host.Announce(MacText.T("No se pudo completar:") + $" {error.Message}"); }
     }
+
+    /// <summary>The "Respaldo" button's dropdown (back up / restore).</summary>
+    internal HeaderMenu BackupMenu { get; private set; } = null!;
 
     static MenuItem Item(string header, Action action)
     {

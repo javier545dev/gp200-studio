@@ -441,6 +441,30 @@ public sealed class LibraryPanelTests : IDisposable
 
     // ---------- Fable review section 4 (odd/tasks/fable-review-main.md L1-L10, checklist 13) ----------
 
+    // User 2026-12-31: "el boton de respaldo ponle un dropdown como el que tiene el menu de 3 puntos".
+    [AvaloniaFact]
+    public void The_backup_button_opens_the_custom_dropdown_like_the_more_menu()
+    {
+        var (panel, window) = Shown(new Host(new FakePedal()));
+        var backup = Named<Button>(window, "LibraryBackup");
+        Assert.Null(backup.Flyout);
+        var menu = Assert.IsType<HeaderMenu>(panel.BackupMenu);
+        Assert.False(menu.IsOpen);
+
+        backup.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+        Assert.True(menu.IsOpen);
+        Assert.Same(backup, menu.Anchor);
+        Assert.Equal(Avalonia.Controls.PlacementMode.BottomEdgeAlignedRight, menu.Popup.Placement);
+        Assert.Empty(menu.Frame.GetVisualDescendants().OfType<MenuItem>());
+        var labels = menu.Rows.Select(r => string.Join(" ", r.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text))).ToArray();
+        Assert.Equal(2, labels.Length);
+        Assert.Contains("Respaldar los 256 presets", labels[0]);
+        Assert.Contains("Restaurar un respaldo…", labels[1]);
+        Assert.All(menu.Rows, r => Assert.NotEmpty(r.GetLogicalDescendants().OfType<Viewbox>()));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task L1_L2_L9_L10_buttons_are_factory_buttons_with_vector_icons()
     {
