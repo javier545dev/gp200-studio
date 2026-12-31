@@ -14,11 +14,17 @@ Branch `feat/studio-ai-area`.
   actions), with the same auto-read on arrival and the same reload button.
 - **S4** Strings via MacText.T; tests (headless, fakes; never MIDI); screenshots regenerated.
 
+- **S5** (L3) "la vista de nam debe ser igual que ir y snapshop con un listado": the NAM area shows its 32 slots as a
+  list with the same structure and behaviour as IR and SnapTone (AreaKit SlotPane/SlotList/SlotRow: slot number, name,
+  occupied/empty, "n de 32" counter, selected row = target), auto-read on arrival when connected with the session
+  cache, icon-only reload button in the header; keeps NAM upload validation and confirmations.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S4 | gentle-ai-worker | done | feat(studio) IR/SnapTone lists |
+| T2 | S5 | gentle-ai-worker | in progress | |
 
 ## Log
 
@@ -54,3 +60,4 @@ Branch `feat/studio-ai-area`.
     parallel Sync worker's test files were ahead of `Studio/Sync`, so the RED here is a probe: with both `Opened` arrival reads disabled
     35 of the 62 IR/SnapTone tests failed (arrival, cache, reload, rows, list-dependent flows); restored -> 62/62 pass.
   - **Not done here** (outside the allowed surface): regenerating the screenshots and the `app/AGENTS.md` one-liner for the lists.
+- **L3** (user, 2026-12-30): "la vista de nam debe ser igual que ir y snapshop con un listado"
