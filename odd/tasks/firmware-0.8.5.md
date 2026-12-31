@@ -26,7 +26,7 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
 |---|---|---|---|---|
 | T1 | S2 | parent: subtree update of app/ to upstream 726e1f5, resolve conflicts, all suites green | done | d82d96c |
 | T2 | S3 S5 | worker | done | 5ce1c03 f80f4ea 972d1d3 |
-| T3 | S4 S5 | worker | implemented, uncommitted (see L6) | |
+| T3 | S4 S5 | worker | done | 6914b8c 5ea5781 4e45aca 01db5b6 |
 | T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | blocked | |
 
 ## Log
@@ -97,3 +97,7 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   - R4-001 tail (undo warning): characterization tests only, no code change: undo of a color-only entry with nothing changed afterwards already shows no "algún ajuste cambió…" warning (the warning compares the live color with what the agent wrote); the mixed entry that could have confused it can no longer be created.
   - R3-002..R4-003: the review text was not available to the worker, so lines ~300-377 were re-read. Real bug fixed: replacing an `Auto` OFF color cannot be undone (upstream `With` refuses choosing Auto, Model/FootswitchColors.cs:27-28), yet the write promised "undo_last_write lo deshace" and the undo failed with "Valor fuera de rango"; now that entry is declared `NoUndo` before the dialog (and undo explains it). Judged non-issues: a failed colors re-read after a write already says "no se pudo verificar" without "No se escribió nada" (`GatewayTools.Guarded.cs` strips it for refusals in the verify step); the ready/null checks in the re-read before writing are refusals with nothing sent (the journal is cancelled); each color edit is range-checked on its own against the original pairs (ON/OFF of one LED are independent nibbles); duplicate ON/OFF of the same LED is already refused; `Same` uses float compare on small integers. Not fixed, pre-existing and outside the color commit: two assignment items for the same template/slot in one call write both and then report "no se confirman" for the first.
   - Evidence (from `app/`): `dotnet test Gateway.Tests` exit 0, 566/566 (was 551, +15); `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. Never opened MIDI (fakes only).
+- **L8** (user, 2026-12-31): kept both branches active ("Mantener las dos ramas activas"), then: "ok pero si tenemos retro
+  compatibilidad deberiamos ir pasando a develop o main" -> plan: merge firmware/0.8.5 into develop by PR (gated), run a
+  0.8.4 regression on the real pedal with that build, then promote to main; firmware/0.8.4 and firmware/0.8.5 stay
+  active. T3 fix 01db5b6 approved (review-fe7b4204f3ef9ecb).

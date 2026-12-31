@@ -106,9 +106,12 @@ Sources: `docs/custom-firmware.md`, `docs/firmware-comparison.md`, `docs/custom-
 `app/odd/tasks/usb-audit.md`.
 
 - Newer firmware (2026-12-31, `docs/firmware-comparison.md`): Goaltoday **Custom 0.8.5** (scene names and scene editing
-  on the pedal, Play View, Classic/Modern screens, USB update) is not yet checked against GP200 Studio or the gateway;
-  **AnalogRefactored 1.1.3** is a full replacement firmware that the app and gateway do not support. Do not upgrade the
-  test pedal until the app is checked.
+  on the pedal, Play View, Classic/Modern screens, USB update). The app and gateway detect it at runtime (7/8 scene-name
+  probe, footswitch color reply) and add scene names and footswitch LED colors; 0.8.4 behaviour is unchanged. Not yet
+  tested on a real 0.8.5 pedal (`odd/tasks/firmware-0.8.5.md` T4). **AnalogRefactored 1.1.3** is a full replacement
+  firmware that the app and gateway do not support.
+- Branches (user decision 2026-12-31): `main`/`develop` carry 0.8.4 + 0.8.5 with runtime detection; `firmware/0.8.4`
+  (0.8.4-only fixes) and `firmware/0.8.5` (new 0.8.5 work) stay active and are merged into `develop` by pull request.
 - Target: **Goaltoday GP-200 Custom 0.8.4** (8 scenes + BASE, native NAM A2 Lite x32, universal blocks,
   Dual Chain, FX Lab, Drop Tune). It patches a **stock 1.8.0 or 1.8.2** BIN in a browser page.
 - User pedal path: **stock 1.7.4** (identity `01 00 02 00`, no Custom HELLO) -> **stock 1.8.2** (2026-12-29,

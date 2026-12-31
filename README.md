@@ -32,17 +32,21 @@ app/scripts/run-studio.sh            # builds if needed and starts GP200 Studio
 app/scripts/make-app.sh              # optional: an unsigned app/bin/GP200 Studio.app for Finder
 ```
 
-### Firmware branches
+### Firmware support and branches
 
-Goaltoday's Custom firmware changes the pedal protocol between releases, so each supported release has its own branch:
+GP200 Studio detects what the connected firmware supports and enables the extra features only when the pedal answers
+for them (the firmware reports no version number). Custom 0.8.4 keeps working exactly as before.
 
-| Branch | Firmware | Status |
+| Firmware | What GP200 Studio does | Status |
 |---|---|---|
-| [`firmware/0.8.4`](https://github.com/javier545dev/gp200-studio/tree/firmware/0.8.4) | Custom **0.8.4** (stock 1.8.x for basic editing) | Stable: everything in this README, tested on a real pedal on 0.8.4. Bug fixes only. |
-| [`firmware/0.8.5`](https://github.com/javier545dev/gp200-studio/tree/firmware/0.8.5) | Custom **0.8.5** (scene names and editing on the pedal, Play View, Classic/Modern screens) | In progress: not yet checked against 0.8.5. Do not use it with your pedal until this table says it is tested. |
+| Custom **0.8.4** (and stock 1.8.x for basic editing) | everything in this README | tested on a real pedal |
+| Custom **0.8.5** | adds scene names on the pedal (read, show, rename) and footswitch ON/OFF LED colors, in the app and the MCP gateway | detected and covered by automated tests; **not yet tested on a real 0.8.5 pedal** |
 
-`main` follows `firmware/0.8.4` until 0.8.5 support is tested. Which firmware brings what, and the alternatives
-(including the AnalogRefactored replacement firmware, which GP200 Studio does not support):
+Branches: `main` and `develop` carry both, with runtime detection. Two firmware branches stay active:
+[`firmware/0.8.4`](https://github.com/javier545dev/gp200-studio/tree/firmware/0.8.4) for fixes that only concern
+0.8.4, and [`firmware/0.8.5`](https://github.com/javier545dev/gp200-studio/tree/firmware/0.8.5) for new 0.8.5 work;
+both are merged into `develop` through pull requests. Which firmware brings what, and the alternatives (including the
+AnalogRefactored replacement firmware, which GP200 Studio does not support):
 [docs/firmware-comparison.md](docs/firmware-comparison.md).
 
 Make a full backup (Presets → Backup) before writing to the pedal. The app never writes firmware. Details and
