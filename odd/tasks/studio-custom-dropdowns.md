@@ -18,12 +18,18 @@ Branch `feat/effect-artwork` (UI polish continues there).
   tree of the main areas or the source), each converted menu opens a HeaderMenu with the same items in order, actions
   still fire; ComboBox popup style applied.
 
+- **S5** (L4) "el boton de respaldo creo que debemos moverlo a otro lugar puede ser en el boton de 3 puntos": the
+  "Respaldo" button leaves the PRESETS panel header; its two actions ("Respaldar los 256 presets", "Restaurar un
+  respaldo…") move into the header "…" menu as a separate group (after a separator), with the same icons and the same
+  behaviour and guards (connection/busy checks, confirmation, backup folder rules) as today. Docs that say
+  "Presets → Respaldo/Backup" point to the "…" menu.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 | parent inline | done | c5bd9f8 |
-| T2 | S2-S4 | gentle-ai-worker | in progress | |
+| T2 | S2-S5 | gentle-ai-worker | in progress | |
 
 ## Log
 
@@ -32,3 +38,4 @@ Branch `feat/effect-artwork` (UI polish continues there).
 - **L3** (parent): T1 RED by compilation (LibraryPanel.BackupMenu missing), GREEN 24/24 LibraryPanelTests, full Studio
   1237/1237. Remaining native menus found: app/Studio/UI/Library/LibraryPanel.cs (6 MenuFlyout/MenuItem sites:
   local kebab ~l.670, Kebab helper ~l.838, BankMenu ~l.1033, SlotMenu ~l.1042), app/Studio/UI/Areas/Drum/DrumAreaWindow.cs (2).
+- **L4** (user, 2026-12-31): "el boton de respaldo creo que debemos moverlo a otro lugar puede ser en el boton de 3 puntos"
