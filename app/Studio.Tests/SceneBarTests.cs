@@ -346,7 +346,7 @@ public sealed class SceneBarTests
             window.AddImportedSong(window.ExportCurrentBytes(), "ocho-escenas.prst", song);
             window.RenderDocumentForTests();
             window.Show();
-            window.LibraryToggle.IsChecked = false;
+            window.LibraryPanelForTest!.RequestCollapse();
             window.UpdateLayout();
             var bar = (Border)window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "SceneBar");
             var summary = bar.GetVisualDescendants().OfType<ContentControl>().Single(c => c.Name == "SceneSummary");

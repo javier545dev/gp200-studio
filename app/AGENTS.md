@@ -66,8 +66,8 @@ dotnet test Gateway.Tests
   `Studio/UI/Areas/Ai/EditorWindow.Ai.cs`. It sits last of the top rail group (after Efectos, before Perfil/Ajustes)
   and is Cmd+9 (the rail order; Perfil and Ajustes have no number). "Abrir en el editor" adds the draft (`AddAiDraft`),
   returns to the editor and renders it. Tests: `AiAreaTests`, `AiDraftWindowTests`.
-- Header (`EditorWindow.BuildHeader`, `odd/tasks/studio-header-polish.md`): left = logo, Presets, slot chip, title, save
-  chip; right = connection group (`ConnectButton`, Reiniciar ahora) | `HeaderSeparator` | document group (Guardar with
+- Header (`EditorWindow.BuildHeader`, `odd/tasks/studio-header-polish.md`): left = slot chip, title, save
+  chip (no logo, no Presets button); right = connection group (`ConnectButton`, Reiniciar ahora) | `HeaderSeparator` | document group (Guardar with
   a 16 px save icon, "…" = `MoreMenu`). `ConnectButton` is ONE control (status dot `ConnectionDot` + plug icon + label;
   `EditorWindow.Connection.cs`, `HeaderConnectionState`): disconnected = primary "Conectar" with a gray dot; connecting =
   disabled "Conectando…"; connected = quiet button, glowing green dot, "GP-200 conectada" that reads "Desconectar" while
@@ -77,6 +77,13 @@ dotnet test Gateway.Tests
   native `MenuFlyout`: Escape, outside click, item click, Up/Down/Home/End/Enter). There is **no language switch in the
   header**: language changes only in Ajustes → Idioma (`SettingsAreaHost.SetLanguage` -> `SwitchLanguage`, live).
   Test seams: `ImportOverrideForTest`, `SavePathForTest`, `SettingsReadForTest`, `PersistLanguageChoice`.
+- Library visibility and rail logo (`odd/tasks/studio-header-polish.md` S7/S8): there is **no `LibraryToggle` in the header**. The
+  visibility is the `libraryOpen` bool (`SetLibraryOpen`/`ApplyLibraryVisibility` in `EditorWindow.cs`): it collapses from the
+  panel's « (`LibraryPanel.CollapseRequested`), reopens from `LibraryExpand` (Presets icon, "Mostrar la lista de presets") in
+  `LibraryStrip`, a 40 px strip (`EditorWindow.LibraryStripWidth`) in the aside's column that shows only while collapsed in the
+  editor; it auto-collapses on `Opened` below `UiTheme.LibraryAutoHideWidth`; areas hide both column and strip. There is no
+  keyboard shortcut for the library (Cmd+1..9 are areas). The cable logo (`AppLogo`, 22 px, 20 px narrow) is the first child
+  of the rail (`RailLogo`, 36 px block, centred); at 900 px height the rail is full, at the 930 px default it keeps ~30 px of slack.
 - Scene badges in the pedal list (`odd/tasks/studio-scene-badges.md`): the firmware has **no per-slot scene table**
   (`SceneLayout.Identity/Keys` are per block, the snapshot is the active preset only), so `Studio/Device/SceneBadgeStore.cs` keeps
   one count per slot the app has read (active preset: on change, after scene commands and list reads via `SceneBadgeRead`),

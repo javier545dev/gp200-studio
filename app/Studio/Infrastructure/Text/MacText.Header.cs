@@ -16,7 +16,6 @@ internal static partial class MacText
         ["Slot del preset en la GP-200"] = "Preset slot on the GP-200",
         ["Más acciones"] = "More actions",
         ["Más acciones: archivo, deshacer y rehacer"] = "More actions: file, undo and redo",
-        ["Ocultar la lista de presets"] = "Hide the preset list",
         ["Mostrar la lista de presets"] = "Show the preset list",
         ["Idioma"] = "Language",
         ["Activar escenas"] = "Enable scenes",

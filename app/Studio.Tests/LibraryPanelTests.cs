@@ -431,10 +431,11 @@ public sealed class LibraryPanelTests : IDisposable
         MacText.SetLanguage("es", persist: false);
         var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
         window.Show();
-        window.LibraryToggle.IsChecked = true;
+        var column = window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "LibraryColumn");
+        Assert.True(column.IsVisible);
         var panel = window.GetLogicalDescendants().OfType<LibraryPanel>().Single();
         panel.RequestCollapse();
-        Assert.False(window.LibraryToggle.IsChecked);
+        Assert.False(column.IsVisible);
         window.Close();
     }
 

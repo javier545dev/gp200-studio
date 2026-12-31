@@ -188,7 +188,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     }
 
     // Redesign shell (odd/tasks/ui-redesign.md T1): header over the full width; icon rail | library | main; status bar.
-    internal readonly ToggleButton LibraryToggle = new() { Name = "LibraryToggle", IsChecked = true };
+    // studio-header-polish S7: the library's visibility is plain state (no header toggle any more): collapsed from the
+    // panel's «, reopened from the strip's expand button, auto-hidden in a narrow window (HookLibraryVisibility).
+    bool libraryOpen = true;
+    Border? libraryStrip;
+    /// <summary>Width of the slim strip that stands in for the collapsed library (S7).</summary>
+    internal const double LibraryStripWidth = 40;
     // studio-header-polish S6: the parts of the one connection button (dot + plug icon + label), see PaintConnection.
     readonly Avalonia.Controls.Shapes.Ellipse connectionDot = new() { Name = "ConnectionDot", Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock connectionLabel = UiButtons.Label("", 12.5, FontWeight.SemiBold);
@@ -217,6 +222,9 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         libraryColumn.Name ??= "LibraryColumn";
         Grid.SetColumn(libraryColumn, 1);
         body.Children.Add(libraryColumn);
+        libraryStrip = BuildLibraryStrip();
+        Grid.SetColumn(libraryStrip, 1);
+        body.Children.Add(libraryStrip);
         // L6: the splitter bar closes the library column (its width includes the bar), so the content keeps its room.
         libraryColumn.Margin = new Thickness(0, 0, LibrarySplitter.BarWidth, 0);
         librarySplitter = new LibrarySplitter(() => libraryWidth, ResizeLibrary);
@@ -267,28 +275,53 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         root.Children.Add(statusBorder);
         root.Children.Add(BuildAgentBanner());
 
-        HookLibraryToggle();
+        HookLibraryVisibility();
         ApplyView();
         return root;
     }
 
-    void HookLibraryToggle()
+    void HookLibraryVisibility()
     {
         if (libraryHooked) return;
         libraryHooked = true;
         // The real window size is only known once it opens (an object initializer sets Width after the constructor).
-        Opened += (_, _) => LibraryToggle.IsChecked = (double.IsNaN(Width) ? ClientSize.Width : Width) >= UiTheme.LibraryAutoHideWidth;
-        Avalonia.Automation.AutomationProperties.SetName(LibraryToggle, MacText.T("Mostrar u ocultar la lista de presets"));
-        LibraryToggle.IsCheckedChanged += (_, _) => { ApplyLibraryVisibility(); PaintLibraryIcon(); };
+        Opened += (_, _) => SetLibraryOpen((double.IsNaN(Width) ? ClientSize.Width : Width) >= UiTheme.LibraryAutoHideWidth);
     }
 
+    void SetLibraryOpen(bool open)
+    {
+        libraryOpen = open;
+        ApplyLibraryVisibility();
+    }
+
+    /// <summary>Open library column, or (collapsed, in the editor) the slim strip; areas show neither.</summary>
     void ApplyLibraryVisibility()
     {
         if (body is null || libraryColumn is null) return;
-        bool open = LibraryToggle.IsChecked == true && activeArea is null;
+        bool inEditor = activeArea is null;
+        bool open = libraryOpen && inEditor;
+        bool strip = !libraryOpen && inEditor;
         libraryColumn.IsVisible = open;
-        body.ColumnDefinitions[1].Width = open ? new GridLength(libraryWidth) : new GridLength(0);
+        if (libraryStrip is not null) libraryStrip.IsVisible = strip;
+        body.ColumnDefinitions[1].Width = new GridLength(open ? libraryWidth : strip ? LibraryStripWidth : 0);
         if (librarySplitter is not null) librarySplitter.IsVisible = open;
+    }
+
+    /// <summary>The collapsed library's slim strip at the aside's position, with the button that reopens it (S7).</summary>
+    Border BuildLibraryStrip()
+    {
+        var expand = UiButtons.IconOnly(ButtonKind.Icon, Icons.PresetsToggle, 16);
+        expand.Name = "LibraryExpand";
+        expand.HorizontalAlignment = HorizontalAlignment.Center;
+        var text = MacText.T("Mostrar la lista de presets");
+        ToolTip.SetTip(expand, text);
+        Avalonia.Automation.AutomationProperties.SetName(expand, text);
+        expand.Click += (_, _) => SetLibraryOpen(true);
+        return new Border
+        {
+            Name = "LibraryStrip", Background = UiTheme.Surface1, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0),
+            IsVisible = false, Child = new StackPanel { Margin = new Thickness(0, 10, 0, 0), Children = { expand } },
+        };
     }
 
     void ResizeLibrary(double width)
@@ -320,12 +353,23 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     static readonly HashSet<string> RuleAfter = ["Editor", "FX Lab", "Batería"];
     const string SettingsArea = "SettingsWindow";
 
+    /// <summary>The block that holds the logo at the top of the rail (the logo itself is 22 px, 20 when narrow).</summary>
+    internal const double RailLogoHeight = 36;
+
     Control BuildRail()
     {
         // Fable review section 1: .rail is one column, padding 6 0, gap 2, nothing docked at the bottom.
         var rail = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Top };
         var bottom = new StackPanel { Spacing = 2, Margin = new Thickness(0, 6), VerticalAlignment = VerticalAlignment.Bottom };
         railEntries.Clear();
+        // studio-header-polish S8: the cable logo opens the rail, centred in its width, above "Editor".
+        var logo = Icons.Logo(22);
+        appLogo = logo;
+        logo.HorizontalAlignment = HorizontalAlignment.Center;
+        Avalonia.Automation.AutomationProperties.SetName(logo, "GP-200 Editor");
+        ToolTip.SetTip(logo, "GP-200 Editor");
+        rail.Children.Add(new Border { Name = "RailLogo", Height = RailLogoHeight, Child = logo });
+        ApplyNarrowHeader(EffectiveWidth);
         foreach (var (label, icon, window) in Areas)
         {
             bool selected = window == activeAreaKey; // null: the Editor
@@ -399,7 +443,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     readonly TextBlock saveChipText = new() { Name = "SaveChip", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
     readonly Avalonia.Controls.Shapes.Ellipse saveDot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
     readonly Border saveChip = new() { Height = 24, Padding = new Thickness(9, 0), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-    Control? libraryPane;
     Button? connectButton;
 
     /// <summary>Artboard 04 .btn through the button factory (Fable review H7, section 10); primary = amber.</summary>
@@ -431,15 +474,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         header.Children.Add(new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 1, 0), IsHitTestVisible = false });
 
         var preset = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), ClipToBounds = true };
-        StyleLibraryToggle();
-        var logo = Icons.Logo(22);
-        appLogo = logo;
-        logo.Margin = new Thickness(0, 0, 10 - preset.Spacing, 0); // 10 px to the Presets button
-        Avalonia.Automation.AutomationProperties.SetName(logo, "GP-200 Editor");
-        ToolTip.SetTip(logo, "GP-200 Editor");
-        preset.Children.Add(logo);
-        preset.Children.Add(Detached(LibraryToggle));
-        ApplyNarrowHeader(EffectiveWidth);
         preset.Children.Add(new Border
         {
             Padding = new Thickness(8, 4), CornerRadius = UiTheme.RadiusSmall, Background = UiTheme.Surface3, BorderBrush = UiTheme.Line2,
@@ -541,10 +575,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         return new Border { BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
     }
 
-    /// <summary>Artboard 04 .libtog: icon and label; raised with a filled pane while the library shows.</summary>
-    TextBlock? libraryLabel;
     Control? appLogo;
-    // design/app-logo/01-cable-onda.html, compact variant: narrow windows keep a 20 px mark and an icon-only "Presets".
+    // design/app-logo/01-cable-onda.html, compact variant: narrow windows keep a 20 px mark.
     internal const double NarrowHeaderWidth = UiTheme.LibraryAutoHideWidth; // where the library already hides itself
 
     // The narrower of the requested width and the client area (the user can shrink below a width set in code).
@@ -554,54 +586,6 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         bool narrow = width < NarrowHeaderWidth;
         if (appLogo is not null) appLogo.Width = appLogo.Height = narrow ? 20 : 22;
-        if (libraryLabel is not null) libraryLabel.IsVisible = !narrow;
-        LibraryToggle.Padding = narrow ? new Thickness(8, 0) : new Thickness(8, 0, 10, 0);
-    }
-
-    void StyleLibraryToggle()
-    {
-        // H2: 16 px vector icon (viewBox 16, stroke 1.5); its left pane is a second, filled path shown with the library.
-        libraryPane = Icons.Make(Icons.PresetsPane, 16, filled: true);
-        libraryPane.Name = "LibraryPane";
-        var icon = new Grid { Name = "LibraryIcon", Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Children = { Icons.Make(Icons.PresetsToggle, 16), libraryPane } };
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        content.Children.Add(icon);
-        libraryLabel = UiButtons.Label(MacText.T("Presets"), 12.5, FontWeight.SemiBold);
-        libraryLabel.Name = "LibraryLabel";
-        content.Children.Add(libraryLabel);
-        LibraryToggle.Content = content;
-        // Section 10 rules through the factory, then the .libtog padding 0 10 0 8. ToggleButton is not matched by the
-        // "ui" colour styles (exact type), so its two states keep the resources below.
-        UiButtons.Shape(LibraryToggle, ButtonKind.Header);
-        LibraryToggle.Padding = new Thickness(8, 0, 10, 0);
-        LibraryToggle.VerticalAlignment = VerticalAlignment.Center;
-        var resources = LibraryToggle.Resources;
-        resources["ToggleButtonBackground"] = UiTheme.Surface2;
-        resources["ToggleButtonBackgroundPointerOver"] = UiTheme.Surface3;
-        resources["ToggleButtonBackgroundPressed"] = UiTheme.Surface3;
-        resources["ToggleButtonBorderBrush"] = UiTheme.Line2;
-        resources["ToggleButtonBorderBrushPointerOver"] = UiTheme.Line2;
-        resources["ToggleButtonBorderBrushPressed"] = UiTheme.Line2;
-        resources["ToggleButtonForeground"] = UiTheme.Text2;
-        resources["ToggleButtonForegroundPointerOver"] = UiTheme.Text;
-        resources["ToggleButtonForegroundPressed"] = UiTheme.Text;
-        resources["ToggleButtonBackgroundChecked"] = UiTheme.Surface3;
-        resources["ToggleButtonBackgroundCheckedPointerOver"] = UiTheme.Surface3;
-        resources["ToggleButtonBackgroundCheckedPressed"] = UiTheme.Surface3;
-        resources["ToggleButtonBorderBrushChecked"] = UiTheme.Text2;
-        resources["ToggleButtonBorderBrushCheckedPointerOver"] = UiTheme.Text2;
-        resources["ToggleButtonBorderBrushCheckedPressed"] = UiTheme.Text2;
-        resources["ToggleButtonForegroundChecked"] = UiTheme.Text;
-        resources["ToggleButtonForegroundCheckedPointerOver"] = UiTheme.Text;
-        resources["ToggleButtonForegroundCheckedPressed"] = UiTheme.Text;
-        PaintLibraryIcon();
-    }
-
-    void PaintLibraryIcon()
-    {
-        bool open = LibraryToggle.IsChecked == true;
-        if (libraryPane is not null) libraryPane.IsVisible = open;
-        ToolTip.SetTip(LibraryToggle, open ? MacText.T("Ocultar la lista de presets") : MacText.T("Mostrar la lista de presets"));
     }
 
     /// <summary>Artboard 04 .savechip: grey when saved, amber while there are unsaved changes.</summary>
@@ -791,7 +775,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         libraryPanel = new LibraryPanel(this);
         HookSceneBadges();
-        libraryPanel.CollapseRequested += () => LibraryToggle.IsChecked = false;
+        libraryPanel.CollapseRequested += () => SetLibraryOpen(false);
         libraryPanel.PedalSlotSelected += slot => _ = SelectPedalSlotAsync(slot);
         SyncLibraryMarks();
         libraryPanel.LocalOpened += opened => { if (!rendering && opened is LibraryEntry entry) OpenLocal(entry); };
@@ -2221,13 +2205,12 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     /// <summary>Why the editor's live edits wait right now (an area view is reading or writing the pedal), or null.</summary>
     internal string? LiveEditRefusal() => activeArea is { IsBusy: true } view ? view.BusyMessage : null;
 
-    /// <summary>Shows the editor or the area view, marks its rail entry and disables the Presets toggle outside the editor.</summary>
+    /// <summary>Shows the editor or the area view, marks its rail entry and hides the library (and its strip) outside the editor.</summary>
     void ApplyView()
     {
         bool area = activeArea is not null;
         if (mainArea is not null) mainArea.IsVisible = !area;
         if (areaContent is not null) areaContent.IsVisible = area;
-        LibraryToggle.IsEnabled = !area;
         ApplyLibraryVisibility();
         foreach (var (key, button, bar) in railEntries)
         {

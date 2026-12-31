@@ -86,7 +86,7 @@ public sealed class AreaNavigationTests
         Assert.False(Named<Control>(window, "LibraryColumn").IsVisible);
         Assert.True(Named<Grid>(window, "HeaderBar").IsVisible);
         Assert.True(Named<Grid>(window, "StatusBar").IsVisible);
-        Assert.False(window.LibraryToggle.IsEnabled);
+        Assert.False(Named<Control>(window, "LibraryStrip").IsVisible); // no library (nor its strip) outside the editor
         Assert.Equal(["NAM"], MarkedEntries(window));
         Assert.Same(UiTheme.Text, Entry(window, "NAM").Foreground);
         Assert.Same(UiTheme.Text2, Entry(window, "Editor").Foreground);
@@ -98,7 +98,7 @@ public sealed class AreaNavigationTests
         Assert.False(content.IsVisible);
         Assert.Null(content.Content);
         Assert.True(Named<Grid>(window, "MainArea").IsVisible);
-        Assert.True(window.LibraryToggle.IsEnabled);
+        Assert.True(Named<Control>(window, "LibraryColumn").IsVisible);
         Assert.Equal(["Editor"], MarkedEntries(window));
         Assert.Same(UiTheme.Text, Entry(window, "Editor").Foreground);
         Assert.Same(UiTheme.Text2, Entry(window, "NAM").Foreground);

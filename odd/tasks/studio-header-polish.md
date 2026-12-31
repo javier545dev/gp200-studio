@@ -41,7 +41,7 @@ Branch `feat/studio-ai-area` (UI polish continues there).
 |---|---|---|---|---|
 | T1 | S1-S5 | gentle-ai-worker | done | feat(studio) header polish |
 | T2 | S6 | gentle-ai-worker | done | |
-| T3 | S7 S8 | gentle-ai-worker | in progress | |
+| T3 | S7 S8 | gentle-ai-worker | done | |
 
 ## Log
 
@@ -85,3 +85,24 @@ Branch `feat/studio-ai-area` (UI polish continues there).
     `docs/screenshots/area-ajustes.png` reappeared (byte-identical to `settings-general.png`, `cmp`): left for the parent to delete.
 - **L5** (user, 2026-12-31): "el boton de preset con su icono en el header quitalo, ya tenemos uno en la misma barra aside"
 - **L6** (user, 2026-12-31): "el logo lo vamos a poner en la barra vertical del aside de primero asi ocupamos tambien ese espacio que esta alli"
+- **L7** (T3, gentle-ai-worker, 2026-12-31): S7 and S8 implemented test-first, not committed.
+  - RED (S7): new `LibraryCollapseTests` (9 tests) + the updated `ShellLayoutTests`, `LibraryResizeTests`, `AreaNavigationTests`
+    against the old header toggle: `dotnet test Studio.Tests --filter "LibraryCollapseTests|ShellLayoutTests|LibraryResizeTests|AreaNavigationTests|LibraryPanelTests.The_library_collapse|SceneBarTests"`
+    -> Failed 15, Passed 52, Total 67 (no `LibraryStrip`/`LibraryExpand`, header still had `LibraryToggle`).
+  - RED (S8): the rail-logo tests were written before the code but the header-side ones were not run red separately; observed with
+    the rail logo temporarily commented out: `A_narrow_window_keeps_a_20_px_logo`, `The_rail_starts_with_the_cable_logo_centred_above_the_editor_entry`,
+    `The_rail_stacks_every_area_from_the_top_with_three_separators` -> Failed 3, Passed 1 (`The_header_starts_with_the_preset_code_and_has_no_logo` is a guard that passed because the header edit was already in).
+  - GREEN: `dotnet test Studio.Tests` -> Passed 1036, Failed 0 (exit 0); `dotnet build Studio` 0 warnings, 0 errors (exit 0).
+  - S7: `LibraryToggle` (ToggleButton) is gone; the state is the `libraryOpen` bool (`SetLibraryOpen`/`ApplyLibraryVisibility`). `LibraryPanel.CollapseRequested`
+    -> collapse; `LibraryStrip` (40 px column, `EditorWindow.LibraryStripWidth`, Surface1, right line) holds `LibraryExpand` (`ButtonKind.Icon`, `Icons.PresetsToggle` 16 px,
+    tooltip and automation name "Mostrar la lista de presets", English "Show the preset list") and shows only while collapsed in the editor; areas hide column and strip and
+    the choice comes back with the editor; narrow windows (< `UiTheme.LibraryAutoHideWidth`) open collapsed with the strip. The code had **no keyboard shortcut** for the library (Cmd+1..9
+    are areas), so there was none to keep. Removed the unused pair "Ocultar la lista de presets" from `MacText.Header.cs`; `MacText.cs` (outside the allowed surfaces)
+    still has the unused pair "Mostrar u ocultar la lista de presets".
+  - S8: `appLogo` is built in `BuildRail` as the first child of the rail stack (`RailLogo`, 36 px block, logo centred, automation name/tooltip "GP-200 Editor" kept, 22 px / 20 px narrow
+    through `ApplyNarrowHeader`); the header's left group now starts with the slot chip (code). The logo block takes 38 px of the rail's slack: `The_rail_stacks_every_area_from_the_top_with_three_separators`
+    now opens at 930 px (the app default height) to keep its "> 40 px apart" check; at 900 px the rail is full (Sincronizar and Perfil nearly touch), below that it already overflowed.
+  - Tests: new `LibraryCollapseTests` (9); updated `ShellLayoutTests` (toggle tests rewritten around collapse/strip/logo), `LibraryResizeTests` (main width keeps the strip's 40 px),
+    `AreaNavigationTests`, `LibraryPanelTests`, `SceneBarTests`.
+  - Screenshots regenerated (`dotnet run --project tools/Screenshots -- ../docs/screenshots`, exit 0). The untracked `docs/screenshots/area-ajustes.png` reappeared again
+    (byte-identical to `settings-general.png`, `cmp`): left for the parent to delete.

@@ -31,7 +31,6 @@ internal static partial class MacText
         ["Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar. Guarda para conservar las escenas."] = "Click to recall. Click the active Scene again to return to BASE. Right-click to capture. Save to retain Scenes.",
         ["Preset con IA"] = "AI preset",
         ["Carga de DSP: en la pantalla de la GP-200"] = "DSP load: on the GP-200 screen",
-        ["Mostrar u ocultar la lista de presets"] = "Show or hide the preset list",
         ["Archivo"] = "File",
         ["RUTA DE LA SEÑAL"] = "SIGNAL FLOW",
         ["Alejar"] = "Zoom out",
