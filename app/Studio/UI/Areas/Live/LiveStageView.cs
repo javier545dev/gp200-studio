@@ -12,7 +12,7 @@ using Avalonia.Threading;
 
 namespace Gp200.Replica;
 
-internal sealed class LiveStageView : AreaView
+internal sealed partial class LiveStageView : AreaView
 {
     internal const string WindowKey = "LiveWindow";
     internal const string FullScreenIcon = "M2.5,6V2.5H6M10,2.5h3.5V6M13.5,10v3.5H10M6,13.5H2.5V10";
@@ -52,6 +52,7 @@ internal sealed class LiveStageView : AreaView
         fullScreenButton.Click += (_, _) => ToggleFullScreen();
         AddHeaderAction(fullScreenButton);
         Left += LeaveFullScreen;
+        Left += () => _ = StopPracticeAsync();
 
         // Stage: name and caption, then "Ahora" (big, amber ink) and "Siguiente" side by side.
         var now = new Border
@@ -134,12 +135,15 @@ internal sealed class LiveStageView : AreaView
             row.Children.Add(button);
         }
 
-        var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto") };
+        var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto") };
         root.Children.Add(top);
+        var practice = BuildPracticePanel();
+        Grid.SetRow(practice, 1);
+        root.Children.Add(practice);
         hint.Margin = new Thickness(0, 12, 0, 12);
-        Grid.SetRow(hint, 1);
+        Grid.SetRow(hint, 2);
         root.Children.Add(hint);
-        Grid.SetRow(row, 2);
+        Grid.SetRow(row, 3);
         root.Children.Add(row);
         Body = root;
 
@@ -245,6 +249,7 @@ internal sealed class LiveStageView : AreaView
                 : MacText.T("Conecta la GP-200 con firmware Custom para recuperar escenas desde aquí."),
         };
         hint.IsVisible = true;
+        RefreshPractice();
     }
 
     LiveSceneNote? NoteFor(int scene) => state.Notes.FirstOrDefault(note => LiveScenes.IndexOf(note.Id) == scene);
@@ -363,6 +368,8 @@ internal sealed class LiveStageView : AreaView
             ToggleFullScreen();
             return true;
         }
+        // Typing a section name must not recall scenes (a letter is a scene) nor step them (arrows move the caret).
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return false;
         int? scene = key switch
         {
             >= Key.D1 and <= Key.D8 => key - Key.D1,

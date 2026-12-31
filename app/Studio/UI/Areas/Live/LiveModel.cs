@@ -19,8 +19,9 @@ internal sealed record LiveSceneNote(string Id, string Label);
 /// Everything the stage view shows. <paramref name="Active"/> is the pedal's active scene (0-7 = A-H, null = BASE) and only
 /// means something while <paramref name="Link"/> is <see cref="LiveLink.Ready"/>; <paramref name="SceneCount"/> is 4 on a
 /// pedal with scenes A-D and 8 with the universal blocks (A-H). <paramref name="Notes"/> is empty when no song spec matches.
+/// <paramref name="Song"/> is what practice mode reads from the matching spec (null when none matches: no practice panel).
 /// </summary>
-internal sealed record LiveState(string? PresetName, string? Caption, IReadOnlyList<LiveSceneNote> Notes, LiveLink Link, int? Active, int SceneCount);
+internal sealed record LiveState(string? PresetName, string? Caption, IReadOnlyList<LiveSceneNote> Notes, LiveLink Link, int? Active, int SceneCount, PracticeSong? Song = null);
 
 /// <summary>What the "En vivo" view needs from the editor (and tests replace): its state and the scene recall.</summary>
 internal interface ILiveHost
@@ -28,6 +29,8 @@ internal interface ILiveHost
     LiveState State { get; }
     /// <summary>Recalls scene <paramref name="scene"/> (0-7) through the scene bar's path; the active one returns the pedal to BASE.</summary>
     Task RecallAsync(int scene);
+    /// <summary>The pedal's drum machine for practice mode (S8b); null when this host has none (the song is then practised on scenes only).</summary>
+    IPracticeDrums? PracticeDrums => null;
 }
 
 /// <summary>Which scene comes before and after another, without touching the pedal.</summary>

@@ -236,3 +236,9 @@ dotnet test Gateway.Tests
   este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
   invalid (no send path yet); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
   `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.
+- Practice mode (roadmap T9) inside "En vivo": `Studio/Practice/` (PracticePlan, PracticeTiming, PracticeSession with
+  `IPracticeClock`/`IPracticeDrums`/`IPracticeScenes`, PracticeSongLookup) + `LiveStageView.Practice.cs`. Sections from
+  the spec's optional `sections: [{label, scene, bars}]` and `meter: "N/4"` (read-only here, not validated by tools/ or
+  SongBuilder yet), otherwise one 8-bar section per scene; 1-bar count-in with the pedal drums (`LiveDrums` over
+  DrumLive/DeviceSettings), scene recall per section boundary, loop, stop returns to BASE. Not verified on the pedal.
+  Tests: `PracticeTests`.

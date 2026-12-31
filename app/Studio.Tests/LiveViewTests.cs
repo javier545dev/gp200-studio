@@ -467,6 +467,37 @@ public sealed class LiveViewTests : IDisposable
         window.Close();
     }
 
+    // ---------- Practice panel (S8b / T9): the rest lives in PracticeTests ----------
+
+    [AvaloniaFact]
+    public void A_host_without_a_song_spec_or_drums_shows_no_practice_panel()
+    {
+        var window = Open();
+        var host = new FakeHost();
+        Assert.Null(((ILiveHost)host).PracticeDrums); // the default: scenes-only hosts need nothing new
+        var view = Show(host, window);
+        Assert.False(Named<Control>(view, "LivePractice").IsVisible);
+        Assert.False(view.PracticeRunning);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void With_a_song_the_practice_panel_sits_between_the_stage_and_the_scene_buttons_without_squeezing_them()
+    {
+        var window = Open();
+        var host = new FakeHost { State = new FakeHost().State with { Song = PracticeSong.FromSpec((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(
+            """{ "bpm": 100, "scenes": { "A": { "label": "Dry rhythm: x" }, "B": { "label": "Lead: y" }, "C": { "label": "Chorus: z" }, "D": { "label": "Solo: w" } } }""")!) } };
+        var view = Show(host, window);
+        var panel = Named<Control>(view, "LivePractice");
+        var scenes = Named<Control>(view, "LiveScenes");
+        Assert.True(panel.IsVisible);
+        double Top(Control c) => c.TranslatePoint(new Point(0, 0), view)!.Value.Y;
+        Assert.True(Top(panel) + panel.Bounds.Height <= Top(scenes) + 0.5, "the panel ends above the scene buttons");
+        Assert.Equal(LiveStageView.SceneButtonHeight, SceneButton(view, "A").Bounds.Height, 1);
+        Assert.True(Named<Control>(view, "LiveStage").Bounds.Height > 100, "the stage keeps room");
+        window.Close();
+    }
+
     // ---------- Full screen ----------
 
     [AvaloniaFact]

@@ -54,9 +54,9 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T6 | S6 | worker (History area, Respaldos) | done | feat(studio) history |
 | T7 | S7 | worker | done | 8ebd401 |
 | T8 | S8a | worker, after T1 | done (uncommitted); not verified on the real pedal | |
-| T9 | S8b | worker, after T8 and T3 | pending | |
+| T9 | S8b | worker, after T8 and T3 | done | feat(studio) practice |
 | T10 | S8c | worker | done | ddadb03 |
-| T11 | S8d | worker | pending | |
+| T11 | S8d | worker | done (uncommitted); gateway tools not verified on the real pedal | |
 | T12 | S9 | worker (Studio sync core + view) | done | feat(studio) sync |
 | T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | done | 2718f80 |
 | T14 | S10 | worker (Studio audio monitor) | done | feat(studio) audio monitor |
@@ -142,3 +142,20 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 - **L7** (user, 2026-12-30): "podemos tener almacenado presets y drums y demas contenido de forma local para cuando conectemos el multiefectos sincronizarlo y enviarlos a la valeton"
 - **L8** (user): "por usb el sonido no puede salir por la mac?" (answered: GP-200 Audio is a USB interface, 6 in / 4 out; needs a monitor app today).
 - **L9** (user): "ok" (approves adding the in-app monitor).
+- **L10** (T11 / S8d, 2026-12-30, uncommitted): **AI drum patterns and a library.** `presets/drums/*.json` (one pattern per file; `ai/` for drafts; `presets/drums/README.md` documents it): the file is the argument set of
+  the gateway's `build_drum_pattern` (`name`, `meter`, `bars`, `bpm` hint, `steps` per instrument as a sixteenth grid, a list of steps or `{step, velocity}`) plus `genre` tags (1-5 lowercase kebab tags), `source` (`ai-draft` | `user`),
+  optional `description` / `request` / `provider` / `model` and `format: 1`. Validated by `tools/lib/drums.mjs` (`checkDrumPattern`: ranges, instrument names, grid characters, at most four instruments per step, the Drum Live 400-byte limit
+  computed as 2 per hit + 2 per distinct step after the first + 6) and mirrored by `app/Ai/Drums/DrumLibrary.cs` with the same texts; 74 vectors in `fixtures/ai/drums.json` (`make-contract.mjs drums` regenerates only that file; the audio
+  measurement now only runs when asked for). Four starter patterns (`rock-8ths`, `four-on-the-floor`, `ballad-6-8`, `funk-16ths`) written by the assistant, marked `ai-draft` (not checked by ear).
+  **`node tools/suggest-drums.mjs "<song - artist>|<genre>" [--bpm N] [--meter 4/4] [--bars N] [--provider …] [--model …] [--response <file>] [--out <file>]`**: same rules as `suggest.mjs` (providers/defaults now shared in
+  `tools/lib/ai.mjs`, which `suggest.mjs` imports; keys only from the environment, `GP200_AI_ENDPOINT` localhost only, 3 attempts with the validator error sent back, `--provider prompt` prints prompt + schema with no network, `wx` write that never
+  overwrites, existing `--out` refused before any request). Strict schema `{ name, description, meter, bars, bpm, genre, tracks: [{ instrument (enum), grid }] }`; `--meter`/`--bars` are enforced, `--bpm` replaces the model's hint;
+  default output `presets/drums/ai/<slug>.json`. **Gateway (35th tool):** `list_drum_library { folder? }` (read-only, no pedal, no grant; default `presets/drums` relative to the gateway's cwd, inside the home, links neither followed nor listed;
+  invalid files go to `invalid` with the validator text) and an optional `drumsFile` on `build_drum_pattern` / `audition_drums` / `save_drum_pattern` (`GatewayTools.DrumLibrary.cs`): the file is read once from inside the home, validated by `app/Ai`
+  `DrumLibrary` and built with the grid's own encoder, so the existing guarded flows are untouched (build: no pedal; audition: RAM only, no approval, `drums_revert`; save: journal `antes/nuevo/despues.gpdrums`, dialog, readback, undo).
+  Exactly one of `patternFile`/`drumsFile` for audition and save; `drumsFile` with `name`/`steps`/`meter`/`bars` is refused; the library's bpm is only a hint (audition changes the tempo only when `bpm` is passed).
+  Docs: `AGENTS.md`, `app/Gateway/README.md`, `docs/mcp.md` (34 -> 35 tools), `fixtures/ai/README.md`, `presets/drums/README.md`, McpServerTests list.
+  RED: `drums.mjs` missing (3 test files failing to import, `ERR_MODULE_NOT_FOUND`); `Ai.Tests` failed to compile (`Gp200.Ai.Drums` missing); the gateway tests were written before the code but their first run was blocked by another worker's Studio compile error
+  (`PracticeSong.BeatsPerBar` CS0102), so RED was observed afterwards by mutation (tool unregistered -> 5 of 24 failing: the four tests that call `list_drum_library` and the tool-list test; the `drumsFile` tests pass because the argument is not tied to the registration). GREEN: `npm test` exit 0, 309/309 (was 136: +74 contract
+  vectors, +71 `drums-library`, +28 `suggest-drums`; `suggest` 27/27 unchanged after moving the providers); `dotnet test Ai.Tests` exit 0, 156/156 (was 78); `dotnet test Gateway.Tests` exit 0, 477/477; `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors.
+  Never opened MIDI, no real network call or key. Not verified on the real pedal: auditioning and saving a library pattern (same code path as a built `.gpdrum`, covered with fakes only).
