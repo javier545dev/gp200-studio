@@ -11,5 +11,7 @@
     <!-- Same catalog and template the JS tools use, so both produce byte-identical presets. -->
     <EmbeddedResource Include="../../tools/data/effects.json" LogicalName="effects.json" />
     <EmbeddedResource Include="../../tools/data/template.prst" LogicalName="template.prst" />
+    <!-- The pedal's 100 stock drum pattern names (S8a: song.drums.pattern), shared with the JS tools. -->
+    <EmbeddedResource Include="../../tools/data/drum-patterns.json" LogicalName="drum-patterns.json" />
   </ItemGroup>
 </Project>

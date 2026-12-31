@@ -22,6 +22,16 @@ public sealed class SongContractTests
             Assert.Equal(expect.GetProperty("prstBase64").GetString(), Convert.ToBase64String(bytes));
             int? expected = expect.TryGetProperty("sceneBytes", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt32() : null;
             Assert.Equal(expected, sceneBytes);
+            // S8a: the resolved drums ({ pattern 1-100, name, bpm }) are part of the contract only for songs that carry them.
+            var drums = SongBuilder.ResolveDrums(song);
+            if (expect.TryGetProperty("drums", out var wanted))
+            {
+                Assert.NotNull(drums);
+                Assert.Equal(wanted.GetProperty("pattern").GetInt32(), drums.Pattern);
+                Assert.Equal(wanted.GetProperty("name").GetString(), drums.Name);
+                Assert.Equal(wanted.GetProperty("bpm").GetInt32(), drums.Bpm);
+            }
+            else Assert.Null(drums);
         }
         else
         {

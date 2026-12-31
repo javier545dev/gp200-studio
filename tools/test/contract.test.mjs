@@ -22,8 +22,8 @@ const outcome = (fn) => {
 for (const v of fixture('songs.json')) {
   test(`contract song: ${v.name}`, () => {
     const got = outcome(() => {
-      const { buf, sceneBytes } = buildSong(v.song, { template, author: 'gp200-presets' });
-      return { prstBase64: buf.toString('base64'), sceneBytes };
+      const { buf, sceneBytes, drums } = buildSong(v.song, { template, author: 'gp200-presets' });
+      return { prstBase64: buf.toString('base64'), sceneBytes, ...(drums ? { drums } : {}) };
     });
     assert.deepEqual(got, v.expect);
   });

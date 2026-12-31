@@ -17,8 +17,8 @@ Entry point for coding agents. One repository with clear folders:
 | `presets/songs/the-1975.json` | | song spec source for the 12 The 1975 presets |
 | `presets/songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
 | `presets/the-1975/` | | generated `.prst` (12 songs + `13-Dual-Chain-Demo.prst`) and `README.md` guide (block settings, scene plan) |
-| `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`); `data/effects.json`, `data/template.prst`; `dev/make-contract.mjs` |
-| `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `suggest`, `audio`, `contract`; `helpers/tone.mjs` |
+| `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`); `data/effects.json`, `data/template.prst`, `data/drum-patterns.json`; `dev/make-contract.mjs` |
+| `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `suggest`, `audio`, `contract`, `drums`; `helpers/tone.mjs` |
 | `fixtures/ai/` | | golden vectors shared by the JS tools and the C# port (`app/Ai`) |
 | `docs/` | | firmware and tone research (below) |
 | `research/` | | song tone notes, community presets; `research/raw/` is git-ignored |
@@ -47,6 +47,16 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   (`effect`, `on`, optional `params` by display name; unset = device default). Scenes: `{ "label", "changes" }`
   relative to BASE; build checks them against the chain and estimates memory with Goaltoday's SC10 formula
   (380 bytes, 4 scenes).
+- **Spec `drums`** (optional, roadmap-songs-live S8a): `{ "pattern": "Pop 1" | 1-100, "bpm": 40-250 }`. `pattern` is one of
+  the pedal's 100 stock drum pattern names (`tools/data/drum-patterns.json`, a copy of upstream
+  `DeviceSettings.DrumPatterns`, matched ignoring case and outer spaces) or its number 1-100 (the gateway's drum slot
+  numbering); `bpm` is a whole number 40-250 and defaults to the song's own `bpm`. Validated by `tools/lib/song.mjs`
+  (`resolveDrums`, also returned by `buildSong`) and by `app/Ai` (`SongBuilder.ResolveDrums`) with the same texts, e.g.
+  `drums: pattern 101 outside 1..100`, `drums: bpm 39 outside 40..250`, `drums: unknown pattern "X" (a number 1-100 or
+  a name such as "Pop 1")`; the contract vectors are in `fixtures/ai/songs.json` (`expect.drums`). It does not change the
+  `.prst`, the guide or AI drafts (`suggest.mjs` does not write it, and `--refine` drops it). The gateway's `load_song` /
+  `load_setlist` leave the pedal on it after the write (`app/Gateway/README.md`); the song's tempo is not written to the
+  preset tempo or to a DLY Sync. `01-Chocolate` carries `{ "pattern": "Pop 1" }` (stock pattern 48, its own 100 BPM).
 - **import**: `.prst` -> spec on stdout; rebuild is byte-identical for blocks. Non-presets, bad checksum or
   non-stock effects (Custom NAM, FX Lab, Drop Tune) -> exit 1, nothing printed.
 - **suggest**: AI draft, validated with the build checks, up to 3 attempts; never overwrites (`--out` that exists
@@ -54,6 +64,8 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   `OPENAI_API_KEY`, never written or printed. `GP200_AI_ENDPOINT` is for tests, localhost only.
   `--provider prompt` makes no network call. Drafts are `source.type: "ai-draft"`: unverified, check by ear.
 - Contract: `fixtures/ai/*.json` must stay green in both `tools/test/contract.test.mjs` and `app/Ai.Tests`.
+  `node tools/dev/make-contract.mjs songs` regenerates only `songs.json` (also `drafts`, `prompts`, `audio`; no argument =
+  all four, which re-measures the audio with ffmpeg).
 
 ### `.prst` format notes (`tools/lib/prst.mjs`)
 

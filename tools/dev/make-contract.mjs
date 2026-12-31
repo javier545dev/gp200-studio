@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Regenerate fixtures/ai/*.json, the golden vectors that the JS tools and the C# port must both satisfy.
-// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs
+// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs [songs|drafts|prompts|audio]
+// (an argument regenerates only that file, so a rule change in one area does not rewrite the others).
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,9 @@ const template = readFileSync(new URL('tools/data/template.prst', root));
 const songs = JSON.parse(readFileSync(new URL('presets/songs/the-1975.json', root), 'utf8')).songs;
 const base = songs[0];
 const clone = (v) => structuredClone(v);
+const only = process.argv[2];
+if (only !== undefined && !['songs', 'drafts', 'prompts', 'audio'].includes(only)) throw new Error('usage: make-contract.mjs [songs|drafts|prompts|audio]');
+const wanted = (name) => only === undefined || only === name;
 const outcome = (fn) => {
   try {
     return { ok: true, ...fn() };
@@ -36,6 +40,23 @@ const songCases = [
   ['scene id I', (() => { const s = clone(base); s.scenes.I = clone(s.scenes.A); return s; })()],
   ['three scenes padded with BASE', (() => { const s = clone(base); delete s.scenes.D; return s; })()],
   ['scenes E-H not estimated', (() => { const s = clone(base); s.scenes = { E: clone(base.scenes.A) }; return s; })()],
+  ['drums by name', (() => { const s = clone(base); s.drums = { pattern: 'Pop 1', bpm: 96 }; return s; })()],
+  ['drums by number, song bpm', (() => { const s = clone(base); s.drums = { pattern: 100 }; return s; })()],
+  ['drums name ignores case and spaces', (() => { const s = clone(base); s.drums = { pattern: '  shuffle 3/4 ', bpm: 250 }; return s; })()],
+  ['drums not an object', (() => { const s = clone(base); s.drums = 'Pop 1'; return s; })()],
+  ['drums without pattern', (() => { const s = clone(base); s.drums = { bpm: 100 }; return s; })()],
+  ['drums unknown field', (() => { const s = clone(base); s.drums = { pattern: 1, volume: 5 }; return s; })()],
+  ['drums unknown pattern name', (() => { const s = clone(base); s.drums = { pattern: 'Polka Metal' }; return s; })()],
+  ['drums pattern 0', (() => { const s = clone(base); s.drums = { pattern: 0 }; return s; })()],
+  ['drums pattern 101', (() => { const s = clone(base); s.drums = { pattern: 101 }; return s; })()],
+  ['drums pattern fraction', (() => { const s = clone(base); s.drums = { pattern: 2.5 }; return s; })()],
+  ['drums pattern boolean', (() => { const s = clone(base); s.drums = { pattern: true }; return s; })()],
+  ['drums bpm 39', (() => { const s = clone(base); s.drums = { pattern: 1, bpm: 39 }; return s; })()],
+  ['drums bpm 251', (() => { const s = clone(base); s.drums = { pattern: 1, bpm: 251 }; return s; })()],
+  ['drums bpm fraction', (() => { const s = clone(base); s.drums = { pattern: 1, bpm: 100.5 }; return s; })()],
+  ['drums bpm text', (() => { const s = clone(base); s.drums = { pattern: 1, bpm: '100' }; return s; })()],
+  ['drums without bpm and song without bpm', (() => { const s = clone(base); delete s.bpm; s.drums = { pattern: 1 }; return s; })()],
+  ['drums inherit an out of range song bpm', (() => { const s = clone(base); s.bpm = 30; s.drums = { pattern: 1 }; return s; })()],
   ['dense scenes exceed SC10', (() => {
     const s = clone(base);
     ['A', 'B', 'C', 'D'].forEach((id, k) => {
@@ -48,8 +69,8 @@ const songVectors = songCases.map(([name, song]) => ({
   name,
   song,
   expect: outcome(() => {
-    const { buf, sceneBytes } = buildSong(song, { template, author: 'gp200-presets' });
-    return { prstBase64: buf.toString('base64'), sceneBytes };
+    const { buf, sceneBytes, drums } = buildSong(song, { template, author: 'gp200-presets' });
+    return { prstBase64: buf.toString('base64'), sceneBytes, ...(drums ? { drums } : {}) };
   }),
 }));
 
@@ -117,8 +138,8 @@ const prompts = {
 };
 
 const write = (name, data) => writeFileSync(new URL(`fixtures/ai/${name}`, root), `${JSON.stringify(data, null, 2)}\n`);
-write('songs.json', songVectors);
-write('drafts.json', draftVectors);
-write('prompts.json', prompts);
-write('audio.json', { tolerance: { db: 0.3, centroidRatio: 0.03, durationSec: 0.02 }, cases: audioVectors });
+if (wanted('songs')) write('songs.json', songVectors);
+if (wanted('drafts')) write('drafts.json', draftVectors);
+if (wanted('prompts')) write('prompts.json', prompts);
+if (wanted('audio')) write('audio.json', { tolerance: { db: 0.3, centroidRatio: 0.03, durationSec: 0.02 }, cases: audioVectors });
 console.log(`songs ${songVectors.length}, drafts ${draftVectors.length}, audio ${audioVectors.length}`);

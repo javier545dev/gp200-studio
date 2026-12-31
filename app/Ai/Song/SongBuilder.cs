@@ -1,10 +1,26 @@
 // Port of gp-200-presets/tools/lib/{song,scenes}.mjs. Error messages must match the JS ones (fixtures/ai contract).
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Gp200.Ai.Song;
 
+/// <summary>The drums a song asks for (S8a): the pedal's pattern slot 1-100, its stock name and the tempo in BPM (40-250).</summary>
+public sealed record SongDrums(int Pattern, string Name, int Bpm);
+
 public static class SongBuilder
 {
+    static readonly string[] DrumFields = ["pattern", "bpm"];
+    const int MinDrumBpm = 40, MaxDrumBpm = 250;
+
+    /// <summary>The pedal's 100 stock drum pattern names in slot order (upstream DeviceSettings.DrumPatterns); pattern N is <c>DrumPatterns[N - 1]</c>.</summary>
+    public static readonly IReadOnlyList<string> DrumPatterns = LoadDrumPatterns();
+
+    static string[] LoadDrumPatterns()
+    {
+        using var doc = JsonDocument.Parse(Prst.Resource("drum-patterns.json"));
+        return [.. doc.RootElement.EnumerateArray().Select(name => name.GetString()!)];
+    }
+
     /// <summary>Capacity of the four-scene (SC10) store in Custom firmware, from Goaltoday SceneLayout.Sc10Capacity.</summary>
     public const int Sc10Capacity = 380;
     static readonly string[] ChangeFields = ["on", "params"];
@@ -103,13 +119,58 @@ public static class SongBuilder
         return EstimateSc10(SceneWords(song, null), Four.Select(id => SceneWords(song, scenes![id] as JsonObject)).ToList());
     }
 
-    /// <summary>Build one song into preset bytes, validating blocks, scenes and the SC10 estimate.</summary>
+    /// <summary>A number node as a double whether it was parsed from text or built in code (an int-backed node does not convert with GetValue&lt;double&gt;).</summary>
+    static double AsDouble(JsonNode node) => double.Parse(node.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Resolves the optional per-song <c>drums</c> ({ pattern, bpm }): <c>pattern</c> is a stock pattern name (ignoring case and outer spaces) or a
+    /// number 1-100, <c>bpm</c> a whole number 40-250 that defaults to the song's own <c>bpm</c>. Null when the song has no drums. The error texts
+    /// are the ones tools/lib/song.mjs <c>resolveDrums</c> throws (fixtures/ai contract).
+    /// </summary>
+    public static SongDrums? ResolveDrums(JsonObject song)
+    {
+        if (!song.ContainsKey("drums")) return null;
+        static Exception Fail(string message) => new SongException($"drums: {message}");
+        if (song["drums"] is not JsonObject drums) throw Fail("expected { pattern, bpm }");
+        foreach (var (field, _) in drums) if (!DrumFields.Contains(field)) throw Fail($"unknown field \"{field}\"");
+        const string hint = "a number 1-100 or a name such as \"Pop 1\"";
+        if (!drums.ContainsKey("pattern")) throw Fail($"pattern is required ({hint})");
+        var patternNode = drums["pattern"];
+        int pattern;
+        if (Js.IsString(patternNode))
+        {
+            string text = patternNode!.GetValue<string>();
+            string wanted = text.Trim().ToLowerInvariant();
+            int index = DrumPatterns.ToList().FindIndex(name => name.ToLowerInvariant() == wanted);
+            if (index < 0) throw Fail($"unknown pattern \"{text}\" ({hint})");
+            pattern = index + 1;
+        }
+        else if (Js.IsNumber(patternNode))
+        {
+            double number = AsDouble(patternNode!);
+            if (!double.IsInteger(number)) throw Fail($"pattern must be a whole number 1..{DrumPatterns.Count}");
+            if (number < 1 || number > DrumPatterns.Count) throw Fail($"pattern {Js.Number(number)} outside 1..{DrumPatterns.Count}");
+            pattern = (int)number;
+        }
+        else throw Fail("pattern must be a name or a number 1..100");
+        bool own = drums.ContainsKey("bpm");
+        if (!own && !song.ContainsKey("bpm")) throw Fail("bpm is required (the song has no bpm)");
+        var bpmNode = own ? drums["bpm"] : song["bpm"];
+        if (!Js.IsNumber(bpmNode)) throw Fail("bpm must be a number");
+        double bpm = AsDouble(bpmNode!);
+        if (!double.IsInteger(bpm)) throw Fail($"bpm must be a whole number {MinDrumBpm}..{MaxDrumBpm}");
+        if (bpm < MinDrumBpm || bpm > MaxDrumBpm) throw Fail($"bpm {Js.Number(bpm)} outside {MinDrumBpm}..{MaxDrumBpm}");
+        return new SongDrums(pattern, DrumPatterns[pattern - 1], (int)bpm);
+    }
+
+    /// <summary>Build one song into preset bytes, validating blocks, scenes, the optional drums and the SC10 estimate.</summary>
     public static (byte[] Bytes, int? SceneBytes) BuildSong(JsonObject song, string author)
     {
         var blocks = song["blocks"] as JsonObject ?? new JsonObject();
         var bytes = Prst.BuildPreset(Prst.Template, song["name"], song.ContainsKey("name"), author, blocks);
         foreach (var key in blocks.Select(kv => kv.Key)) if (!Prst.SlotModules.Contains(key)) throw new SongException($"unknown block {key}");
         foreach (var (id, scene) in Prst.Entries(song["scenes"])) CheckScene(song, id, scene);
+        ResolveDrums(song);
         int? sceneBytes = SongSceneSize(song);
         if (sceneBytes > Sc10Capacity) throw new SongException($"scene memory estimate {sceneBytes} bytes exceeds {Sc10Capacity} (SC10, four scenes)");
         return (bytes, sceneBytes);
