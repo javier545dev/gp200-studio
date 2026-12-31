@@ -192,3 +192,8 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   Not verified on the real pedal: phase 2 itself (`ReadScenes` after the plain write, `CreateFirst` over that bank, the import of a bank with Scenes A-D; each primitive was proven separately: plain write, `create_scenes`, `write_scene`), that the
   pedal's masks after the write let scenes A-D of every song through (the preview used the old preset's masks), and which code a user IR really has in a read preset. A second candidate for the L11 message that this fix also removes: the Scene import's
   `Validate` also compares the slot index of the BASE/LIVE presets with the snapshot's, and a built `.prst` carries the template's index, not the slot's; phase 2 now builds the bundle from the preset READ from the slot. Do the first run on an empty slot with `backup_full`.
+- **L13** (real pedal, after 0d144b4, agent mode on): load_song 01-Chocolate -> 01-B verified: 8 scenes, A MOD off /
+  DLY Mix 8, B DST on, D VOL 95, drums Pop 1 100 BPM (journal 000048); undo verified back to 75 The Sound, 0 scenes,
+  Classic Rock 1 120 BPM. load_setlist [01-Chocolate, 03-Robbers] at 01-B: both slots 8 scenes, drums Pop 1 (000050);
+  undo verified both slots and drums back. read_preset now shows CAB `userIr {slot 1, name "MATCH2x12 G12M"}` (code
+  0x0a100000, native code: the old miss was in the mapping, not a universal code); set/undo verified.
