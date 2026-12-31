@@ -603,6 +603,16 @@ sealed class FakeSettings : IPedalSettings
     /// <summary>The pedal answers but keeps the old value (the readback does not confirm the change).</summary>
     public bool Ignore { get; set; }
     public Action? OnApply { get; set; }
+
+    // Footswitch colors (firmware-0.8.5 T3). Leds null = a firmware without colors (Custom 0.8.4, the default); otherwise the 8 pair bytes.
+    public byte[]? Leds { get; set; }
+    public int LedStatus { get; set; }
+    public int LedReads { get; private set; }
+    public List<byte[]> AppliedLeds { get; } = [];
+    /// <summary>The pedal answers the write but keeps the old colors (upstream's readback throws).</summary>
+    public bool IgnoreLeds { get; set; }
+    public Exception? FailLeds { get; set; }
+    public Action? OnApplyLeds { get; set; }
     /// <summary>Thrown by every read of the state records (roadmap-songs-live S8a: the drum state cannot be read).</summary>
     public Exception? FailRead { get; set; }
 
@@ -621,6 +631,26 @@ sealed class FakeSettings : IPedalSettings
             records.Add(new(0x100e, fs));
         }
         return records;
+    }
+
+    public Task<PedalFootswitchColors?> ReadColorsAsync()
+    {
+        LedReads++;
+        return Task.FromResult(Leds is null ? null : new PedalFootswitchColors((byte[])Leds.Clone(), LedStatus));
+    }
+
+    public Task<PedalFootswitchColors> ApplyColorsAsync(PedalFootswitchColors before, byte[] pairs)
+    {
+        OnApplyLeds?.Invoke();
+        if (FailLeds is { } error) throw error;
+        if (Leds is null || !Leds.SequenceEqual(before.Pairs)) throw new IOException("Los colores LED cambiaron o están en uso. Vuelve a leer la pedalera.");
+        if (!Leds.SequenceEqual(pairs))
+        {
+            AppliedLeds.Add((byte[])pairs.Clone());
+            if (!IgnoreLeds) Leds = (byte[])pairs.Clone();
+        }
+        if (!Leds.SequenceEqual(pairs)) throw new IOException("La lectura de colores LED no coincide. Vuelve a leer antes de reintentar.");
+        return Task.FromResult(new PedalFootswitchColors((byte[])Leds.Clone(), 0));
     }
 
     public Task<IReadOnlyList<WireRecord>> ReadAsync() => FailRead is { } error ? throw error : Task.FromResult(Copy());

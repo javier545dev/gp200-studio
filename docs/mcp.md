@@ -101,7 +101,7 @@ Arguments a tool does not declare are refused.
 | `backup_full` | Full backup like the app's (256 presets, identity, global settings, footswitch, IR/SnapTone inventory, manifest) into `~/Documents/GP200 Respaldos/agente/<date>`. |
 | `read_scenes(slot)` | Reads a preset's Scene bank (BASE + A-H) and saves it as `.gpscene` in `~/Documents/GP200 Respaldos/agente/escenas/`. Needs Custom with Scenes. On Custom 0.8.5 (`sceneNames: true`) each Scene A-H also has a `name`: one of the firmware's 31 names or `"letter"` (no name, the letter alone), the word `write_scene` takes back. |
 | `read_drums` | Custom with Drum Live: drum tempo, active pattern and, with Drum Bank, the 100 stored patterns (saved as `.gpdrums` in `agente/ritmos/`). |
-| `read_footswitch` | Active footswitch template, mode and every template's assignments. |
+| `read_footswitch` | Active footswitch template, mode and every template's assignments. `colors` = the ON/OFF color of FS1-FS8 (shared by every footswitch mode) and the palette on Custom 0.8.5; `colors.supported` is `false` on 0.8.4 and Stock, and `colors.available` is `false` while LED Colors is open on the pedal. `off` may read `Auto` (the pedal's automatic OFF color). |
 | `read_settings` | Global settings the app edits, with value, range and options. |
 | `build_drum_pattern(name, steps, meter?, bars?, bpm?)` or `build_drum_pattern(drumsFile, bpm?)` | Builds a drum pattern file (`.gpdrum` in `agente/ritmos/`) **without the pedal**, from `name`/`steps` or from a [library](#drum-pattern-library) pattern (`drumsFile`). |
 | `list_drum_library(folder?)` | Lists the drum pattern [library](#drum-pattern-library) (`presets/drums/*.json` and `presets/drums/ai/*.json`): file, name, meter, bars, BPM hint, genre tags, source and size, and the files that are not valid with the reason. Needs no pedal and no approval. |
@@ -152,7 +152,7 @@ a matching revert in the [undo](#undo) group.
 | `upload_ir(slot, wavPath, name?)` | Uploads a WAV into USER IR slot 1-20. |
 | `upload_snaptone(slot, cloPath, name)` | Loads a final GP-200 `.clo` into SnapTone slot 1-10. Cannot be undone. |
 | `upload_nam(slot, file, name?)` | Uploads a NAM model (`.nam`, WaveNet A2 Lite at 48 kHz) to NAM slot 1-32 through the app's own NAM loader (its preflight, recovery folder and physical readback). The file is validated first with the app's NAM check and refused, sending nothing, if it is not a valid A2 Lite model; only files inside your home folder are read. Needs Custom with the NamUpload, NamRecovery and NamNames capabilities, and is refused when the active preset uses that slot. **Cannot be undone**: it always shows the dialog (occupied or empty slot, agent mode or not) and warns when it overwrites. |
-| `set_footswitch(changes)` | Changes footswitch assignments, the active template or the mode. |
+| `set_footswitch(changes)` | Changes footswitch assignments, the active template or the mode. On Custom 0.8.5 an item `{footswitch, onColor?, offColor?}` sets a footswitch's ON/OFF color (`footswitch` 1-8; colors `Default, Off, Red, Green, Yellow, Blue, Magenta, Cyan, White`, English or Spanish names; `Auto` can be kept but not chosen). Colors are persistent and shared by every mode; all the colors of a call are one write, with the same journal, approval, readback and `undo_last_write` as assignments. Custom 0.8.4 and Stock refuse a color item before anything is journaled, asked or sent. |
 | `set_setting(setting, value)` | Changes one global or global-EQ setting by its `read_settings` name. |
 
 ### Undo
