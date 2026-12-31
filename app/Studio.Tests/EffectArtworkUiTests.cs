@@ -145,8 +145,8 @@ public sealed class EffectArtworkUiTests : IDisposable
         // the inspector of the selected block
         var selected = ModelOf(window, workspace.SelectedModule);
         Assert.Equal(EffectArtwork.Shared.ResolvePath(selected) is not null, workspace.InspectorArtwork is not null);
-        var header = window.GetVisualDescendants().OfType<Grid>().FirstOrDefault(g => g.Name == "InspectorHeader");
-        Assert.Equal(workspace.InspectorArtwork is not null, header is not null);
+        // S5: the picture is the background of the whole panel, there is no separate header band any more
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Grid>(), g => g.Name == "InspectorHeader");
         Assert.NotNull(workspace.ModelSelector); // the selector, power switch and category bar are all still in the header
         Assert.Contains(window.GetVisualDescendants().OfType<Border>(), b => b.Name == "CategoryBar");
         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), b => b.Name == "PowerSwitch");
@@ -164,6 +164,198 @@ public sealed class EffectArtworkUiTests : IDisposable
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<Grid>(), g => g.Name == "InspectorHeader");
         Assert.NotNull(workspace.ModelSelector);
         window.Close();
+    }
+
+    // ── S5: the picture behind the whole inspector panel ──────────────────────────────────────────────────────────────
+
+    static Rect RectIn(Visual root, Control control) => new(control.TranslatePoint(default, root) ?? default, control.Bounds.Size);
+
+    static void Select(EditorWindow window, byte module)
+    {
+        Workspace(window).Refresh(module);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+    }
+
+    /// <summary>The blocks of the opened preset whose model has a shipped picture, in module order.</summary>
+    static List<byte> PicturedModules(EditorWindow window) =>
+        Enumerable.Range(0, 11).Select(m => (byte)m).Where(m => EffectArtwork.Shared.ResolvePath(ModelOf(window, m)) is not null).ToList();
+
+    [AvaloniaFact]
+    public void The_inspector_panel_is_one_picture_behind_the_header_the_knobs_and_the_scene_row()
+    {
+        using var scope = new ArtworkScope(Shipped());
+        var window = Open();
+        var module = PicturedModules(window).First();
+        Select(window, module);
+        var workspace = Workspace(window); // after Select: a redraw may have replaced the workspace
+
+        var layer = Assert.IsAssignableFrom<Border>(workspace.InspectorArtwork);
+        Assert.Equal("InspectorArt", layer.Name);
+        Assert.False(layer.IsHitTestVisible);
+        Assert.NotNull(ArtworkBackdrop.PictureOf(layer));
+        var brush = Assert.IsType<ImageBrush>(layer.Background);
+        Assert.Equal(Stretch.UniformToFill, brush.Stretch);
+        Assert.Equal(AlignmentX.Left, brush.AlignmentX); // the device is drawn on the left of the upstream pictures
+        Assert.IsType<Border>(layer.Child); // the dark shade
+
+        // the layer is the panel: the same rectangle as the inspector box, and the header, a knob card and the scene row are inside it
+        var box = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "InspectorBox");
+        var panel = RectIn(window, layer);
+        Assert.True(panel.Width > 300 && panel.Height > 150, $"panel {panel}");
+        Assert.Equal(RectIn(window, box), panel);
+        foreach (var inside in new Control[] { workspace.ModelSelector!, window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "PowerSwitch"),
+                     window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "SceneStrip"),
+                     window.GetVisualDescendants().OfType<Control>().First(c => c.Classes.Contains("param-card")) })
+            Assert.True(panel.Contains(RectIn(window, inside)), $"{inside.GetType().Name} {RectIn(window, inside)} is not inside {panel}");
+        // no band of its own: the header controls are not under a picture layer, the one picture is a sibling behind all of it
+        Assert.DoesNotContain(workspace.ModelSelector!.GetVisualAncestors(), a => a is Border { Name: "InspectorArt" });
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => c.Name == "InspectorHeader");
+        Assert.Single(window.GetVisualDescendants().OfType<Border>(), b => b.Name == "InspectorArt");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_block_without_a_picture_keeps_the_plain_inspector_with_opaque_cards()
+    {
+        using var scope = new ArtworkScope(Empty());
+        var window = Open();
+        var workspace = Workspace(window);
+        Assert.Null(workspace.InspectorArtwork);
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Border>(), b => b.Name is "InspectorArt" or "InspectorArtShade");
+        var cards = window.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("param-card")).ToList();
+        Assert.NotEmpty(cards);
+        Assert.All(cards, card =>
+        {
+            var background = card is Border b ? b.Background : ((Button)card).Background;
+            Assert.IsAssignableFrom<ISolidColorBrush>(background);
+            Assert.Equal(1, ((ISolidColorBrush)background!).Opacity);
+            Assert.Equal(255, ((ISolidColorBrush)background).Color.A);
+        });
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void With_a_picture_the_knob_cards_are_slightly_translucent_so_the_art_reads_through()
+    {
+        using var scope = new ArtworkScope(Shipped());
+        var window = Open();
+        Select(window, PicturedModules(window).First());
+        var cards = window.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("param-card")).ToList();
+        Assert.NotEmpty(cards);
+        Assert.All(cards, card =>
+        {
+            var background = (card is Border b ? b.Background : ((Button)card).Background) as ISolidColorBrush;
+            Assert.NotNull(background);
+            Assert.InRange(background!.Color.A, 150, 240); // see-through, but still a card
+        });
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_picture_does_not_move_anything_in_the_inspector()
+    {
+        double[] Positions(EditorWindow window) => new Control[]
+        {
+            window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "InspectorBox"),
+            Workspace(window).ModelSelector!,
+            window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "SceneStrip"),
+            window.GetVisualDescendants().OfType<Control>().First(c => c.Classes.Contains("param-card")),
+        }.SelectMany(c => new[] { RectIn(window, c) }).SelectMany(r => new[] { r.X, r.Y, r.Width, r.Height }).ToArray();
+
+        double[] plain, pictured;
+        using (new ArtworkScope(Empty()))
+        {
+            var window = Open();
+            plain = Positions(window);
+            window.Close();
+        }
+        using (new ArtworkScope(Shipped()))
+        {
+            var window = Open();
+            Assert.NotNull(Workspace(window).InspectorArtwork);
+            pictured = Positions(window);
+            window.Close();
+        }
+        Assert.Equal(plain, pictured);
+    }
+
+    [AvaloniaFact]
+    public void Switching_blocks_swaps_the_inspector_picture_and_a_block_without_one_drops_it()
+    {
+        using var scope = new ArtworkScope(Shipped());
+        var window = Open();
+        var pictured = PicturedModules(window);
+        Assert.True(pictured.Count >= 2, "the preset needs two blocks with pictures");
+        Select(window, pictured[0]);
+        var first = ArtworkBackdrop.PictureOf(Workspace(window).InspectorArtwork);
+        Assert.NotNull(first);
+        Select(window, pictured[1]);
+        var second = ArtworkBackdrop.PictureOf(Workspace(window).InspectorArtwork);
+        Assert.NotNull(second);
+        Assert.NotSame(first, second);
+        Assert.Single(window.GetVisualDescendants().OfType<Border>(), b => b.Name == "InspectorArt");
+        Select(window, pictured[0]);
+        Assert.Same(first, ArtworkBackdrop.PictureOf(Workspace(window).InspectorArtwork)); // the cache gives the same decoded picture back
+
+        var bare = Enumerable.Range(0, 11).Select(m => (byte)m).FirstOrDefault(m => !pictured.Contains(m) && window.CurrentDocument!.Chain.Contains(m), (byte)255);
+        if (bare != 255)
+        {
+            Select(window, bare);
+            Assert.Null(Workspace(window).InspectorArtwork);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Border>(), b => b.Name == "InspectorArt");
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_panel_layer_decodes_at_the_panel_size_and_only_again_on_a_large_resize_from_the_cache()
+    {
+        var root = Folder("root");
+        var model = Model("AMP", "Pictured");
+        TestPng.Write(Path.Combine(root, EffectArtwork.RelativePath(model)!));
+        var service = new EffectArtwork(root, new EffectArtworkPreferences(Folder("p.json")));
+
+        var layer = ArtworkPanelLayer.Create(service, model, new Size(300, 180))!;
+        Assert.Equal(384, layer.DecodedWidth);
+        Assert.Equal(384, ((Avalonia.Media.Imaging.Bitmap)ArtworkBackdrop.PictureOf(layer)!).PixelSize.Width); // the panel's size, not the file's
+        var small = ArtworkBackdrop.PictureOf(layer);
+        Assert.Equal(1, layer.DecodeCount);
+
+        layer.Fit(new Size(340, 180), 1); // a small resize: same step, nothing decoded
+        layer.Fit(new Size(280, 150), 1);
+        Assert.Equal(1, layer.DecodeCount);
+        Assert.Same(small, ArtworkBackdrop.PictureOf(layer));
+
+        layer.Fit(new Size(1100, 300), 1); // grown: sharper picture
+        Assert.Equal(2, layer.DecodeCount);
+        Assert.Equal(1148, layer.DecodedWidth);
+        Assert.Equal(1148, ((Avalonia.Media.Imaging.Bitmap)ArtworkBackdrop.PictureOf(layer)!).PixelSize.Width);
+        layer.Fit(new Size(800, 300), 1); // 864 needed of 1148: a neighbouring step, keep it
+        Assert.Equal(2, layer.DecodeCount);
+
+        layer.Fit(new Size(300, 150), 1); // back to small: decoded again, but the cache returns the first bitmap
+        Assert.Equal(3, layer.DecodeCount);
+        Assert.Same(small, ArtworkBackdrop.PictureOf(layer));
+        Assert.Equal(2, service.CachedCount);
+    }
+
+    [AvaloniaFact]
+    public void The_panel_layer_keeps_its_picture_when_a_later_decode_fails()
+    {
+        var root = Folder("root");
+        var model = Model("AMP", "Pictured");
+        var path = Path.Combine(root, EffectArtwork.RelativePath(model)!);
+        TestPng.Write(path);
+        var service = new EffectArtwork(root, new EffectArtworkPreferences(Folder("p.json")));
+        var layer = ArtworkPanelLayer.Create(service, model, new Size(300, 180))!;
+        var before = ArtworkBackdrop.PictureOf(layer);
+        File.Delete(path);
+        layer.Fit(new Size(1100, 300), 1);
+        Assert.Same(before, ArtworkBackdrop.PictureOf(layer));
+        Assert.Equal(384, layer.DecodedWidth);
+        Assert.Null(ArtworkPanelLayer.Create(service, Model("AMP", "Missing"), new Size(300, 180)));
+        Assert.Null(ArtworkPanelLayer.Create(service, null, new Size(300, 180)));
     }
 
     [AvaloniaFact]

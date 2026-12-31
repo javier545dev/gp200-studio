@@ -31,6 +31,7 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S4 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
+| T2 | S5 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 
 ## Log
 
@@ -63,3 +64,23 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   the editor, compact editor and Efectos captures show the pictures; the new `settings-imagenes.png` is the Imágenes page; the other Settings captures
   changed only by the extra nav row. `area-ajustes.png` was written again by the tool (untracked, the worker cannot delete it).
 - **L7** (user, 2026-12-31, screenshot of the V-Wah inspector): "podemos poner la imagen de fondo completo"
+- **L8** (T2, 2026-12-31) S5 implemented. The inspector's picture is now ONE layer behind the whole panel: `Studio/UI/Artwork/ArtworkPanelLayer.cs` (new)
+  is `InspectorArt` (+ `InspectorArtShade`), a sibling placed behind `InspectorBox` in a grid that `BuildSceneStrip` sets as the inspector content (the layer
+  measures to nothing, so the box lays out exactly as before; a test compares the rectangles with and without a picture). `ArtworkStyle.Header` and the
+  `InspectorHeader` grid are gone (`ArtworkStyle.Panel` replaces it). Brush: `UniformToFill`, `AlignmentX.Left` (the device is drawn on the left of the 1148x580
+  pictures), `AlignmentY.Center`. Shade: vertical gradient, alpha 0.88 / 0.84 / 0.82 / 0.88 (floor 0.82 everywhere, because there is text everywhere);
+  the knob cards use `ArtworkBackdrop.CardSurface` / `ChangedCardSurface` (Surface1 at alpha 0xCC) while a picture shows and the old opaque colours without one.
+  Decode: at the panel's pixel size in four steps (384 / 576 / 864 / 1148 px wide, covering max(width, height x 1.98) x render scale, never past 1148);
+  `Fit` (from the layer's `SizeChanged`) decodes again only when the panel outgrows the decoded picture or the held one is more than 1.5x what is needed;
+  `EffectArtwork` caches every (file, width) pair, and a failed later decode keeps the picture on screen. Contrast over pure white (`WorstCaseContrast(Panel,
+  colour, onCard)`): no card Text 10.0:1, Text2 5.6:1, Accent 6.4:1; on a card Text 12.5, Text2 7.0, Text3 4.7, Accent 8.0 (checks: main >= 7, secondary >= 4.5;
+  bare Accent is only checked at 4.5 because amber values sit on cards).
+  RED (before the implementation, `dotnet test Studio.Tests --filter FullyQualifiedName~EffectArtwork`): 5 failed / 45 passed: `Panel` style missing in the
+  contrast theory, `Tiles_and_the_inspector_header...` (InspectorHeader still present), `The_inspector_panel_is_one_picture...` (layer rectangle != panel),
+  `With_a_picture_the_knob_cards_are_slightly_translucent...` (alpha 255), `Switching_blocks_swaps...` (that one also held a stale workspace reference, fixed in
+  the test: a redraw can replace the workspace). GREEN: same filter 50/50, then with the S5 unit tests (contrast with and without card, shade geometry, decode
+  steps, resize/cache, failed decode) 61/61; full `dotnet test Studio.Tests` exit 0, 1236 passed / 0 failed; `dotnet build Studio` exit 0, 0 warnings. Mutation
+  check: `InspectorArtwork ??=` (picture not rebuilt per block) fails three of the new UI tests. Screenshots regenerated (`docs/screenshots`, 26 PNGs, only
+  `area-editor.png` and `area-editor-compacto.png` changed): COMP's compressor drawing fills the panel from the left under the dark shade, header, both knob
+  cards, hint and "EN CADA ESCENA" row stay legible; the tool has no way to select another block. `area-ajustes.png` was written again by the tool (untracked, not
+  deletable by the worker). Note for the AGENTS.md owner: `app/AGENTS.md` still says "inspector header" in the effect-artwork paragraph (outside T2's edit surface).

@@ -148,7 +148,7 @@ dotnet test Gateway.Tests
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
 - Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S4): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
   NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580; they reach every output folder through Core's `Content Include="../Editor/Data/**/*"`, so
-  Studio, Studio.Tests and `tools/Screenshots` need no csproj item) are the background of each chain block card, the inspector header of the selected block and
+  Studio, Studio.Tests and `tools/Screenshots` need no csproj item) are the background of each chain block card, the whole inspector panel of the selected block and
   the rows of the effect picker and of the Efectos list, under a dark gradient. `Studio/UI/Artwork/EffectArtwork.cs` (service: upstream's path rules, own folder
   first, `Bitmap.DecodeToWidth/Height`, LRU bounded by entries and pixel bytes, thread-safe, a missing/corrupt file gives null, never throws; `EffectArtwork.Shared`
   is what the UI reads and tests swap with `ArtworkScope`), `ArtworkBackdrop.cs` (the layer: image brush + gradient stops per `ArtworkStyle`, contrast guard
