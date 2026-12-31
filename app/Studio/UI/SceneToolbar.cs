@@ -1,6 +1,7 @@
 // Ported from Editor/Source/UI/SceneToolbar.cs @ b7c6615; restyled as the scene bar of artboard 04 (main-fidelity S3).
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -36,6 +37,12 @@ internal sealed class SceneToolbar : StackPanel
     HashSet<string> stored = [];
     Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
     readonly string?[] shownNames = new string?[8];
+    // Custom 0.8.5 (odd/tasks/firmware-0.8.5.md T2): the names the pedal stores for the Scenes of the active bank, and whether this
+    // firmware has them at all. A pedal name takes priority over the song spec's label; the letter stays when there is neither.
+    PedalSceneNames? pedalNames;
+    bool namesSupported;
+    readonly Grid[] sceneHosts = new Grid[8];
+    HeaderMenu? openMenu;
 
     internal SceneToolbar()
     {
@@ -74,12 +81,12 @@ internal sealed class SceneToolbar : StackPanel
                 if (!capture)
                     return;
                 eventArgs.Handled = true;
-                await Run(CaptureCommandFor(scene));
+                await OnSceneContextAsync(scene);
             }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
             button.AddHandler(PointerCaptureLostEvent, (_, _) => captureGesture = false);
             Buttons[index] = button;
             // The frame sits over the button (an Avalonia Border has no dashed stroke); it never takes the pointer.
-            Choices.Children.Add(new Grid { Children = { button, EditingFrames[index] } });
+            Choices.Children.Add(sceneHosts[index] = new Grid { Children = { button, EditingFrames[index] } });
         }
         Refresh();
     }
@@ -153,7 +160,9 @@ internal sealed class SceneToolbar : StackPanel
     double nameCap = NameMaxWidth;
     bool namesShown = true;
 
-    static string SceneTip => MacText.T("Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar. Guarda para conservar las escenas.");
+    string SceneTip => namesSupported
+        ? MacText.T("Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar o poner nombre. Guarda para conservar las escenas y sus nombres.")
+        : MacText.T("Pulsa para recuperar. Pulsa de nuevo la escena activa para volver a BASE. Clic derecho para capturar. Guarda para conservar las escenas.");
 
     /// <summary>
     /// .sc content: the bare letter (the factory's centred TextBlock), or for a stored, named scene a row of
@@ -172,13 +181,14 @@ internal sealed class SceneToolbar : StackPanel
         var button = Buttons[index];
         string letter = ((char)('A' + index)).ToString();
         Avalonia.Automation.AutomationProperties.SetName(button, name is null ? $"{MacText.T("Escena")} {letter}" : $"{MacText.T("Escena")} {letter} {name}");
+        // The tooltip follows the firmware too (it mentions the name entry only where it exists).
+        ToolTip.SetTip(button, name is null ? SceneTip : $"{MacText.T("Escena")} {letter}: {name}\n{SceneTip}");
         if (shownNames[index] == name && button.Content is Control) return;
         plainLabels[index] ??= button.Content as TextBlock;
         shownNames[index] = name;
         if (name is null)
         {
             if (plainLabels[index] is { } plain) button.Content = plain;
-            ToolTip.SetTip(button, SceneTip);
             return;
         }
         var row = namedRows[index] ??= new StackPanel
@@ -198,7 +208,6 @@ internal sealed class SceneToolbar : StackPanel
         block.Text = ShortName(name);
         Fit(block);
         button.Content = row;
-        ToolTip.SetTip(button, $"{MacText.T("Escena")} {letter}: {name}\n{SceneTip}");
     }
 
     IEnumerable<TextBlock> NameBlocks() => Enumerable.Range(0, Buttons.Length)
@@ -275,7 +284,10 @@ internal sealed class SceneToolbar : StackPanel
     internal void Session(bool custom, bool ready, int? slot)
     {
         if (!ready || Slot != slot)
+        {
             Status = null;
+            pedalNames = null;
+        }
         Slot = slot;
         connected = custom && ready;
         Refresh();
@@ -356,6 +368,115 @@ internal sealed class SceneToolbar : StackPanel
         }
     }
 
+    // ---------- Scene names stored on the pedal (Custom 0.8.5, S3) ----------
+
+    /// <summary>The firmware stores Scene names: right-click then offers "Nombre de escena…" next to the capture.</summary>
+    internal bool NamesSupported
+    {
+        get => namesSupported;
+        set
+        {
+            if (namesSupported == value) return;
+            namesSupported = value;
+            if (!value) pedalNames = null;
+            Refresh();
+        }
+    }
+
+    /// <summary>The names read from the pedal for the active bank; ignored when they belong to another preset than the bar's.</summary>
+    internal void SetPedalNames(PedalSceneNames? value)
+    {
+        pedalNames = value is not null && value.Slot == Slot ? value : null;
+        Refresh();
+    }
+
+    /// <summary>The name the pedal stores for each Scene A-H of the shown bank (null = letter only); null while the bar is not driven by the pedal.</summary>
+    internal IReadOnlyList<string?>? PedalNames => DeviceDriven && pedalNames is { } names && names.Slot == Slot ? names.Names : null;
+
+    /// <summary>Raised with the Scene (0 = A) and the wire ID the user picked (0 = the letter alone); the window confirms and writes it.</summary>
+    internal Func<int, byte, Task>? Rename { get; set; }
+
+    string? PedalNameFor(int index) => DeviceDriven && pedalNames is { } names && names.Slot == Slot ? names.NameOf(index) : null;
+
+    /// <summary>Why "Nombre de escena…" is off for <paramref name="scene"/>, or null when it can be used.</summary>
+    string? RenameBlockedReason(int scene)
+    {
+        if (busy || paused) return MacText.T("Espera a que termine la operación en curso.");
+        if (pedalNames is null) return MacText.T("Los nombres de escena de este preset aún no se han leído de la GP-200.");
+        if (pedalNames.Count == 0) return MacText.T("Este preset no tiene escenas: captura una escena primero.");
+        if (scene >= pedalNames.Count) return string.Format(MacText.T("Este preset solo tiene las escenas A … {0}."), (char)('A' + pedalNames.Count - 1));
+        return null;
+    }
+
+    /// <summary>What a right click on a scene letter does: on firmware with Scene names a menu (capture, name); otherwise the capture itself.</summary>
+    async Task OnSceneContextAsync(int scene)
+    {
+        if (!(namesSupported && DeviceDriven))
+        {
+            await Run(CaptureCommandFor(scene));
+            return;
+        }
+        OpenMenu(BuildSceneMenu(scene), scene);
+    }
+
+    HeaderMenu BuildSceneMenu(int scene)
+    {
+        char letter = (char)('A' + scene);
+        string? blocked = RenameBlockedReason(scene);
+        var items = new List<HeaderMenuItem>
+        {
+            new(string.Format(MacText.T("Capturar escena {0}"), letter), null, () => _ = Run(CaptureCommandFor(scene))),
+            new(MacText.T("Nombre de escena…"), null, () => OpenMenu(BuildNamePicker(scene), scene), Enabled: blocked is null, Tooltip: blocked),
+        };
+        return new HeaderMenu(Buttons[scene], items, string.Format(MacText.T("Opciones de la escena {0}"), letter), PlacementMode.BottomEdgeAlignedLeft, verticalOffset: 4);
+    }
+
+    /// <summary>"Solo la letra" and the 31 names of the firmware, the Scene's current one marked; scrolls (33 rows do not fit a window).</summary>
+    HeaderMenu BuildNamePicker(int scene)
+    {
+        byte current = pedalNames is { } names && scene < names.Ids.Length ? names.Ids[scene] : (byte)0;
+        var items = new List<HeaderMenuItem>();
+        for (int id = 0; id < SceneNameCatalog.Ids.Count; id++)
+        {
+            byte pick = (byte)id;
+            items.Add(new(id == 0 ? MacText.T("Solo la letra") : SceneNameCatalog.Ids[id], null, () => _ = RenameAsync(scene, pick), Selected: id == current));
+        }
+        return new HeaderMenu(Buttons[scene], items, string.Format(MacText.T("Nombre de la escena {0}"), (char)('A' + scene)), PlacementMode.BottomEdgeAlignedLeft, verticalOffset: 4, maxHeight: 320);
+    }
+
+    void OpenMenu(HeaderMenu menu, int scene)
+    {
+        openMenu?.Close();
+        var host = sceneHosts[scene];
+        host.Children.Add(menu.Popup);
+        menu.Popup.Closed += (_, _) =>
+        {
+            if (openMenu == menu) openMenu = null;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => host.Children.Remove(menu.Popup));
+        };
+        openMenu = menu;
+        menu.Open();
+    }
+
+    async Task RenameAsync(int scene, byte id)
+    {
+        if (Rename is null || busy) return;
+        busy = true;
+        Refresh();
+        try { await Rename(scene, id); }
+        catch (Exception error) { Failed?.Invoke(error); }
+        finally
+        {
+            busy = false;
+            Refresh();
+        }
+    }
+
+    internal HeaderMenu? OpenMenuForTest => openMenu;
+    internal Task SceneContextForTestAsync(int scene) => OnSceneContextAsync(scene);
+    internal HeaderMenu BuildSceneMenuForTest(int scene) => BuildSceneMenu(scene);
+    internal HeaderMenu BuildNamePickerForTest(int scene) => BuildNamePicker(scene);
+
     void Refresh()
     {
         var enabled = Status.HasValue ? Status != ScenesOff : connected && Toggle.IsChecked == true;
@@ -372,7 +493,7 @@ internal sealed class SceneToolbar : StackPanel
             var edited = editing && active == index;
             Paint(Buttons[index], active == index, empty, edited);
             var letter = ((char)('A' + index)).ToString();
-            Label(index, stored.Contains(letter) ? names.GetValueOrDefault(letter) : null);
+            Label(index, PedalNameFor(index) ?? (stored.Contains(letter) ? names.GetValueOrDefault(letter) : null));
             EditingFrames[index].IsVisible = edited;
             Buttons[index].IsEnabled = !device || (enabled && Toggle.IsEnabled && available);
         }

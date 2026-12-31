@@ -20,8 +20,11 @@ internal sealed record LiveSceneNote(string Id, string Label);
 /// means something while <paramref name="Link"/> is <see cref="LiveLink.Ready"/>; <paramref name="SceneCount"/> is 4 on a
 /// pedal with scenes A-D and 8 with the universal blocks (A-H). <paramref name="Notes"/> is empty when no song spec matches.
 /// <paramref name="Song"/> is what practice mode reads from the matching spec (null when none matches: no practice panel).
+/// <paramref name="SceneNames"/> are the names the pedal stores for scenes A-H (Custom 0.8.5; null per scene = the letter alone, null list =
+/// this firmware or session has none): they take priority over the song spec's labels wherever a scene is named.
 /// </summary>
-internal sealed record LiveState(string? PresetName, string? Caption, IReadOnlyList<LiveSceneNote> Notes, LiveLink Link, int? Active, int SceneCount, PracticeSong? Song = null);
+internal sealed record LiveState(string? PresetName, string? Caption, IReadOnlyList<LiveSceneNote> Notes, LiveLink Link, int? Active, int SceneCount, PracticeSong? Song = null,
+    IReadOnlyList<string?>? SceneNames = null);
 
 /// <summary>What the "En vivo" view needs from the editor (and tests replace): its state and the scene recall.</summary>
 internal interface ILiveHost

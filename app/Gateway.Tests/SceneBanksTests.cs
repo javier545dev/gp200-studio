@@ -24,7 +24,7 @@ public class SceneBanksTests
     static void Put(byte[] p, int at, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(at), value);
     static void PutFloat(byte[] p, int at, float value) => Put(p, at, BitConverter.SingleToUInt32Bits(value));
 
-    static (Mx42PresetBundle Bundle, byte[] Preset) Bank()
+    internal static (Mx42PresetBundle Bundle, byte[] Preset) Bank()
     {
         byte[] preset = Presets.Named("Escenas");
         var p = new byte[4144];

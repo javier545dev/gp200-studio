@@ -1,7 +1,8 @@
 // Our own (odd/tasks/agent-gateway.md S15): footswitch assignments and the global settings the app edits, through
 // upstream DeviceSettings (the same changes the Footswitch and Settings areas send, each verified by the state read
 // after it). The state records before go into the journal; undo applies the previous values with the same flow. Scene
-// FS assignments, FX Lab and firmware stay out.
+// FS assignments, FX Lab and firmware stay out. Footswitch ON/OFF colors (Custom 0.8.5, odd/tasks/firmware-0.8.5.md T3) ride
+// the same flow as kind "led" edits through IPedalSettings.ReadColorsAsync/ApplyColorsAsync (upstream FootswitchColors).
 using System.Globalization;
 using System.Text.Json;
 
@@ -14,8 +15,14 @@ internal sealed partial class GatewayTools
     static readonly string[] Templates = ["Preset", "Stomp", "User"];
     static readonly string[] Combinations = ["FS1 + FS5", "FS5 + FS6", "FS6 + FS7", "FS7 + FS8"];
 
-    /// <summary>One setting change: kind global/eq/footswitch, its address (selector, or template and slot), old and new value.</summary>
+    /// <summary>
+    /// One setting change: kind global/eq/footswitch/led, its address (selector, template and slot, or footswitch 0-7 and nibble shift 0 = ON,
+    /// 4 = OFF), old and new value (a color number 0-9 for led).
+    /// </summary>
     internal sealed record SettingEdit(string Kind, int A, int B, double Old, double New, string Line);
+
+    /// <summary>What a plan sees: the settings records and, when the call touches colors, the pedal's footswitch colors.</summary>
+    sealed record SettingsState(DeviceSettings Settings, PedalFootswitchColors? Leds);
 
     static DeviceSettingChange Change(SettingEdit edit, double value) => edit.Kind switch
     {
@@ -25,13 +32,18 @@ internal sealed partial class GatewayTools
         _ => throw new GatewayRefusal($"Tipo de ajuste desconocido «{edit.Kind}»." + NothingSent),
     };
 
-    static double Current(DeviceSettings settings, SettingEdit edit) => edit.Kind switch
+    static double Current(SettingsState state, SettingEdit edit) => edit.Kind switch
     {
-        "global" => settings.Global(edit.A),
-        "eq" => settings.Eq(edit.A),
-        "footswitch" => settings.Footswitch(edit.A, edit.B),
+        "global" => state.Settings.Global(edit.A),
+        "eq" => state.Settings.Eq(edit.A),
+        "footswitch" => state.Settings.Footswitch(edit.A, edit.B),
+        "led" => state.Leds is { } leds ? edit.B == 0 ? leds.On(edit.A) : leds.Off(edit.A) : double.NaN,
         _ => double.NaN,
     };
+
+    static bool IsLed(SettingEdit edit) => edit.Kind == "led";
+
+    static string ColorName(double id) => FootswitchColorCatalog.NameOf((int)id);
 
     static bool Same(double a, double b) => (float)a == (float)b;
 
@@ -75,9 +87,45 @@ internal sealed partial class GatewayTools
                     footswitch = FootswitchSlot(slot).Footswitch, press = FootswitchSlot(slot).Press, action = ActionName(settings.Footswitch(t, slot)),
                 }),
             }),
-            note = "Plantillas de footswitch de la pedalera. Las asignaciones del modo Scene FS (firmware Custom) se editan en la app.",
+            colors = await ReadColorsReportAsync(session),
+            note = "Plantillas de footswitch de la pedalera. Las asignaciones del modo Scene FS (firmware Custom) se editan en la app. " +
+                "Los colores ON/OFF (firmware Custom 0.8.5) son comunes a todos los modos y se cambian con set_footswitch (onColor/offColor).",
         };
     });
+
+    const string NoColorsFirmware = "Los colores de footswitch necesitan el firmware Custom 0.8.5: esta pedalera no los tiene.";
+    const string ColorsBusy = "Los colores de footswitch no están disponibles ahora: cierra LED Colors en la pedalera y vuelve a intentarlo.";
+
+    /// <summary>
+    /// The colors section of read_footswitch (odd/tasks/firmware-0.8.5.md T3). Upstream decides who has them: a firmware without colors answers null
+    /// (Custom 0.8.4, Stock); a pedal with LED Colors open answers a not-ready status; a read that fails is reported, not guessed. The query is an extra
+    /// round trip next to the assignments read, so it is isolated: whatever it throws (I/O, timeout, malformed or unexpected reply) becomes
+    /// <c>supported: null, available: false</c> and never fails or degrades the assignments (R3-001, R4-004).
+    /// </summary>
+    static async Task<object> ReadColorsReportAsync(IPedalSession session)
+    {
+        PedalFootswitchColors? colors;
+        try { colors = await session.Settings.ReadColorsAsync(); }
+        catch (Exception bad) when (bad is not OutOfMemoryException)
+        {
+            ConnectionLog.Write("gateway read_footswitch: the color query failed, assignments returned without colors", bad);
+            return new { supported = (bool?)null, available = false, reason = "No se pudieron leer los colores de footswitch: " + bad.Message };
+        }
+        if (colors is null) return new { supported = false, available = false, reason = NoColorsFirmware };
+        if (!colors.Ready) return new { supported = true, available = false, reason = ColorsBusy };
+        return new
+        {
+            supported = true,
+            available = true,
+            shared = "Los colores son comunes a todos los modos (Preset, Stomp, User y Scenes).",
+            footswitches = Enumerable.Range(0, FootswitchColorCatalog.Switches).Select(i => new
+            {
+                footswitch = $"FS{i + 1}", on = FootswitchColorCatalog.NameOf(colors.On(i)), off = FootswitchColorCatalog.NameOf(colors.Off(i)),
+            }),
+            palette = FootswitchColorCatalog.Names,
+            note = "off puede ser Auto (el color automático de la pedalera): se conserva, pero no se puede elegir.",
+        };
+    }
 
     static string? EqWord(DeviceSettings settings, int word)
     {
@@ -144,8 +192,8 @@ internal sealed partial class GatewayTools
             plan = s => new SettingEdit("eq", eq.Selector, 0, s.Eq(eq.Selector), wanted, $"EQ {eq.Name}: {Number(s.Eq(eq.Selector))} -> {Number(wanted)}");
         }
         else throw new GatewayRefusal($"Ajuste desconocido «{setting}»; usa un nombre de read_settings (p. ej. {string.Join(", ", DeviceSettings.Globals.Take(3).Select(g => g.Name))})." + NothingSent);
-        return await Locked(() => SettingsActionAsync("set_setting", WriteJournal.Write, null, "set_setting", s => [plan(s)], "Ajuste del agente",
-            "Un agente quiere cambiar un ajuste global de la pedalera.", null, cancel));
+        return await Locked(() => SettingsActionAsync("set_setting", WriteJournal.Write, null, "set_setting", s => [plan(s.Settings)], "Ajuste del agente",
+            "Un agente quiere cambiar un ajuste global de la pedalera.", null, false, cancel));
     }
 
     // ---------- set_footswitch ----------
@@ -164,10 +212,12 @@ internal sealed partial class GatewayTools
 
     async Task<object> SetFootswitchAsync(JsonElement arguments, CancellationToken cancel)
     {
-        const string Shape = "«changes» es una lista de {template, footswitch, press, action}, {activeTemplate} o {mode}.";
+        const string Shape = "«changes» es una lista de {template, footswitch, press, action}, {footswitch, onColor, offColor} (firmware Custom 0.8.5), {activeTemplate} o {mode}.";
         if (!arguments.TryGetProperty("changes", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)
             throw new GatewayRefusal(Shape + NothingSent);
         var requests = new List<Func<DeviceSettings, SettingEdit>>();
+        var colorRequests = new List<Func<PedalFootswitchColors, SettingEdit>>();
+        var colorLeds = new HashSet<(int Footswitch, int Shift)>();
         foreach (var item in list.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object) throw new GatewayRefusal(Shape + NothingSent);
@@ -181,6 +231,24 @@ internal sealed partial class GatewayTools
             {
                 int mode = Choice(item.GetProperty("mode"), ["Wait", "Initial"], "Modo");
                 requests.Add(s => new SettingEdit("global", 35, 0, s.Global(35), mode, $"FS Mode: {(s.Global(35) == 0 ? "Wait" : "Initial")} -> {(mode == 0 ? "Wait" : "Initial")}"));
+            }
+            else if (names.IsSubsetOf(["footswitch", "onColor", "offColor"]) && names.Contains("footswitch") && (names.Contains("onColor") || names.Contains("offColor")))
+            {
+                var fs = item.GetProperty("footswitch");
+                string fsText = fs.ValueKind == JsonValueKind.String ? fs.GetString()!.Trim() : fs.ToString();
+                if (!(fs.ValueKind == JsonValueKind.Number && fs.TryGetInt32(out int number) || int.TryParse(fsText.ToUpperInvariant().Replace("FS", "").Trim(), out number)) ||
+                    number is < 1 or > 8)
+                    throw new GatewayRefusal($"«footswitch» no válido para un color: {fsText}; usa 1-8 (FS1-FS8), las combinaciones no tienen LED propio." + NothingSent);
+                int led = number - 1;
+                foreach (var (property, shift, label) in new[] { ("onColor", 0, "ON"), ("offColor", 4, "OFF") })
+                {
+                    if (!item.TryGetProperty(property, out var colorValue)) continue;
+                    int color = ParseColor(colorValue, property);
+                    if (!colorLeds.Add((led, shift)))
+                        throw new GatewayRefusal($"El color {label} de FS{number} aparece más de una vez en «changes»." + NothingSent);
+                    colorRequests.Add(leds => new SettingEdit("led", led, shift, shift == 0 ? leds.On(led) : leds.Off(led), color,
+                        $"Color FS{number} {label}: {ColorName(shift == 0 ? leds.On(led) : leds.Off(led))} -> {ColorName(color)}"));
+                }
             }
             else if (names.IsSubsetOf(["template", "footswitch", "press", "action"]) && names.IsSupersetOf(["template", "footswitch", "action"]))
             {
@@ -205,66 +273,118 @@ internal sealed partial class GatewayTools
             }
             else throw new GatewayRefusal(Shape + NothingSent);
         }
-        return await Locked(() => SettingsActionAsync("set_footswitch", WriteJournal.Write, null, "set_footswitch", s => [.. requests.Select(r => r(s))],
-            "Footswitch del agente", "Un agente quiere cambiar la asignación de footswitch.", null, cancel));
+        // Assignments go through the settings records and colors through the color service: two writes. One call mixing them could stop after the first
+        // and leave half of what the person approved, so it is refused whole, before the pedal is touched, journaled or asked (R1-001, R4-001).
+        if (requests.Count > 0 && colorRequests.Count > 0)
+            throw new GatewayRefusal("Cambia asignaciones y colores en llamadas separadas: una sola llamada no puede mezclar asignaciones, plantilla o modo con colores " +
+                "ON/OFF (son dos escrituras distintas y una podría quedarse a medias). Envía primero una llamada y después la otra." + NothingSent);
+        return await Locked(() => SettingsActionAsync("set_footswitch", WriteJournal.Write, null, "set_footswitch",
+            s => [.. requests.Select(r => r(s.Settings)), .. colorRequests.Select(r => r(s.Leds!))],
+            "Footswitch del agente", colorRequests.Count == 0 ? "Un agente quiere cambiar la asignación de footswitch." : "Un agente quiere cambiar la asignación o los colores de footswitch.",
+            null, colorRequests.Count > 0, cancel));
+    }
+
+    /// <summary>One of the 9 palette colors, by name (English or Spanish) or number 0-8. "Auto" exists on the pedal but is never a choice.</summary>
+    static int ParseColor(JsonElement value, string what)
+    {
+        string text = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.ToString();
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) && number is >= 0 and <= 8) return number;
+        if (value.ValueKind == JsonValueKind.String && FootswitchColorCatalog.TryParse(text, out int id)) return id;
+        throw new GatewayRefusal($"{what} no válido: «{text.Trim()}»; opciones: {string.Join(", ", FootswitchColorCatalog.Names)} (también en español; Auto no se puede elegir)." + NothingSent);
     }
 
     // ---------- shared flow ----------
 
-    Task<object> SettingsActionAsync(string tool, string kind, string? undoOf, string source, Func<DeviceSettings, List<SettingEdit>> plan,
-        string title, string what, IReadOnlyList<SettingEdit>? written, CancellationToken cancel)
+    Task<object> SettingsActionAsync(string tool, string kind, string? undoOf, string source, Func<SettingsState, List<SettingEdit>> plan,
+        string title, string what, IReadOnlyList<SettingEdit>? written, bool leds, CancellationToken cancel)
     {
         List<SettingEdit>? edits = null;
+
+        // The colors are only read when the call touches them, and never on a firmware that has none: nothing else changes for 0.8.4.
+        async Task<SettingsState> ReadStateAsync(IPedalSession session, IReadOnlyList<WireRecord> records)
+        {
+            var settings = ReadSettings(records);
+            if (!leds) return new SettingsState(settings, null);
+            var colors = await session.Settings.ReadColorsAsync() ?? throw new GatewayRefusal(NoColorsFirmware + NothingSent);
+            if (!colors.Ready) throw new GatewayRefusal(ColorsBusy + NothingSent);
+            return new SettingsState(settings, colors);
+        }
+
         return GuardedActionAsync(tool, kind, undoOf, source,
             async session =>
             {
                 var records = await session.Settings.ReadAsync();
-                var settings = ReadSettings(records);
-                edits = [.. plan(settings).Where(e => !Same(e.Old, e.New))];
+                var state = await ReadStateAsync(session, records);
+                edits = [.. plan(state).Where(e => !Same(e.Old, e.New))];
                 if (edits.Count == 0) throw new GatewayRefusal("Los cambios no cambian nada: la pedalera ya tiene esos valores." + NothingSent);
                 foreach (var edit in edits)
                 {
                     // Range check with the upstream builders before anything is journaled or asked.
-                    try { _ = Change(edit, edit.New); }
+                    try
+                    {
+                        if (IsLed(edit)) _ = state.Leds!.With(edit.A, edit.B == 0 ? (int)edit.New : null, edit.B == 0 ? null : (int)edit.New);
+                        else _ = Change(edit, edit.New);
+                    }
                     catch (Exception bad) when (bad is ArgumentOutOfRangeException or OverflowException)
                     {
                         throw new GatewayRefusal($"Valor fuera de rango en «{edit.Line}»." + NothingSent);
                     }
                 }
-                string? warning = written is not null && written.Any(w => !Same(Current(settings, w), w.New))
+                string? warning = written is not null && written.Any(w => !Same(Current(state, w), w.New))
                     ? "Atención: algún ajuste cambió después de la escritura del agente; se perderá el valor actual (queda copiado en el diario)." : null;
-                return new ActionPlan(SettingsTarget, 0, "ajustes", "", "", [.. edits.Select(e => e.Line)],
-                    new Dictionary<string, byte[]> { [SettingsBefore] = RecordsJson(records), [SettingsEdits] = JsonBytes(edits) },
-                    folder => Ask(title, what, folder), Warning: warning);
+                var files = new Dictionary<string, byte[]> { [SettingsBefore] = RecordsJson(records), [SettingsEdits] = JsonBytes(edits) };
+                if (state.Leds is { } colorsBefore) files[LedsBefore] = LedsJson(colorsBefore);
+                // Upstream refuses Auto OFF anywhere it is not already (Model/FootswitchColors.cs:27-28), so replacing Auto cannot be restored by undo.
+                string? noUndo = written is null && edits.Any(e => IsLed(e) && (int)e.Old == FootswitchColorCatalog.Auto)
+                    ? "no se puede deshacer: el color OFF Auto lo decide la pedalera y la pedalera no deja volver a elegirlo (anota el cambio si quieres recuperarlo en la pedalera)" : null;
+                return new ActionPlan(SettingsTarget, 0, "ajustes", "", "", [.. edits.Select(e => e.Line)], files,
+                    folder => Ask(title, what, folder), NoUndo: noUndo, Warning: warning);
             },
             async session =>
             {
-                var settings = ReadSettings(await session.Settings.ReadAsync());
-                return edits!.FirstOrDefault(e => !Same(Current(settings, e), e.Old)) is { } moved ? $"El ajuste «{moved.Line.Split(':')[0]}»" : null;
+                var state = await ReadStateAsync(session, await session.Settings.ReadAsync());
+                return edits!.FirstOrDefault(e => !Same(Current(state, e), e.Old)) is { } moved ? $"El ajuste «{moved.Line.Split(':')[0]}»" : null;
             },
             async session =>
             {
-                foreach (var edit in edits!) await session.Settings.ApplyAsync(Change(edit, edit.New));
+                foreach (var edit in edits!.Where(e => !IsLed(e))) await session.Settings.ApplyAsync(Change(edit, edit.New));
+                if (!edits!.Any(IsLed)) return;
+                // Every color of the call goes in one upstream write (re-read, backup, a single send, acknowledgement, fresh readback), never retried.
+                var before = await session.Settings.ReadColorsAsync() ?? throw new IOException(NoColorsFirmware);
+                var pairs = (byte[])before.Pairs.Clone();
+                foreach (var edit in edits!.Where(IsLed))
+                    pairs[edit.A] = (byte)((pairs[edit.A] & ~(15 << edit.B)) | ((int)edit.New << edit.B));
+                await session.Settings.ApplyColorsAsync(before, pairs);
             },
             async session =>
             {
                 var records = await session.Settings.ReadAsync();
-                var settings = ReadSettings(records);
-                var wrong = edits!.Where(e => !Same(Current(settings, e), e.New)).Select(e => e.Line).ToList();
-                return new ActionCheck(wrong.Count == 0, "no se confirman: " + string.Join("; ", wrong), new Dictionary<string, byte[]> { [SettingsAfter] = RecordsJson(records) });
+                var state = await ReadStateAsync(session, records);
+                var wrong = edits!.Where(e => !Same(Current(state, e), e.New)).Select(e => e.Line).ToList();
+                var files = new Dictionary<string, byte[]> { [SettingsAfter] = RecordsJson(records) };
+                if (state.Leds is { } colorsAfter) files[LedsAfter] = LedsJson(colorsAfter);
+                return new ActionCheck(wrong.Count == 0, "no se confirman: " + string.Join("; ", wrong), files);
             },
             null, cancel);
     }
+
+    const string LedsBefore = "leds-antes.json", LedsAfter = "leds-despues.json";
+
+    static byte[] LedsJson(PedalFootswitchColors colors) => JsonBytes(new { status = colors.Status, pairs = Convert.ToHexString(colors.Pairs) });
 
     async Task<object> UndoSettingsAsync(string folder, JournalEntry entry, CancellationToken cancel)
     {
         List<SettingEdit> written;
         try { written = JsonSerializer.Deserialize<List<SettingEdit>>(await File.ReadAllBytesAsync(Path.Combine(folder, SettingsEdits))) ?? []; }
         catch (JsonException bad) { throw new GatewayRefusal($"El diario {folder} no se puede leer: {bad.Message}." + NothingSent); }
-        if (written.Count == 0 || written.Any(e => e.Kind is not ("global" or "eq" or "footswitch")))
+        if (written.Count == 0 || written.Any(e => e.Kind is not ("global" or "eq" or "footswitch" or "led")))
             throw new GatewayRefusal($"El diario {folder} no tiene cambios de ajustes válidos." + NothingSent);
         return await Locked(() => SettingsActionAsync("undo_last_write", WriteJournal.Undo, entry.Id, folder,
-            s => [.. Enumerable.Reverse(written).Select(e => e with { Old = Current(s, e), New = e.Old, Line = $"{e.Line.Split(':')[0]}: deshacer -> {(e.Kind == "footswitch" ? ActionName((int)e.Old) : Number(e.Old))}" })],
-            "Deshacer ajustes del agente", $"Deshacer los ajustes que cambió el agente ({entry.Tool}).", written, cancel));
+            s => [.. Enumerable.Reverse(written).Select(e => e with
+            {
+                Old = Current(s, e), New = e.Old,
+                Line = $"{e.Line.Split(':')[0]}: deshacer -> {(e.Kind == "footswitch" ? ActionName((int)e.Old) : IsLed(e) ? ColorName(e.Old) : Number(e.Old))}",
+            })],
+            "Deshacer ajustes del agente", $"Deshacer los ajustes que cambió el agente ({entry.Tool}).", written, written.Any(IsLed), cancel));
     }
 }
