@@ -16,8 +16,10 @@ internal sealed record ConcertShowSection(string Label, string Scene);
 /// <summary>
 /// One song of the show. <see cref="PatchName"/> is the preset name the song's spec gives the slot ("75 Chocolate"; "" when unknown), what the slot
 /// check compares with; <see cref="Bpm"/> is the song's tempo when its spec has one.
+/// <see cref="Pedal"/> (odd/tasks/concert-mode.md T8, S7) is a preset that already sits in the pedal: it has no spec, so its title starts as its position and becomes the
+/// preset name read from the pedal when the show reads the slot names (<see cref="ConcertShow.WithPedalNames"/>); it has no patch name to check and no tempo.
 /// </summary>
-internal sealed record ConcertShowSong(int Slot, string Position, string Title, string PatchName, int? Bpm, string Notes, IReadOnlyList<ConcertShowSection> Sections);
+internal sealed record ConcertShowSong(int Slot, string Position, string Title, string PatchName, int? Bpm, string Notes, IReadOnlyList<ConcertShowSection> Sections, bool Pedal = false);
 
 /// <summary>Where the show is: the song and its section (-1 = before the first section, the pedal on its saved preset, BASE).</summary>
 internal readonly record struct ShowPosition(int Song, int Section);
@@ -54,6 +56,25 @@ internal sealed record ConcertShow(string Name, IReadOnlyList<ConcertShowSong> S
 
     /// <summary>The start of song <paramref name="song"/>, or null when the concert has no such song.</summary>
     internal ShowPosition? JumpTo(int song) => song >= 0 && song < Songs.Count ? Start(song) : null;
+
+    /// <summary>
+    /// T8: the show with each pedal entry titled by the preset name the pedal has at the entry's slot (what the show selects there); an empty slot or one the read did not
+    /// return keeps the title it had (the position). The same instance when nothing changes.
+    /// </summary>
+    internal ConcertShow WithPedalNames(IReadOnlyList<PedalSlot> pedal)
+    {
+        bool changed = false;
+        var songs = new List<ConcertShowSong>(Songs.Count);
+        foreach (var song in Songs)
+        {
+            var slot = song.Pedal ? pedal.FirstOrDefault(s => s.Slot == song.Slot) : null;
+            string name = slot is { Empty: false } ? slot.Name.Trim() : "";
+            if (name.Length == 0 || name == song.Title) { songs.Add(song); continue; }
+            songs.Add(song with { Title = name });
+            changed = true;
+        }
+        return changed ? this with { Songs = songs } : this;
+    }
 
     /// <summary>
     /// S6 (the show follows the pedal): what the show does when the app observes the pedal on <paramref name="slot"/> (0-255, null = none known) with active
@@ -140,6 +161,11 @@ internal static class ConcertShowLoader
         var songs = new List<ConcertShowSong>();
         foreach (var song in plan.Songs)
         {
+            if (song.IsPedal)
+            {
+                songs.Add(new ConcertShowSong(song.Slot, song.Position, song.Position, "", null, song.Notes, [.. song.Sections.Select(s => new ConcertShowSection(s.Label, s.Scene))], Pedal: true));
+                continue;
+            }
             if (!files.TryGetValue(song.SongsFile, out var list))
                 files[song.SongsFile] = list = ReadSongs(Path.Combine([repoRoot, .. song.SongsFile.Split('/')]));
             var spec = list?.OfType<JsonObject>().FirstOrDefault(s => s["file"] is JsonValue file && file.TryGetValue<string>(out var text) && text == song.Song);

@@ -94,6 +94,27 @@ internal static partial class MacText
         ["Canciones (elige las que quieras añadir)"] = "Songs (choose the ones to add)",
         ["No hay archivos de canciones en presets/songs."] = "There are no songs files in presets/songs.",
         ["Este archivo no tiene canciones."] = "This file has no songs.",
+        // Pedal presets in a concert (odd/tasks/concert-mode.md T8, S7)
+        ["Añadir preset de la GP-200"] = "Add a GP-200 preset",
+        ["Usa un preset que ya está en la GP-200: conectada eliges por su nombre, sin conexión escribes la posición."] = "Uses a preset that is already on the GP-200: connected you pick it by name, offline you type the position.",
+        ["Presets de la GP-200"] = "GP-200 presets",
+        ["Presets de la GP-200 (elige los que quieras usar)"] = "GP-200 presets (choose the ones to use)",
+        ["La GP-200 no tiene presets con contenido."] = "The GP-200 has no presets with content.",
+        ["Posición del preset en la GP-200"] = "Position of the preset on the GP-200",
+        ["Posición del preset en la GP-200 (por ejemplo 45-B o un número 0-255)"] = "Position of the preset on the GP-200 (for example 45-B or a number 0-255)",
+        ["Sin conexión no se puede ver el nombre del preset: se comprueba al cargar el concierto."] = "Offline the preset's name cannot be seen: it is checked when the concert is loaded.",
+        ["No se pudieron leer los presets de la GP-200 ahora: escribe la posición."] = "The GP-200 presets could not be read now: type the position.",
+        ["Preset que ya está en la GP-200: al cargar el concierto se copia, con sus escenas, a la posición de abajo."] = "A preset that is already on the GP-200: loading the concert copies it, with its scenes, to the position below.",
+        ["Preset de la GP-200 (origen)"] = "GP-200 preset (source)",
+        ["Escribe por ejemplo 45-B o un número 0-255. Si es igual a la posición de abajo, se usa en su sitio."] = "Type for example 45-B or a number 0-255. If it equals the position below, it is used in place.",
+        ["Preset de la GP-200"] = "GP-200 preset",
+        ["Preset de la GP-200 (sin comprobar: sin conexión)"] = "GP-200 preset (not checked: offline)",
+        ["Preset de la GP-200 (leyendo…)"] = "GP-200 preset (reading…)",
+        ["No se pudo leer {0} en la GP-200 ahora."] = "{0} could not be read on the GP-200 now.",
+        ["{0} está vacía en la GP-200: no hay nada que usar."] = "{0} is empty on the GP-200: there is nothing to use.",
+        ["en su sitio"] = "in place",
+        ["Orden propio de este concierto: cada sección elige BASE o una escena A-H del preset (se comprueba al cargar el concierto)."] = "This concert's own order: each section picks BASE or a scene A-H of the preset (checked when the concert is loaded).",
+        ["Sin secciones: el concierto usa el preset tal cual. Añade secciones (BASE o A-H) para fijar el orden de sus escenas."] = "No sections: the concert uses the preset as it is. Add sections (BASE or A-H) to set the order of its scenes.",
     };
 
     /// <summary>The catalog of the "Conciertos" area (tests check that every entry has a different English text).</summary>

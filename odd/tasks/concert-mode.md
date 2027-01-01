@@ -51,9 +51,9 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
 | T3 | S4 | worker (Studio area) | done | |
 | T4 | S5 | worker (Live show mode) | done | |
 | T5 | S6 | investigation (6f36f9c) + worker | done | b77b67e |
-| T6 | S7 | worker: format JS/C#/vectors | in progress | |
-| T7 | S7 | worker: gateway load_concert copy | pending | |
-| T8 | S7 | worker: app load copy + area + show | pending | |
+| T6 | S7 | worker: format JS/C#/vectors | done | 75461cd |
+| T7 | S7 | worker: gateway load_concert copy | done | bd3e608 |
+| T8 | S7 | worker: app load copy + area + show | done | (app commit) |
 
 ## Log
 
@@ -90,3 +90,4 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
 - **L9** (user): "Ojo pero allí me estas indicando un orden que va en secuencia y si el preset esta lejos digamos 01a 99b 88c 23b";
   then "Sin depender de algo externo como podemos solucionarlo y como tenías planeado hacerlo sin este cambio".
 - **L10** (user): approved "usa el preset de 45-B" entries copied with their scenes into the concert block ("Sí, agrégalo").
+- **L11** (parent): T6-T8 done with fakes (npm 568, Ai 360, Gateway 672, Studio 1590); bank rebuild on the target slot not yet proven on the real pedal.

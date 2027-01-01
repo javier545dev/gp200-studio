@@ -30,6 +30,12 @@ internal static class ConcertSongs
             var placements = new List<SongPlacement>();
             foreach (var song in plan.Songs)
             {
+                if (song.IsPedal)
+                {
+                    // A preset that already sits in the pedal (T8, S7): the scene letters of its sections are checked against its bank at load time.
+                    placements.Add(SongPlacement.FromPedal(song.SourceSlot!.Value, song.Slot, song.Sections.Select(s => s.Scene).Where(scene => scene != "BASE").Distinct()));
+                    continue;
+                }
                 if (!files.TryGetValue(song.SongsFile, out var file))
                     files[song.SongsFile] = file = SongsFile.Load(Path.Combine([root, .. song.SongsFile.Split('/')]));
                 placements.Add(new SongPlacement(file, song.Song, song.Slot));

@@ -267,12 +267,17 @@ internal sealed partial class LiveStageView
         checkResult = null;
         state = host.State;
         (followSeen, followHint) = (Observe(state), null); // where the pedal is when the show opens is not a change: it starts on its first song
-        paintingConcert = true;
-        concertSongs.ItemsSource = opened.Songs.Select((song, index) => $"{index + 1}. {song.Title}  ·  {song.Position}").ToList();
-        paintingConcert = false;
+        ShowSongList(opened);
         RefreshConcert();
         SyncConcertFollowing();
         await ConcertCheckAsync();
+    }
+
+    void ShowSongList(ConcertShow show)
+    {
+        paintingConcert = true;
+        concertSongs.ItemsSource = show.Songs.Select((song, index) => $"{index + 1}. {song.Title}  ·  {song.Position}").ToList();
+        paintingConcert = false;
     }
 
     /// <summary>
@@ -298,6 +303,13 @@ internal sealed partial class LiveStageView
             if (slots is null) (slotWarnings, checkResult) = ([], MacText.T("No se pudieron leer los presets de la GP-200 ahora; vuelve a comprobar."));
             else
             {
+                // T8: a pedal preset of the concert is titled by the name the pedal has at its slot.
+                var titled = show.WithPedalNames(slots);
+                if (!ReferenceEquals(titled, show))
+                {
+                    concert = show = titled;
+                    ShowSongList(titled);
+                }
                 slotWarnings = ConcertSlotCheck.Mismatches(show, slots);
                 checkResult = slotWarnings.Count == 0 ? MacText.T("Los presets de la GP-200 coinciden con el concierto.") : null;
             }

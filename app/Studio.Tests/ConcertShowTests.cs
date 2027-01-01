@@ -627,4 +627,89 @@ public sealed class ConcertShowTests : IDisposable
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    // ---------- Pedal presets (odd/tasks/concert-mode.md T8, S7) ----------
+
+    static ConcertShow WithPedalEntry() => new("Mixed",
+    [
+        new ConcertShowSong(36, "10-A", "The Sound", "02 The Sound", 120, "", [new("Verse", "A")]),
+        new ConcertShowSong(176, "45-A", "45-A", "", null, "Solo", [], Pedal: true),
+    ]);
+
+    static IReadOnlyList<PedalSlot> PedalNamed(string name) =>
+        [.. PedalWith().Select(s => s.Slot == 176 ? new PedalSlot(176, name, false) : s)];
+
+    [Fact]
+    public void The_loader_gives_a_pedal_entry_its_position_as_title_and_no_patch_name_or_tempo()
+    {
+        string root = Repo();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "presets", "concerts", "mixed.json"), """
+                { "name": "Mixed", "songs": [
+                  { "pedalSlot": "45-B", "slot": "11-A", "notes": "Pedal one", "sections": [ { "label": "Intro", "scene": "BASE" }, { "label": "Lead", "scene": "C" } ] },
+                  { "pedalSlot": "12-D" , "slot": "12-D" } ] }
+                """);
+
+            var show = ConcertShowLoader.Load(Path.Combine(root, "presets", "concerts", "mixed.json"), root);
+
+            var copied = show.Songs[0];
+            Assert.Equal((40, "11-A", "11-A", "", null, "Pedal one", true), (copied.Slot, copied.Position, copied.Title, copied.PatchName, copied.Bpm, copied.Notes, copied.Pedal));
+            Assert.Equal([new ConcertShowSection("Intro", "BASE"), new ConcertShowSection("Lead", "C")], copied.Sections);
+            var inPlace = show.Songs[1];
+            Assert.Equal((47, "12-D", true), (inPlace.Slot, inPlace.Title.Length > 0 ? inPlace.Position : "", inPlace.Pedal));
+            Assert.Empty(inPlace.Sections); // none given: the show uses the preset as it is
+            Assert.Empty(ConcertSlotCheck.Mismatches(show, PedalWith())); // nothing to compare a pedal entry with
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void A_pedal_entry_takes_the_name_the_pedal_has_at_its_slot_and_other_songs_and_empty_slots_are_left_alone()
+    {
+        var show = WithPedalEntry();
+
+        var titled = show.WithPedalNames(PedalNamed("  Mi Preset  "));
+        Assert.Equal(["The Sound", "Mi Preset"], titled.Songs.Select(s => s.Title));
+        Assert.Equal("45-A", titled.Songs[1].Position);
+        Assert.Same(titled, titled.WithPedalNames(PedalNamed("Mi Preset"))); // nothing to change
+
+        Assert.Same(show, show.WithPedalNames(PedalWith())); // the slot is empty: the position stays
+        Assert.Same(show, show.WithPedalNames([]));          // the read returned nothing for it
+    }
+
+    [AvaloniaFact]
+    public async Task Opening_a_concert_titles_its_pedal_entries_with_the_name_read_from_the_pedal()
+    {
+        var window = Open();
+        var host = new ShowHost { Show = WithPedalEntry(), Slots = PedalNamed("Mi Preset") };
+        var view = await Opened(host, window);
+
+        await view.ConcertNextSongAsync();
+        window.UpdateLayout();
+
+        Assert.Equal("Mi Preset", TextOf(view, "LiveConcertSong"));
+        Assert.Equal("45-A", TextOf(view, "LiveConcertSlot"));
+        Assert.Equal("Solo", TextOf(view, "LiveConcertNotes"));
+        Assert.Empty(Warnings(view)); // no patch name: nothing to compare
+        var items = Named<ListBox>(view, "LiveConcertSongs").Items.Cast<string>().ToList();
+        Assert.Equal(["1. The Sound  ·  10-A", "2. Mi Preset  ·  45-A"], items);
+        Assert.Empty(host.Calls.Where(c => c.StartsWith("recall"))); // reading the names sends nothing
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Offline_a_pedal_entry_keeps_its_position_as_title_and_nothing_is_read()
+    {
+        var window = Open();
+        var host = new ShowHost { Show = WithPedalEntry(), Slots = PedalNamed("Mi Preset"), State = new("", null, [], LiveLink.Offline, null, 0) };
+        var view = await Opened(host, window);
+
+        await view.ConcertNextSongAsync();
+        window.UpdateLayout();
+
+        Assert.Equal("45-A", TextOf(view, "LiveConcertSong"));
+        Assert.DoesNotContain("read-slots", host.Calls);
+        window.Close();
+    }
 }

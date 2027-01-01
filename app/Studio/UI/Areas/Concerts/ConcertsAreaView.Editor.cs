@@ -2,6 +2,9 @@
 // up/down buttons or Alt+arrows reorder; "Añadir canciones…" picks from the songs files); right, the selected song's slot, notes and section order.
 // Every change validates the draft with ConcertFile (ConcertStore.Validate: same rules and texts as the tools and the gateway) and shows the result;
 // "Guardar" writes presets/concerts/<name>.json only when it is valid and never over another concert's file.
+// "Añadir preset de la GP-200" (odd/tasks/concert-mode.md T8, S7) adds a preset that already sits in the pedal: picked from the pedal's slot names when connected,
+// typed offline. Its row reads "45-B «Name» → 20-B" (or "· en su sitio"), warns when the source cannot be read, and its sections offer BASE and A-H (they
+// are checked against the preset's own Scene bank when the concert is loaded).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -33,6 +36,13 @@ internal sealed partial class ConcertsAreaView
     Button? sectionsReset, sectionAdd;
     readonly List<TextBlock> positions = [];
 
+    // Pedal presets (T8): the last read of the pedal's slot names and the row texts that follow it.
+    IReadOnlyList<PedalSlot>? pedalSlots;
+    bool pedalRead, pedalConnected;
+    readonly Dictionary<int, (TextBlock Title, TextBlock State)> pedalRows = [];
+    TextBlock? pedalDetailTitle;
+    static readonly string[] PedalSceneChoices = ["BASE", "A", "B", "C", "D", "E", "F", "G", "H"];
+
     readonly Button saveButton = AreaKit.Primary(AreaKit.IconButton(Icons.Save, MacText.T("Guardar"), "ConcertSave"));
     readonly Button loadButton = AreaKit.IconButton(Icons.Pedal, MacText.T("Cargar en la GP-200"), "ConcertLoad");
     readonly TextBlock loadHint = new() { Name = "ConcertLoadHint", FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -44,6 +54,8 @@ internal sealed partial class ConcertsAreaView
     {
         draft = concert;
         selected = concert.Songs.Count > 0 ? 0 : -1;
+        pedalRead = false;
+        pedalSlots = null;
         if (!footerWired)
         {
             footerWired = true;
@@ -57,6 +69,7 @@ internal sealed partial class ConcertsAreaView
         backButton.IsVisible = true;
         SetFooter(loadHint, loadButton, saveButton);
         Populate();
+        ReadPedalIfNeeded();
     }
 
     Control BuildEditor()
@@ -104,12 +117,18 @@ internal sealed partial class ConcertsAreaView
         };
         var add = AreaKit.Small(AreaKit.IconButton(PlusIcon, MacText.T("Añadir canciones…"), "ConcertAddSongs"));
         add.Click += (_, _) => Run(AddSongsAsync);
+        var addPedal = AreaKit.Small(AreaKit.IconButton(Icons.Pedal, MacText.T("Añadir preset de la GP-200"), "ConcertAddPedal"));
+        addPedal.Click += (_, _) => Run(AddPedalAsync);
+        ToolTip.SetTip(addPedal, MacText.T("Usa un preset que ya está en la GP-200: conectada eliges por su nombre, sin conexión escribes la posición."));
+        var adds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        adds.Children.Add(addPedal);
+        adds.Children.Add(add);
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 40 };
         var cap = AreaKit.SectionLabel(MacText.T("Canciones"));
         cap.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(cap);
-        Grid.SetColumn(add, 1);
-        head.Children.Add(add);
+        Grid.SetColumn(adds, 1);
+        head.Children.Add(adds);
         var rows = new Grid();
         rows.Children.Add(songList);
         rows.Children.Add(songsEmpty);
@@ -185,6 +204,7 @@ internal sealed partial class ConcertsAreaView
             orderWarning.IsVisible = orderWarning.Text.Length > 0;
         }
         for (int i = 0; i < positions.Count && i < draft.Songs.Count; i++) positions[i].Text = PositionOf(i);
+        RepaintPedalRows();
         UpdateSlotPlaceholder();
         UpdateSectionsHeader();
         UpdateEditorButtons();
@@ -249,6 +269,104 @@ internal sealed partial class ConcertsAreaView
         Revalidate();
     }
 
+    // ---------- pedal presets (T8, S7) ----------
+
+    /// <summary>
+    /// "Añadir preset de la GP-200": connected, the pedal's slot names are read (one read, nothing written) and the picker lists them; offline, or when the read
+    /// gives nothing, the picker asks for a typed position. The chosen slots become pedal entries at the end of the list.
+    /// </summary>
+    internal async Task AddPedalAsync()
+    {
+        if (draft is null) return;
+        IReadOnlyList<PedalSlot>? slots = null;
+        if (host.Connected)
+        {
+            try { slots = await host.ReadPedalSlotsAsync(); }
+            catch (Exception error) when (error is not OutOfMemoryException) { SetStatus(string.Format(MacText.T("No se pudo completar: {0}"), error.Message), error: true); }
+            pedalRead = true;
+            pedalSlots = slots;
+            if (slots is null) SetStatus(MacText.T("No se pudieron leer los presets de la GP-200 ahora: escribe la posición."), error: true);
+        }
+        var chosen = await PickPedal(slots);
+        if (chosen.Count == 0) { RepaintPedalRows(); return; }
+        int first = draft.Songs.Count;
+        foreach (int slot in chosen) draft.Songs.Add(new DraftSong("", "") { PedalSlot = ConcertFile.PositionLabel(slot) });
+        selected = first;
+        RebuildSongs();
+        BuildDetail();
+        Revalidate();
+    }
+
+    /// <summary>Reads the pedal's slot names once per connection while the open concert has pedal entries (the rows show their names and warn about unreadable sources).</summary>
+    void ReadPedalIfNeeded()
+    {
+        if (pedalRead || busy || !host.Connected || draft is null || !draft.Songs.Any(s => s.IsPedal)) return;
+        Run(ReadPedalAsync);
+    }
+
+    async Task ReadPedalAsync()
+    {
+        pedalRead = true;
+        try { pedalSlots = await host.ReadPedalSlotsAsync(); }
+        catch (Exception error) when (error is not OutOfMemoryException) { pedalSlots = null; }
+        RepaintPedalRows();
+    }
+
+    /// <summary>The source of a pedal entry as its canonical position when it parses, else as typed ("?" when nothing).</summary>
+    static string SourceLabel(DraftSong song)
+    {
+        if (ConcertDraft.TryParsePosition(song.PedalSlot ?? "", out int slot)) return ConcertFile.PositionLabel(slot);
+        return (song.PedalSlot ?? "").Trim() is { Length: > 0 } typed ? typed : "?";
+    }
+
+    /// <summary>The preset name the pedal has at the source of a pedal entry; null without a read, for an empty slot or a position that does not parse.</summary>
+    string? PedalNameOf(DraftSong song) =>
+        pedalSlots is { } slots && ConcertDraft.TryParsePosition(song.PedalSlot ?? "", out int source) && slots.FirstOrDefault(s => s.Slot == source) is { Empty: false } found
+            && found.Name.Trim() is { Length: > 0 } name ? name : null;
+
+    /// <summary>"45-B «Name»" (or just the position while the name is not known).</summary>
+    string PedalHead(DraftSong song) => PedalNameOf(song) is { } name ? $"{SourceLabel(song)} «{name}»" : SourceLabel(song);
+
+    bool IsInPlace(int index)
+    {
+        if (plan is { } valid && index < valid.Songs.Count) return valid.Songs[index].InPlace;
+        var song = draft!.Songs[index];
+        return ConcertDraft.TryParsePosition(song.PedalSlot ?? "", out int source) && ConcertDraft.TryParsePosition(song.Slot, out int target) && source == target;
+    }
+
+    /// <summary>"45-B «Name» → 20-B", or "45-B «Name» · en su sitio" when the preset stays where it is.</summary>
+    string PedalTitle(int index) =>
+        PedalHead(draft!.Songs[index]) + (IsInPlace(index) ? " · " + MacText.T("en su sitio") : " → " + PositionOf(index));
+
+    /// <summary>What the row says about the source: fine, not checked (offline), or a warning (empty slot, unreadable).</summary>
+    (string Text, bool Warning) PedalState(DraftSong song)
+    {
+        string label = SourceLabel(song);
+        if (!host.Connected) return (MacText.T("Preset de la GP-200 (sin comprobar: sin conexión)"), false);
+        if (!pedalRead) return (MacText.T("Preset de la GP-200 (leyendo…)"), false);
+        if (pedalSlots is null) return (string.Format(MacText.T("No se pudo leer {0} en la GP-200 ahora."), label), true);
+        if (ConcertDraft.TryParsePosition(song.PedalSlot ?? "", out int source) && pedalSlots.FirstOrDefault(s => s.Slot == source) is not { Empty: false })
+            return (string.Format(MacText.T("{0} está vacía en la GP-200: no hay nada que usar."), label), true);
+        return (MacText.T("Preset de la GP-200"), false);
+    }
+
+    void PaintPedalRow(int index)
+    {
+        if (draft is null || index >= draft.Songs.Count || !draft.Songs[index].IsPedal || !pedalRows.TryGetValue(index, out var texts)) return;
+        texts.Title.Text = PedalTitle(index);
+        var (state, warning) = PedalState(draft.Songs[index]);
+        texts.State.Text = state;
+        texts.State.Foreground = warning ? UiTheme.Danger : UiTheme.Text3;
+    }
+
+    void RepaintPedalRows()
+    {
+        if (draft is null) return;
+        foreach (int index in pedalRows.Keys) PaintPedalRow(index);
+        if (pedalDetailTitle is not null && selected >= 0 && selected < draft.Songs.Count && draft.Songs[selected].IsPedal)
+            pedalDetailTitle.Text = PedalHead(draft.Songs[selected]);
+    }
+
     internal void RemoveSong(int index)
     {
         if (draft is null || index < 0 || index >= draft.Songs.Count) return;
@@ -295,6 +413,7 @@ internal sealed partial class ConcertsAreaView
         painting = true;
         songList.Items.Clear();
         positions.Clear();
+        pedalRows.Clear();
         for (int i = 0; i < draft.Songs.Count; i++)
             songList.Items.Add(new ListBoxItem { Content = SongRow(i), Height = double.NaN, MinHeight = 50, Padding = new Thickness(4, 2) });
         if (selected >= draft.Songs.Count) selected = draft.Songs.Count - 1;
@@ -306,15 +425,24 @@ internal sealed partial class ConcertsAreaView
     Border SongRow(int index)
     {
         var song = draft!.Songs[index];
-        var info = catalog?.Find(song.SongsFile, song.Song);
+        var info = song.IsPedal ? null : catalog?.Find(song.SongsFile, song.Song);
         var grip = AreaKit.Icon(GripIcon, 14, UiTheme.Text3);
         grip.VerticalAlignment = VerticalAlignment.Center;
         var number = new TextBlock { Text = (index + 1).ToString(), Foreground = UiTheme.Text3, FontSize = 11.5, Width = 24, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         var title = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-        title.Children.Add(new TextBlock { Name = "SongTitle", Text = info?.Title ?? song.Song, Foreground = UiTheme.Text, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        title.Children.Add(info is null
-            ? new TextBlock { Text = MacText.T("canción no encontrada"), Foreground = UiTheme.Danger, FontSize = 11 }
-            : new TextBlock { Text = $"{Path.GetFileName(song.SongsFile)} · {info.File}", Foreground = UiTheme.Text3, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
+        var titleText = new TextBlock { Name = "SongTitle", Text = info?.Title ?? song.Song, Foreground = UiTheme.Text, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        title.Children.Add(titleText);
+        if (song.IsPedal)
+        {
+            var state = new TextBlock { Name = "PedalState", FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+            pedalRows[index] = (titleText, state);
+            PaintPedalRow(index);
+            title.Children.Add(state);
+        }
+        else
+            title.Children.Add(info is null
+                ? new TextBlock { Text = MacText.T("canción no encontrada"), Foreground = UiTheme.Danger, FontSize = 11 }
+                : new TextBlock { Text = $"{Path.GetFileName(song.SongsFile)} · {info.File}", Foreground = UiTheme.Text3, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
         var position = new TextBlock { Name = "SongPosition", Text = PositionOf(index), Foreground = UiTheme.Text, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, FontFeatures = [FontFeature.Parse("tnum")] };
         positions.Add(position);
         var chip = AreaKit.ChipBorder(position);
@@ -406,14 +534,32 @@ internal sealed partial class ConcertsAreaView
             return;
         }
         var song = draft.Songs[selected];
-        var info = catalog?.Find(song.SongsFile, song.Song);
+        var info = song.IsPedal ? null : catalog?.Find(song.SongsFile, song.Song);
+        pedalDetailTitle = null;
         painting = true;
         try
         {
-            detail.Children.Add(new TextBlock { Name = "SongDetailTitle", Text = info?.Title ?? song.Song, FontSize = 15, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis });
-            detail.Children.Add(new TextBlock { Text = $"{song.SongsFile} · {song.Song}", FontSize = 11, Foreground = UiTheme.Text3, TextTrimming = TextTrimming.CharacterEllipsis });
-            if (info is null)
-                detail.Children.Add(AreaKit.Notice(MacText.T("La canción ya no está en su archivo de canciones: quítala o cámbiala por otra."), onBackground: true));
+            if (song.IsPedal)
+            {
+                pedalDetailTitle = new TextBlock { Name = "SongDetailTitle", Text = PedalHead(song), FontSize = 15, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis };
+                detail.Children.Add(pedalDetailTitle);
+                detail.Children.Add(new TextBlock
+                {
+                    Text = MacText.T("Preset que ya está en la GP-200: al cargar el concierto se copia, con sus escenas, a la posición de abajo."), FontSize = 11, Foreground = UiTheme.Text3,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+                var source = new TextBox { Name = "PedalSource", Text = song.PedalSlot ?? "", Watermark = "45-B" };
+                Avalonia.Automation.AutomationProperties.SetName(source, MacText.T("Preset de la GP-200 (origen)"));
+                OnText(source, () => Edited(() => song.PedalSlot = source.Text ?? ""));
+                detail.Children.Add(AreaKit.Field(MacText.T("Preset de la GP-200 (origen)"), source, MacText.T("Escribe por ejemplo 45-B o un número 0-255. Si es igual a la posición de abajo, se usa en su sitio.")));
+            }
+            else
+            {
+                detail.Children.Add(new TextBlock { Name = "SongDetailTitle", Text = info?.Title ?? song.Song, FontSize = 15, FontWeight = FontWeight.Bold, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis });
+                detail.Children.Add(new TextBlock { Text = $"{song.SongsFile} · {song.Song}", FontSize = 11, Foreground = UiTheme.Text3, TextTrimming = TextTrimming.CharacterEllipsis });
+                if (info is null)
+                    detail.Children.Add(AreaKit.Notice(MacText.T("La canción ya no está en su archivo de canciones: quítala o cámbiala por otra."), onBackground: true));
+            }
 
             slotBox = new TextBox { Name = "SongSlot", Text = song.Slot };
             Avalonia.Automation.AutomationProperties.SetName(slotBox, MacText.T("Posición en la GP-200"));
@@ -465,7 +611,10 @@ internal sealed partial class ConcertsAreaView
 
     /// <summary>The sections the concert uses for the song: its own list, else the song's scenes (ConcertFile's default).</summary>
     IReadOnlyList<DraftSection> EffectiveSections(DraftSong song) =>
-        song.Sections ?? [.. (InfoOf(song)?.DefaultSections ?? [new CatalogSection("BASE", "BASE")]).Select(s => new DraftSection(s.Label, s.Scene))];
+        song.Sections ?? (song.IsPedal ? [] : [.. (InfoOf(song)?.DefaultSections ?? [new CatalogSection("BASE", "BASE")]).Select(s => new DraftSection(s.Label, s.Scene))]);
+
+    /// <summary>The scenes a section can ask for: the song's own (and BASE), or for a pedal preset BASE and A-H (checked against its bank when the concert is loaded).</summary>
+    IReadOnlyList<string> SceneChoicesOf(DraftSong song) => song.IsPedal ? PedalSceneChoices : InfoOf(song)?.SceneChoices ?? ["BASE"];
 
     /// <summary>The concert's own list for the song; the first edit copies the default into it.</summary>
     List<DraftSection> CustomSections(DraftSong song) => song.Sections ??= [.. EffectiveSections(song)];
@@ -474,7 +623,7 @@ internal sealed partial class ConcertsAreaView
     {
         if (draft is null || sectionsList is null || selected < 0 || selected >= draft.Songs.Count) return;
         var song = draft.Songs[selected];
-        var choices = InfoOf(song)?.SceneChoices ?? ["BASE"];
+        var choices = SceneChoicesOf(song);
         var sections = EffectiveSections(song);
         bool wasPainting = painting;
         painting = true;
@@ -510,9 +659,12 @@ internal sealed partial class ConcertsAreaView
         if (draft is null || sectionsNote is null || selected < 0 || selected >= draft.Songs.Count) return;
         var song = draft.Songs[selected];
         bool custom = song.Sections is not null;
-        ((TextBlock)sectionsNote.Child!).Text = custom
-            ? MacText.T("Orden propio de este concierto: cada sección elige una escena de la canción.")
-            : MacText.T("Usa las escenas de la canción (por defecto). Cambia algo para fijar tu propio orden.");
+        ((TextBlock)sectionsNote.Child!).Text = song.IsPedal
+            ? custom ? MacText.T("Orden propio de este concierto: cada sección elige BASE o una escena A-H del preset (se comprueba al cargar el concierto).")
+                : MacText.T("Sin secciones: el concierto usa el preset tal cual. Añade secciones (BASE o A-H) para fijar el orden de sus escenas.")
+            : custom
+                ? MacText.T("Orden propio de este concierto: cada sección elige una escena de la canción.")
+                : MacText.T("Usa las escenas de la canción (por defecto). Cambia algo para fijar tu propio orden.");
         if (sectionsReset is not null) sectionsReset.IsEnabled = custom;
         if (sectionAdd is not null) sectionAdd.IsEnabled = EffectiveSections(song).Count < ConcertFile.MaxSections;
     }
@@ -545,7 +697,7 @@ internal sealed partial class ConcertsAreaView
         var list = CustomSections(song);
         if (list.Count >= ConcertFile.MaxSections) return;
         var info = InfoOf(song);
-        string scene = (info?.SceneChoices ?? ["BASE"]).FirstOrDefault(choice => list.All(s => s.Scene != choice)) ?? "BASE";
+        string scene = SceneChoicesOf(song).FirstOrDefault(choice => list.All(s => s.Scene != choice)) ?? "BASE";
         list.Add(new DraftSection(info?.Scenes.FirstOrDefault(s => s.Id == scene)?.Label ?? scene, scene));
         BuildSections();
         Revalidate();
