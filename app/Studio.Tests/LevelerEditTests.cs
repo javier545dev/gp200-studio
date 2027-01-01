@@ -100,7 +100,8 @@ public sealed class LevelerEditTests
         // Review R1-001: on the MX42 catalog a plain ReplaceManyAsync clears the slot's Scene bank, so the leveler never falls back to it there.
         string? refusal = UsbLevelDevice.Refusal(isMx42: true, scenesAvailable: false, songRefusal: null);
         Assert.NotNull(refusal);
-        Assert.Contains("No se escribió nada", refusal);
+        // The app language is a process-wide setting other test classes switch in parallel: accept either translation.
+        Assert.True(refusal!.EndsWith("No se escribió nada.") || refusal.EndsWith("Nothing was written."), refusal);
         Assert.Null(UsbLevelDevice.Refusal(isMx42: true, scenesAvailable: true, songRefusal: null));
         Assert.Null(UsbLevelDevice.Refusal(isMx42: false, scenesAvailable: false, songRefusal: null)); // stock: the plain write keeps everything
         Assert.Equal("x", UsbLevelDevice.Refusal(isMx42: true, scenesAvailable: false, songRefusal: "x"));
