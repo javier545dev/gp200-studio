@@ -26,7 +26,12 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
   next song's preset (same path as clicking a preset; never writes), back and jump to any song, keyboard shortcuts.
   On opening it reads the pedal's slot names and warns when a slot does not hold the expected song
   (e.g. "10-B no tiene 75 Chocolate: ¿cargar el concierto?").
-- **S6** Optional, later: advance from a pedal footswitch (investigate first).
+- **S6** Advance from the pedal's footswitches (L7/L8, option A "el show sigue al pedal"): while the Live concert show is open
+  and the pedal connected, the show follows what the app already observes: the active slot equal to a concert song's slot moves
+  the show to that song (the next matching one after the current when a song repeats); the active scene moves to the section of
+  the current song with that scene (the next matching one after the current section). Read-only: never sends a slot or scene
+  because of a follow. Scene status polled about every 0.5 s while the show is open. The "Conciertos" area warns when the concert
+  slots are not consecutive ("Patch + no recorrerá el concierto en orden: …").
 
 ## Tasks
 
@@ -36,7 +41,7 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
 | T2 | S3 | worker (gateway tools + app action) | done (gateway 461f132; app in the load commit) | |
 | T3 | S4 | worker (Studio area) | done | |
 | T4 | S5 | worker (Live show mode) | done | |
-| T5 | S6 | investigation | pending | |
+| T5 | S6 | investigation (6f36f9c) + worker | in progress | |
 
 ## Log
 
@@ -69,3 +74,4 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
   existing polls (read-only; the show moves when the observed slot/scene matches a concert song/section; concert slots should be
   consecutive so Patch + walks the set); B listen to MIDI-mode CC on a persistent input port (needs real-pedal proof and loses scene
   footswitches). Recommended: A.
+- **L8** (user): chose "A: el show sigue al pedal".
