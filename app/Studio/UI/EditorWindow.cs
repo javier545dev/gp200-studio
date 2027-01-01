@@ -105,6 +105,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         AddHandler(KeyDownEvent, OnLiveKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // live-studio-ideas.md S5: Cmd+Shift+C / Cmd+Shift+V copy and paste the selected block (EditorWindow.BlockClipboard.cs).
         AddHandler(KeyDownEvent, OnBlockClipboardKey, Avalonia.Interactivity.RoutingStrategies.Bubble);
+        // live-studio-ideas.md S6: Cmd+Shift+E opens the EXP assignments of the open preset (EditorWindow.Expression.cs).
+        AddHandler(KeyDownEvent, OnExpressionKey, Avalonia.Interactivity.RoutingStrategies.Bubble);
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -428,6 +430,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         subtitle.TextTrimming = TextTrimming.CharacterEllipsis;
         names.Children.Add(Detached(title));
         names.Children.Add(Detached(subtitle));
+        AttachPresetMenu(names); // live-studio-ideas.md S6: right-click on the preset name -> "Expresión (EXP)…"
         preset.Children.Add(names);
         var save = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         save.Children.Add(Detached(saveDot));

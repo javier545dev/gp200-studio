@@ -239,6 +239,14 @@ dotnet test Gateway.Tests
   (`FirmwareRow`, created on first visit, status messages forwarded via `FirmwareWindow.Embed`, which hides the firmware's own title bar and moves «Buscar ahora» into the page body); the status-bar update
   button opens it through `EditorWindow.OpenFirmwareAsync` (`odd/tasks/studio-settings-firmware.md`). Every Settings
   page item has a 16 px line icon (`Icons.Small`, section titles stay text-only).
+- `Studio/Tags/TagStore.cs` + `UI/Library/LibraryPanel.Tags.cs`, `TagChips.cs` (live-studio-ideas T6, S7): preset tags in the library. Predefined Clean, Crunch, Lead,
+  Metal, Ambient, Favorito are stored by stable id (`clean` … `favorite`, shown via `MacText`), custom ones as `u:<name>`. ONE side index
+  `AppPaths.Root/tags.json` (never inside a `.prst`; `TagStore.DefaultPath` seam, redirected for all tests in `TagStoreTests.cs`): pedal slots keyed
+  by SLOT with the preset name at tagging time (name differs = stale: chip dimmed, "¿sigue siendo este preset?", menu offers confirm/drop and
+  refuses new tags until then; a stale tag never answers the filter), library files keyed by full path (`LibraryPanel.LocalTagKey`; only real
+  files of `LibraryEntry`, none for pedal reads or unsaved drafts). Corrupt/oversized/newer/unreadable index = empty + copy kept as `tags.json.bak`,
+  a failed save is only logged. The panel gets the store from `ILibraryHost.Tags` (default `TagStore.Shared`); row menu "Etiquetas…" is a
+  `HeaderMenu`, chips are at most 2 + "+N", the tag-icon button next to the search is a multi-select filter (AND, menu reopens after each pick).
 - `Studio/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
 - UI text: `MacText.T("<Spanish>")`, Spanish -> English pair in the area catalog (layered over upstream `UiText.T`).
   Every visible string goes through it.
@@ -403,3 +411,8 @@ dotnet test Gateway.Tests
   `fixtures/ai/drums.json`); `node tools/suggest-drums.mjs` writes AI drafts to `presets/drums/ai/`. Gateway:
   `list_drum_library` (read-only, `GatewayTools.DrumLibrary.cs`) and optional `drumsFile` for build/audition/save drum
   tools (default folder `presets/drums` is relative to the gateway's working directory; pass `folder` otherwise).
+- EXP assignments (`odd/tasks/live-studio-ideas.md` S6): right-click the preset name in the header or Cmd+Shift+E
+  (`UI/EditorWindow.Expression.cs`) opens `UI/Expression/ExpressionWindow`: EXP 1 Mode A, Mode B and EXP 2 (3 targets each), block +
+  parameter (or none), min/max within `ParameterInfo.Bounds` or the Switch/Menu options. UI-free logic in
+  `Device/ExpressionAssignments.cs` (upstream `PresetDocument.SetDestination` / `SetExpression`, checks like `PatchSettingsWindow`).
+  "Aplicar" sends ONE change through `Edit` (live: queued by `LiveEditing`; local: undo step + unsaved mark); offline edits the local preset.
