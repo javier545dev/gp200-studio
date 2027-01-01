@@ -40,6 +40,15 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   margins) and present it on a neutral rounded tile so it does not look like a bright hole; transparent files are
   placed directly. Missing image: current fallback. The S2 own folder and the S3 coverage keep working.
 
+- **S7** (L10) "esto podemos ponerlo como una leyenda dentro del canva para que no quede ocupando espacio horizontal y
+  se ve poco pulido tenerlo alli" (screenshot of the legend row under the signal chain: "De izquierda a derecha…",
+  "Punteado…", "Ámbar…", "Arrastra para reordenar…"): the legend row below the signal-flow canvas
+  (`app/Studio/UI/Flow/SignalFlowView.cs` ~l.420) is removed from the layout and becomes a compact legend inside the
+  canvas: a small "?"/info button in a canvas corner (next to the zoom controls or the bottom-left corner) that opens a
+  themed popover (HeaderMenu-like surface) listing the four items with their glyphs; optionally shown once expanded
+  the first time, then collapsed (remember in preferences). The canvas gains the freed vertical space. Same texts
+  (MacText), keyboard reachable, tooltip/automation name "Leyenda".
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -99,3 +108,4 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   cards, hint and "EN CADA ESCENA" row stay legible; the tool has no way to select another block. `area-ajustes.png` was written again by the tool (untracked, not
   deletable by the worker). Note for the AGENTS.md owner: `app/AGENTS.md` still says "inspector header" in the effect-artwork paragraph (outside T2's edit surface).
 - **L9** (user, 2026-12-31): "como hacemos que las imagenes no se vean cortadas sino que se puedan ver completamente bien"
+- **L10** (user, 2026-12-31, screenshot of the legend row): "esto podemos ponerlo como una leyenda dentro del canva para que no quede ocupando espacio horizontal y se ve poco pulido tenerlo alli"
