@@ -24,7 +24,7 @@ Branch: new feature branch from develop after the scene-name fix lands.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 | gentle-ai-explore: how Dual Chain is encoded | done | (research) |
-| T2 | S1-S3 | worker, after the scene-name fix | pending | |
+| T2 | S1-S3 | worker, after the scene-name fix | implemented, pending review (L4) | |
 | T3 | S4-S5 | worker | pending | |
 | T4 | S5 | user + parent on the real pedal | pending | |
 
@@ -45,3 +45,16 @@ Branch: new feature branch from develop after the scene-name fix lands.
   optional `routing: { mode: "dual", pre, a, b, post, blend, align, inverted, pan? }` (validation rules 1-10 in the
   explore report: union of lists = the 11 modules exactly, a and b non-empty, blend 0..100, align -32..32, pan live-only,
   scenes may only change blend/align/inverted).
+- **L4** (worker, T2, 2027-01-01, not committed): optional song `routing` block implemented as proposed in L3. Spec, byte layout and error
+  texts are in `AGENTS.md` (`Spec routing`); validation in `tools/lib/prst.mjs` (`resolveRouting`, `checkSceneRouting`, `decodeRouting`,
+  `packChain`) with `tools/lib/song.mjs`, `scenes.mjs` (SC10 words 13/14 of the scene's routing), `import.mjs` (decodes the routing back) and
+  the C# port in `app/Ai/Song` (`Prst.ResolveRouting` / `CheckSceneRouting` / `SceneRouting`, `SongBuilder.ResolveRouting`); 46 new contract
+  vectors (`routing …`) in `fixtures/ai/songs.json`, the 40 old ones unchanged. A spec equivalent to `13-Dual-Chain-Demo.prst` (Start 4, Split
+  6, End 8, blend 50) reproduces its 0x94..0x9E area, mode 0x86, send/return 4/8 and VOL words 13/14 (`tools/test/routing.test.mjs`); the 12
+  built presets stay byte-identical. Decisions: `pre`/`a`/`b`/`post` are all required (empty `pre`/`post` allowed); import refuses modes other
+  than 0/1 (single) and 0x80..0x8B (dual). Gateway: `load_song` / `load_setlist` write Dual Chain songs (dialog line, scene routing lines,
+  `routing` in the result, refused without the Chain capability, undo as for any song). **Pan is not applied**: `LiveEditing.SetBranchPanAsync`
+  exists but `IPedalSession` (`Gateway/PedalPort.cs`, outside T2's edit surface) does not expose it, so the gateway reports
+  `routing.pan.applied: false` and the dialog says so; a follow-up could add `SetBranchPan` to `IPedalLive` and apply it after the verified
+  write (it needs the written slot to be the active preset). Not done: the build guide (`presets/the-1975/README.md`) does not list the routing,
+  and the AI drafts (S4) do not write it.

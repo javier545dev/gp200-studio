@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildSong } from '../lib/song.mjs';
+import { buildSong, routingContract } from '../lib/song.mjs';
 import { check } from '../lib/draft.mjs';
 import { checkDrumPattern } from '../lib/drums.mjs';
 import { decodeAudio, measureAudio, parseSection } from '../lib/audio.mjs';
@@ -23,8 +23,8 @@ const outcome = (fn) => {
 for (const v of fixture('songs.json')) {
   test(`contract song: ${v.name}`, () => {
     const got = outcome(() => {
-      const { buf, sceneBytes, drums } = buildSong(v.song, { template, author: 'gp200-presets' });
-      return { prstBase64: buf.toString('base64'), sceneBytes, ...(drums ? { drums } : {}) };
+      const { buf, sceneBytes, drums, routing } = buildSong(v.song, { template, author: 'gp200-presets' });
+      return { prstBase64: buf.toString('base64'), sceneBytes, ...(drums ? { drums } : {}), ...(routing ? { routing: routingContract(routing) } : {}) };
     });
     assert.deepEqual(got, v.expect);
   });

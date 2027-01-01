@@ -3,7 +3,7 @@
 // Usage: node tools/import.mjs <file.prst>... [--artist <name>]
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { decodePreset } from './lib/prst.mjs';
+import { decodePreset, decodeRouting, resolveRouting, SLOT_MODULES } from './lib/prst.mjs';
 
 const USAGE = 'Usage: node tools/import.mjs <file.prst>... [--artist <name>]';
 
@@ -20,18 +20,39 @@ function parseArgs(argv) {
   return args;
 }
 
+/** The song-spec `routing` of a Dual Chain preset (null for a single chain one), validated with the build rules so it rebuilds. */
+function importRouting(buf) {
+  const dual = decodeRouting(buf);
+  if (!dual) return null;
+  const names = dual.chain.map((slot) => SLOT_MODULES[slot]);
+  const routing = {
+    mode: 'dual',
+    pre: names.slice(0, dual.start),
+    a: names.slice(dual.start, dual.split),
+    b: names.slice(dual.split, dual.end),
+    post: names.slice(dual.end),
+    blend: dual.blend,
+    align: dual.align,
+    inverted: dual.inverted,
+  };
+  resolveRouting(routing);
+  return routing;
+}
+
 /** Decode one preset into a song entry; song details the file does not hold are left for the user to fill. */
 function importPreset(path) {
   const label = basename(path);
   try {
-    const decoded = decodePreset(readFileSync(path));
+    const buf = readFileSync(path);
+    const decoded = decodePreset(buf);
     if (!decoded.checksumOk) throw new Error('checksum mismatch');
     const blocks = {};
     for (const block of decoded.blocks) {
       if (!block.effect) throw new Error(`${block.module}: effect id 0x${block.effectId.toString(16).padStart(8, '0')} is not in the stock catalog`);
       blocks[block.module] = { effect: block.effect, on: block.on, params: block.params };
     }
-    return { file: basename(path, '.prst'), name: decoded.name, song: decoded.name, album: '', bpm: null, guitar: '', blocks, scenes: {} };
+    const routing = importRouting(buf);
+    return { file: basename(path, '.prst'), name: decoded.name, song: decoded.name, album: '', bpm: null, guitar: '', blocks, ...(routing ? { routing } : {}), scenes: {} };
   } catch (err) {
     throw new Error(`${label}: ${err.message}`);
   }

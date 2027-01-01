@@ -5942,6 +5942,8229 @@
     }
   },
   {
+    "name": "routing demo equivalent",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": true,
+      "prstBase64": "VFNSUAAAAAAAAAAGAAAAADItUEcAAQEAAAAAADDyrwAoAAAAlAQAAE1SQVCUBAAAAgBYAPoAeABKAAAAAAAAAAAAhgA3NSBDaG9jb2xhdGUAAAAAZ3AyMDAtcHJlc2V0cwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABAABQAECAABAgQDBQcIBgkKABQARAAAAQ8AAAAAAAAANEIAAFxCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAABAA8AAQAABQAASEIAAEhCAABIQgAASEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAACAA8AAAAAAwAA8EEAAHBCAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAADAQ8AFAAABwAAIEIAACBCAABcQgAAgkIAAIA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAEAQ8AHQAAAAAAcEEAAMhBAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAFAQ8AEQAACgAAgD8AAEhCAADwQQAAcEEAAHBCAACYQQBCnEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAGAA8ANQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAHAQ8AAQAABAAANELNzEw/AABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAIAQ8AAQAACwAAcEEAABZDAABwQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAJAQ8AAAAADAAAoEEAAEhCAAAMQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAKAQ8AAwAABgAAqkIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgZEhDAABIQgwADAAACgAAAADIQgAAAAAMAAwAAf8AAAAAyEIAAAAADAAMAAL/AAAAAMhCAAAAAAwADAAQAQMAAADIQgAAAAAMAAwAEf8AAAAAyEIAAAAADAAMABL/AAAAAMhCAAAAAAwADAAg/wAAAADIQgAAAAAMAAwAIf8AAAAAyEIAAAAADAAMACL/AAAAAMhCAAAAABAABAAA/wAAEAAEAAH/AAAQAAQAAgsAAA8ACAAAAAAAAAAAAA8ACAABAAAAAAAAAA8ACAACAAAAAAAAAA8ACAADAAAAAAAAAA8ACAAEAAAAAAAAAA8ACAAFAAAAAAAAAA8ACAAGAAAAAAAAAA8ACAAHAAAAAAAAAMAEAAAAAEgP",
+      "sceneBytes": 106,
+      "drums": {
+        "pattern": 48,
+        "name": "Pop 1",
+        "bpm": 100
+      },
+      "routing": {
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "start": 4,
+        "split": 6,
+        "end": 8,
+        "blend": 50,
+        "align": 0,
+        "inverted": false
+      }
+    }
+  },
+  {
+    "name": "routing blend align inverted",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 33.5,
+        "align": -7,
+        "inverted": true
+      }
+    },
+    "expect": {
+      "ok": true,
+      "prstBase64": "VFNSUAAAAAAAAAAGAAAAADItUEcAAQEAAAAAADDyrwAoAAAAlAQAAE1SQVCUBAAAAgBYAPoAeABKAAAAAAAAAAAAhgA3NSBDaG9jb2xhdGUAAAAAZ3AyMDAtcHJlc2V0cwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABAABQAECAABAgQDBQcIBgkKABQARAAAAQ8AAAAAAAAANEIAAFxCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAABAA8AAQAABQAASEIAAEhCAABIQgAASEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAACAA8AAAAAAwAA8EEAAHBCAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAADAQ8AFAAABwAAIEIAACBCAABcQgAAgkIAAIA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAEAQ8AHQAAAAAAcEEAAMhBAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAFAQ8AEQAACgAAgD8AAEhCAADwQQAAcEEAAHBCAACYQQBCnEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAGAA8ANQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAHAQ8AAQAABAAANELNzEw/AABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAIAQ8AAQAACwAAcEEAABZDAABwQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAJAQ8AAAAADAAAoEEAAEhCAAAMQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAKAQ8AAwAABgAAqkIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACZZEhDAAAGQgwADAAACgAAAADIQgAAAAAMAAwAAf8AAAAAyEIAAAAADAAMAAL/AAAAAMhCAAAAAAwADAAQAQMAAADIQgAAAAAMAAwAEf8AAAAAyEIAAAAADAAMABL/AAAAAMhCAAAAAAwADAAg/wAAAADIQgAAAAAMAAwAIf8AAAAAyEIAAAAADAAMACL/AAAAAMhCAAAAABAABAAA/wAAEAAEAAH/AAAQAAQAAgsAAA8ACAAAAAAAAAAAAA8ACAABAAAAAAAAAA8ACAACAAAAAAAAAA8ACAADAAAAAAAAAA8ACAAEAAAAAAAAAA8ACAAFAAAAAAAAAA8ACAAGAAAAAAAAAA8ACAAHAAAAAAAAAMAEAAAAAEhG",
+      "sceneBytes": 106,
+      "drums": {
+        "pattern": 48,
+        "name": "Pop 1",
+        "bpm": 100
+      },
+      "routing": {
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "start": 4,
+        "split": 6,
+        "end": 8,
+        "blend": 33.5,
+        "align": -7,
+        "inverted": true
+      }
+    }
+  },
+  {
+    "name": "routing defaults and pan",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "pan": {
+          "a": -40,
+          "b": 100
+        }
+      }
+    },
+    "expect": {
+      "ok": true,
+      "prstBase64": "VFNSUAAAAAAAAAAGAAAAADItUEcAAQEAAAAAADDyrwAoAAAAlAQAAE1SQVCUBAAAAgBYAPoAeABKAAAAAAAAAAAAhgA3NSBDaG9jb2xhdGUAAAAAZ3AyMDAtcHJlc2V0cwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABAABQAECAABAgQDBQcIBgkKABQARAAAAQ8AAAAAAAAANEIAAFxCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAABAA8AAQAABQAASEIAAEhCAABIQgAASEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAACAA8AAAAAAwAA8EEAAHBCAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAADAQ8AFAAABwAAIEIAACBCAABcQgAAgkIAAIA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAEAQ8AHQAAAAAAcEEAAMhBAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAFAQ8AEQAACgAAgD8AAEhCAADwQQAAcEEAAHBCAACYQQBCnEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAGAA8ANQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAHAQ8AAQAABAAANELNzEw/AABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAIAQ8AAQAACwAAcEEAABZDAABwQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAJAQ8AAAAADAAAoEEAAEhCAAAMQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAKAQ8AAwAABgAAqkIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgZEhDAABIQgwADAAACgAAAADIQgAAAAAMAAwAAf8AAAAAyEIAAAAADAAMAAL/AAAAAMhCAAAAAAwADAAQAQMAAADIQgAAAAAMAAwAEf8AAAAAyEIAAAAADAAMABL/AAAAAMhCAAAAAAwADAAg/wAAAADIQgAAAAAMAAwAIf8AAAAAyEIAAAAADAAMACL/AAAAAMhCAAAAABAABAAA/wAAEAAEAAH/AAAQAAQAAgsAAA8ACAAAAAAAAAAAAA8ACAABAAAAAAAAAA8ACAACAAAAAAAAAA8ACAADAAAAAAAAAA8ACAAEAAAAAAAAAA8ACAAFAAAAAAAAAA8ACAAGAAAAAAAAAA8ACAAHAAAAAAAAAMAEAAAAAEgP",
+      "sceneBytes": 106,
+      "drums": {
+        "pattern": 48,
+        "name": "Pop 1",
+        "bpm": 100
+      },
+      "routing": {
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "start": 4,
+        "split": 6,
+        "end": 8,
+        "blend": 50,
+        "align": 0,
+        "inverted": false,
+        "pan": {
+          "a": -40,
+          "b": 100
+        }
+      }
+    }
+  },
+  {
+    "name": "routing empty pre and reordered paths",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [],
+        "a": [
+          "RVB",
+          "AMP"
+        ],
+        "b": [
+          "DLY"
+        ],
+        "post": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR",
+          "CAB",
+          "EQ",
+          "MOD",
+          "VOL"
+        ]
+      }
+    },
+    "expect": {
+      "ok": true,
+      "prstBase64": "VFNSUAAAAAAAAAAGAAAAADItUEcAAQEAAAAAADDyrwAoAAAAlAQAAE1SQVCUBAAAAgBYAPoAeABKAAAAAAAAAAAAggA3NSBDaG9jb2xhdGUAAAAAZ3AyMDAtcHJlc2V0cwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABAABQAAAwkDCAABAgQFBgcKABQARAAAAQ8AAAAAAAAANEIAAFxCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAABAA8AAQAABQAASEIAAEhCAABIQgAASEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAACAA8AAAAAAwAA8EEAAHBCAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAADAQ8AFAAABwAAIEIAACBCAABcQgAAgkIAAIA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAEAQ8AHQAAAAAAcEEAAMhBAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAFAQ8AEQAACgAAgD8AAEhCAADwQQAAcEEAAHBCAACYQQBCnEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAGAA8ANQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAHAQ8AAQAABAAANELNzEw/AABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAIAQ8AAQAACwAAcEEAABZDAABwQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAJAQ8AAAAADAAAoEEAAEhCAAAMQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAKAQ8AAwAABgAAqkIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgIENDAABIQgwADAAACgAAAADIQgAAAAAMAAwAAf8AAAAAyEIAAAAADAAMAAL/AAAAAMhCAAAAAAwADAAQAQMAAADIQgAAAAAMAAwAEf8AAAAAyEIAAAAADAAMABL/AAAAAMhCAAAAAAwADAAg/wAAAADIQgAAAAAMAAwAIf8AAAAAyEIAAAAADAAMACL/AAAAAMhCAAAAABAABAAA/wAAEAAEAAH/AAAQAAQAAgsAAA8ACAAAAAAAAAAAAA8ACAABAAAAAAAAAA8ACAACAAAAAAAAAA8ACAADAAAAAAAAAA8ACAAEAAAAAAAAAA8ACAAFAAAAAAAAAA8ACAAGAAAAAAAAAA8ACAAHAAAAAAAAAMAEAAAAAEe5",
+      "sceneBytes": 106,
+      "drums": {
+        "pattern": 48,
+        "name": "Pop 1",
+        "bpm": 100
+      },
+      "routing": {
+        "pre": [],
+        "a": [
+          "RVB",
+          "AMP"
+        ],
+        "b": [
+          "DLY"
+        ],
+        "post": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR",
+          "CAB",
+          "EQ",
+          "MOD",
+          "VOL"
+        ],
+        "start": 0,
+        "split": 2,
+        "end": 3,
+        "blend": 50,
+        "align": 0,
+        "inverted": false
+      }
+    }
+  },
+  {
+    "name": "routing scene blend align inverted",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            },
+            "routing": {
+              "blend": 80,
+              "align": 3,
+              "inverted": true
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": true,
+      "prstBase64": "VFNSUAAAAAAAAAAGAAAAADItUEcAAQEAAAAAADDyrwAoAAAAlAQAAE1SQVCUBAAAAgBYAPoAeABKAAAAAAAAAAAAhgA3NSBDaG9jb2xhdGUAAAAAZ3AyMDAtcHJlc2V0cwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABAABQAECAABAgQDBQcIBgkKABQARAAAAQ8AAAAAAAAANEIAAFxCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAABAA8AAQAABQAASEIAAEhCAABIQgAASEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAACAA8AAAAAAwAA8EEAAHBCAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAADAQ8AFAAABwAAIEIAACBCAABcQgAAgkIAAIA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAEAQ8AHQAAAAAAcEEAAMhBAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAFAQ8AEQAACgAAgD8AAEhCAADwQQAAcEEAAHBCAACYQQBCnEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAGAA8ANQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAHAQ8AAQAABAAANELNzEw/AABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAIAQ8AAQAACwAAcEEAABZDAABwQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAJAQ8AAAAADAAAoEEAAEhCAAAMQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAKAQ8AAwAABgAAqkIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgZEhDAABIQgwADAAACgAAAADIQgAAAAAMAAwAAf8AAAAAyEIAAAAADAAMAAL/AAAAAMhCAAAAAAwADAAQAQMAAADIQgAAAAAMAAwAEf8AAAAAyEIAAAAADAAMABL/AAAAAMhCAAAAAAwADAAg/wAAAADIQgAAAAAMAAwAIf8AAAAAyEIAAAAADAAMACL/AAAAAMhCAAAAABAABAAA/wAAEAAEAAH/AAAQAAQAAgsAAA8ACAAAAAAAAAAAAA8ACAABAAAAAAAAAA8ACAACAAAAAAAAAA8ACAADAAAAAAAAAA8ACAAEAAAAAAAAAA8ACAAFAAAAAAAAAA8ACAAGAAAAAAAAAA8ACAAHAAAAAAAAAMAEAAAAAEgP",
+      "sceneBytes": 112,
+      "drums": {
+        "pattern": 48,
+        "name": "Pop 1",
+        "bpm": 100
+      },
+      "routing": {
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "start": 4,
+        "split": 6,
+        "end": 8,
+        "blend": 50,
+        "align": 0,
+        "inverted": false
+      }
+    }
+  },
+  {
+    "name": "routing scene only routing",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Wet",
+          "changes": {
+            "routing": {
+              "blend": 100
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": true,
+      "prstBase64": "VFNSUAAAAAAAAAAGAAAAADItUEcAAQEAAAAAADDyrwAoAAAAlAQAAE1SQVCUBAAAAgBYAPoAeABKAAAAAAAAAAAAhgA3NSBDaG9jb2xhdGUAAAAAZ3AyMDAtcHJlc2V0cwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABAABQAECAABAgQDBQcIBgkKABQARAAAAQ8AAAAAAAAANEIAAFxCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAABAA8AAQAABQAASEIAAEhCAABIQgAASEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAACAA8AAAAAAwAA8EEAAHBCAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAADAQ8AFAAABwAAIEIAACBCAABcQgAAgkIAAIA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAEAQ8AHQAAAAAAcEEAAMhBAABwQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAFAQ8AEQAACgAAgD8AAEhCAADwQQAAcEEAAHBCAACYQQBCnEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAGAA8ANQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAHAQ8AAQAABAAANELNzEw/AABIQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAIAQ8AAQAACwAAcEEAABZDAABwQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAJAQ8AAAAADAAAoEEAAEhCAAAMQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQARAAKAQ8AAwAABgAAqkIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgZEhDAABIQgwADAAACgAAAADIQgAAAAAMAAwAAf8AAAAAyEIAAAAADAAMAAL/AAAAAMhCAAAAAAwADAAQAQMAAADIQgAAAAAMAAwAEf8AAAAAyEIAAAAADAAMABL/AAAAAMhCAAAAAAwADAAg/wAAAADIQgAAAAAMAAwAIf8AAAAAyEIAAAAADAAMACL/AAAAAMhCAAAAABAABAAA/wAAEAAEAAH/AAAQAAQAAgsAAA8ACAAAAAAAAAAAAA8ACAABAAAAAAAAAA8ACAACAAAAAAAAAA8ACAADAAAAAAAAAA8ACAAEAAAAAAAAAA8ACAAFAAAAAAAAAA8ACAAGAAAAAAAAAA8ACAAHAAAAAAAAAMAEAAAAAEgP",
+      "sceneBytes": 86,
+      "drums": {
+        "pattern": 48,
+        "name": "Pop 1",
+        "bpm": 100
+      },
+      "routing": {
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "start": 4,
+        "split": 6,
+        "end": 8,
+        "blend": 50,
+        "align": 0,
+        "inverted": false
+      }
+    }
+  },
+  {
+    "name": "routing not an object",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": "dual"
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: expected { mode, pre, a, b, post, blend, align, inverted, pan }"
+    }
+  },
+  {
+    "name": "routing null",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": null
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: expected { mode, pre, a, b, post, blend, align, inverted, pan }"
+    }
+  },
+  {
+    "name": "routing array",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": []
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: expected { mode, pre, a, b, post, blend, align, inverted, pan }"
+    }
+  },
+  {
+    "name": "routing unknown field",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "volume": 1
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: unknown field \"volume\""
+    }
+  },
+  {
+    "name": "routing no mode",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: mode is required (\"dual\")"
+    }
+  },
+  {
+    "name": "routing unknown mode",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "parallel",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: unknown mode \"parallel\" (only \"dual\" is supported)"
+    }
+  },
+  {
+    "name": "routing missing list",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pre must be a list of blocks"
+    }
+  },
+  {
+    "name": "routing list not an array",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": "MOD",
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: b must be a list of blocks"
+    }
+  },
+  {
+    "name": "routing unknown block",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "XYZ"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: a: unknown block \"XYZ\""
+    }
+  },
+  {
+    "name": "routing block not text",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          7,
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: post: unknown block \"7\""
+    }
+  },
+  {
+    "name": "routing block twice in a list",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB",
+          "AMP"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: block AMP is listed more than once"
+    }
+  },
+  {
+    "name": "routing block in two lists",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY",
+          "AMP"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: block AMP is listed more than once"
+    }
+  },
+  {
+    "name": "routing block missing",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: block VOL is missing (pre, a, b and post must list the 11 blocks exactly once)"
+    }
+  },
+  {
+    "name": "routing empty a",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR",
+          "AMP",
+          "CAB"
+        ],
+        "a": [],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: a needs at least one block"
+    }
+  },
+  {
+    "name": "routing empty b",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL",
+          "MOD",
+          "DLY"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: b needs at least one block"
+    }
+  },
+  {
+    "name": "routing blend text",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": "50"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: blend must be a number"
+    }
+  },
+  {
+    "name": "routing blend 101",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 101
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: blend 101 outside 0..100"
+    }
+  },
+  {
+    "name": "routing blend -1",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": -1
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: blend -1 outside 0..100"
+    }
+  },
+  {
+    "name": "routing align text",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "align": "x"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: align must be a number"
+    }
+  },
+  {
+    "name": "routing align fraction",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "align": 1.5
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: align must be a whole number -32..32"
+    }
+  },
+  {
+    "name": "routing align 33",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "align": 33
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: align 33 outside -32..32"
+    }
+  },
+  {
+    "name": "routing align -33",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "align": -33
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: align -33 outside -32..32"
+    }
+  },
+  {
+    "name": "routing inverted text",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "inverted": "yes"
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: inverted must be true or false"
+    }
+  },
+  {
+    "name": "routing pan not an object",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "pan": 10
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pan must be { a, b }"
+    }
+  },
+  {
+    "name": "routing pan unknown field",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "pan": {
+          "a": 0,
+          "b": 0,
+          "c": 1
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pan: unknown field \"c\""
+    }
+  },
+  {
+    "name": "routing pan without b",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "pan": {
+          "a": 0
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pan.b is required (-100..100)"
+    }
+  },
+  {
+    "name": "routing pan text",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "pan": {
+          "a": "left",
+          "b": 0
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pan.a must be a number"
+    }
+  },
+  {
+    "name": "routing pan fraction",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "pan": {
+          "a": 0,
+          "b": 0.5
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pan.b must be a whole number -100..100"
+    }
+  },
+  {
+    "name": "routing pan 101",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "pan": {
+          "a": 101,
+          "b": 0
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pan.a 101 outside -100..100"
+    }
+  },
+  {
+    "name": "routing pan -101",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "pan": {
+          "a": 0,
+          "b": -101
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "routing: pan.b -101 outside -100..100"
+    }
+  },
+  {
+    "name": "routing scene topology a",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "a": [
+                "AMP"
+              ]
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: \"a\" changes the Dual Chain topology; scenes may only change blend, align and inverted"
+    }
+  },
+  {
+    "name": "routing scene topology mode",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "mode": "dual"
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: \"mode\" changes the Dual Chain topology; scenes may only change blend, align and inverted"
+    }
+  },
+  {
+    "name": "routing scene pan",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "pan": {
+                "a": 0,
+                "b": 0
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: \"pan\" is live only, not a scene value"
+    }
+  },
+  {
+    "name": "routing scene unknown field",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "volume": 1
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: unknown field \"volume\""
+    }
+  },
+  {
+    "name": "routing scene empty",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {}
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: no changes"
+    }
+  },
+  {
+    "name": "routing scene not an object",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": "blend"
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: expected { blend, align, inverted }"
+    }
+  },
+  {
+    "name": "routing scene blend range",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "blend": 101
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: blend 101 outside 0..100"
+    }
+  },
+  {
+    "name": "routing scene align range",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "align": -40
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: align -40 outside -32..32"
+    }
+  },
+  {
+    "name": "routing scene inverted type",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "inverted": 1
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "NR"
+        ],
+        "a": [
+          "AMP",
+          "CAB"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "EQ",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: inverted must be true or false"
+    }
+  },
+  {
+    "name": "routing scene without Dual Chain",
+    "song": {
+      "file": "01-Chocolate",
+      "name": "75 Chocolate",
+      "song": "Chocolate",
+      "album": "The 1975 (2013)",
+      "bpm": 100,
+      "drums": {
+        "pattern": "Pop 1"
+      },
+      "guitar": "Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 40,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": true,
+          "params": {
+            "Depth": 45,
+            "Rate": 0.8
+          }
+        },
+        "DLY": {
+          "effect": "Analog",
+          "on": true,
+          "params": {
+            "Mix": 15,
+            "Time": 150,
+            "Feedback": 15
+          }
+        },
+        "RVB": {
+          "effect": "Room",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 35
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Dry rhythm: MOD off, DLY Mix 8.",
+          "changes": {
+            "MOD": {
+              "on": false
+            },
+            "DLY": {
+              "params": {
+                "Mix": 8
+              }
+            },
+            "routing": {
+              "blend": 10
+            }
+          }
+        },
+        "B": {
+          "label": "Lead line: DST on, DLY Mix 25, Feedback 25.",
+          "changes": {
+            "DST": {
+              "on": true
+            },
+            "DLY": {
+              "params": {
+                "Mix": 25,
+                "Feedback": 25
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Big chorus: MOD Depth 65, RVB Mix 30.",
+          "changes": {
+            "MOD": {
+              "params": {
+                "Depth": 65
+              }
+            },
+            "RVB": {
+              "params": {
+                "Mix": 30
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "error": "scene A: routing: the song has no Dual Chain routing"
+    }
+  },
+  {
     "name": "dense scenes exceed SC10",
     "song": {
       "file": "01-Chocolate",

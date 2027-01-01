@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { buildSong } from '../lib/song.mjs';
+import { buildSong, routingContract } from '../lib/song.mjs';
 import { check } from '../lib/draft.mjs';
 import { checkDrumPattern } from '../lib/drums.mjs';
 import { accepted, rejected, validPattern } from '../test/helpers/drum-cases.mjs';
@@ -30,6 +30,57 @@ const outcome = (fn) => {
 };
 
 // 1. Song validation (song spec -> preset bytes + SC10 estimate)
+/** Dual Chain of the demo preset (Start 4, Split 6, End 8, blend 50), applied to the Chocolate spec. */
+const demoRouting = () => ({ mode: 'dual', pre: ['PRE', 'WAH', 'DST', 'NR'], a: ['AMP', 'CAB'], b: ['MOD', 'DLY'], post: ['EQ', 'RVB', 'VOL'], blend: 50 });
+const withRouting = (edit) => { const s = clone(base); s.routing = demoRouting(); edit?.(s); return s; };
+const routingCases = [
+  ['routing demo equivalent', withRouting()],
+  ['routing blend align inverted', withRouting((s) => Object.assign(s.routing, { blend: 33.5, align: -7, inverted: true }))],
+  ['routing defaults and pan', withRouting((s) => { delete s.routing.blend; s.routing.pan = { a: -40, b: 100 }; })],
+  ['routing empty pre and reordered paths', withRouting((s) => { s.routing = { mode: 'dual', pre: [], a: ['RVB', 'AMP'], b: ['DLY'], post: ['PRE', 'WAH', 'DST', 'NR', 'CAB', 'EQ', 'MOD', 'VOL'] }; })],
+  ['routing scene blend align inverted', withRouting((s) => { s.scenes.B.changes.routing = { blend: 80, align: 3, inverted: true }; })],
+  ['routing scene only routing', withRouting((s) => { s.scenes = { A: { label: 'Wet', changes: { routing: { blend: 100 } } } }; })],
+  ['routing not an object', withRouting((s) => { s.routing = 'dual'; })],
+  ['routing null', withRouting((s) => { s.routing = null; })],
+  ['routing array', withRouting((s) => { s.routing = []; })],
+  ['routing unknown field', withRouting((s) => { s.routing.volume = 1; })],
+  ['routing no mode', withRouting((s) => { delete s.routing.mode; })],
+  ['routing unknown mode', withRouting((s) => { s.routing.mode = 'parallel'; })],
+  ['routing missing list', withRouting((s) => { delete s.routing.pre; })],
+  ['routing list not an array', withRouting((s) => { s.routing.b = 'MOD'; })],
+  ['routing unknown block', withRouting((s) => { s.routing.a = ['AMP', 'XYZ']; })],
+  ['routing block not text', withRouting((s) => { s.routing.post = ['EQ', 7, 'VOL']; })],
+  ['routing block twice in a list', withRouting((s) => { s.routing.a = ['AMP', 'CAB', 'AMP']; })],
+  ['routing block in two lists', withRouting((s) => { s.routing.b = ['MOD', 'DLY', 'AMP']; })],
+  ['routing block missing', withRouting((s) => { s.routing.post = ['EQ', 'RVB']; })],
+  ['routing empty a', withRouting((s) => { s.routing.pre.push('AMP', 'CAB'); s.routing.a = []; })],
+  ['routing empty b', withRouting((s) => { s.routing.post.push('MOD', 'DLY'); s.routing.b = []; })],
+  ['routing blend text', withRouting((s) => { s.routing.blend = '50'; })],
+  ['routing blend 101', withRouting((s) => { s.routing.blend = 101; })],
+  ['routing blend -1', withRouting((s) => { s.routing.blend = -1; })],
+  ['routing align text', withRouting((s) => { s.routing.align = 'x'; })],
+  ['routing align fraction', withRouting((s) => { s.routing.align = 1.5; })],
+  ['routing align 33', withRouting((s) => { s.routing.align = 33; })],
+  ['routing align -33', withRouting((s) => { s.routing.align = -33; })],
+  ['routing inverted text', withRouting((s) => { s.routing.inverted = 'yes'; })],
+  ['routing pan not an object', withRouting((s) => { s.routing.pan = 10; })],
+  ['routing pan unknown field', withRouting((s) => { s.routing.pan = { a: 0, b: 0, c: 1 }; })],
+  ['routing pan without b', withRouting((s) => { s.routing.pan = { a: 0 }; })],
+  ['routing pan text', withRouting((s) => { s.routing.pan = { a: 'left', b: 0 }; })],
+  ['routing pan fraction', withRouting((s) => { s.routing.pan = { a: 0, b: 0.5 }; })],
+  ['routing pan 101', withRouting((s) => { s.routing.pan = { a: 101, b: 0 }; })],
+  ['routing pan -101', withRouting((s) => { s.routing.pan = { a: 0, b: -101 }; })],
+  ['routing scene topology a', withRouting((s) => { s.scenes.A.changes.routing = { a: ['AMP'] }; })],
+  ['routing scene topology mode', withRouting((s) => { s.scenes.A.changes.routing = { mode: 'dual' }; })],
+  ['routing scene pan', withRouting((s) => { s.scenes.A.changes.routing = { pan: { a: 0, b: 0 } }; })],
+  ['routing scene unknown field', withRouting((s) => { s.scenes.A.changes.routing = { volume: 1 }; })],
+  ['routing scene empty', withRouting((s) => { s.scenes.A.changes.routing = {}; })],
+  ['routing scene not an object', withRouting((s) => { s.scenes.A.changes.routing = 'blend'; })],
+  ['routing scene blend range', withRouting((s) => { s.scenes.A.changes.routing = { blend: 101 }; })],
+  ['routing scene align range', withRouting((s) => { s.scenes.A.changes.routing = { align: -40 }; })],
+  ['routing scene inverted type', withRouting((s) => { s.scenes.A.changes.routing = { inverted: 1 }; })],
+  ['routing scene without Dual Chain', (() => { const s = clone(base); s.scenes.A.changes.routing = { blend: 10 }; return s; })()],
+];
 const songCases = [
   ...songs.map((s) => ['the-1975 ' + s.file, s]),
   ['unknown param', (() => { const s = clone(base); s.blocks.AMP.params.Bogus = 1; return s; })()],
@@ -59,6 +110,7 @@ const songCases = [
   ['drums bpm text', (() => { const s = clone(base); s.drums = { pattern: 1, bpm: '100' }; return s; })()],
   ['drums without bpm and song without bpm', (() => { const s = clone(base); delete s.bpm; s.drums = { pattern: 1 }; return s; })()],
   ['drums inherit an out of range song bpm', (() => { const s = clone(base); s.bpm = 30; s.drums = { pattern: 1 }; return s; })()],
+  ...routingCases,
   ['dense scenes exceed SC10', (() => {
     const s = clone(base);
     ['A', 'B', 'C', 'D'].forEach((id, k) => {
@@ -71,8 +123,8 @@ const songVectors = songCases.map(([name, song]) => ({
   name,
   song,
   expect: outcome(() => {
-    const { buf, sceneBytes, drums } = buildSong(song, { template, author: 'gp200-presets' });
-    return { prstBase64: buf.toString('base64'), sceneBytes, ...(drums ? { drums } : {}) };
+    const { buf, sceneBytes, drums, routing } = buildSong(song, { template, author: 'gp200-presets' });
+    return { prstBase64: buf.toString('base64'), sceneBytes, ...(drums ? { drums } : {}), ...(routing ? { routing: routingContract(routing) } : {}) };
   }),
 }));
 

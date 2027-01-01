@@ -1,10 +1,12 @@
 // Scene helpers: merge structured scene changes over BASE and estimate scene memory.
-import { resolveBlock, SLOT_MODULES } from './prst.mjs';
+import { resolveBlock, routingWords, sceneRouting, SLOT_MODULES } from './prst.mjs';
 
 /** Capacity of the four-scene (SC10) store in Custom firmware, from Goaltoday SceneLayout.Sc10Capacity. */
 export const SC10_CAPACITY = 380;
 
 const VOL_EXTRA_SLOTS = [13, 14];
+const CHAIN_SLOT = 13;
+const BLEND_SLOT = 14;
 const FOUR = ['A', 'B', 'C', 'D'];
 const bits = (value) => {
   const view = new DataView(new ArrayBuffer(4));
@@ -21,13 +23,22 @@ export function sceneBlock(song, scene, module) {
   return { ...base, on: change.on ?? base.on, params: { ...base.params, ...change.params } };
 }
 
-/** Parameter words (float32 bit patterns) addressed per (module, slot), as Goaltoday Sc10Capacity.Estimate does. */
+/**
+ * Parameter words (float32 bit patterns) addressed per (module, slot), as Goaltoday Sc10Capacity.Estimate does. A Dual Chain song's VOL
+ * words 13/14 are the packed CHAIN word and the BLEND of the scene's routing (the base routing with the scene's blend/align/inverted).
+ */
 export function sceneWords(song, scene) {
   const words = [];
+  const routing = sceneRouting(song, scene);
+  const chain = routing ? routingWords(routing) : null;
   for (const [m, module] of SLOT_MODULES.entries()) {
     const { effect, values } = resolveBlock(module, sceneBlock(song, scene, module));
     const slots = [...new Set([...effect.params.map((p) => p.idx), ...(m === 10 ? VOL_EXTRA_SLOTS : [])])].sort((a, b) => a - b);
-    for (const slot of slots) words.push(bits(values[slot]));
+    for (const slot of slots) {
+      if (m === 10 && chain && slot === CHAIN_SLOT) words.push(chain.chain);
+      else if (m === 10 && chain && slot === BLEND_SLOT) words.push(chain.blend);
+      else words.push(bits(values[slot]));
+    }
   }
   return words;
 }
