@@ -1,6 +1,6 @@
 // Song validation and build shared by tools/build.mjs and tools/suggest.mjs.
 import { readFileSync } from 'node:fs';
-import { buildPreset, decodePreset, resolveBlock, SLOT_MODULES } from './prst.mjs';
+import { buildPreset, checkSceneRouting, decodePreset, resolveBlock, resolveRouting, SLOT_MODULES } from './prst.mjs';
 import { SC10_CAPACITY, songSceneSize } from './scenes.mjs';
 
 const CHANGE_FIELDS = ['on', 'params'];
@@ -24,6 +24,10 @@ export function checkScene(song, id, scene) {
   const entries = Object.entries(scene.changes);
   if (entries.length === 0) fail('no changes');
   for (const [module, change] of entries) {
+    if (module === 'routing') {
+      checkSceneRouting(change, song, (msg) => fail(`routing: ${msg}`));
+      continue;
+    }
     const base = song.blocks[module];
     if (!base) fail(`unknown block ${module}`);
     for (const field of Object.keys(change)) {
@@ -75,12 +79,18 @@ export function resolveDrums(song) {
   return { pattern, name: DRUM_PATTERNS[pattern - 1], bpm };
 }
 
+/** The resolved routing as the contract vectors record it (fixtures/ai/songs.json `expect.routing`): groups, boundaries and values, pan only when set. */
+export function routingContract(routing) {
+  const { pre, a, b, post, start, split, end, blend, align, inverted, pan } = routing;
+  return { pre, a, b, post, start, split, end, blend, align, inverted, ...(pan ? { pan } : {}) };
+}
+
 /**
- * Build one song into preset bytes, validating blocks, scenes, the optional drums and the SC10 scene-memory estimate.
+ * Build one song into preset bytes, validating blocks, the optional Dual Chain routing, scenes, the optional drums and the SC10 scene-memory estimate.
  * Throws with a message that does not include the song file (callers add it).
  */
 export function buildSong(song, { template, author }) {
-  const buf = buildPreset({ template, name: song.name, author, blocks: song.blocks });
+  const buf = buildPreset({ template, name: song.name, author, blocks: song.blocks, routing: song.routing });
   for (const key of Object.keys(song.blocks)) {
     if (!SLOT_MODULES.includes(key)) throw new Error(`unknown block ${key}`);
   }
@@ -90,5 +100,5 @@ export function buildSong(song, { template, author }) {
   if (sceneBytes !== null && sceneBytes > SC10_CAPACITY) {
     throw new Error(`scene memory estimate ${sceneBytes} bytes exceeds ${SC10_CAPACITY} (SC10, four scenes)`);
   }
-  return { buf, decoded: decodePreset(buf), sceneBytes, drums };
+  return { buf, decoded: decodePreset(buf), sceneBytes, drums, routing: resolveRouting(song.routing) };
 }

@@ -18,6 +18,21 @@ public sealed class SceneNamesTests : IDisposable
         public PedalSceneNames? Names { get; set; } = new(Slot: 3, Count: 8, Ids: [0, 1, 0, 0, 0, 0, 0, 0]);
         public List<string> Calls { get; } = [];
         public Exception? FailSet { get; set; }
+        /// <summary>What the pedal returns after the preset is loaded again: a name set by 7/9 lives in RAM until the preset is stored (L11/L12).</summary>
+        public PedalSceneNames? Stored { get; private set; } = new(Slot: 3, Count: 8, Ids: [0, 1, 0, 0, 0, 0, 0, 0]);
+        /// <summary>The preset has edits the rename must not store with the name.</summary>
+        public bool UnsavedEdits { get; set; }
+        public Exception? FailPersist { get; set; }
+        /// <summary>The preset is loaded again: only what was stored survives.</summary>
+        public void Reload() => Names = Stored;
+        public Task<bool> PersistAsync(int slot, byte[] ids)
+        {
+            Calls.Add($"persist {slot}");
+            if (FailPersist is not null) throw FailPersist;
+            if (UnsavedEdits) return Task.FromResult(false);
+            Stored = Names;
+            return Task.FromResult(true);
+        }
         public Task<PedalSceneNames?> ReadAsync() { Calls.Add("read"); return Task.FromResult(Names); }
         public Task<PedalSceneNames> SetAsync(PedalSceneNames source, int scene, byte id)
         {
@@ -102,12 +117,66 @@ public sealed class SceneNamesTests : IDisposable
         var asked = new List<string>();
         var result = await SceneRename.RunAsync(device, expectedSlot: 3, scene: 2, id: 3, confirm: text => { asked.Add(text); return Task.FromResult(true); });
         Assert.Equal(SceneRenameOutcome.Written, result.Outcome);
-        Assert.Equal(["read", "set 2=3"], device.Calls);
+        Assert.Equal(["read", "set 2=3", "persist 3"], device.Calls);
         Assert.Equal("Drive", result.Names!.NameOf(2));
         var question = Assert.Single(asked);
         Assert.Contains("escena C", question); // names the scene letter
         Assert.Contains("Drive", question);
         Assert.Contains("GP-200", question);
+    }
+
+    [Fact]
+    public async Task A_renamed_scene_keeps_its_name_after_the_preset_is_loaded_again()
+    {
+        // L11/L12: 7/9 is volatile. Real pedal: the name was read back right after the write and lost on the next load of the slot.
+        var device = new FakeNamesDevice();
+        var result = await SceneRename.RunAsync(device, 3, 2, 3, _ => Task.FromResult(true));
+        Assert.True(result.Persisted);
+
+        device.Reload();
+
+        Assert.Equal("Drive", (await device.ReadAsync())!.NameOf(2));
+        Assert.Equal("Clean", (await device.ReadAsync())!.NameOf(1)); // the names the scenes already had are kept
+    }
+
+    [Fact]
+    public async Task Removing_a_name_is_persisted_too()
+    {
+        var device = new FakeNamesDevice();
+        var result = await SceneRename.RunAsync(device, 3, 1, 0, _ => Task.FromResult(true));
+        Assert.True(result.Persisted);
+
+        device.Reload();
+
+        Assert.Null((await device.ReadAsync())!.NameOf(1));
+    }
+
+    [Fact]
+    public async Task A_preset_with_unsaved_edits_keeps_the_name_in_RAM_and_says_it_was_not_stored()
+    {
+        // Storing the preset would save the user's live edits with the name: the rename must not do that.
+        var device = new FakeNamesDevice { UnsavedEdits = true };
+        var result = await SceneRename.RunAsync(device, 3, 2, 3, _ => Task.FromResult(true));
+
+        Assert.Equal(SceneRenameOutcome.Written, result.Outcome);
+        Assert.False(result.Persisted);
+        Assert.Equal("Drive", result.Names!.NameOf(2)); // verified in RAM
+        device.Reload();
+        Assert.Null((await device.ReadAsync())!.NameOf(2)); // lost on reload, as the screen says
+    }
+
+    [Fact]
+    public async Task A_failed_persist_keeps_the_written_result_with_the_error_and_is_not_retried()
+    {
+        // R4-002: 7/9 was verified; the step that stores it failed. The result is not discarded: the name is in RAM and the failure travels with it.
+        var device = new FakeNamesDevice { FailPersist = new IOException("STORE no confirmado") };
+        var result = await SceneRename.RunAsync(device, 3, 2, 3, _ => Task.FromResult(true));
+
+        Assert.Equal(SceneRenameOutcome.Written, result.Outcome);
+        Assert.False(result.Persisted);
+        Assert.Equal("Drive", result.Names!.NameOf(2));
+        Assert.Equal("STORE no confirmado", result.PersistFailure!.Message);
+        Assert.Equal(["read", "set 2=3", "persist 3"], device.Calls); // never repeated
     }
 
     [Fact]
@@ -137,7 +206,7 @@ public sealed class SceneNamesTests : IDisposable
         string? question = null;
         var result = await SceneRename.RunAsync(device, 3, 1, 0, text => { question = text; return Task.FromResult(true); });
         Assert.Equal(SceneRenameOutcome.Written, result.Outcome);
-        Assert.Equal(["read", "set 1=0"], device.Calls);
+        Assert.Equal(["read", "set 1=0", "persist 3"], device.Calls);
         Assert.Contains("la letra", question);
         Assert.Null(result.Names!.NameOf(1));
     }

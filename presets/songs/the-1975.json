@@ -1734,6 +1734,540 @@
           }
         }
       }
+    },
+    {
+      "file": "14-I-Always-Wanna-Die",
+      "name": "75 Always Wanna",
+      "song": "I Always Wanna Die (Sometimes)",
+      "album": "A Brief Inquiry into Online Relationships (2018)",
+      "bpm": 96,
+      "guitar": "Clean neck pickup, slow arpeggios and open chords; let the notes ring. Use EXP 1 for volume swells.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 45,
+            "Volume": 50
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 20,
+            "Tone": 50,
+            "Volume": 55
+          }
+        },
+        "AMP": {
+          "effect": "Dark Twin",
+          "on": true,
+          "params": {
+            "Gain": 22,
+            "Volume": 55,
+            "Bass": 50,
+            "Middle": 45,
+            "Treble": 55,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": false
+        },
+        "CAB": {
+          "effect": "Dark Twin",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": true,
+          "params": {
+            "400Hz": -3,
+            "4kHz": -6,
+            "Volume": 50
+          }
+        },
+        "MOD": {
+          "effect": "M-Chorus",
+          "on": true,
+          "params": {
+            "Mix": 100,
+            "Rate": 0.4,
+            "Depth L": 45,
+            "Depth C": 40,
+            "Depth R": 45
+          }
+        },
+        "DLY": {
+          "effect": "Ambience 1",
+          "on": true,
+          "params": {
+            "Mix": 100,
+            "Time": 469,
+            "Feedback": 45,
+            "Trail": 1
+          }
+        },
+        "RVB": {
+          "effect": "Shimmer",
+          "on": true,
+          "params": {
+            "Mix": 25,
+            "Pre Delay": 40,
+            "Decay": 75,
+            "Trail": 1
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "AMP",
+          "NR",
+          "CAB"
+        ],
+        "a": [
+          "EQ"
+        ],
+        "b": [
+          "MOD",
+          "DLY"
+        ],
+        "post": [
+          "RVB",
+          "VOL"
+        ],
+        "blend": 45,
+        "align": 0,
+        "inverted": false,
+        "pan": {
+          "a": -30,
+          "b": 30
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Verse: blend 35 (mostly dry path A), RVB Mix 20.",
+          "changes": {
+            "routing": {
+              "blend": 35
+            },
+            "RVB": {
+              "params": {
+                "Mix": 20
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Build: blend 60, DLY Feedback 55.",
+          "changes": {
+            "routing": {
+              "blend": 60
+            },
+            "DLY": {
+              "params": {
+                "Feedback": 55
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Wash: blend 85 (mostly wet path B), RVB Mix 45, Decay 90.",
+          "changes": {
+            "routing": {
+              "blend": 85
+            },
+            "RVB": {
+              "params": {
+                "Mix": 45,
+                "Decay": 90
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "source": {
+        "type": "unverified-draft",
+        "note": "Dual Chain design draft, not researched against the recording: the routing is a tone-design idea, and the tempo and settings are approximate. Unverified: check by ear and on the pedal before using it live."
+      }
+    },
+    {
+      "file": "15-Oh-Caroline",
+      "name": "75 Oh Caroline",
+      "song": "Oh Caroline",
+      "album": "Being Funny in a Foreign Language (2022)",
+      "bpm": 124,
+      "drums": {
+        "pattern": "Pop 2"
+      },
+      "guitar": "Bright clean chords, bridge pickup; the parallel chorus path (B) adds the width.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 40,
+            "Volume": 55
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 30,
+            "Tone": 60,
+            "Volume": 60
+          }
+        },
+        "AMP": {
+          "effect": "J-120 CL",
+          "on": true,
+          "params": {
+            "Gain": 35,
+            "Bass": 40,
+            "Middle": 55,
+            "Treble": 65,
+            "Bright": 1
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": true,
+          "params": {
+            "Threshold": 15
+          }
+        },
+        "CAB": {
+          "effect": "J-120",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "M-Chorus",
+          "on": true,
+          "params": {
+            "Mix": 100,
+            "Rate": 0.7,
+            "Depth L": 50,
+            "Depth C": 35,
+            "Depth R": 50
+          }
+        },
+        "DLY": {
+          "effect": "Digital Delay S",
+          "on": true,
+          "params": {
+            "Mix": 12,
+            "Time": 363,
+            "Feedback": 18
+          }
+        },
+        "RVB": {
+          "effect": "Plate",
+          "on": true,
+          "params": {
+            "Mix": 20,
+            "Decay": 40
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "AMP",
+          "NR",
+          "CAB"
+        ],
+        "a": [
+          "EQ"
+        ],
+        "b": [
+          "MOD"
+        ],
+        "post": [
+          "DLY",
+          "RVB",
+          "VOL"
+        ],
+        "blend": 50,
+        "align": 0,
+        "inverted": false,
+        "pan": {
+          "a": -50,
+          "b": 50
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Verse: blend 35 (less chorus), MOD Rate 0.5.",
+          "changes": {
+            "routing": {
+              "blend": 35
+            },
+            "MOD": {
+              "params": {
+                "Rate": 0.5
+              }
+            }
+          }
+        },
+        "B": {
+          "label": "Chorus: blend 65 (wider), DLY Mix 20.",
+          "changes": {
+            "routing": {
+              "blend": 65
+            },
+            "DLY": {
+              "params": {
+                "Mix": 20
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Breakdown: blend 20 (nearly dry), DLY off, RVB Mix 12.",
+          "changes": {
+            "routing": {
+              "blend": 20
+            },
+            "DLY": {
+              "on": false
+            },
+            "RVB": {
+              "params": {
+                "Mix": 12
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "source": {
+        "type": "unverified-draft",
+        "note": "Dual Chain design draft, not researched against the recording: the routing is a tone-design idea, and the tempo and settings are approximate. Unverified: check by ear and on the pedal before using it live."
+      }
+    },
+    {
+      "file": "16-Fallingforyou",
+      "name": "75 Fallingforyou",
+      "song": "Fallingforyou",
+      "album": "The 1975 (2013)",
+      "bpm": 90,
+      "guitar": "Clean, soft picking near the neck; delay (path A) and reverb (path B) run side by side so the echoes stay clear.",
+      "blocks": {
+        "PRE": {
+          "effect": "COMP",
+          "on": true,
+          "params": {
+            "Sustain": 40,
+            "Volume": 50
+          }
+        },
+        "WAH": {
+          "effect": "V-Wah",
+          "on": false
+        },
+        "DST": {
+          "effect": "Green OD",
+          "on": false,
+          "params": {
+            "Gain": 20,
+            "Tone": 50,
+            "Volume": 55
+          }
+        },
+        "AMP": {
+          "effect": "Silver Twin",
+          "on": true,
+          "params": {
+            "Gain": 20,
+            "Volume": 55,
+            "Bass": 45,
+            "Middle": 50,
+            "Treble": 55
+          }
+        },
+        "NR": {
+          "effect": "Gate 2",
+          "on": false
+        },
+        "CAB": {
+          "effect": "Dark Twin",
+          "on": true
+        },
+        "EQ": {
+          "effect": "Guitar EQ 1",
+          "on": false
+        },
+        "MOD": {
+          "effect": "G-Chorus",
+          "on": false,
+          "params": {
+            "Depth": 30,
+            "Rate": 0.5
+          }
+        },
+        "DLY": {
+          "effect": "Tape",
+          "on": true,
+          "params": {
+            "Mix": 35,
+            "Time": 500,
+            "Feedback": 40,
+            "Trail": 1
+          }
+        },
+        "RVB": {
+          "effect": "Hall",
+          "on": true,
+          "params": {
+            "Mix": 35,
+            "Pre Delay": 30,
+            "Decay": 70,
+            "Trail": 1
+          }
+        },
+        "VOL": {
+          "effect": "Volume",
+          "on": true,
+          "params": {
+            "Volume": 85
+          }
+        }
+      },
+      "routing": {
+        "mode": "dual",
+        "pre": [
+          "PRE",
+          "WAH",
+          "DST",
+          "AMP",
+          "NR",
+          "CAB",
+          "EQ",
+          "MOD"
+        ],
+        "a": [
+          "DLY"
+        ],
+        "b": [
+          "RVB"
+        ],
+        "post": [
+          "VOL"
+        ],
+        "blend": 50,
+        "align": 0,
+        "inverted": false,
+        "pan": {
+          "a": -60,
+          "b": 60
+        }
+      },
+      "scenes": {
+        "A": {
+          "label": "Verse: blend 35 (more echoes than reverb).",
+          "changes": {
+            "routing": {
+              "blend": 35
+            }
+          }
+        },
+        "B": {
+          "label": "Chorus: blend 60 (more reverb), DLY Feedback 50.",
+          "changes": {
+            "routing": {
+              "blend": 60
+            },
+            "DLY": {
+              "params": {
+                "Feedback": 50
+              }
+            }
+          }
+        },
+        "C": {
+          "label": "Ambient tail: blend 80, RVB Mix 55, Decay 90.",
+          "changes": {
+            "routing": {
+              "blend": 80
+            },
+            "RVB": {
+              "params": {
+                "Mix": 55,
+                "Decay": 90
+              }
+            }
+          }
+        },
+        "D": {
+          "label": "Solo/level boost: VOL Volume +10 over the base value.",
+          "changes": {
+            "VOL": {
+              "params": {
+                "Volume": 95
+              }
+            }
+          }
+        }
+      },
+      "source": {
+        "type": "unverified-draft",
+        "note": "Dual Chain design draft, not researched against the recording: the routing is a tone-design idea, and the tempo and settings are approximate. Unverified: check by ear and on the pedal before using it live."
+      }
     }
   ]
 }

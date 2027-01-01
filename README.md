@@ -49,7 +49,7 @@ both are merged into `develop` through pull requests. Which firmware brings what
 AnalogRefactored replacement firmware, which GP200 Studio does not support):
 [docs/firmware-comparison.md](docs/firmware-comparison.md).
 
-Make a full backup (Presets → Backup) before writing to the pedal. The app never writes firmware. Details and
+Make a full backup (the "…" menu → Back up all 256 presets) before writing to the pedal. The app never writes firmware. Details and
 troubleshooting: [app/scripts/README.md](app/scripts/README.md); the agent gateway: [docs/mcp.md](docs/mcp.md).
 
 ## Layout

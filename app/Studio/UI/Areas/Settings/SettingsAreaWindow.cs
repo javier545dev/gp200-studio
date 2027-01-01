@@ -42,7 +42,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
     readonly Grid pages = new() { Name = "SettingsPages" };
     readonly TextBlock status = AreaControls.Status("SettingsStatus");
     readonly Button read = AreaKit.ReloadButton("ReadSettings");
-    readonly Control?[] page = new Control?[AgentsRow + 2]; // + the audio page after Agentes
+    readonly Control?[] page = new Control?[AgentsRow + 3]; // + the audio page after Agentes, then the images page
     // The firmware assistant is created the first time its page is shown (it checks the releases when it opens) and
     // kept while the pages are rebuilt; a language change drops it so it is rebuilt in the new language.
     readonly Func<FirmwareWindow>? firmwareFactory;
@@ -57,12 +57,15 @@ internal sealed partial class SettingsAreaWindow : AreaView
     /// <summary>Completes when the operation started by the last user action has finished (tests await it).</summary>
     internal Task Idle() => pending;
 
-    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null, Func<FirmwareWindow>? firmware = null, AudioMonitor? audio = null)
+    internal SettingsAreaWindow(ISettingsHost host, IAgentModeHost? agents = null, Func<FirmwareWindow>? firmware = null, AudioMonitor? audio = null,
+        EffectArtwork? artwork = null, Func<Window?, string?, Task<string?>>? pickArtworkFolder = null)
         : base(MacText.T("Ajustes"), MacText.T("Ajustes globales de la GP-200. Cada cambio se confirma y se verifica."), 900, 640)
     {
         this.host = host;
         this.agents = agents;
         this.audio = audio;
+        this.artwork = artwork ?? EffectArtwork.Shared;
+        this.pickArtworkFolder = pickArtworkFolder ?? PickArtworkFolder;
         firmwareFactory = firmware;
         AddHeaderAction(read);
         FullBleed();
@@ -119,6 +122,7 @@ internal sealed partial class SettingsAreaWindow : AreaView
         nav.Items.Add(NavItem(Icons.Language, MacText.T("Idioma")));
         if (agents is not null) nav.Items.Add(NavItem(Icons.Agent, MacText.T("Agentes")));
         if (audio is not null) nav.Items.Add(NavItem(Icons.Laptop, "Audio"));
+        nav.Items.Add(NavItem(Icons.Effects, MacText.T("Imágenes")));
         ShowConnection();
         Render();
         nav.SelectedIndex = selected is PedalTitle or AppTitle ? selected + 1 : selected;
@@ -260,6 +264,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
             Globals(Card(general, MacText.T("Audio USB")), s, [5, 6, 7, 8, 9]);
             Globals(Card(general, "Auto Cab Match"), s, [36]);
             Globals(Card(general, MacText.T("Pantalla del equipo")), s, [40]);
+            if (DisplayHint(DeviceSettings.Globals.Single(g => g.Selector == 40)) is { } displayHint)
+            {
+                var hint = AreaKit.Hint(displayHint);
+                hint.Name = "DisplayHint";
+                general.Children.Add(hint);
+            }
 
             string externalTitle = MacText.T("EXP / Footswitch externo");
             var externalTab = Page(External);
@@ -320,10 +330,21 @@ internal sealed partial class SettingsAreaWindow : AreaView
         LanguagePage(Page(Language), Card);
         if (agents is not null) AgentsPage(Page(AgentsRow), Card);
         if (audio is not null) AudioPage(Page(AudioRow), Card);
+        ArtworkPage(Page(ImagesRow), Card);
         foreach (var rows in cards) AreaControls.Divide(rows);
         ShowConnection();
         ShowPage();
     }
+
+    /// <summary>
+    /// odd/tasks/firmware-0.8.5.md S7c: GLOBAL → Display (selector 40) gets a fourth view, "Play View", on Custom 0.8.5. Upstream
+    /// <see cref="DeviceSettings.Globals"/> adds it only for a session that supports it (universal Custom with scene names, or a pedal
+    /// already showing it), so the row needs no gate of ours; where it is missing this says why.
+    /// </summary>
+    internal static string? DisplayHint(GlobalSettingDefinition display) =>
+        display.Choices?.Contains("Play View") == true
+            ? null
+            : MacText.T("Play View (los 8 footswitches y la escena activa en la pantalla) necesita el firmware Custom 0.8.5.");
 
     void Globals(StackPanel panel, DeviceSettings s, int[] selectors)
     {

@@ -351,9 +351,10 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// Two-phase song write (roadmap-songs-live L11): the preset is written plainly and verified first; then the bank the pedal reports for the slot
     /// (its identity keys now belong to the NEW models) is read and this builds the bank to import from it (the preset the pedal stored is the second
     /// argument). A bank seeded from the slot's previous bank carries the old preset's identity and the firmware rejects it.
+    /// <paramref name="SeedHasNames"/> (0.8.5): the seeded bank will carry Scene names, so the pre-check asks for the persisting step.
     /// </param>
     sealed record WritePlan(byte[] Incoming, IReadOnlyList<string> Lines, SceneBank? Keep = null, SceneBank? SceneOnly = null, bool ExpectNoScenes = false,
-        Func<IPedalSession, SceneBank, byte[], SceneBank>? SceneSeed = null);
+        Func<IPedalSession, SceneBank, byte[], SceneBank>? SceneSeed = null, bool SeedHasNames = false);
 
     static string Apply => $"«{OsascriptApprover.Apply}» escribe en la pedalera; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada.";
 
@@ -699,6 +700,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         bool removesBank = entry.Tool is "create_scenes" or "load_song" && savedScenes is null && writtenScenes is not null;
         // S8a: a song written with drums put the pedal's pattern and tempo back with it.
         var undoDrums = UndoDrums.Read(folder);
+        // S3 (dual-chain-songs): a song written with a live pan put the pedal's previous pan back with it.
+        var undoPan = UndoPan.Read(folder, entry.Slot);
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync("undo_last_write", WriteJournal.Undo, entry.Slot, folder, entry.Id,
@@ -729,11 +732,15 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     return warnings.Count == 0 ? null : string.Join("\n", warnings);
                 },
                 cancel,
-                drums: undoDrums is null ? null : undoDrums.PlanAsync);
+                drums: undoDrums is null ? null : undoDrums.PlanAsync,
+                pan: undoPan is null ? null : undoPan.Plan);
             journal.MarkUndone(folder);
-            if (undoDrums?.ResultNode() is not { } drumsNode) return result;
+            var drumsNode = undoDrums?.ResultNode();
+            var panNode = undoPan?.ResultNode();
+            if (drumsNode is null && panNode is null) return result;
             var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
-            node["drums"] = drumsNode;
+            if (drumsNode is not null) node["drums"] = drumsNode;
+            if (panNode is not null) node["pan"] = panNode;
             return node;
         });
     }
@@ -777,8 +784,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, WritePlan> plan,
         Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel,
-        Func<IPedalSession, Task<DrumsStage?>>? drums = null) =>
-        GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel, drums: drums);
+        Func<IPedalSession, Task<DrumsStage?>>? drums = null, Func<IPedalSession, PanStage?>? pan = null) =>
+        GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel, drums: drums, pan: pan);
 
     /// <summary>
     /// The same flow for a plan that needs to read something else from the pedal (an IR, SnapTone or NAM inventory) with the same short session;
@@ -787,7 +794,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     async Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, Task<WritePlan>> plan,
         Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel,
-        Func<IPedalSession, Task<string?>>? recheck = null, Func<IPedalSession, Task<DrumsStage?>>? drums = null)
+        Func<IPedalSession, Task<string?>>? recheck = null, Func<IPedalSession, Task<DrumsStage?>>? drums = null, Func<IPedalSession, PanStage?>? pan = null)
     {
         string position = BankService.Position(slot);
         byte[] before;
@@ -796,6 +803,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         string? warning;
         bool scenesUnknown;
         DrumsStage? stage = null;
+        PanStage? panStage = null;
         await using (var session = await OpenAsync())
         {
             check(session);
@@ -806,6 +814,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             // D2: the firmware keeps Scenes but this session cannot read or restore them.
             scenesUnknown = session.Detected.Scenes > 0 && session.Scenes is null;
             writing = await plan(session, before, bank);
+            // S3 (dual-chain-songs): the live pan of a Dual Chain song (or the one an undo restores), decided here from the firmware and the active preset.
+            if (pan is not null && (panStage = pan(session)) is not null) writing = writing with { Lines = [.. writing.Lines, panStage.Line()] };
             if (stage is not null) writing = writing with { Lines = [.. writing.Lines, DrumsLine(stage)] };
             warning = warn?.Invoke(session, before, bank);
         }
@@ -903,12 +913,28 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             if (cancel.IsCancellationRequested) throw AgentCancelled();
             if (await GrantWithdrawnAsync(approval, tool, [slot], cancel) is { } withdrawn)
                 throw Stop(WriteJournal.Cancelled, $"El permiso del modo agente ya no cubre la escritura en {position} ({withdrawn}); vuelve a pedirla.{NothingSent} Diario: {folder}", "permiso retirado: " + withdrawn);
+            // S3: the pan the pedal holds is read (and journaled) right before the first send; a failed read only leaves the pan out of this write.
+            if (panStage is { Planned: true }) await panStage.PrepareAsync(write, folder);
+            // Review R4-001: a bank write that will need the 0.8.5 name-persisting step is checked here, while nothing is sent, so a refused
+            // step never leaves preset and bank written with the names lost.
+            // A plain preset write (Keep / SceneSeed paths) clears the slot's bank and its names, so those restore against "no names".
+            bool mayPersist = writing.SceneOnly is { } onlyBank ? NeedsNamePersist(write, onlyBank, bank)
+                : writing.Keep is { } kept ? NeedsNamePersist(write, kept, null)
+                : writing.SceneSeed is not null && writing.SeedHasNames && write.Detected.SupportsSceneNames && write.Scenes is not null;
+            if (mayPersist)
+            {
+                try { await write.Scenes!.RequireNamesPersistableAsync(slot); }
+                catch (SceneNamePersistence.UnsavedEditsException unsaved)
+                {
+                    throw Stop(WriteJournal.Cancelled, $"{unsaved.Message}{NothingSent} Diario: {folder}", unsaved.Message);
+                }
+            }
             journal.MarkWriting(folder);
             // Live edits (S11) on this slot are gone once it is written: nothing left to revert.
             if (liveBaseline is not null && liveSlot == slot) liveBaseline = null;
             try
             {
-                if (writing.SceneOnly is { } scenesOnly) await write.Scenes!.WriteAsync(slot, scenesOnly);
+                if (writing.SceneOnly is { } scenesOnly) await WriteBankAsync(write, slot, scenesOnly, bank);
                 else await write.Bank.ReplaceManyAsync(slot, [writing.Incoming]);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
@@ -945,7 +971,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     var fresh = await ReadScenes(write, scenes, slot);
                     expectedScenes = seed(write, fresh, after);
                     File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), expectedScenes.File);
-                    await scenes.WriteAsync(slot, expectedScenes);
+                    await WriteBankAsync(write, slot, expectedScenes, fresh);
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -964,7 +990,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 {
                     expectedScenes = write.Scenes!.Rebase(keep, after);
                     File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), expectedScenes.File);
-                    await write.Scenes.WriteAsync(slot, expectedScenes);
+                    await WriteBankAsync(write, slot, expectedScenes, null); // the plain write cleared the names: restore them
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -1006,6 +1032,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     throw new GatewayRefusal($"Se escribió en {position} pero las escenas leídas después no coinciden con las enviadas. La copia previa está en {folder}; undo_last_write restaura el preset y sus escenas.");
                 }
             }
+            // S3: the live pan goes after the verified write (preset and Scenes) and before the drums; the pan is live-only, so a pedal that does not
+            // confirm it is reported in the result (pan.applied: false + reason) and undo puts the previous pan back, but the stored write stays applied.
+            if (panStage is { Planned: true }) await panStage.ApplyAsync(write, folder);
             if (stage is { Changes: true })
             {
                 var (problem, drumsFile) = await ApplyDrumsStageAsync(write, stage, folder);
@@ -1039,6 +1068,46 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// D5: a Scene bank read is the upstream export transaction: it loads the slot, reads its bank and selects the active
     /// preset again with its unsaved edits. A failure may leave another preset active: say which one to check.
     /// </summary>
+    /// <summary>
+    /// Writes a Scene bank (upstream import) and, on a firmware that stores Scene names, the step that makes its names permanent (L11/L12):
+    /// 7/9 is volatile, so the import leaves the names in RAM and the next transactional read loses them unless the preset is stored with them.
+    /// Needed when the bank carries names or replaces one that did (removing a name is a 7/9 too); 0.8.4 and name-less banks send nothing more.
+    /// </summary>
+    /// <summary>
+    /// The bank write needs the 0.8.5 name-persisting step: the firmware stores names and the write CHANGES them. Names already stored and
+    /// sent again unchanged are what a reload returns, so a value-only write keeps the baseline behaviour with no extra step (review R4-001).
+    /// </summary>
+    static bool NeedsNamePersist(IPedalSession session, SceneBank? bank, SceneBank? before) =>
+        session.Detected.SupportsSceneNames && session.Scenes is not null && bank is { View.HasScenes: true }
+        && !SameNames(bank.View.NameIds, before?.View.NameIds);
+
+    /// <summary>Same Scene names; no name table equals all Scenes showing their letter (id 0).</summary>
+    static bool SameNames(byte[]? a, byte[]? b) => (a ?? new byte[8]).SequenceEqual(b ?? new byte[8]);
+
+    /// <summary>
+    /// Review R4-001 / L14: whether the persisting step will refuse (unsaved edits on the active preset) is checked by the CALLER, once, before its
+    /// first send (GuardedWriteAsync before MarkWriting; load_setlist and the library undo in their recheck after the approval through
+    /// <see cref="RequireNamesPersistableUpFrontAsync"/>). Checking again here, slot by slot, would refuse after earlier slots were written and
+    /// then claim "No se escribió nada"; a step that still fails here is reported by the caller as a failure after a write.
+    /// </summary>
+    internal static async Task WriteBankAsync(IPedalSession session, int slot, SceneBank bank, SceneBank? before = null)
+    {
+        var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
+        bool persist = NeedsNamePersist(session, bank, before);
+        await scenes.WriteAsync(slot, bank);
+        if (persist) await scenes.PersistNamesAsync(slot, bank);
+    }
+
+    /// <summary>
+    /// The one up-front check of a multi-slot operation (nothing sent yet): when any slot's bank write will need the persisting step, refuse with
+    /// "No se escribió nada" while the active preset has unsaved edits. The caller journals the refusal as cancelled.
+    /// </summary>
+    static async Task RequireNamesPersistableUpFrontAsync(IPedalSession session, int slot)
+    {
+        try { await session.Scenes!.RequireNamesPersistableAsync(slot); }
+        catch (SceneNamePersistence.UnsavedEditsException unsaved) { throw new GatewayRefusal(unsaved.Message + NothingSent); }
+    }
+
     static async Task<SceneBank> ReadScenes(IPedalSession session, IPedalScenes scenes, int slot)
     {
         try { return await scenes.ReadAsync(slot); }

@@ -89,6 +89,7 @@ internal static class Icons
     internal const string BankChevron = "M6 4l4 4-4 4";          // viewBox 16, rendered 10
     internal const string ZoomMinus = "M9 14h10";                 // viewBox 28
     internal const string ZoomPlus = "M9 14h10M14 9v10";          // viewBox 28
+    internal const string Info = "M14 6.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM14 13.2v5M14 9.9h.01"; // viewBox 28: circle with an "i" (the flow legend)
 
     /// <summary>
     /// A line icon: <paramref name="data"/> drawn in a <paramref name="viewBox"/> square, rendered at

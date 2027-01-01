@@ -272,7 +272,7 @@ public sealed class DualChainFlowTests
     }
 
     [AvaloniaFact]
-    public void At_auto_height_the_flow_reserves_lane_B_and_its_summaries_above_the_legend()
+    public void At_auto_height_the_flow_reserves_lane_B_and_its_summaries_inside_the_canvas()
     {
         MacText.SetLanguage("es", persist: false);
         foreach (bool compact in new[] { true, false })
@@ -286,11 +286,12 @@ public sealed class DualChainFlowTests
             while (flow.ZoomPercent > SignalFlowView.MinZoom) { flow.ZoomOut(); host.UpdateLayout(); }
             for (; ; flow.ZoomIn(), host.UpdateLayout())
             {
-                var legend = flow.Children[2];
-                double legendTop = legend.TranslatePoint(default, flow)!.Value.Y;
+                // the canvas ends the flow (the legend row under it is a popover now): everything must fit above its bottom edge
+                var canvas = flow.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.Name == "FlowViewport");
+                double legendTop = canvas.TranslatePoint(new Avalonia.Point(0, canvas.Bounds.Height), flow)!.Value.Y;
                 var laneB = flow.GetVisualDescendants().OfType<Grid>().Where(g => g.Name == "Lane").OrderBy(g => g.TranslatePoint(default, flow)!.Value.Y).Last();
                 double laneBottom = laneB.TranslatePoint(new Avalonia.Point(0, laneB.Bounds.Height), flow)!.Value.Y;
-                Assert.True(laneBottom <= legendTop, $"lane B ends at {laneBottom}, legend starts at {legendTop} (compact {compact})");
+                Assert.True(laneBottom <= legendTop, $"lane B ends at {laneBottom}, the canvas ends at {legendTop} (compact {compact})");
                 foreach (byte module in new byte[] { 8, 9 })
                 {
                     var summary = flow.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Inlines is { Count: > 0 } i && string.Concat(i.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)).Contains($"Volume\u2002{module}"));
@@ -300,7 +301,7 @@ public sealed class DualChainFlowTests
                     double textBottom = summary.TranslatePoint(new Avalonia.Point(0, needs), flow)!.Value.Y;
                     Assert.True(needs <= summary.Bounds.Height + 0.5, $"summary of {module} is cut at {flow.ZoomPercent} %: needs {needs}, has {summary.Bounds.Height}");
                     Assert.True(textBottom <= laneBottom, $"summary of {module} ends at {textBottom}, lane B at {laneBottom}");
-                    Assert.True(textBottom <= legendTop, $"summary of {module} ends at {textBottom}, legend at {legendTop}");
+                    Assert.True(textBottom <= legendTop, $"summary of {module} ends at {textBottom}, the canvas at {legendTop}");
                 }
                 var viewport = flow.GetVisualDescendants().OfType<ScrollViewer>().First();
                 Assert.True(viewport.Extent.Height <= viewport.Viewport.Height + 0.5, $"the stage scrolls at auto height: {viewport.Extent.Height} > {viewport.Viewport.Height}");

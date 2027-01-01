@@ -258,7 +258,7 @@ internal sealed class EditorWorkspace : Grid
         {
             var effect = document.GetEffect(module);
             var algorithm = catalog.Find(module, effect.Code);
-            var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule, effect.Enabled);
+            var block = new ChainBlock(module, algorithm?.Name ?? PresetDocument.Modules[module], module == selectedModule, effect.Enabled, algorithm);
             block.Click += (_, _) =>
             {
                 bool pick = block.TakePointerClick();
@@ -282,6 +282,12 @@ internal sealed class EditorWorkspace : Grid
         BuildInspector(selectedModule);
         BuildSidePanel();
     }
+
+    /// <summary>The blurred background layer behind the whole inspector (S8), or null when the selected block's model has no picture (plain inspector).</summary>
+    internal ArtworkPanelLayer? InspectorArtLayer { get; private set; }
+
+    /// <summary>The picture inside the inspector's background layer, or null.</summary>
+    internal ArtworkImage? InspectorArtwork => InspectorArtLayer?.Image;
 
     // Artboard .insp: header on top, the parameter cards in the middle, the scene strip at the bottom.
     void BuildInspector(byte module)
@@ -380,6 +386,9 @@ internal sealed class EditorWorkspace : Grid
         if (previewScene is not null)
             left.Children.Add(InspectorKit.Tag(string.Format(MacText.T("viendo escena {0}"), previewScene)));
         header.Children.Add(left);
+        // studio-effect-artwork S8: the selected model's picture is the inspector's background (blurred, faded, whole); BuildSceneStrip puts the layer
+        // behind the padded box, so nothing moves. A model without a picture keeps the plain inspector.
+        InspectorArtLayer = ArtworkPanelLayer.Create(EffectArtwork.Shared, algorithm, inspector.Bounds.Size, TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
         content.Children.Add(header);
 
         // Parameters (.pwrap / .params): one row, one card per knob, switch or menu (name, big value, range), then the hint.
@@ -422,7 +431,7 @@ internal sealed class EditorWorkspace : Grid
                 {
                     Tag = $"parameter-{slot}", Content = stack, MinHeight = 0, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
                     HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-                }, changed ? InspectorKit.ChangedCard : UiTheme.Surface1, changed ? UiTheme.Accent : UiTheme.Line, UiTheme.Text, UiTheme.Surface2);
+                }, CardSurface(changed), changed ? UiTheme.Accent : UiTheme.Line, UiTheme.Text, UiTheme.Surface2);
                 card.Classes.Add("param-card");
                 if (changed) card.Classes.Add("chg");
                 Avalonia.Automation.AutomationProperties.SetName(card, parameter.Name);
@@ -493,7 +502,7 @@ internal sealed class EditorWorkspace : Grid
             var box = new Border
             {
                 Child = stack, CornerRadius = new CornerRadius(10),
-                BorderThickness = new Thickness(1), BorderBrush = changed ? UiTheme.Accent : UiTheme.Line, Background = changed ? InspectorKit.ChangedCard : UiTheme.Surface1,
+                BorderThickness = new Thickness(1), BorderBrush = changed ? UiTheme.Accent : UiTheme.Line, Background = CardSurface(changed),
             };
             box.Classes.Add("param-card");
             if (changed) box.Classes.Add("chg");
@@ -513,6 +522,9 @@ internal sealed class EditorWorkspace : Grid
         content.Children.Add(parameters);
         BuildSceneStrip(content, module, effect);
     }
+
+    /// <summary>A knob card's surface: the artboard's opaque colour (the background picture only shows around the cards).</summary>
+    static IBrush CardSurface(bool changed) => changed ? InspectorKit.ChangedCard : UiTheme.Surface1;
 
     void BuildEqBody(Grid content, byte module, Effect effect, AlgorithmInfo algorithm, IBrush category, SceneBlockChange? change)
     {
@@ -562,7 +574,8 @@ internal sealed class EditorWorkspace : Grid
         // Nothing scrolls vertically: LayoutInspector picks the layout that fits the height the splitter leaves.
         var frame = new Border { Name = "InspectorBox", Padding = new Thickness(Pad, 10), Child = content };
         frame.SizeChanged += (_, e) => LayoutInspector(e.NewSize);
-        inspector.Content = frame;
+        // The picture layer (if any) sits behind the padded box and measures to nothing, so the box lays out exactly as without it.
+        inspector.Content = InspectorArtLayer is { } art ? new Grid { Children = { art, frame } } : frame;
         LayoutInspector(inspector.Bounds.Size);
     }
 

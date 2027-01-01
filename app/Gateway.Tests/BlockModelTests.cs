@@ -224,10 +224,10 @@ public sealed class BlockModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Set_block_model_clears_the_scenes_and_says_so_because_a_bank_cannot_follow_another_model_and_undo_brings_them_back()
+    public async Task Set_block_model_clears_a_bank_that_cannot_be_rebuilt_because_it_has_not_the_firmwares_scene_count_and_says_so_and_undo_brings_it_back()
     {
         var scenes = h.Link.Scenes!;
-        var bank = scenes.Bank(2, 4, OwnsDlyMix());
+        var bank = scenes.Bank(2, 4, OwnsDlyMix()); // 4 Scenes on an eight-Scene firmware: a first bank cannot be built with that count (S4 falls back to the old rule)
         byte[] original = (byte[])h.Link.Bank.Slots[2].Clone();
         var target = Other(Amp, Current(original, Amp).Code);
 
@@ -235,7 +235,8 @@ public sealed class BlockModelTests : IDisposable
 
         Assert.Contains("las escenas se borrarán", Assert.Single(h.Approver.Requests).Message);
         Assert.False(scenes.Banks.ContainsKey(2));
-        Assert.DoesNotContain("rebase", scenes.Calls); // the upstream bundle check ties each block's Scene key and mask to its model
+        Assert.DoesNotContain("rebase", scenes.Calls);
+        Assert.DoesNotContain("create 4", scenes.Calls);
         Assert.True(json["scenesCleared"]!.GetValue<bool>());
         Assert.Equal(bank.File, File.ReadAllBytes(Path.Combine(json["journal"]!.GetValue<string>(), WriteJournal.BeforeScenesFile)));
 
@@ -377,7 +378,7 @@ public sealed class BlockModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Set_block_resource_clears_the_scenes_with_the_same_warning_and_undo_brings_them_back()
+    public async Task Set_block_resource_clears_a_bank_that_cannot_be_rebuilt_with_the_same_warning_and_undo_brings_it_back()
     {
         var scenes = h.Link.Scenes!;
         scenes.Bank(2, 4, OwnsDlyMix());

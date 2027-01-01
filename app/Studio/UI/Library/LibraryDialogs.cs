@@ -8,13 +8,13 @@ namespace Gp200.Replica;
 
 internal static class LibraryDialogs
 {
-    static Window Dialog(string title, Control content, out StackPanel buttons)
+    static Window Dialog(string title, Control content, out StackPanel buttons, double width = 440)
     {
         buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         var root = new StackPanel { Spacing = 14, Margin = new Thickness(18) };
         root.Children.Add(content);
         root.Children.Add(buttons);
-        return new Window { Title = title, Width = 440, SizeToContent = SizeToContent.Height, CanResize = false, Background = UiTheme.Surface1, Content = root, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        return new Window { Title = title, Width = width, SizeToContent = SizeToContent.Height, CanResize = false, Background = UiTheme.Surface1, Content = root, WindowStartupLocation = WindowStartupLocation.CenterOwner };
     }
 
     static Button Choice(string text, bool primary, Action action)
@@ -33,6 +33,32 @@ internal static class LibraryDialogs
         buttons.Children.Add(Choice(MacText.T("Continuar"), true, () => { result = true; dialog.Close(); }));
         await dialog.ShowDialog(owner);
         return result;
+    }
+
+    /// <summary>
+    /// roadmap-songs-live S11: the ONE confirmation of "Cargar canción…" / "Cargar setlist…": a long list (a setlist names every slot, song and the preset it
+    /// overwrites) in a scrolling, wider dialog with its own title and confirm button. True only for the confirm button.
+    /// </summary>
+    internal static async Task<bool> ConfirmListAsync(Window owner, string title, string message, string confirm)
+    {
+        bool result = false;
+        var text = new TextBlock { Name = "ConfirmText", Text = message, TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Text };
+        var scroll = new ScrollViewer { MaxHeight = 440, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = text };
+        var dialog = Dialog(title, scroll, out var buttons, 560);
+        buttons.Children.Add(Choice(MacText.T("Cancelar"), false, () => dialog.Close()));
+        buttons.Children.Add(Choice(confirm, true, () => { result = true; dialog.Close(); }));
+        await dialog.ShowDialog(owner);
+        return result;
+    }
+
+    /// <summary>A themed message with one "Cerrar" button (the result of a song load: what was written, verified and not applied).</summary>
+    internal static async Task InfoAsync(Window owner, string title, string message)
+    {
+        var text = new TextBlock { Name = "InfoText", Text = message, TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Text };
+        var scroll = new ScrollViewer { MaxHeight = 440, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = text };
+        var dialog = Dialog(title, scroll, out var buttons, 560);
+        buttons.Children.Add(Choice(MacText.T("Cerrar"), true, () => dialog.Close()));
+        await dialog.ShowDialog(owner);
     }
 
     internal static async Task<int?> AskSlotAsync(Window owner, string title)

@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 
 namespace Gp200.Replica;
@@ -47,6 +48,13 @@ internal sealed class EffectsAreaWindow : AreaView
     readonly Button use;
     readonly TextBlock useReason;
     readonly List<Border> rows = [];
+    // studio-effect-artwork S1: a row gets its model's picture (under a dark shade) when it is near the visible part of the list.
+    readonly EffectArtwork artwork = EffectArtwork.Shared;
+    readonly Dictionary<Border, TextBlock> rowNames = [];
+    readonly HashSet<Border> artTried = [];
+    readonly Dictionary<Border, ArtworkImage> artLayers = [];
+    const int ArtFirstRows = 24;
+    const double ArtMargin = 120;
     byte? typeFilter;
     (byte Module, AlgorithmInfo Model)? selected;
 
@@ -97,6 +105,7 @@ internal sealed class EffectsAreaWindow : AreaView
         // Tunnel: the ScrollViewer's own PageUp/PageDown/Home/End scrolling would otherwise mark the key handled first.
         listScroll.AddHandler(InputElement.KeyDownEvent, OnListKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         centre.Children.Add(listScroll);
+        listScroll.ScrollChanged += (_, _) => EnsureArtwork();
         var listPanel = AreaKit.TablePanel(centre);
 
         // Right: the selected model's card.
@@ -246,6 +255,9 @@ internal sealed class EffectsAreaWindow : AreaView
         var shown = new List<(byte, AlgorithmInfo)>();
         list.Children.Clear();
         rows.Clear();
+        rowNames.Clear();
+        artTried.Clear();
+        artLayers.Clear();
         for (byte m = 0; m < models.Length; m++)
         {
             if (typeFilter is { } only && only != m) continue;
@@ -262,6 +274,25 @@ internal sealed class EffectsAreaWindow : AreaView
         }
         Visible = shown;
         if (empty is not null) empty.IsVisible = shown.Count == 0;
+        EnsureArtwork();
+    }
+
+    /// <summary>The thumbnail of a model's row, or null: no picture, or the row is not near the visible part of the list yet.</summary>
+    internal ArtworkImage? ArtworkOf(AlgorithmInfo model) => rows.FirstOrDefault(r => r.Tag is AlgorithmInfo a && a.Code == model.Code && a.Module == model.Module) is { } row && artLayers.TryGetValue(row, out var layer) ? layer : null;
+
+    /// <summary>Gives the rows in (and around) the visible part of the list their picture, once each; before the first layout the first rows get it.</summary>
+    void EnsureArtwork()
+    {
+        if (listScroll is null || rows.Count == 0) return;
+        double top = listScroll.Offset.Y, height = listScroll.Viewport.Height;
+        bool laidOut = height > 0 && rows.Any(r => r.Bounds.Height > 0);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            bool near = laidOut ? row.Bounds.Bottom >= top - ArtMargin && row.Bounds.Top <= top + height + ArtMargin : i < ArtFirstRows;
+            if (!near || !artTried.Add(row) || row.Tag is not AlgorithmInfo model || row.Child is not Grid grid) continue;
+            if (ArtworkBackdrop.AttachThumb(artwork, grid, 0, model, "EffectsArt") is { } thumb) artLayers[row] = thumb;
+        }
     }
 
     static Control GroupHeader(byte module, int count)
@@ -278,21 +309,24 @@ internal sealed class EffectsAreaWindow : AreaView
 
     Border Row(byte module, AlgorithmInfo model)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        grid.Children.Add(new TextBlock { Text = model.Name, FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"{ArtworkBackdrop.ThumbColumn},*,Auto") };
+        var title = new TextBlock { Text = model.Name, FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Grid.SetColumn(title, 1);
+        grid.Children.Add(title);
         var source = host.Mark(model);
         var chip = new TextBlock
         {
             Name = "EffectsMark", Text = MarkText(source), FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
             Foreground = source == PickerMark.Device ? UiTheme.Accent : UiTheme.Text3,
         };
-        Grid.SetColumn(chip, 1);
+        Grid.SetColumn(chip, 2);
         grid.Children.Add(chip);
         var row = new Border
         {
             Name = "EffectsRow", Child = grid, Height = 30, Padding = new Thickness(10, 0), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.Hand), Tag = model, Opacity = source == PickerMark.Unverified ? 0.6 : 1,
         };
+        rowNames[row] = title;
         Avalonia.Automation.AutomationProperties.SetName(row, $"{PresetDocument.Modules[module]} · {model.Name}");
         row.PointerPressed += (_, e) =>
         {
@@ -313,7 +347,7 @@ internal sealed class EffectsAreaWindow : AreaView
     {
         bool on = selected is { } s && ReferenceEquals(s.Model, row.Tag) && rows.Contains(row) && row.Tag is AlgorithmInfo;
         row.Background = on ? UiTheme.Surface3 : Brushes.Transparent;
-        if (row.Child is Grid { Children: [TextBlock name, ..] }) name.Foreground = on ? UiTheme.Accent : UiTheme.Text;
+        if (rowNames.TryGetValue(row, out var name)) name.Foreground = on ? UiTheme.Accent : UiTheme.Text;
     }
 
     /// <summary>Same texts as the effect picker's source marks.</summary>

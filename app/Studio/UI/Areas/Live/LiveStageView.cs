@@ -15,6 +15,8 @@ namespace Gp200.Replica;
 internal sealed partial class LiveStageView : AreaView
 {
     internal const string WindowKey = "LiveWindow";
+    /// <summary>Four tiles: the pedal's Play View grid.</summary>
+    internal const string PlayViewIcon = "M2.5,2.5h4.5v4.5h-4.5zM9,2.5h4.5v4.5h-4.5zM2.5,9h4.5v4.5h-4.5zM9,9h4.5v4.5h-4.5z";
     internal const string FullScreenIcon = "M2.5,6V2.5H6M10,2.5h3.5V6M13.5,10v3.5H10M6,13.5H2.5V10";
     internal const double SceneButtonHeight = 96;
 
@@ -33,6 +35,8 @@ internal sealed partial class LiveStageView : AreaView
     readonly Button[] sceneButtons = new Button[8];
     readonly TextBlock?[] sceneNames = new TextBlock?[8];
     readonly Button fullScreenButton;
+    readonly Button playViewButton;
+    readonly Control sceneRow, stageRow;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     IReadOnlyList<LiveSceneNote>? shownNotes;
     LiveState state = new(null, null, [], LiveLink.Offline, null, 4);
@@ -48,6 +52,9 @@ internal sealed partial class LiveStageView : AreaView
         MinWidth = 860;
         MinHeight = 480;
 
+        playViewButton = AreaKit.IconButton(PlayViewIcon, MacText.T("Play View"), "LivePlayView");
+        playViewButton.Click += (_, _) => SetPlayView(!playViewOn);
+        AddHeaderAction(playViewButton);
         fullScreenButton = AreaKit.IconButton(FullScreenIcon, MacText.T("Pantalla completa"), "LiveFullScreen");
         fullScreenButton.Click += (_, _) => ToggleFullScreen();
         AddHeaderAction(fullScreenButton);
@@ -106,7 +113,7 @@ internal sealed partial class LiveStageView : AreaView
                 Children = { Docked(Caption(MacText.T("Notas de la canción")), Avalonia.Controls.Dock.Top), new ScrollViewer { Content = notesRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } },
             },
         };
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var top = new Grid { Name = "LiveStageRow", ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         top.Children.Add(new ScrollViewer { Content = stage, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Grid.SetColumn(notesPanel, 1);
         top.Children.Add(notesPanel);
@@ -135,8 +142,11 @@ internal sealed partial class LiveStageView : AreaView
             row.Children.Add(button);
         }
 
+        sceneRow = row;
+        stageRow = top;
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto") };
         root.Children.Add(top);
+        root.Children.Add(BuildPlayViewPanel()); // S7a: the same cell as the stage; shown instead of it while the mode is on
         var practice = BuildPracticePanel();
         Grid.SetRow(practice, 1);
         root.Children.Add(practice);
@@ -174,6 +184,7 @@ internal sealed partial class LiveStageView : AreaView
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        if (playViewOn) playNeedsRead = true; // assignments may have been changed in the Footswitch area meanwhile
         Refresh();
         timer.Start();
     }
@@ -252,6 +263,7 @@ internal sealed partial class LiveStageView : AreaView
         };
         hint.IsVisible = true;
         RefreshPractice();
+        RefreshPlayView();
     }
 
     /// <summary>The name the pedal stores for scene <paramref name="scene"/> (Custom 0.8.5), or null when it only has its letter or the firmware has none.</summary>

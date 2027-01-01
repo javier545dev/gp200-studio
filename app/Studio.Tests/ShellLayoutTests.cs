@@ -150,7 +150,7 @@ public sealed class ShellLayoutTests
         var more = Named<Button>(window, "MoreMenu");
         Assert.Null(more.Flyout); // the dropdown is custom, not a native MenuFlyout (HeaderPolishTests)
         Click(more);
-        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer"],
+        Assert.Equal(["Importar", "Guardar como", "Exportar", "Deshacer", "Rehacer", "Respaldar los 256 presets", "Restaurar un respaldo…"],
             window.MoreMenuControl!.Rows.Select(r => r.GetVisualDescendants().OfType<TextBlock>().First().Text).ToList());
         window.Close();
     }

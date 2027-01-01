@@ -24,7 +24,7 @@ New MCP gateway tool so an agent can create the first scene bank of a preset (to
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S6 | gentle-ai-worker, test-first in `app/Gateway` + `app/Gateway.Tests` | done | (this commit) |
-| T2 | S2-S5 | parent: verify (fake tests, build), native review, then real-pedal check on 01-A with user approval | in progress | |
+| T2 | S2-S5 | parent: verify (fake tests, build), native review, then real-pedal check on 01-A with user approval | done | real pedal L7-L8; undo verified 2026-12-30 (000041/000042) |
 
 ## Log
 

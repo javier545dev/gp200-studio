@@ -45,5 +45,9 @@ internal static partial class MacText
         ["Esta GP-200 no tiene la escena {0}."] = "This GP-200 has no scene {0}.",
         ["Conecta la GP-200 para usar la batería."] = "Connect the GP-200 to use the drums.",
         ["La GP-200 no confirmó el tempo de la batería."] = "The GP-200 did not confirm the drum tempo.",
+        // Play View mode (odd/tasks/firmware-0.8.5.md S7a).
+        ["Conecta la GP-200 con firmware Custom 0.8.5 para ver Play View."] = "Connect the GP-200 with Custom 0.8.5 firmware to see Play View.",
+        ["Modo de footswitch desconocido: no se muestran las asignaciones."] = "Unknown footswitch mode: the assignments are not shown.",
+        ["Las asignaciones de escenas no se pudieron leer. Vuelve a leer."] = "The Scene assignments could not be read. Read again.",
     };
 }

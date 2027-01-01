@@ -56,14 +56,20 @@ internal sealed record SongParam(string Name, double Value);
 /// <summary>What a scene changes in one block (PRE … VOL, index 0-10): its on/off state and parameter values, absolute.</summary>
 internal sealed record SongSceneChange(string Module, int ModuleIndex, bool? On, IReadOnlyList<SongParam> Params);
 
-/// <summary>A scene of the song: A = 0 … H = 7, its label and its changes relative to BASE.</summary>
-internal sealed record SongScene(string Id, int Index, string Label, IReadOnlyList<SongSceneChange> Changes);
+/// <summary>
+/// What a scene changes in a Dual Chain song (T2, dual-chain-songs): only the BLEND, the alignment and the inverted flag, the words the Scene owns
+/// (VOL words 13/14). The topology is the preset's and a scene cannot change it (the build refuses it).
+/// </summary>
+internal sealed record SongSceneRouting(double? Blend, int? Align, bool? Inverted);
+
+/// <summary>A scene of the song: A = 0 … H = 7, its label and its changes relative to BASE (<see cref="Routing"/>: the Dual Chain values, when it changes any).</summary>
+internal sealed record SongScene(string Id, int Index, string Label, IReadOnlyList<SongSceneChange> Changes, SongSceneRouting? Routing = null);
 
 /// <summary>
 /// A built song: the .prst bytes, the SC10 scene memory estimate (null when it does not apply), the scenes and the drums the spec asks for
-/// (S8a: pattern slot 1-100, stock name, tempo; null when the song has none).
+/// (S8a: pattern slot 1-100, stock name, tempo; null when the song has none) and its Dual Chain routing (null for a single chain song).
 /// </summary>
-internal sealed record SongBuild(SongEntry Song, byte[] Preset, int? SceneBytes, IReadOnlyList<SongScene> Scenes, SongDrums? Drums = null);
+internal sealed record SongBuild(SongEntry Song, byte[] Preset, int? SceneBytes, IReadOnlyList<SongScene> Scenes, SongDrums? Drums = null, SongRouting? Routing = null);
 
 internal static class SongBuilds
 {
@@ -81,10 +87,19 @@ internal static class SongBuilds
         var scenes = Prst.Entries(song.Spec["scenes"])
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => new SongScene(entry.Key, entry.Key[0] - 'A', entry.Value!["label"]!.GetValue<string>(),
-                [.. Prst.Entries(entry.Value["changes"]).Select(change => Change(change.Key, change.Value!))]))
+                [.. Prst.Entries(entry.Value["changes"]).Where(change => change.Key != RoutingKey).Select(change => Change(change.Key, change.Value!))],
+                SceneRouting((entry.Value["changes"] as JsonObject)?[RoutingKey] as JsonObject)))
             .ToList();
-        return new SongBuild(song, preset, sceneBytes, scenes, SongBuilder.ResolveDrums(song.Spec));
+        return new SongBuild(song, preset, sceneBytes, scenes, SongBuilder.ResolveDrums(song.Spec), SongBuilder.ResolveRouting(song.Spec));
     }
+
+    /// <summary>The scene's <c>routing</c> change ("routing" is not a block): blend, align and inverted, as the build validated them.</summary>
+    const string RoutingKey = "routing";
+
+    static SongSceneRouting? SceneRouting(JsonObject? change) => change is null ? null : new SongSceneRouting(
+        change["blend"] is { } blend ? Js.Double(blend) : null,
+        change["align"] is { } align ? (int)Js.Double(align) : null,
+        change["inverted"] is { } inverted ? inverted.GetValue<bool>() : null);
 
     static SongSceneChange Change(string module, JsonNode change)
     {

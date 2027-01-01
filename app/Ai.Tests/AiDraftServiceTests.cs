@@ -121,6 +121,41 @@ public sealed class AiDraftServiceTests
         Assert.Contains("AMP J-120 CL: Gain=150 outside 0..100", requests[1].Body["messages"]!.ToJsonString());
     }
 
+    static string DraftVector(string name) =>
+        Contract.Load("drafts.json").EnumerateArray().First(v => v.GetProperty("name").GetString() == name).GetProperty("text").GetString()!;
+
+    [Fact]
+    public async Task A_dual_chain_draft_with_a_bad_routing_is_sent_back_with_the_routing_error_and_the_repaired_one_is_written()
+    {
+        string outPath = Path.Combine(TempDir(), "dual.json");
+        var (error, result, requests) = await RunWith("claude", [DraftVector("routing unknown block"), DraftVector("routing dual with pan")],
+            new DraftRequest { Request = "Chocolate - The 1975", Provider = "claude", OutPath = outPath }, new() { ["ANTHROPIC_API_KEY"] = Key });
+        Assert.Null(error);
+        Assert.Equal(2, result!.Attempts);
+        Assert.Contains("routing: a: unknown block", requests[1].Body["messages"]!.ToJsonString());
+        var song = JsonNode.Parse(File.ReadAllText(outPath))!["songs"]![0]!.AsObject();
+        Assert.Equal("dual", song["routing"]!["mode"]!.GetValue<string>());
+        Assert.Equal(40, song["routing"]!["pan"]!["b"]!.GetValue<int>());
+        SongBuilder.BuildSong(song, Draft.Author);
+    }
+
+    [Fact]
+    public async Task Refining_a_dual_chain_draft_sends_its_routing_and_a_single_chain_answer_drops_it()
+    {
+        string dir = TempDir();
+        string basePath = Path.Combine(dir, "dual.json");
+        await new AiDraftService(environment: _ => null).RunAsync(new DraftRequest { Request = "Chocolate - The 1975", Provider = "prompt", ResponseText = DraftVector("routing dual with pan"), OutPath = basePath });
+
+        var kept = await RunWith("claude", [DraftVector("routing dual with pan")], new DraftRequest { Request = "narrower", Provider = "claude", RefineSpecPath = basePath }, new() { ["ANTHROPIC_API_KEY"] = Key });
+        Assert.Null(kept.Error);
+        Assert.Contains("\\\"routing\\\":{\\\"mode\\\":\\\"dual\\\"", kept.Requests[0].Body["messages"]!.ToJsonString(Prompts.JsStringify));
+        Assert.NotNull(JsonNode.Parse(File.ReadAllText(kept.Result!.OutPath))!["songs"]![0]!["routing"]);
+
+        var dropped = await RunWith("claude", [DraftVector("routing null")], new DraftRequest { Request = "back to one chain", Provider = "claude", RefineSpecPath = basePath }, new() { ["ANTHROPIC_API_KEY"] = Key });
+        Assert.Null(dropped.Error);
+        Assert.Null(JsonNode.Parse(File.ReadAllText(dropped.Result!.OutPath))!["songs"]![0]!["routing"]);
+    }
+
     [Fact]
     public async Task A_draft_that_stays_invalid_fails_after_three_attempts_and_writes_nothing()
     {

@@ -43,6 +43,7 @@ internal sealed class ChainBlock : Button
     };
     static readonly IBrush OffFill = new SolidColorBrush(Color.FromArgb(0x8C, 0x16, 0x1E, 0x28));
     readonly Border card;
+    readonly ArtworkImage? artwork;
     readonly Border ring;
     readonly Border strip;
     readonly Border led;
@@ -61,7 +62,7 @@ internal sealed class ChainBlock : Button
     bool sceneChanged;
     string? sceneName;
 
-    internal ChainBlock(byte module, string label, bool selected, bool enabled)
+    internal ChainBlock(byte module, string label, bool selected, bool enabled, AlgorithmInfo? model = null)
     {
         Module = module;
         this.selected = selected;
@@ -71,7 +72,14 @@ internal sealed class ChainBlock : Button
         category = UiTheme.Category[Math.Min(module, (byte)(UiTheme.Category.Length - 1))];
         Caption = $"{module + 1:00} {PresetDocument.Modules[module]}";
 
-        var body = new Grid { ClipToBounds = true };
+        // Rows: the caption and name, the picture's own area, the ON/OFF row (studio-effect-artwork S6). Without a picture the middle row is just empty.
+        var body = new Grid { ClipToBounds = true, RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        artwork = ArtworkImage.Create(EffectArtwork.Shared, model, new Size(TileWidth - 18, 58), 2, "TileArt");
+        if (artwork is not null)
+        {
+            Grid.SetRow(artwork, 1);
+            body.Children.Add(artwork);
+        }
         strip = new Border { Height = 3, VerticalAlignment = VerticalAlignment.Top, Background = category, CornerRadius = new CornerRadius(8, 8, 0, 0) };
         body.Children.Add(strip);
         slot = new TextBlock { LetterSpacing = 0.6, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.NoWrap };
@@ -94,6 +102,7 @@ internal sealed class ChainBlock : Button
             Name = "TileState", Child = stateRow, Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
         };
+        Grid.SetRow(stateArea, 2);
         Avalonia.Automation.AutomationProperties.SetName(stateArea, "Bypass");
         ToolTip.SetTip(stateArea, MacText.T("Encender o apagar el bloque"));
         stateArea.PointerPressed += (_, e) =>
@@ -154,6 +163,9 @@ internal sealed class ChainBlock : Button
     /// <summary>What the small caption over the name shows now ("01 PRE", or "PRE" when the zoom drops the number).</summary>
     internal string SlotText => string.Concat(slot.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
 
+    /// <summary>The model's picture in its own area of the card (between the labels and the ON/OFF row), or null when the model has none (the card keeps its module-coloured look).</summary>
+    internal ArtworkImage? Artwork => artwork;
+
     /// <summary>The model name under the caption.</summary>
     internal TextBlock NameBlock => name;
 
@@ -190,6 +202,7 @@ internal sealed class ChainBlock : Button
         name.Margin = new Thickness(0, m.Low ? 1 : 2, 0, 0);
         state.FontSize = 10 * m.Type;
         stateArea.Margin = new Thickness(m.SidePad, 0, m.SidePad, m.StatusBottom);
+        if (artwork is not null) artwork.Margin = new Thickness(m.SidePad, 2, m.SidePad, 2);
         badge.Margin = m.Low ? new Thickness(0, 5, 3, 0) : new Thickness(0, 7, 6, 0);
         thru.StartPoint = new Point(0, m.Thru);
         thru.EndPoint = new Point(m.Width, m.Thru);
@@ -232,6 +245,7 @@ internal sealed class ChainBlock : Button
         led.BorderThickness = new Thickness(on ? 0 : 1.5);
         led.BoxShadow = on ? new BoxShadows(new BoxShadow { Blur = 7, Color = colour }) : default;
         strip.Opacity = on ? 1 : 0.45;
+        if (artwork is not null) artwork.Opacity = on ? 1 : 0.4;
         name.Foreground = on ? UiTheme.Text : UiTheme.Text2;
         name.FontWeight = on ? FontWeight.Bold : FontWeight.SemiBold;
         thru.IsVisible = !on;

@@ -27,6 +27,18 @@ function formatParams(block) {
   return entries.length ? entries.map(([k, v]) => `${k} ${v}`).join(', ') : '-';
 }
 
+/** The guide lines of a song's Dual Chain: both paths, the values and the live-only pan. */
+function routingLines(routing) {
+  const blocks = (names) => (names.length ? names.join(' ') : '-');
+  const phase = routing.inverted ? 'path B phase inverted' : 'phase normal';
+  const lines = [
+    `- Dual Chain (Custom firmware): before the split ${blocks(routing.pre)} · path A ${blocks(routing.a)} · path B ${blocks(routing.b)} · after the merge ${blocks(routing.post)}`,
+    `- Dual Chain values: BLEND ${routing.blend} (0 = path A, 100 = path B), ALIGN ${routing.align}, ${phase}`,
+  ];
+  if (routing.pan) lines.push(`- Live pan (not stored in the preset; load_song sets it when this preset is the active one): A ${routing.pan.a}, B ${routing.pan.b}`);
+  return lines;
+}
+
 function guide(spec, built) {
   const lines = [
     `# ${spec.artist} - GP-200 presets`,
@@ -42,10 +54,14 @@ function guide(spec, built) {
     '- These guides list only research-documented scenes A-D. E-H remain free for your own variations.',
     '',
   ];
-  for (const { song, file, decoded, sceneBytes } of built) {
+  for (const { song, file, decoded, sceneBytes, routing, drums } of built) {
     lines.push(`## ${song.song}`, '');
     lines.push(`- File: \`${file}\` (patch name \`${decoded.name}\`)`);
-    lines.push(`- Album: ${song.album}`, `- Approx. tempo: ${song.bpm} BPM`, `- Guitar: ${song.guitar}`, '');
+    lines.push(`- Album: ${song.album}`, `- Approx. tempo: ${song.bpm} BPM`, `- Guitar: ${song.guitar}`);
+    if (routing) lines.push(...routingLines(routing));
+    if (drums) lines.push(`- Drums: pattern ${drums.pattern} "${drums.name}" at ${drums.bpm} BPM (load_song leaves the pedal on it)`);
+    if (song.source?.type === 'unverified-draft') lines.push(`- **Unverified draft:** ${song.source.note}`);
+    lines.push('');
     lines.push('| Block | Effect | On | Settings |', '| --- | --- | --- | --- |');
     for (const b of decoded.blocks) lines.push(`| ${b.module} | ${b.effect} | ${b.on ? 'on' : 'off'} | ${formatParams(b)} |`);
     lines.push('', '**Documented scenes (Custom firmware):** BASE is the saved preset.', '');

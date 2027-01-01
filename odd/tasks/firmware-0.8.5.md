@@ -20,6 +20,20 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   a feature needs 0.8.5 the UI says so.
 - **S6** Real-pedal check on 0.8.5 (user flashes; agents never flash) before the README table marks the branch tested.
 
+- **S7** (L16) 0.8.5 extras in the app (and MCP where it applies):
+  - **S7a** "En vivo" gets a Play View mode mirroring the pedal's: the 8 footswitches with their current assignment
+    labels (read_footswitch data), ON/OFF colors on 0.8.5, the active scene and scene names; read-only.
+  - **S7b** Scene edits made on the pedal (0.8.5 "Edit and save Scenes directly on the pedal") are picked up: the app
+    notices a changed scene bank of the active preset (polling it already does) and refreshes the scene bar/table and
+    badges without a manual reload.
+  - **S7c** The pedal display view (GLOBAL → Display: Footswitch / Patch / Signal Chain / Play View) in Ajustes and in
+    `set_setting`/`read_settings` — only if the 0.8.5 settings protocol exposes it (check upstream DeviceSettings and
+    the d82d96c diff); otherwise document that it is pedal-only.
+  - **S7d** FX Lab area shows the peak DSP estimate a 0.8.5 SDK 1.2 package carries (read from the .fxlab metadata if
+    present) for local packages; installing stays out of agents.
+  - **S7e** Firmware guide (Ajustes → Firmware) describes the 0.8.5 path: web installer USB update (V1.0.6 update
+    interface only), the "First migration" FX Lab files, and the fallback "Download BIN" + official app; never flashes.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -27,7 +41,8 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
 | T1 | S2 | parent: subtree update of app/ to upstream 726e1f5, resolve conflicts, all suites green | done | d82d96c |
 | T2 | S3 S5 | worker | done | 5ce1c03 f80f4ea 972d1d3 |
 | T3 | S4 S5 | worker | done | 6914b8c 5ea5781 4e45aca 01db5b6 |
-| T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | blocked | |
+| T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | colors verified; names fixed, pending final pedal check | |
+| T5 | S7 | worker | S7a-S7e implemented in Studio, uncommitted (gateway untouched); pending review and the real-pedal check | |
 
 ## Log
 
@@ -107,3 +122,103 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   `name` and set_footswitch with `onColor` refused with "No se escribió nada."; write_scene 01-A E DLY Mix 15 -> 16
   verified ("aprobado por permiso", journal 000054) and undo verified back to 15, other scenes unchanged. No 0.8.4
   regression found.
+- **L10** (2026-12-31, before the user flashes 0.8.5): full backup through the gateway
+  `~/Documents/GP200 Respaldos/agente/2026-12-31 20-04-42` (256 presets); inventory: NAM 0/32 occupied, IR 9, SnapTone
+  10 occupied; active 01-A 75 Chocolate. GP200 Studio closed. The user flashes (agents never flash).
+- **L11** (T4, real pedal on Custom 0.8.5, 2026-12-31): user flashed 0.8.5 with the official app (the web installer's
+  USB path refused: "Unsupported update interface. Expected GP-200 V1.0.6 with 180-byte packets. No firmware data
+  sent"; BIN `GP200_Custom_0.8.5_Modern_NAM_0.bin` sha256 0564803e…bb96). After update: pedal_status sceneNames true,
+  footswitch colors supported; backup 20-55-19 vs 20-04-42: all 256 presets identical in names, routing order and all
+  block words (only the routing byte 11 varies between reads, non-semantic); Chocolate scenes intact; IR 9, SnapTone
+  10, NAM 0 as before. read_scenes names: all "letter". **Footswitch colors OK**: set FS1 ON Blue verified, undo
+  verified (journal 000060). **Scene names DEFECT**: write_scene 01-A A name "Dry" approved but readback still
+  "letter" -> `verificacion-fallida` (journal 000056: nuevo.gpscene vs despues.gpscene). A following value write +
+  undo kept working. Active preset at the time was 06-B, not 01-A.
+- **L12** (T4 defect of L11, worker, uncommitted, branch `feat/effect-artwork`; only `app/Gateway`, `app/Gateway.Tests`, `app/Studio`, `app/Studio.Tests`, this file):
+  scene names written to a non-active slot were lost. Evidence read from `/private/tmp/t4-evidence`, the write's backup folder
+  (`Backups/…-mx42-gateway-scenes-write-…`) and `conexion.log`: `nuevo.gpscene` is v2 with `NameIds [18,0,0,0,0,0,0,0]` ("Dry"), `despues.gpscene` is v1 without
+  names, the Scene bank is otherwise identical (only the generation 0xa -> 0x1a and the revision CRC differ), the stored preset only differs in the EXP records the
+  pedal rewrites; the write folder shows the whole upstream import ran (preset replacement, ONE STORE of slot 0 "75 Chocolate" = `0004-native.json` type 0x2003,
+  tail back to 06-B) and ended without an exception, so the defect is not a failed import: the gateway's own readback (`GatewayTools.cs:1003`, `SameScenes`) is what
+  found the names gone, 10 s later.
+  - **Root cause** (our path + upstream, **inferred from code and those artifacts, not observed on the pedal**): 7/9 is a volatile operation
+    (`Editor/Source/Transport/DeviceOperationKind.cs:32`; `UI/SceneLabelSettings.cs` "Name edits apply in RAM", `docs/LIMITATIONS.md`). Our only path for a name on
+    another slot, `UsbScenes.WriteAsync` (`Gateway/PedalPort.cs:263`) = upstream `Mx42PresetTransactions.ImportAsync`, sets the names at
+    `Services/Mx42PresetTransactions.cs:191`, then live-applies the EXP/tempo staging (`:195-197`, always needed on our presets: EXP1 -> VOL template caveat) and only then
+    STOREs (`:202`); its check (`:204-206`) reloads by selecting the neighbour slot and back, which the pedal can answer from RAM, so it passed while the next transactional
+    read (after the pedal had gone to 06-B, `Transaction` tail `:223`) returned "letter". The gateway never followed the import with a persisting step of its own
+    (`GatewayTools.cs:911,948,967`, `GatewayTools.Library.cs:244`, `GatewayTools.Songs.cs:458` all called `WriteAsync` only), and Studio's rename
+    (`Studio/Device/SceneNames.cs` `SceneRename`, `UI/EditorWindow.SceneNames.cs`) stopped at the 7/9 too ("Guarda el preset": Studio has no pedal STORE of the live preset,
+    so the name was lost on the next load unless the user pressed SAVE on the pedal). The order the app's own Save uses is name (7/9) then STORE at once
+    (`BankService.cs:181-216`); that order was never run for a name.
+  - **Fix**: `IPedalScenes.PersistNamesAsync` + `GatewayTools.WriteBankAsync` (import, then the persisting step when the bank carries names or replaces one that did, only
+    on firmware with names; 5 call sites: write_scene, load_song seed, plain-write restore, library undo, load_setlist); production `Studio/Device/SceneNamePersistence.cs`
+    (select the slot if needed, refuse when the active preset has unsaved edits, stage the stored EXP/tempo, 7/9, `BankService.SaveActiveAsync` at once, re-read the names,
+    return to the original preset; the STORE is never repeated). Studio rename: `ISceneNamesDevice.PersistAsync` after `SetAsync`; with unsaved edits it keeps the RAM-only
+    name and says so (storing would save the user's live edits with it). ES/EN texts and `Gateway/README.md` updated.
+  - **RED** (fakes now reproduce the rule: `FakeScenes.VolatileNames` keeps an import's names in RAM and the next `ReadAsync` drops them unless `PersistNamesAsync` ran;
+    `FakeNamesDevice.Reload`): `dotnet test Gateway.Tests` exit 1, 7 failed / 559 passed / 566 (`WriteSceneSetsAScenesNameThroughTheGuardedFlow`, `TheApprovalDialogListsTheNameChange`,
+    `LetterRemovesAName`, `ANameAndParameterChangesGoInOneWrite`, `UndoRestoresThePreviousSceneNames`, `LoadSongMapsSpecLabelsToNamesOnlyOnAnExactMatchAndSaysSo`,
+    `D10UndoAfterWriteSceneRestoresTheBankWithoutWarning` (a fake artifact fixed in the fake: it rebuilt the bank object when no name was involved)), failing like the pedal:
+    "Se escribió en 01-C pero las escenas leídas después no coinciden con las enviadas" (journal `verificacion-fallida`); `dotnet test Studio.Tests --filter SceneNames`
+    exit 1, 5 failed / 49.
+  - **GREEN** (from `app/`): `dotnet test Gateway.Tests` exit 0, 574/574 (was 566, +8 new: persisted on a non-active slot and survives the read, fake loses it without the step, persist
+    failure = `fallo` never repeated, removing a name, undo, name-free write and 0.8.4 send nothing extra, load_song); `dotnet test Studio.Tests` exit 0, 1301/1301 (+4 new);
+    `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors; `dotnet build Studio` exit 0, 0 warnings 0 errors. MIDI never opened (fakes only).
+  - **Not verified on a pedal (T4 stays open)**: the real persisting step is new blind hardware code. If the STORE itself does not keep names on 0.8.5 (names persisted only by
+    the pedal's own Scene SAVE), `SceneNamePersistence` ends with "Los nombres no se conservaron al guardar el preset" (it re-reads the names after the STORE) and the gateway
+    journals a failed write, it does not report success; then the next step is the `.gpscene`/SAVE route upstream documents ("confirm SAVE on the pedal").
+
+- **L13** (parent, review of the name-persistence fix 770435f..9dabd66): review-d55ebfc5c7ac1233 required a correction
+  (R4-001: persisting step refused after the import when the active preset has unsaved edits); correction 8ccf915
+  rejected by the targeted validator (baseline value-only writes must not need the step) -> escalated. New hypothesis
+  ba56860 (persist only when names change; plain writes restore names against "no names") -> fresh
+  review-3b83280d4cd8613d required a correction (SceneSeed pre-check over-refused; bank undo kept persisted names);
+  correction 9dabd66 (SeedHasNames, undo passes the held bank) validated as resolving both claims but the lineage
+  escalated again (native_stop_required). Remaining open item from the validator: load_setlist and the multi-slot
+  library undo check persistability per slot after earlier slots/presets were written, then refuse saying "No se
+  escribió nada"; they need a pre-check before the first send. Other follow-ups: Studio rename UI desync when the
+  persisting step fails after 7/9, duplicate active-preset checks (3 reads, TOCTOU), swallowed select-back failure.
+  Gateway.Tests 579/579, Studio.Tests 1301/1301. Not verified on the pedal yet.
+
+- **L14** (T4 open item of L13, worker, uncommitted, branch `feat/effect-artwork`; only `app/Gateway`, `app/Gateway.Tests`, this file):
+  `load_setlist` and the multi-slot library undo checked persistability per slot inside `WriteBankAsync`, after earlier slots were written, and the
+  library undo then failed with "… No se escribió nada." although slots were restored.
+  - **Fix**: one up-front check per multi-slot operation. `BankOperationAsync` takes `namesNeedPersisting` (slot or null) and, in its recheck after the approval
+    (after the re-reads, before `MarkWriting`), calls `RequireNamesPersistableAsync` once when it returns a slot on a firmware with names; a refusal is
+    "…No se escribió nada." + journal `cancelada`, nothing sent. `load_setlist` plans it with the SeedHasNames rule (first slot whose planned bank has names, checked
+    against "no names" because the plain write clears them); the undo with `NeedsNamePersist(parsed bank, bank held now)` for each slot that gets a bank back.
+    `WriteBankAsync` no longer re-checks (the single-slot `GuardedWriteAsync` pre-check before `MarkWriting` stays); a persisting step that still fails mid-way is
+    reported as a failure after a write: setlist "se detuvo en …; escritas: …; sin escribir: …" + `verificacion-fallida`, undo `fallo` ("La escritura … falló"), both undoable.
+  - **RED** (`dotnet test Gateway.Tests`): exit 1, 3 failed / 581 passed / 584 (setlist refused up front, multi-slot undo refused up front, undo failing half way
+    claimed "No se escribió nada"). **GREEN**: exit 0, 584/584 (579 + 5 new; `FakeScenes.PersistNamesAsync` now refuses on unsaved edits like production and has `OnPersist`);
+    `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. MIDI never opened. Not verified on the pedal.
+
+- **L15** (parent): fresh review of 770435f..9ff107c approved (review-8f56f728338ceb48). Advisory follow-ups: narrow window
+  between the unsaved-edits check and the select (R1-001); a failed STORE plus failed select-back leaves another preset
+  active without saying so (R4-001); Studio rename UI state when persisting fails (R4-002). Next: real-pedal check.
+- **L16** (user, 2027-01-01): "Ataca todos lo pendientes uno detrás del otro" (the extras proposed after "dime que trae de nuevo esta version 0.8.5 para integrar eso y exponerlo en el app y por el mcp"); "La verificación la hacemos de ultimo".
+- **L17** (T5, S7a-S7e, worker, uncommitted, branch `feat/effect-artwork`; only `app/Studio`, `app/Studio.Tests`, `app/AGENTS.md`, this file): test first, RED then GREEN per item; nothing opens MIDI (fakes and seams).
+  - **S7a Play View** ("En vivo" header button `LivePlayView`; `LiveStageView.PlayView.cs`, `PlayView.cs`): eight footswitch tiles with TAP/HOLD, ON/OFF LED dots (only where the firmware has colors), the tile that
+    recalls the active Scene marked, the active Scene + name, a chip per Scene name; replaces the stage and the recall buttons while on (the keyboard shortcuts still recall); read-only (its only control re-reads). It reuses the
+    Footswitch area's read path through `IFootswitchHost` (`PlayViewReader`: settings, Scene FS table, colors only after a ready 22-action table, scene status, `FootswitchAreaWindow.TemplateFor`; the label mapping of
+    `ScenePicker` is duplicated in `PlayViewReader.SceneAction` because the Footswitch area files are outside this task's surface). Read on switching on, on connect, after the active Scene changes, when the area is shown
+    again (covers edits made in the Footswitch area), on "Actualizar" and every 10 s (the pedal's own footswitches can change it); a failed read shows its message and is not retried per tick; no read when offline/busy.
+    Play View is gated only by the scene bar's link (`LiveLink`), so on a stock pedal it says "Conecta la GP-200 con firmware Custom 0.8.5".
+  - **S7b** `SceneBankWatch` (`Studio/Device/SceneBanks.cs`) + `SceneToolbar.SetPedalNames/BankChanged/Editing`: the names read the app already makes every 10 s / on preset or Scene change reports the bank's generation and Scene
+    count (`SceneLabels.Generation`, the same value `.gpscene` v2 and L12's 0xa -> 0x1a show); a change for the same preset refreshes the list badge (marked stale, read at the next poll), the scene summary and the inspector's scene
+    table, and sets the status line "Escenas actualizadas desde la GP-200.". Deferred, not lost, while the bar is paused (the window is sending) or the active Scene has uncaptured edits; names read by the app's own rename are a baseline.
+    **Inferred, not observed on a pedal**: that saving a Scene on the pedal bumps the generation (only our own write+STORE was seen to, L12). The per-scene table is the song spec's `SceneSet`, not pedal data, so what it "refreshes" is its
+    redraw for the shown Scene; the pedal's bank reaches the UI only as count (badge) and names.
+  - **S7c** finding: **yes**. Upstream `DeviceSettings.cs` (d82d96c) adds `PlayViewGlobals`: selector 40 "Device Display" (offset 57, 0-2 Footswitch/Patch/Signal Chain) gets a 4th choice "Play View" (max 3), and `DeviceSettings.Globals`
+    returns it when `DeviceSession.SupportsPlayView` (= `EightScenes && Catalog.IsMx42 && (NamesSupported == true || PlayViewObserved)`; `PlayViewObserved` is set by upstream's Scene FS read when the stored value is already 3). Ajustes → General →
+    "Pantalla del equipo" renders `DeviceSettings.Globals`, so the choice and the confirmed write (`SetGlobal(40, 3)`) already work on 0.8.5 with no app change; the gateway's `read_settings` / `set_setting` also use `DeviceSettings.Globals`
+    (`GatewayTools.Settings.cs:141,180`), so "Device Display" = "Play View" is settable by name on 0.8.5 with no gateway change needed. Added only `SettingsAreaWindow.DisplayHint` ("Play View ... necesita el firmware Custom 0.8.5.") where it is absent.
+  - **S7d** finding: the `.fxlab` (FXL1 envelope, `FxPackage`) carries **no** DSP field: upstream reads only name, size, format word, CRC. The estimate is in the SDK's `report.json` next to it (`fxlab/DropTune/report.json`: `sdk "1.0"`,
+    `profile "GP-200 Custom 0.8.4 / FXL1"`, `sha256` = the package's SHA-256 (checked equal), `peakMode "changes"`, `peakPct 2.84`, `dsp.<mode>.peakPct`, `settings.maxDsp 8`). No SDK 1.2 package or report was available locally, so the 1.2
+    layout is not verified; `FxLabReport` reads top-level `peakPct` only when the report's `sha256` is the package file's and the report is `<name>.report.json` or `report.json` in the same folder, else "DSP estimado: no indicado".
+  - **S7e** Ajustes → Firmware: card "Ruta con Custom 0.8.5" (USB update from the web installer only with the V1.0.6 update interface, "Unsupported update interface" = nothing sent (L11), "First migration" .fxlab files, fallback "Download BIN" + Valeton's
+    app in update mode, backup first, the app never flashes); the four steps are unchanged. The exact meaning of "First migration" is taken from the spec text (no upstream doc available here): the note says to keep those files and load them in FX Lab after updating.
+  - **RED** (from `app/`): `FirmwareWindowTests.The_guide_describes...` failed (no `Firmware085Notes`); `FxLabAreaTests` 5 failed / 16; `SettingsAreaTests` 2 failed / 26 (display hint); `SceneRefreshTests` 5 failed, 1 guard passed / 6 (stub watch);
+    `PlayViewTests` 12 failed / 12 (reader stubbed to throw, view not built; the reader was written before its tests, so its RED was observed with a temporary throwing stub, then restored).
+  - **GREEN** (from `app/`): `dotnet test Studio.Tests` exit 0, 1350/1350 (was 1301 at L12 plus the other workers' tests); `dotnet build Studio` exit 0, 0 warnings 0 errors. Not run on a real pedal (T4/verification last, L16).

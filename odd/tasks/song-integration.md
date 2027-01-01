@@ -27,15 +27,15 @@ Branch `feat/song-integration` (stacked on `feat/the-1975-presets`); app work no
 | --- | --- | --- | --- | --- |
 | T1 | S2 S5 S7 | Structured scenes in `songs/*.json` (per-scene block/param changes relative to BASE), validated against the preset chain; README still renders the human text | inline | e637800 |
 | T2 | S5 | Scene-memory fit: port Goaltoday `Sc10Capacity.Estimate` (380-byte budget, 4 scenes) and `WideSize` (8 scenes) to the generator. DSP load cannot be computed: no per-effect DSP data exists (L5) | inline | 78f443d |
-| T3 | S2 S7 | Offline scene bundle: needs a snapshot captured from the pedal as a template (L5); move after the hardware check | blocked | |
-| T4 | S2 S6 | Editor (Mac): load song -> preset + scenes to a chosen slot, with backup (after hardware check) | blocked | |
-| T5 | S3 S6 | Editor (Mac): setlist -> consecutive banks, backup of overwritten slots (after hardware check) | blocked | |
-| T6 | S4 S6 | Editor (Mac): live/stage view, A-H via CC80, song guide (after hardware check) | blocked | |
+| T3 | S2 S7 | Offline scene bundle: needs a snapshot captured from the pedal as a template (L5); move after the hardware check | unblocked (0.8.5 pedal has scene banks; gateway load_song covers the write side) | |
+| T4 | S2 S6 | Editor (Mac): load song -> preset + scenes to a chosen slot, with backup (after hardware check) | done | roadmap-songs-live T1 (load_song, ed673d6) |
+| T5 | S3 S6 | Editor (Mac): setlist -> consecutive banks, backup of overwritten slots (after hardware check) | done | roadmap-songs-live T2 (load_setlist, d25ac0e) |
+| T6 | S4 S6 | Editor (Mac): live/stage view, A-H via CC80, song guide (after hardware check) | done | roadmap-songs-live T3 (live view, fe86bab) |
 | T7 | S8 | Pedal -> repo, offline part: `tools/import.mjs` turns .prst files into song JSON blocks (inverse of build, round-trip byte-identical) | inline | 23497d4 |
 | T8 | S8 | Pedal -> repo, device part: editor reads the active preset/bank and scenes and exports song JSON (after hardware check) | blocked | |
-| T9 | S8 | Editor A/B compare of original vs edited live preset (after hardware check) | blocked | |
+| T9 | S8 | Editor A/B compare of original vs edited live preset (after hardware check) | done | roadmap-songs-live T5 (History A/B, cc89efc) |
 | T10 | S8 | Editor macros (one control -> several params with ranges) + keyboard shortcuts + MIDI controller mapping (after hardware check) | blocked | |
-| T11 | S8 | Song tempo on load + practice mode (drums + scene per section) (after hardware check) | blocked | |
+| T11 | S8 | Song tempo on load + practice mode (drums + scene per section) (after hardware check) | done | roadmap-songs-live T8/T9 (song drums 09d7a05, practice 16aef88) |
 | T12 | S9 S5 S7 | `tools/suggest.mjs`: AI draft of a song spec (providers: gemini with optional audio/YouTube analysis, claude, openai, prompt-only), validated by the build catalog checks, marked as AI draft | inline | 5061a6b 23b1951 |
 | T13 | S9 S11 | Mac editor AI panel (song request, provider, audio + section, refine box, draft preview, build .prst); sending to the pedal waits for the hardware check | inline | editor-macos (ai-port.md) |
 | T18 | S11 | C# port, shared contract: `fixtures/ai/*.json` golden vectors (valid drafts, each validation error with exact message, SC10 sizes, audio features of the synthetic tones) checked by BOTH node --test and dotnet test | inline | 8695d65 |
