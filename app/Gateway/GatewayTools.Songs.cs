@@ -30,7 +30,7 @@ internal sealed partial class GatewayTools
             "si las escenas fallan con el preset ya escrito lo dice («preset escrito, escenas no: motivo»). " +
             "El diario guarda el preset y el banco previos y undo_last_write restaura ambos. Se niega, sin enviar nada, si la canción no existe o es ambigua, si la especificación no es válida " +
             "(con el texto exacto del error de build), si la canción no define escenas, si las escenas no caben (380 bytes), si la pedalera no guarda alguno de los parámetros que cambian las escenas " +
-            "o si el firmware no ofrece escenas (entonces ofrece cargar solo el preset con scenes: false). " + DrumsToolText,
+            "o si el firmware no ofrece escenas (entonces ofrece cargar solo el preset con scenes: false). " + RoutingToolText + DrumsToolText,
             Schema(("songsFile", "string", "Ruta del archivo de canciones .json (por ejemplo presets/songs/the-1975.json).", true),
                 ("song", "string", "La canción: su file (\"01-Chocolate\"), el nombre del preset (\"75 Chocolate\") o el título (\"Chocolate\"), como en la especificación.", true),
                 ("slot", "slot", SlotHelp, true),
@@ -43,7 +43,7 @@ internal sealed partial class GatewayTools
             "Se niega, sin enviar nada, si alguna canción no existe, es ambigua o no es válida (con el texto exacto del error de build), si la lista está vacía o repite una canción, si el rango pasa de 64-D, " +
             "si una canción no define escenas, si las escenas no caben (380 bytes) o la pedalera no las guarda, o si el firmware no ofrece escenas (entonces ofrece scenes: false). " +
             "Si una posición falla a mitad, se detiene, relee esa posición e informa qué posiciones se escribieron, cuáles no y cuáles quedaron en estado desconocido (la relectura no prueba que no cambiara), el diario queda como verificacion-fallida y undo_last_write restaura todas. " +
-            DrumsToolText + " En un setlist solo cuenta la batería de la primera canción de la lista (la de la pedalera es una sola).",
+            RoutingToolText + DrumsToolText + " En un setlist solo cuenta la batería de la primera canción de la lista (la de la pedalera es una sola).",
             Schema(("songsFile", "string", "Ruta del archivo de canciones .json (por ejemplo presets/songs/the-1975.json).", true),
                 ("songs", new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = new JsonObject { ["type"] = "string" } },
                     "Las canciones en el orden del setlist: file (\"01-Chocolate\"), nombre del preset o título, como en load_song. No se puede repetir una canción.", true),
@@ -51,6 +51,11 @@ internal sealed partial class GatewayTools
                 ("scenes", "boolean", "true (por defecto): crea el banco y rellena las escenas A-D de cada canción. false: escribe solo los presets (necesario si el firmware no ofrece escenas).", false),
                 ("drums", "boolean", DrumsArgHelp + " Solo se usa la batería de la primera canción.", false))),
     ];
+
+    const string RoutingToolText = "Si la canción define routing (Cadena doble: routing { mode: \"dual\", pre, a, b, post, blend, align, inverted, pan }: los 11 bloques exactamente una vez, las rutas A y B no vacías), " +
+        "el preset lleva el orden de la cadena, el modo y los puntos de la cadena doble, y el diálogo lista las dos rutas («Cadena doble: A = AMP, CAB · B = MOD, DLY · mezcla 50»); " +
+        "sus escenas solo pueden cambiar mezcla, alineación y fase (routing: { blend, align, inverted }), nunca la topología, y se niegan, sin enviar nada, si el firmware no ofrece Cadena doble. " +
+        "El pan de cada ruta (pan: { a, b }) no está en el preset, es solo en vivo: este gateway no tiene acceso al pan A/B en vivo, así que NO lo aplica y el resultado lo dice (routing.pan.applied: false). ";
 
     const string DrumsToolText = "Si la canción define batería (drums: { pattern, bpm } en la especificación: un patrón de fábrica por nombre o número 1-100 y el tempo, por defecto el bpm de la canción), " +
         "después de verificar el preset deja la pedalera en ese patrón y tempo (los mismos ajustes globales de Batería de la app), con una línea más en el mismo diálogo y diario; " +
@@ -64,6 +69,44 @@ internal sealed partial class GatewayTools
         var module = JsonSerializer.SerializeToElement(change.ModuleIndex);
         if (change.On is bool on) yield return new(module, null, null, on);
         foreach (var parameter in change.Params) yield return new(module, parameter.Name, JsonSerializer.SerializeToElement(parameter.Value), null);
+    }
+
+    static string Amount(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The dialog line of a Dual Chain song: the blocks of each path, the blend and, when they are not the defaults, the alignment and phase.</summary>
+    static string RoutingLine(SongRouting routing) =>
+        $"Cadena doble: A = {string.Join(", ", routing.A)} · B = {string.Join(", ", routing.B)} · mezcla {Amount(routing.Blend)}" +
+        (routing.Align != 0 ? $" · alineación {routing.Align}" : "") + (routing.Inverted ? " · fase invertida" : "");
+
+    /// <summary>The pan is live only and this gateway has no path to the pedal's branch pan (IPedalSession does not expose it): the dialog says it is not applied.</summary>
+    const string PanNotApplied = "no se aplicó: el pan A/B es solo en vivo (no está en el preset) y este gateway no tiene acceso a él; ajústalo en la app con la cadena doble activa";
+
+    /// <summary>The dialog lines of a Dual Chain song: its paths and, when the spec sets a pan, the fact that it is not applied. None for a single chain song.</summary>
+    static IEnumerable<string> RoutingLines(SongRouting? routing)
+    {
+        if (routing is null) yield break;
+        yield return RoutingLine(routing);
+        if (routing.Pan is { } pan) yield return $"Pan en vivo: A {pan.A}, B {pan.B} ({PanNotApplied})";
+    }
+
+    /// <summary>The result's view of a Dual Chain song: its paths and values, and the pan with the fact that it was not applied.</summary>
+    static JsonObject RoutingNode(SongRouting routing)
+    {
+        JsonArray Blocks(IEnumerable<string> names) => new([.. names.Select(n => (JsonNode)n)]);
+        var node = new JsonObject
+        {
+            ["mode"] = "dual", ["pre"] = Blocks(routing.Pre), ["a"] = Blocks(routing.A), ["b"] = Blocks(routing.B), ["post"] = Blocks(routing.Post),
+            ["blend"] = routing.Blend, ["align"] = routing.Align, ["inverted"] = routing.Inverted,
+        };
+        if (routing.Pan is { } pan) node["pan"] = new JsonObject { ["a"] = pan.A, ["b"] = pan.B, ["applied"] = false, ["note"] = PanNotApplied };
+        return node;
+    }
+
+    /// <summary>A Dual Chain song needs the firmware's Chain capability; without it nothing is sent.</summary>
+    static void RequireChain(IPedalSession session, SongEntry song, SongBuild build)
+    {
+        if (build.Routing is not null && !session.Detected.Has(FirmwareFlags.Chain))
+            throw new GatewayRefusal($"La canción «{SongText.Clean(song.File)}» usa Cadena doble (routing) y el firmware de la pedalera no la ofrece." + NothingSent);
     }
 
     static bool? OptionalBoolean(JsonElement arguments, string name)
@@ -173,6 +216,7 @@ internal sealed partial class GatewayTools
             var plan = PlanSceneOf(scene, current, document, catalog);
             lines.Add($"Escena {scene.Id} ({SongText.Clean(scene.Label)})");
             lines.AddRange(plan.Lines);
+            if (scene.Routing is { } change && build.Routing is { } routing) PlanSceneRouting(scene, change, routing, current, plan.Values, lines);
             if (plan.Values.Count > 0 || plan.Switches.Count > 0) current = scenes.WithScene(current, scene.Index, plan.Values, plan.Switches);
             if (names) current = NameSongScene(scenes, current, scene, lines);
             filled.Add(scene.Id);
@@ -229,6 +273,7 @@ internal sealed partial class GatewayTools
             session =>
             {
                 RequireFirmware(session);
+                RequireChain(session, entry, build);
                 if (withScenes && (session.Scenes is null || session.Detected.Scenes == 0)) throw new GatewayRefusal(NoScenes + PresetOnlyHint + NothingSent);
             },
             async (session, before, bank) =>
@@ -239,7 +284,7 @@ internal sealed partial class GatewayTools
                 overwritten = await session.Bank.IsEmptyAsync(slot) ? null : SongText.Clean(new PresetDocument(before).Name);
                 oldScenes = bank is { View.HasScenes: true } ? bank.View.Count : 0;
                 if (!withScenes)
-                    return Plan(build.Preset, [$"Cargar solo el preset «{presetName}» de la canción «{title}»; sin escenas"], before, bank);
+                    return Plan(build.Preset, [$"Cargar solo el preset «{presetName}» de la canción «{title}»; sin escenas", .. RoutingLines(build.Routing)], before, bank);
 
                 var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + PresetOnlyHint + NothingSent);
                 if (bank is null) throw new GatewayRefusal(NoScenes + PresetOnlyHint + NothingSent);
@@ -248,11 +293,9 @@ internal sealed partial class GatewayTools
                 (size, limit) = (planned.Size, planned.Limit);
                 if (size > limit)
                     throw new GatewayRefusal($"Las escenas no caben en la memoria de escenas de la pedalera: se estiman {size} bytes y el límite es {limit}." + NothingSent);
-                var lines = new List<string>
-                {
-                    $"Preset «{presetName}» de la canción «{title}»",
-                    $"Crear {planned.Count} escenas ({SceneLetter(0)} … {SceneLetter(planned.Count - 1)}), cada una copia de BASE; después se rellenan las de la canción",
-                };
+                var lines = new List<string> { $"Preset «{presetName}» de la canción «{title}»" };
+                lines.AddRange(RoutingLines(build.Routing));
+                lines.Add($"Crear {planned.Count} escenas ({SceneLetter(0)} … {SceneLetter(planned.Count - 1)}), cada una copia de BASE; después se rellenan las de la canción");
                 lines.AddRange(planned.Lines);
                 lines.Add($"Memoria de escenas: {size} de {limit} bytes");
                 // Two phases in this one approval (L11): the preset is written and verified, then the bank is built from what the pedal reports for the slot.
@@ -271,11 +314,37 @@ internal sealed partial class GatewayTools
 
         var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
         if (drumsStage is not null) node["drums"] = DrumsNode(drumsStage);
+        if (build.Routing is { } dual) node["routing"] = RoutingNode(dual);
         node["song"] = entry.File;
         node["songTitle"] = entry.Title;
         node["scenesFilled"] = new JsonArray([.. filled.Select(id => (JsonNode)id)]);
         if (withScenes) node["sceneMemory"] = new JsonObject { ["bytes"] = size, ["limit"] = limit };
         return node;
+    }
+
+    /// <summary>
+    /// A scene's Dual Chain change (blend, alignment, inverted): the scene owns VOL words 13 (the packed CHAIN word) and 14 (BLEND), so it is two more words
+    /// for the scene, set only when they differ from what the scene holds. The topology (Start/Split/End) is the preset's and never changes here.
+    /// </summary>
+    static void PlanSceneRouting(SongScene scene, SongSceneRouting change, SongRouting routing, SceneBank bank, List<(int Module, int Slot, float Value)> values, List<string> lines)
+    {
+        const int vol = 10, chainWord = 13, blendWord = 14;
+        float[] state = bank.View.Scenes[scene.Index][vol].Values;
+        Mx42ChainConfig held;
+        try { held = Mx42ChainConfig.Decode(BitConverter.SingleToUInt32Bits(state[chainWord]), state[blendWord]); }
+        catch (InvalidDataException) { held = new(routing.Start, routing.Split, routing.End, routing.Align, routing.Inverted, (float)routing.Blend); }
+        var wanted = held with { Blend = change.Blend is { } blend ? (float)blend : held.Blend, Align = change.Align ?? held.Align, Inverted = change.Inverted ?? held.Inverted };
+        string label = $"Escena {scene.Id}: cadena doble";
+        var changes = new List<string>();
+        if (wanted.Blend != held.Blend) changes.Add($"{label} mezcla {Amount(held.Blend)} -> {Amount(wanted.Blend)}");
+        if (wanted.Align != held.Align) changes.Add($"{label} alineación {held.Align} -> {wanted.Align}");
+        if (wanted.Inverted != held.Inverted) changes.Add($"{label} fase invertida {(held.Inverted ? "sí" : "no")} -> {(wanted.Inverted ? "sí" : "no")}");
+        if (changes.Count == 0) return;
+        if (!bank.View.Owns(vol, chainWord) || !bank.View.Owns(vol, blendWord))
+            throw new GatewayRefusal($"Escena {scene.Id}: las escenas de la pedalera no guardan la mezcla ni la alineación de la cadena doble." + NothingSent);
+        if (wanted.Blend != held.Blend) values.Add((vol, blendWord, wanted.Blend));
+        if (wanted.Align != held.Align || wanted.Inverted != held.Inverted) values.Add((vol, chainWord, BitConverter.UInt32BitsToSingle(wanted.Pack())));
+        lines.AddRange(changes);
     }
 
     /// <summary>One scene of the song as <see cref="PlanScene"/> plans it; a refusal says which scene asked for it.</summary>
@@ -382,6 +451,7 @@ internal sealed partial class GatewayTools
 
         Task RequireScenes(IPedalSession session)
         {
+            for (int i = 0; i < builds.Count; i++) RequireChain(session, entries[i], builds[i]);
             if (withScenes && (session.Scenes is null || session.Detected.Scenes == 0)) throw new GatewayRefusal(NoScenes + PresetsOnlyHint + NothingSent);
             return Task.CompletedTask;
         }
@@ -407,11 +477,13 @@ internal sealed partial class GatewayTools
                         ["before"] = Name(state.Presets[slot]), ["after"] = document.Name,
                         ["scenesFilled"] = new JsonArray(),
                     };
+                    if (build.Routing is { } dual) item["routing"] = RoutingNode(dual);
                     if (!withScenes)
                     {
                         PresetValidator.RequireModels(document, catalog);
                         expected[slot] = new SlotExpectation(build.Preset, null);
                         lines.Add($"{Pos(slot)}: {old} -> «{name}» ({shown})");
+                        lines.AddRange(RoutingLines(build.Routing).Select(line => $"{Pos(slot)}: {line}"));
                         summary.Add(item);
                         continue;
                     }
@@ -427,6 +499,7 @@ internal sealed partial class GatewayTools
                     expected[slot] = new SlotExpectation(planned.Bank.Stored, planned.Bank);
                     if (session.Detected.SupportsSceneNames && !SameNames(planned.Bank.View.NameIds, null)) persistsFrom ??= slot;
                     lines.Add($"{Pos(slot)}: {old} -> «{name}» ({shown}; escenas {string.Join(", ", planned.Filled)})");
+                    lines.AddRange(RoutingLines(build.Routing).Select(line => $"{Pos(slot)}: {line}"));
                     foreach (string id in planned.Filled) item["scenesFilled"]!.AsArray().Add(id);
                     item["sceneMemory"] = new JsonObject { ["bytes"] = planned.Size, ["limit"] = planned.Limit };
                     summary.Add(item);

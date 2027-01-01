@@ -277,4 +277,68 @@ public class SongLibraryTests
         Assert.True(capped.Length <= 60);
         Assert.Equal(new string('a', 58) + "…", capped);
     }
+    // ---------- T2 (dual-chain-songs): Dual Chain routing ----------
+
+    /// <summary>The Chocolate spec of the songs file with the demo's Dual Chain (Start 4, Split 6, End 8, blend 50) and <paramref name="edit"/> applied.</summary>
+    static (SongsFile File, SongEntry Song) Dual(Action<JsonObject>? edit = null)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(The1975))!.AsObject();
+        var chocolate = root["songs"]![0]!.AsObject();
+        chocolate["routing"] = JsonNode.Parse("""
+            { "mode": "dual", "pre": ["PRE","WAH","DST","NR"], "a": ["AMP","CAB"], "b": ["MOD","DLY"], "post": ["EQ","RVB","VOL"], "blend": 50 }
+            """);
+        edit?.Invoke(chocolate);
+        var file = Parse(root.ToJsonString());
+        return (file, file.Songs[0]);
+    }
+
+    [Fact]
+    public void ASingleChainSongHasNoRoutingAndNoSceneRouting()
+    {
+        var file = SongsFile.Load(The1975);
+
+        var build = SongBuilds.Build(file, file.Songs[0]);
+
+        Assert.Null(build.Routing);
+        Assert.All(build.Scenes, scene => Assert.Null(scene.Routing));
+    }
+
+    [Fact]
+    public void ADualChainSongExposesItsRoutingAndKeepsRoutingOutOfTheBlockChanges()
+    {
+        var (file, song) = Dual(chocolate => chocolate["scenes"]!["B"]!["changes"]!.AsObject()["routing"] = JsonNode.Parse("""{ "blend": 80, "align": -3, "inverted": true }"""));
+
+        var build = SongBuilds.Build(file, song);
+
+        var routing = Assert.IsType<SongRouting>(build.Routing);
+        Assert.Equal(["AMP", "CAB"], routing.A);
+        Assert.Equal(["MOD", "DLY"], routing.B);
+        Assert.Equal((4, 6, 8), (routing.Start, routing.Split, routing.End));
+        Assert.Equal(0x86, build.Preset[0x42]);
+        var scene = build.Scenes.Single(s => s.Id == "B");
+        Assert.Equal(new SongSceneRouting(80, -3, true), scene.Routing);
+        Assert.DoesNotContain(scene.Changes, change => change.Module == "routing" || change.ModuleIndex < 0);
+        Assert.All(build.Scenes.Where(s => s.Id != "B"), s => Assert.Null(s.Routing));
+    }
+
+    [Fact]
+    public void ASceneWithOnlyRoutingChangesIsKept()
+    {
+        var (file, song) = Dual(chocolate => chocolate["scenes"] = JsonNode.Parse("""{ "A": { "label": "Wet", "changes": { "routing": { "blend": 100 } } } }"""));
+
+        var scene = Assert.Single(SongBuilds.Build(file, song).Scenes);
+
+        Assert.Empty(scene.Changes);
+        Assert.Equal(new SongSceneRouting(100, null, null), scene.Routing);
+    }
+
+    [Fact]
+    public void ASceneThatChangesTheTopologyFailsWithTheSongFilePrefix()
+    {
+        var (file, song) = Dual(chocolate => chocolate["scenes"]!["A"]!["changes"]!.AsObject()["routing"] = JsonNode.Parse("""{ "pre": ["PRE"] }"""));
+
+        var error = Assert.Throws<SongException>(() => SongBuilds.Build(file, song));
+
+        Assert.Equal("01-Chocolate: scene A: routing: \"pre\" changes the Dual Chain topology; scenes may only change blend, align and inverted", error.Message);
+    }
 }
