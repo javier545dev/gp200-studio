@@ -608,4 +608,32 @@ public sealed class SettingsAreaTests : IDisposable
         Assert.Equal("Goaltoday's guide", Controls(assistant).OfType<Button>().Single(b => b.Name == "FirmwareGuide").Content);
         window.Close();
     }
+
+    // ---------- odd/tasks/firmware-0.8.5.md S7c: the display view (GLOBAL -> Display) ----------
+
+    static readonly GlobalSettingDefinition ThreeViews = new(40, 57, "Device Display", 0, 2, ["Footswitch", "Patch", "Signal Chain"]);
+    static readonly GlobalSettingDefinition FourViews = ThreeViews with { Maximum = 3, Choices = [.. ThreeViews.Choices!, "Play View"] };
+
+    [AvaloniaFact]
+    public void The_display_hint_appears_only_where_the_pedal_has_no_Play_View()
+    {
+        MacText.SetLanguage("es", persist: false);
+        Assert.Equal("Play View (los 8 footswitches y la escena activa en la pantalla) necesita el firmware Custom 0.8.5.", SettingsAreaWindow.DisplayHint(ThreeViews));
+        Assert.Null(SettingsAreaWindow.DisplayHint(FourViews));
+        MacText.SetLanguage("en", persist: false);
+        Assert.Equal("Play View (the 8 footswitches and the active Scene on the screen) needs the Custom 0.8.5 firmware.", SettingsAreaWindow.DisplayHint(ThreeViews));
+    }
+
+    [AvaloniaFact]
+    public async Task General_offers_the_display_views_the_pedal_has_and_explains_the_missing_Play_View()
+    {
+        var (window, _) = await Open();
+        // Upstream gates "Play View" on a 0.8.5 session (DeviceSettings.Globals); without one the list has the three stock views.
+        var display = Named<ComboBox>(window, "Global40");
+        Assert.Equal(DeviceSettings.Globals.Single(g => g.Selector == 40).Choices!.Length, display.ItemCount);
+        bool supported = DeviceSettings.Globals.Single(g => g.Selector == 40).Choices!.Contains("Play View");
+        Assert.Equal(!supported, Controls(window).OfType<TextBlock>().Any(t => t.Name == "DisplayHint"));
+        if (!supported) Assert.Contains("0.8.5", Named<TextBlock>(window, "DisplayHint").Text);
+        window.Close();
+    }
 }

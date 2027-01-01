@@ -64,10 +64,25 @@ public sealed partial class EditorWindow
         }
     }
 
+    /// <summary>Replaces the Footswitch host Play View reads through (tests: no MIDI is opened).</summary>
+    internal Func<IFootswitchHost>? PlayViewSourceForTest { get; set; }
+
+    /// <summary>
+    /// S7a: one read of what the pedal's Play View shows, through the Footswitch area's own host (upstream DeviceSettings, Scene FS table and LED colors over the
+    /// live session). Null, reading nothing, when no pedal is connected or a live edit/bank write owns it; read errors reach the caller as they are.
+    /// </summary>
+    internal async Task<PlayViewData?> ReadPlayViewAsync()
+    {
+        IFootswitchHost source = PlayViewSourceForTest?.Invoke() ?? new FootswitchAreaHost(this);
+        if (!source.Connected || source.Busy) return null;
+        return await PlayViewReader.ReadAsync(source);
+    }
+
     sealed class LiveHost(EditorWindow editor) : ILiveHost
     {
         public LiveState State => editor.BuildLiveState();
         public Task RecallAsync(int scene) => editor.RecallLiveSceneAsync(scene);
+        public Task<PlayViewData?> ReadPlayViewAsync() => editor.ReadPlayViewAsync();
         public IPracticeDrums? PracticeDrums => drums ??= new LiveDrums(editor);
         IPracticeDrums? drums;
     }

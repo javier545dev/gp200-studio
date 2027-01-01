@@ -160,3 +160,34 @@ internal static class SceneBanks
 
     static void Put(byte[] p, int at, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(at), value);
 }
+
+/// <summary>
+/// odd/tasks/firmware-0.8.5.md S7b: notices that the Scene bank of the active preset changed on the pedal (Custom 0.8.5 edits and saves Scenes there).
+/// The stamp is what the names read already reports for the bank: slot, generation and Scene count; no extra traffic. It is not a content
+/// comparison (the firmware has no cheaper one), so it says "something in the bank was saved", and the app reads what it shows again.
+/// </summary>
+internal sealed class SceneBankWatch
+{
+    (int Slot, uint Generation, int Count)? last;
+
+    /// <summary>
+    /// Records what the pedal reports. True when the bank of the SAME preset differs from the last recorded one and <paramref name="mayRefresh"/>;
+    /// a first sight or another preset is only a new baseline. While <paramref name="mayRefresh"/> is false (the app is editing or sending)
+    /// nothing is recorded, so the change is still news at the next idle sight.
+    /// </summary>
+    internal bool Observe(int slot, uint generation, int count, bool mayRefresh = true)
+    {
+        var stamp = (slot, generation, count);
+        if (last is not { } known || known.Slot != slot)
+        {
+            if (mayRefresh) last = stamp;
+            return false;
+        }
+        if (known == stamp || !mayRefresh) return false;
+        last = stamp;
+        return true;
+    }
+
+    /// <summary>Another preset, a disconnect or the app's own bank write: the next sight is a baseline again.</summary>
+    internal void Forget() => last = null;
+}

@@ -356,4 +356,82 @@ public sealed class FxLabAreaTests : IDisposable
         Assert.Same(UiTheme.Text2, Named<TextBlock>(offline, "FxLabStatus").Foreground);
         Assert.True(Named<TextBlock>(offline, "FxLabCount").Parent is Border { IsVisible: false });
     }
+
+    // ---------- odd/tasks/firmware-0.8.5.md S7d: the peak DSP estimate of a local package ----------
+
+    static string Sha(string path) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+
+    string Report(string package, string json, string? file = null)
+    {
+        string path = Path.Combine(Path.GetDirectoryName(package)!, file ?? "report.json");
+        File.WriteAllText(path, json);
+        return path;
+    }
+
+    static string Dsp(Control window) => Named<TextBlock>(window, "FxLabDsp").Text ?? "";
+
+    [AvaloniaFact]
+    public async Task A_package_without_a_report_says_the_estimate_is_not_given()
+    {
+        var (window, host) = await Open();
+        Assert.False(Named<TextBlock>(window, "FxLabDsp").IsVisible); // nothing chosen yet
+        await Choose(window, host, Package());
+        Assert.True(Named<TextBlock>(window, "FxLabDsp").IsVisible);
+        Assert.Equal("DSP estimado: no indicado", Dsp(window));
+    }
+
+    [AvaloniaFact]
+    public async Task The_report_next_to_the_package_gives_its_peak_DSP_when_it_is_the_packages_own()
+    {
+        var (window, host) = await Open();
+        string path = Package();
+        Report(path, $$"""{"sdk":"1.2","name":"TestFx","sha256":"{{Sha(path).ToUpperInvariant()}}","peakMode":"changes","peakPct":2.8408498352613223}""");
+        await Choose(window, host, path);
+        Assert.Equal("DSP estimado: pico 2.8 %", Dsp(window));
+        Assert.Equal("Capacidad necesaria   148 B", Named<TextBlock>(window, "FxLabDetails").Text); // the details line is unchanged
+    }
+
+    [AvaloniaFact]
+    public async Task A_report_named_after_the_package_is_used_too()
+    {
+        var (window, host) = await Open();
+        string path = Package(file: "Other.fxlab");
+        Report(path, $$"""{"sha256":"{{Sha(path)}}","peakPct":12}""", "Other.report.json");
+        await Choose(window, host, path);
+        Assert.Equal("DSP estimado: pico 12.0 %", Dsp(window));
+    }
+
+    [AvaloniaFact]
+    public async Task A_report_of_another_build_or_a_damaged_one_is_not_trusted()
+    {
+        var (window, host) = await Open();
+        string path = Package();
+        Report(path, $$"""{"sha256":"{{new string('0', 64)}}","peakPct":2.8}""");
+        await Choose(window, host, path);
+        Assert.Equal("DSP estimado: no indicado", Dsp(window)); // the SHA-256 is not the package's
+
+        Report(path, $$"""{"sha256":"{{Sha(path)}}"}""");
+        await Choose(window, host, path);
+        Assert.Equal("DSP estimado: no indicado", Dsp(window)); // no peakPct
+
+        Report(path, $$"""{"sha256":"{{Sha(path)}}","peakPct":"high"}""");
+        await Choose(window, host, path);
+        Assert.Equal("DSP estimado: no indicado", Dsp(window)); // not a number
+
+        Report(path, "{ not json");
+        await Choose(window, host, path);
+        Assert.Equal("DSP estimado: no indicado", Dsp(window));
+        Assert.DoesNotContain("json", Status(window), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [AvaloniaFact]
+    public async Task The_estimate_line_follows_the_language_and_an_invalid_package_hides_it()
+    {
+        var (window, host) = await Open(language: "en");
+        await Choose(window, host, Package());
+        Assert.Equal("DSP estimate: not stated", Dsp(window));
+
+        await Choose(window, host, Package(file: "notes.txt"), key: null);
+        Assert.False(Named<TextBlock>(window, "FxLabDsp").IsVisible);
+    }
 }

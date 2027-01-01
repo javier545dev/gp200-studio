@@ -34,6 +34,11 @@ internal interface ILiveHost
     Task RecallAsync(int scene);
     /// <summary>The pedal's drum machine for practice mode (S8b); null when this host has none (the song is then practised on scenes only).</summary>
     IPracticeDrums? PracticeDrums => null;
+    /// <summary>
+    /// What the pedal's Play View shows (S7a): one read through the Footswitch area's own host seam. Null when this host has no pedal to read (tests, offline)
+    /// or cannot read now (a live edit is being sent); throws with the pedal's own message when the read fails.
+    /// </summary>
+    Task<PlayViewData?> ReadPlayViewAsync() => Task.FromResult<PlayViewData?>(null);
 }
 
 /// <summary>Which scene comes before and after another, without touching the pedal.</summary>

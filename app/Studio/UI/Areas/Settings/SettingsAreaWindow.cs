@@ -264,6 +264,12 @@ internal sealed partial class SettingsAreaWindow : AreaView
             Globals(Card(general, MacText.T("Audio USB")), s, [5, 6, 7, 8, 9]);
             Globals(Card(general, "Auto Cab Match"), s, [36]);
             Globals(Card(general, MacText.T("Pantalla del equipo")), s, [40]);
+            if (DisplayHint(DeviceSettings.Globals.Single(g => g.Selector == 40)) is { } displayHint)
+            {
+                var hint = AreaKit.Hint(displayHint);
+                hint.Name = "DisplayHint";
+                general.Children.Add(hint);
+            }
 
             string externalTitle = MacText.T("EXP / Footswitch externo");
             var externalTab = Page(External);
@@ -329,6 +335,16 @@ internal sealed partial class SettingsAreaWindow : AreaView
         ShowConnection();
         ShowPage();
     }
+
+    /// <summary>
+    /// odd/tasks/firmware-0.8.5.md S7c: GLOBAL → Display (selector 40) gets a fourth view, "Play View", on Custom 0.8.5. Upstream
+    /// <see cref="DeviceSettings.Globals"/> adds it only for a session that supports it (universal Custom with scene names, or a pedal
+    /// already showing it), so the row needs no gate of ours; where it is missing this says why.
+    /// </summary>
+    internal static string? DisplayHint(GlobalSettingDefinition display) =>
+        display.Choices?.Contains("Play View") == true
+            ? null
+            : MacText.T("Play View (los 8 footswitches y la escena activa en la pantalla) necesita el firmware Custom 0.8.5.");
 
     void Globals(StackPanel panel, DeviceSettings s, int[] selectors)
     {

@@ -21,7 +21,7 @@ public sealed class LanguageTests : IDisposable
     }
 
     // Literals that are the same in both languages (names, units, symbols).
-    static readonly HashSet<string> SameInBoth = ["GP-200", "BASE", "IA", "AI", "MIDI", "USB", "NAM", "IR", "FX Lab", "", "OK", "GP200 Replica", "GP200 Studio", "PRESETS", "Presets", "Editor", "SnapTone", "Footswitch", "Footswitches", "normal", "LOCAL", "App", "{0} preset", "{0} presets"];
+    static readonly HashSet<string> SameInBoth = ["GP-200", "BASE", "IA", "AI", "MIDI", "USB", "NAM", "IR", "FX Lab", "", "OK", "GP200 Replica", "GP200 Studio", "PRESETS", "Presets", "Editor", "SnapTone", "Footswitch", "Footswitches", "normal", "LOCAL", "App", "{0} preset", "{0} presets", "Play View"];
 
     static string In(string language, Func<string> text)
     {

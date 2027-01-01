@@ -42,7 +42,7 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
 | T2 | S3 S5 | worker | done | 5ce1c03 f80f4ea 972d1d3 |
 | T3 | S4 S5 | worker | done | 6914b8c 5ea5781 4e45aca 01db5b6 |
 | T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | colors verified; names fixed, pending final pedal check | |
-| T5 | S7 | worker | in progress | |
+| T5 | S7 | worker | S7a-S7e implemented in Studio, uncommitted (gateway untouched); pending review and the real-pedal check | |
 
 ## Log
 
@@ -198,3 +198,27 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   between the unsaved-edits check and the select (R1-001); a failed STORE plus failed select-back leaves another preset
   active without saying so (R4-001); Studio rename UI state when persisting fails (R4-002). Next: real-pedal check.
 - **L16** (user, 2027-01-01): "Ataca todos lo pendientes uno detrás del otro" (the extras proposed after "dime que trae de nuevo esta version 0.8.5 para integrar eso y exponerlo en el app y por el mcp"); "La verificación la hacemos de ultimo".
+- **L17** (T5, S7a-S7e, worker, uncommitted, branch `feat/effect-artwork`; only `app/Studio`, `app/Studio.Tests`, `app/AGENTS.md`, this file): test first, RED then GREEN per item; nothing opens MIDI (fakes and seams).
+  - **S7a Play View** ("En vivo" header button `LivePlayView`; `LiveStageView.PlayView.cs`, `PlayView.cs`): eight footswitch tiles with TAP/HOLD, ON/OFF LED dots (only where the firmware has colors), the tile that
+    recalls the active Scene marked, the active Scene + name, a chip per Scene name; replaces the stage and the recall buttons while on (the keyboard shortcuts still recall); read-only (its only control re-reads). It reuses the
+    Footswitch area's read path through `IFootswitchHost` (`PlayViewReader`: settings, Scene FS table, colors only after a ready 22-action table, scene status, `FootswitchAreaWindow.TemplateFor`; the label mapping of
+    `ScenePicker` is duplicated in `PlayViewReader.SceneAction` because the Footswitch area files are outside this task's surface). Read on switching on, on connect, after the active Scene changes, when the area is shown
+    again (covers edits made in the Footswitch area), on "Actualizar" and every 10 s (the pedal's own footswitches can change it); a failed read shows its message and is not retried per tick; no read when offline/busy.
+    Play View is gated only by the scene bar's link (`LiveLink`), so on a stock pedal it says "Conecta la GP-200 con firmware Custom 0.8.5".
+  - **S7b** `SceneBankWatch` (`Studio/Device/SceneBanks.cs`) + `SceneToolbar.SetPedalNames/BankChanged/Editing`: the names read the app already makes every 10 s / on preset or Scene change reports the bank's generation and Scene
+    count (`SceneLabels.Generation`, the same value `.gpscene` v2 and L12's 0xa -> 0x1a show); a change for the same preset refreshes the list badge (marked stale, read at the next poll), the scene summary and the inspector's scene
+    table, and sets the status line "Escenas actualizadas desde la GP-200.". Deferred, not lost, while the bar is paused (the window is sending) or the active Scene has uncaptured edits; names read by the app's own rename are a baseline.
+    **Inferred, not observed on a pedal**: that saving a Scene on the pedal bumps the generation (only our own write+STORE was seen to, L12). The per-scene table is the song spec's `SceneSet`, not pedal data, so what it "refreshes" is its
+    redraw for the shown Scene; the pedal's bank reaches the UI only as count (badge) and names.
+  - **S7c** finding: **yes**. Upstream `DeviceSettings.cs` (d82d96c) adds `PlayViewGlobals`: selector 40 "Device Display" (offset 57, 0-2 Footswitch/Patch/Signal Chain) gets a 4th choice "Play View" (max 3), and `DeviceSettings.Globals`
+    returns it when `DeviceSession.SupportsPlayView` (= `EightScenes && Catalog.IsMx42 && (NamesSupported == true || PlayViewObserved)`; `PlayViewObserved` is set by upstream's Scene FS read when the stored value is already 3). Ajustes → General →
+    "Pantalla del equipo" renders `DeviceSettings.Globals`, so the choice and the confirmed write (`SetGlobal(40, 3)`) already work on 0.8.5 with no app change; the gateway's `read_settings` / `set_setting` also use `DeviceSettings.Globals`
+    (`GatewayTools.Settings.cs:141,180`), so "Device Display" = "Play View" is settable by name on 0.8.5 with no gateway change needed. Added only `SettingsAreaWindow.DisplayHint` ("Play View ... necesita el firmware Custom 0.8.5.") where it is absent.
+  - **S7d** finding: the `.fxlab` (FXL1 envelope, `FxPackage`) carries **no** DSP field: upstream reads only name, size, format word, CRC. The estimate is in the SDK's `report.json` next to it (`fxlab/DropTune/report.json`: `sdk "1.0"`,
+    `profile "GP-200 Custom 0.8.4 / FXL1"`, `sha256` = the package's SHA-256 (checked equal), `peakMode "changes"`, `peakPct 2.84`, `dsp.<mode>.peakPct`, `settings.maxDsp 8`). No SDK 1.2 package or report was available locally, so the 1.2
+    layout is not verified; `FxLabReport` reads top-level `peakPct` only when the report's `sha256` is the package file's and the report is `<name>.report.json` or `report.json` in the same folder, else "DSP estimado: no indicado".
+  - **S7e** Ajustes → Firmware: card "Ruta con Custom 0.8.5" (USB update from the web installer only with the V1.0.6 update interface, "Unsupported update interface" = nothing sent (L11), "First migration" .fxlab files, fallback "Download BIN" + Valeton's
+    app in update mode, backup first, the app never flashes); the four steps are unchanged. The exact meaning of "First migration" is taken from the spec text (no upstream doc available here): the note says to keep those files and load them in FX Lab after updating.
+  - **RED** (from `app/`): `FirmwareWindowTests.The_guide_describes...` failed (no `Firmware085Notes`); `FxLabAreaTests` 5 failed / 16; `SettingsAreaTests` 2 failed / 26 (display hint); `SceneRefreshTests` 5 failed, 1 guard passed / 6 (stub watch);
+    `PlayViewTests` 12 failed / 12 (reader stubbed to throw, view not built; the reader was written before its tests, so its RED was observed with a temporary throwing stub, then restored).
+  - **GREEN** (from `app/`): `dotnet test Studio.Tests` exit 0, 1350/1350 (was 1301 at L12 plus the other workers' tests); `dotnet build Studio` exit 0, 0 warnings 0 errors. Not run on a real pedal (T4/verification last, L16).

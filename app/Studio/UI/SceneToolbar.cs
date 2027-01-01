@@ -287,6 +287,7 @@ internal sealed class SceneToolbar : StackPanel
         {
             Status = null;
             pedalNames = null;
+            bankWatch.Forget();
         }
         Slot = slot;
         connected = custom && ready;
@@ -383,11 +384,30 @@ internal sealed class SceneToolbar : StackPanel
         }
     }
 
+    // S7b (odd/tasks/firmware-0.8.5.md): the names read carries the bank's generation and Scene count; a change of either for the same preset means the bank
+    // was saved on the pedal. Raised only when the user is not editing scenes here and no command is running (else it is reported at the next idle sight).
+    readonly SceneBankWatch bankWatch = new();
+
+    /// <summary>Raised when the pedal saved another Scene bank for the preset the bar shows; the window refreshes what it shows of the bank.</summary>
+    internal Action? BankChanged { get; set; }
+
+    /// <summary>The bank generation a names read reports (upstream <c>SceneLabels.Generation</c>); tests replace it, names they build carry none.</summary>
+    internal Func<PedalSceneNames, uint?> GenerationOf { get; set; } = names => names.Source?.Generation;
+
+    /// <summary>The active Scene has parameter edits that were not captured yet (the dashed frame): the user is editing scenes in the app.</summary>
+    internal bool Editing => editing;
+
     /// <summary>The names read from the pedal for the active bank; ignored when they belong to another preset than the bar's.</summary>
     internal void SetPedalNames(PedalSceneNames? value)
     {
         pedalNames = value is not null && value.Slot == Slot ? value : null;
         Refresh();
+        if (pedalNames is not { } names || !DeviceDriven || GenerationOf(names) is not uint generation) return;
+        // A read made by the app's own command (the rename's verified names) is not news: it becomes the baseline. While the window is sending
+        // something or the user has uncaptured scene edits, a change waits for the next idle read instead.
+        if (busy) bankWatch.Forget();
+        if (bankWatch.Observe(names.Slot, generation, names.Count, mayRefresh: busy || !paused && !editing))
+            BankChanged?.Invoke();
     }
 
     /// <summary>The name the pedal stores for each Scene A-H of the shown bank (null = letter only); null while the bar is not driven by the pedal.</summary>

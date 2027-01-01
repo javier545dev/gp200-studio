@@ -554,6 +554,24 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (changed) UpdateSceneSummary();
     }
 
+    /// <summary>How many times the pedal's own Scene bank change refreshed the window (S7b; tests).</summary>
+    internal int SceneBankRefreshCount { get; private set; }
+
+    /// <summary>
+    /// odd/tasks/firmware-0.8.5.md S7b: the pedal saved another Scene bank for the preset shown (the bar's names read reports a new generation or count; it
+    /// only raises this while the user is not editing scenes here). The scene bar already repainted its names; the list badge is read again at the next
+    /// poll, the scene summary and the inspector's scene table are rebuilt for the scene the bar shows, and the status line says so.
+    /// </summary>
+    void RefreshSceneBankFromPedal()
+    {
+        SceneBankRefreshCount++;
+        sceneBadges.MarkDirty();
+        nextSceneBadgeProbe = default;
+        UpdateSceneSummary();
+        workspace?.PreviewScene(sceneToolbar.ShownScene);
+        status.Text = MacText.T("Escenas actualizadas desde la GP-200.");
+    }
+
     void UpdateSceneSummary() => sceneSummary.Content = BuildSceneSummary(workspace?.Scenes, sceneToolbar.ShownScene, compact);
 
     // Main window fidelity T1 (S3), Fable review section 3: .scenes: caption, BASE / A-H, then the one-line summary
@@ -571,6 +589,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         sceneToolbar.Execute = ExecuteToolbarSceneAsync;
         sceneToolbar.Failed = error => ReportError(error, MacText.T("Escenas"));
         sceneToolbar.Rename = RenameSceneAsync;
+        sceneToolbar.BankChanged = RefreshSceneBankFromPedal;
         sceneToolbar.Preview = id => workspace?.PreviewScene(id);
         sceneToolbar.ShownChanged = _ => UpdateSceneSummary();
         sceneToolbar.Margin = new Thickness(10, 0, 0, 0);

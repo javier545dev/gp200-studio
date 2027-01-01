@@ -137,6 +137,21 @@ dotnet test Gateway.Tests
   **Layout**: upstream 0.8.5 no longer writes "Inherit" (63; `SceneFootswitchProtocol.Request` refuses it), so the Scene pickers do not offer "Heredar" any more and a stored 63 is
   displayed as "Usuario · action" (User template slot, or "EXT · action" for slots 20-21) and sends nothing (`SceneFootswitchSettings.cs`, d82d96c). Tests:
   `FootswitchColorsTests` (palette, nibbles, upstream's reply semantics with hand-built replies), `FootswitchAreaTests` (colors and inherited display).
+- Custom 0.8.5 extras in the app (`odd/tasks/firmware-0.8.5.md` T5, S7a-S7e; gateway untouched). **S7a Play View** = a mode of "En vivo" (`LivePlayView` header button, `LiveStageView.PlayView.cs`):
+  replaces the stage and the recall buttons by eight footswitch tiles (TAP/HOLD labels, ON/OFF LED dots where the firmware has colors, the tile that recalls the active Scene marked), the
+  active Scene with its name and a chip per Scene name; read-only (one control, "Actualizar"). Data = `PlayViewReader.ReadAsync(IFootswitchHost)` (`Studio/UI/Areas/Live/PlayView.cs`),
+  the Footswitch area's own read path (settings, Scene FS table, colors only after a ready 22-action table, scene status -> `FootswitchAreaWindow.TemplateFor`), reached through
+  `ILiveHost.ReadPlayViewAsync` -> `EditorWindow.ReadPlayViewAsync` (`new FootswitchAreaHost(this)`; seam `PlayViewSourceForTest`; null when not connected or busy). Read on switching the mode on, on
+  connect, after the active Scene changes, when the area is shown again, on "Actualizar" and every 10 s (`PlayViewInterval`, `PlayViewMinGap` 1 s); a failed read is text, not repeated per tick.
+  **S7b** = `SceneBankWatch` (`Studio/Device/SceneBanks.cs`): `SceneToolbar.SetPedalNames` compares (slot, bank generation, Scene count) of the names read the app already makes
+  (`PedalSceneNames.Source.Generation`; seam `SceneToolbar.GenerationOf`) and raises `BankChanged`; `EditorWindow.RefreshSceneBankFromPedal` marks the list badge stale, rebuilds the scene summary
+  and the inspector's scene table and says so in the status line. Not while the bar is paused (window sending) or the active Scene has uncaptured edits (`SceneToolbar.Editing`); the change waits for
+  the next idle read. Names read during the app's own rename are a baseline, not news. The per-scene table (`SceneSet`) still comes from the song spec, not the pedal. **S7c**: the display view (GLOBAL →
+  Display, selector 40) already has "Play View" as a 4th choice in upstream `DeviceSettings.Globals` on 0.8.5 (`DeviceSession.SupportsPlayView`), so Ajustes → General "Pantalla del equipo" and the gateway's
+  `read_settings`/`set_setting` offer it with the existing confirmed write; Ajustes adds `DisplayHint` where it is missing. **S7d**: `FxLabReport` reads the SDK's `report.json` (or `<name>.report.json`) next
+  to a local `.fxlab` (`peakPct`, only when its `sha256` is the package's own; the FXL1 envelope itself carries no DSP field) and the FX Lab area shows "DSP estimado: pico N %" or "no indicado". **S7e**:
+  Ajustes → Firmware has a "Ruta con Custom 0.8.5" card (web installer USB needs the V1.0.6 update interface, "First migration" .fxlab files, fallback "Download BIN" + Valeton's app, backup first, never flashes).
+  Tests: `PlayViewTests`, `SceneRefreshTests`, `FxLabAreaTests`, `SettingsAreaTests`, `FirmwareWindowTests`.
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway), `NamInventory` (installed NAM names with the occupied flag, read like upstream
   `ReadNamNames`; used by the gateway's `inventory` / `read_preset`), `NamLoader` (the app's NAM check and upload for the gateway's

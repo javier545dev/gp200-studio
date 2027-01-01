@@ -37,5 +37,6 @@ internal static partial class MacText
         ["Nombre verificado en la memoria de la GP-200. Guarda el preset para conservarlo."] = "Name verified in the GP-200's memory. Save the preset to keep it.",
         ["La escena ya tiene ese nombre. No se envió nada."] = "The Scene already has that name. Nothing was sent.",
         ["Nombre cancelado. No se envió nada."] = "Name cancelled. Nothing was sent.",
+        ["Escenas actualizadas desde la GP-200."] = "Scenes updated from the GP-200.",
     };
 }

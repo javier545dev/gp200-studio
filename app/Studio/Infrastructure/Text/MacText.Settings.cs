@@ -69,5 +69,8 @@ internal static partial class MacText
         ["Idioma del editor"] = "Editor language",
         ["Es el mismo cambio que el botón ES/EN de la ventana principal: se guarda y se aplica al momento."] = "It is the same switch as the ES/EN button of the main window: it is saved and applied right away.",
         ["Idioma cambiado."] = "Language changed.",
+        // Display view (odd/tasks/firmware-0.8.5.md S7c).
+        ["Play View (los 8 footswitches y la escena activa en la pantalla) necesita el firmware Custom 0.8.5."] =
+            "Play View (the 8 footswitches and the active Scene on the screen) needs the Custom 0.8.5 firmware.",
     };
 }
