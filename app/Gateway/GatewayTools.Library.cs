@@ -229,9 +229,11 @@ internal sealed partial class GatewayTools
         }
         // S8a: a setlist written with the first song's drums put the pedal's pattern and tempo back with its slots.
         var undoDrums = UndoDrums.Read(folder);
+        BankState? held = null; // the banks the slots hold now: restoring a name-less bank must also clear the names they persist (review R4)
         var result = await Locked(() => BankOperationAsync("undo_last_write", WriteJournal.Undo, entry.Id, slots,
             (session, state) =>
             {
+                held = state;
                 var lines = slots.Select(s => $"{BankService.Position(s)}: «{Name(state.Presets[s])}» -> «{Name(presets[s])}»" +
                     (sceneFiles.ContainsKey(s) ? " (con sus escenas)" : "")).ToList();
                 return (lines, slots.ToDictionary(s => s, s => new SlotExpectation(presets[s], sceneFiles.TryGetValue(s, out var file) ? session.Scenes!.Parse(file) : null)),
@@ -241,7 +243,7 @@ internal sealed partial class GatewayTools
             {
                 // A slot that had Scenes gets its preset and bank back together (Scene import); the others a plain write.
                 foreach (int slot in slots)
-                    if (sceneFiles.TryGetValue(slot, out var file)) await WriteBankAsync(session, slot, session.Scenes!.Parse(file));
+                    if (sceneFiles.TryGetValue(slot, out var file)) await WriteBankAsync(session, slot, session.Scenes!.Parse(file), held?.Read?.GetValueOrDefault(slot));
                     else await session.Bank.ReplaceManyAsync(slot, [presets[slot]]);
             }, cancel,
             warn: (session, state) =>

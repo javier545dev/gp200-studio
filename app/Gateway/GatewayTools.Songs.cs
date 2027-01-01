@@ -256,7 +256,8 @@ internal sealed partial class GatewayTools
                 lines.AddRange(planned.Lines);
                 lines.Add($"Memoria de escenas: {size} de {limit} bytes");
                 // Two phases in this one approval (L11): the preset is written and verified, then the bank is built from what the pedal reports for the slot.
-                return new WritePlan(build.Preset, lines, SceneSeed: (session, fresh, stored) => SeedSongScenes(session, fresh, stored, build));
+                return new WritePlan(build.Preset, lines, SceneSeed: (session, fresh, stored) => SeedSongScenes(session, fresh, stored, build),
+                    SeedHasNames: session.Detected.SupportsSceneNames && !SameNames(planned.Bank.View.NameIds, null));
             },
             (where, before, after, folder) => new ApprovalRequest("GP-200 · Cargar canción del agente",
                 (withScenes
@@ -454,8 +455,9 @@ internal sealed partial class GatewayTools
                                 throw new InvalidOperationException("la lectura posterior del preset no coincide con el enviado");
                             presetStored = true;
                             var scenes = session.Scenes!;
-                            var bank = SeedSongScenes(session, await ReadScenes(session, scenes, slot), stored, builds[i]);
-                            await WriteBankAsync(session, slot, bank);
+                            var fresh = await ReadScenes(session, scenes, slot);
+                            var bank = SeedSongScenes(session, fresh, stored, builds[i]);
+                            await WriteBankAsync(session, slot, bank, fresh);
                             expected[slot] = new SlotExpectation(bank.Stored, bank);
                         }
                     }

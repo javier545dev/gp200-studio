@@ -351,9 +351,10 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// Two-phase song write (roadmap-songs-live L11): the preset is written plainly and verified first; then the bank the pedal reports for the slot
     /// (its identity keys now belong to the NEW models) is read and this builds the bank to import from it (the preset the pedal stored is the second
     /// argument). A bank seeded from the slot's previous bank carries the old preset's identity and the firmware rejects it.
+    /// <paramref name="SeedHasNames"/> (0.8.5): the seeded bank will carry Scene names, so the pre-check asks for the persisting step.
     /// </param>
     sealed record WritePlan(byte[] Incoming, IReadOnlyList<string> Lines, SceneBank? Keep = null, SceneBank? SceneOnly = null, bool ExpectNoScenes = false,
-        Func<IPedalSession, SceneBank, byte[], SceneBank>? SceneSeed = null);
+        Func<IPedalSession, SceneBank, byte[], SceneBank>? SceneSeed = null, bool SeedHasNames = false);
 
     static string Apply => $"«{OsascriptApprover.Apply}» escribe en la pedalera; «{OsascriptApprover.Cancel}» o no responder en {OsascriptApprover.Seconds} s no cambia nada.";
 
@@ -908,7 +909,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             // A plain preset write (Keep / SceneSeed paths) clears the slot's bank and its names, so those restore against "no names".
             bool mayPersist = writing.SceneOnly is { } onlyBank ? NeedsNamePersist(write, onlyBank, bank)
                 : writing.Keep is { } kept ? NeedsNamePersist(write, kept, null)
-                : writing.SceneSeed is not null && write.Detected.SupportsSceneNames && write.Scenes is not null;
+                : writing.SceneSeed is not null && writing.SeedHasNames && write.Detected.SupportsSceneNames && write.Scenes is not null;
             if (mayPersist)
             {
                 try { await write.Scenes!.RequireNamesPersistableAsync(slot); }

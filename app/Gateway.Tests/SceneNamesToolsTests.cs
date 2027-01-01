@@ -517,6 +517,56 @@ public class SceneNamesToolsTests : IDisposable
         Assert.Equal(2, scenes.Calls.Count(c => c == "persist 2"));
     }
 
+    // Review R3-seed-precheck-overrefuses: the seed pre-check asks for the persisting step only when the song's scenes carry names.
+    [Fact]
+    public async Task LoadSongWithoutMappedNamesIgnoresUnsavedEditsOfTheActivePreset()
+    {
+        Firmware085();
+        h.Link.Scenes!.EmptyOwned = OwnsAll();
+        h.Link.Scenes.ActiveHasUnsavedEdits = true;
+
+        Json(await h.Call("load_song", new { songsFile = RepoFile("presets", "songs", "the-1975.json"), song = "01-Chocolate", slot = Empty, drums = false }));
+
+        Assert.DoesNotContain("check-persist 5", h.Link.Scenes.Calls);
+        Assert.DoesNotContain("persist 5", h.Link.Scenes.Calls);
+    }
+
+    [Fact]
+    public async Task LoadSongWithAMappedNameAndUnsavedEditsIsRefusedBeforeAnythingIsSent()
+    {
+        Firmware085();
+        h.Link.Scenes!.EmptyOwned = OwnsAll();
+        h.Link.Scenes.ActiveHasUnsavedEdits = true;
+        string file = Spec(("A", "Clean: MOD off, DLY Mix 8."));
+
+        var result = await h.Call("load_song", new { songsFile = file, song = "01-Chocolate", slot = Empty, drums = false });
+
+        Assert.True(result.IsError);
+        Assert.Contains("cambios sin guardar", result.Text);
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.DoesNotContain(h.Link.Scenes.Calls, c => c.StartsWith("write", StringComparison.Ordinal));
+    }
+
+    // Review R4-library-undo-leaves-persisted-names: restoring a name-less bank must clear the names the setlist persisted (the 7/9 clear is volatile).
+    [Fact]
+    public async Task UndoOfASetlistThatNamedAScenePersistsTheClearedNames()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.EmptyOwned = OwnsAll();
+        scenes.Bank(Empty, 4, OwnsAll());
+        string file = Spec(("A", "Clean: MOD off, DLY Mix 8."));
+
+        Json(await h.Call("load_setlist", new { songsFile = file, songs = new[] { "01-Chocolate" }, firstSlot = Empty, drums = false }));
+        Assert.Equal(1, scenes.PersistedNames(Empty)![0]);
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        var reloaded = await scenes.ReadAsync(Empty);
+        Assert.True(reloaded.View.NameIds is null || reloaded.View.NameIds.All(id => id == 0));
+    }
+
     [Fact]
     public async Task ANameFreeWriteSendsNoPersistingStep()
     {
