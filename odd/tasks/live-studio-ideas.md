@@ -30,12 +30,12 @@ itself is documented for later and not supported.
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S2 | worker (Live area) | in progress | |
-| T2 | S1 | worker (leveler) | in progress | |
+| T1 | S2 | worker (Live area) | done | 17c0b70 |
+| T2 | S1 | worker (leveler) | done | 14c4c26 |
 | T3 | S3, S4 | explore + research (read-only) | done (L3) | |
-| T4 | S5 | worker | in progress | |
-| T5 | S6 | worker | in progress | |
-| T6 | S7 | worker (after T2, shares Library) | pending | |
+| T4 | S5 | worker | done | 762ca64 |
+| T5 | S6 | worker | done | 31186f0 |
+| T6 | S7 | worker (after T2, shares Library) | done | (tags commit) |
 
 ## Log
 
@@ -47,3 +47,4 @@ itself is documented for later and not supported.
   `GP200ConversionWorker` binary; `.clo` = 8840 B VTSI filter block, CloDocument; Studio SnapTone area "Solo convertir" / "Cargar",
   gateway `upload_snaptone`): no new converter; verify it on the real pedal. S4 inventory: no tags, no block copy/paste (only
   whole-preset duplicate), EXP editing only in upstream PatchSettingsWindow -> S5-S7 added (user asked to go with these ideas).
+- **L4** (parent): T1, T2, T4-T6 done with fakes/headless; full Studio.Tests 1744/1744. Leveler volume = the preset volume (header), not the VOL block; measuring = USB audio peaks (approximate). Not yet on the real pedal.

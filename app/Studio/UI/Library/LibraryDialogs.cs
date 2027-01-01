@@ -93,6 +93,25 @@ internal static class LibraryDialogs
         return result;
     }
 
+    /// <summary>T6, S7: the name of a new custom tag (up to <see cref="TagStore.MaxNameLength"/> characters); null when cancelled.</summary>
+    internal static async Task<string?> AskTagNameAsync(Window owner)
+    {
+        string? result = null;
+        var box = new TextBox { Name = "TagNameBox", MaxLength = TagStore.MaxNameLength };
+        Avalonia.Automation.AutomationProperties.SetName(box, MacText.T("Nombre de la etiqueta (hasta 20 caracteres)"));
+        var content = new StackPanel { Spacing = 6 };
+        content.Children.Add(new TextBlock { Text = MacText.T("Nombre de la etiqueta (hasta 20 caracteres)"), Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(box);
+        var dialog = Dialog(MacText.T("Nueva etiqueta"), content, out var buttons);
+        void Accept() { result = box.Text; dialog.Close(); }
+        box.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; Accept(); } };
+        buttons.Children.Add(Choice(MacText.T("Cancelar"), false, () => dialog.Close()));
+        buttons.Children.Add(Choice(MacText.T("Añadir"), true, Accept));
+        dialog.Opened += (_, _) => box.Focus();
+        await dialog.ShowDialog(owner);
+        return result;
+    }
+
     internal static async Task<string?> AskNameAsync(Window owner, string current)
     {
         string? result = null;

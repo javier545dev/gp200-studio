@@ -885,7 +885,7 @@ public sealed class LibraryPanelTests : IDisposable
     }
 
     static readonly string[] SlotMenuLabels =
-        ["Renombrar", "Duplicar en…", "Mover a…", "Intercambiar con…", "Exportar .prst", "Eliminar (vaciar slot)", "Copiar banco a…", "Mover banco a…", "Nivelar volumen…"];
+        ["Renombrar", "Duplicar en…", "Mover a…", "Intercambiar con…", "Exportar .prst", "Eliminar (vaciar slot)", "Etiquetas…", "Copiar banco a…", "Mover banco a…", "Nivelar volumen…"];
 
     static int SeparatorBefore(HeaderMenu menu)
     {
@@ -913,7 +913,7 @@ public sealed class LibraryPanelTests : IDisposable
         Assert.Same(kebab, menu.Anchor);
         Assert.Equal(SlotMenuLabels, menu.Rows.Select(LabelOf));
         Assert.All(menu.Items, i => Assert.True(i.Enabled));
-        Assert.Equal(6, SeparatorBefore(menu)); // one rule between the slot actions and the bank ones
+        Assert.Equal(7, SeparatorBefore(menu)); // one rule between the slot actions and the bank ones
         // Clicking the kebab again closes it (the toggle of the other custom dropdowns).
         ClickButton(kebab);
         Assert.False(menu.IsOpen);
@@ -941,10 +941,10 @@ public sealed class LibraryPanelTests : IDisposable
         ClickButton(KebabOf(Named<Border>(window, "Slot2"), "Acciones de 01-C"));
         var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
         Assert.Equal(SlotMenuLabels, menu.Rows.Select(LabelOf));
-        Assert.False(menu.Rows[7].IsEnabled);
-        Assert.False(menu.Items[7].Enabled);
-        Assert.All(menu.Rows.Take(7), r => Assert.True(r.IsEnabled));
-        ClickButton(menu.Rows[7]);
+        Assert.False(menu.Rows[8].IsEnabled);
+        Assert.False(menu.Items[8].Enabled);
+        Assert.All(menu.Rows.Take(8), r => Assert.True(r.IsEnabled));
+        ClickButton(menu.Rows[8]);
         await Task.Delay(50);
         Assert.True(menu.IsOpen); // a disabled row neither closes the menu nor runs
         Assert.Empty(pedal.Calls);
@@ -998,7 +998,7 @@ public sealed class LibraryPanelTests : IDisposable
 
         ClickButton(KebabOf(Named<Border>(window, "Slot2"), "Acciones de 01-C"));
         var slotMenu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
-        ClickButton(slotMenu.Rows[8]);
+        ClickButton(slotMenu.Rows[9]);
         await Until(() => host.Leveled.Count == 2);
         Assert.Equal([0, 0], host.Leveled);
         window.Close();
