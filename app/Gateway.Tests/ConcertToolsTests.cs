@@ -182,6 +182,22 @@ public class ConcertToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task AConcertWhoseSongsRootWouldLeaveTheHomeIsRefused()
+    {
+        // Review R3-001: songs files resolve two folders above the concert; that root must stay inside the home too.
+        string path = Path.Combine(h.Paths.AllowedRoot, $"c-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, "{\"name\":\"X\",\"songs\":[{\"songsFile\":\"presets/songs/the-1975.json\",\"song\":\"01-Chocolate\",\"slot\":\"20-A\"}]}");
+        try
+        {
+            var result = await h.Call("read_concert", new { concert = path });
+            Assert.True(result.IsError);
+            Assert.Contains("presets/concerts", result.Text);
+            Assert.EndsWith("No se escribió nada.", result.Text);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public async Task ReadConcertRefusesAnUnknownNameAndAFileOutsideTheHome()
     {
         Scattered();

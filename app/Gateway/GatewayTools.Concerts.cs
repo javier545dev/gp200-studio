@@ -69,7 +69,18 @@ internal sealed partial class GatewayTools
     }
 
     /// <summary>The repository root a concert's songsFile paths count from: two folders above the concert's own folder (<c>presets/concerts</c>).</summary>
-    static string ConcertRepoRoot(string concertFile) => ConcertSongs.RepoRootOf(concertFile);
+    /// <summary>
+    /// The repository root the concert's songs files resolve from (two folders above the concert, i.e. a concert lives in
+    /// &lt;root&gt;/presets/concerts/). Review R3-001: that root must stay inside the home as well, after following links.
+    /// </summary>
+    string ConcertRepoRoot(string concertFile)
+    {
+        string root = Path.TrimEndingDirectorySeparator(ConcertSongs.RepoRootOf(concertFile));
+        string? real = RealPath(root), realHome = RealPath(Path.TrimEndingDirectorySeparator(Path.GetFullPath(paths.AllowedRoot)));
+        if (real is null || realHome is null || !(real == realHome || real.StartsWith(realHome + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+            throw new GatewayRefusal($"Un concierto va en <repo>/presets/concerts/ dentro de tu carpeta personal; la carpeta de sus canciones ({root}) quedaría fuera: {concertFile}." + NothingSent);
+        return root;
+    }
 
     /// <summary>The concert's own name field, when the file is readable JSON with one; the file's text otherwise unknown.</summary>
     static string? RawConcertName(JsonNode? root) => root is JsonObject { } obj && Js.IsString(obj["name"]) ? SongText.Clean(obj["name"]!.GetValue<string>(), 80) : null;
