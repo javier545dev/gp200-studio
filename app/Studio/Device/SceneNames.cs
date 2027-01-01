@@ -112,7 +112,8 @@ internal sealed class UsbSceneNamesDevice : ISceneNamesDevice
 
 internal enum SceneRenameOutcome { Written, Declined, Unchanged }
 
-internal sealed record SceneRenameResult(SceneRenameOutcome Outcome, PedalSceneNames? Names, bool Persisted = false);
+/// <param name="PersistFailure">7/9 succeeded and was verified but the persisting step failed (not for unsaved edits, which is a plain <c>Persisted = false</c>): the name is in the pedal's RAM only.</param>
+internal sealed record SceneRenameResult(SceneRenameOutcome Outcome, PedalSceneNames? Names, bool Persisted = false, Exception? PersistFailure = null);
 
 /// <summary>
 /// "Nombre de escena…" without the window: read the names fresh (the revision upstream checks must be current), refuse a missing bank, another
@@ -138,8 +139,16 @@ internal static class SceneRename
         if (!await confirm(question)) return new(SceneRenameOutcome.Declined, fresh);
         var written = await device.SetAsync(fresh, scene, id);
         // 7/9 is volatile (L11/L12): the name is only in the pedal's RAM until the preset is stored with it, and a reload loses it.
-        // Once, never retried: a failed store leaves the verified name in RAM and the error tells the user.
-        bool persisted = await device.PersistAsync(expectedSlot, written.Ids);
-        return new(SceneRenameOutcome.Written, written, persisted);
+        // Once, never retried. A failed step (R4-002) does not discard the write: the verified name is in RAM, so it is returned with the
+        // failure and the window shows it as unsaved with the reason.
+        try
+        {
+            bool persisted = await device.PersistAsync(expectedSlot, written.Ids);
+            return new(SceneRenameOutcome.Written, written, persisted);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return new(SceneRenameOutcome.Written, written, Persisted: false, PersistFailure: error);
+        }
     }
 }

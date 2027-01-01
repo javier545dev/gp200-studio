@@ -69,25 +69,7 @@ public sealed partial class EditorWindow
             }
             var result = await SceneRename.RunAsync(SceneNamesFactory(), slot, scene, id, ConfirmSceneName);
             if (live != session || liveEntry != entry) return;
-            switch (result.Outcome)
-            {
-                case SceneRenameOutcome.Written:
-                    sceneToolbar.SetPedalNames(result.Names);
-                    // Stored with the preset: nothing is left to save. Otherwise (unsaved edits) the name is RAM only, like the edits.
-                    if (!result.Persisted) entry.MarkSceneCaptured();
-                    sceneBadges.MarkDirty();
-                    status.Text = result.Persisted
-                        ? MacText.T("Nombre guardado en el preset de la GP-200 y verificado.")
-                        : MacText.T("Nombre verificado en la memoria de la GP-200. Guarda el preset para conservarlo.");
-                    break;
-                case SceneRenameOutcome.Unchanged:
-                    sceneToolbar.SetPedalNames(result.Names);
-                    status.Text = MacText.T("La escena ya tiene ese nombre. No se envió nada.");
-                    break;
-                default:
-                    status.Text = MacText.T("Nombre cancelado. No se envió nada.");
-                    break;
-            }
+            ApplySceneRenameResult(entry, result);
         }
         finally
         {
@@ -95,6 +77,37 @@ public sealed partial class EditorWindow
             nextSceneStatus = DateTime.MinValue;
             liveBusy = false;
             PumpQueuedLive();
+        }
+    }
+
+    internal void ApplySceneRenameResultForTest(LibraryEntry entry, SceneRenameResult result) => ApplySceneRenameResult(entry, result);
+
+    /// <summary>The status line the last rename left (tests).</summary>
+    internal string? SceneRenameStatusForTest => status.Text;
+
+    void ApplySceneRenameResult(LibraryEntry entry, SceneRenameResult result)
+    {
+        switch (result.Outcome)
+        {
+            case SceneRenameOutcome.Written:
+                sceneToolbar.SetPedalNames(result.Names);
+                // Stored with the preset: nothing is left to save. Otherwise (unsaved edits) the name is RAM only, like the edits.
+                if (!result.Persisted) entry.MarkSceneCaptured();
+                sceneBadges.MarkDirty();
+                status.Text = result.Persisted
+                    ? MacText.T("Nombre guardado en el preset de la GP-200 y verificado.")
+                    : result.PersistFailure is { } failure
+                        // R4-002: 7/9 was verified, the step that keeps it failed: the name is shown, only in the pedal's RAM.
+                        ? string.Format(MacText.T("El nombre se escribió y se verificó, pero solo está en la memoria de la GP-200: no se guardó en el preset. {0} Guarda el preset en la pedalera o repite el cambio."), failure.Message.TrimEnd())
+                        : MacText.T("Nombre verificado en la memoria de la GP-200. Guarda el preset para conservarlo.");
+                break;
+            case SceneRenameOutcome.Unchanged:
+                sceneToolbar.SetPedalNames(result.Names);
+                status.Text = MacText.T("La escena ya tiene ese nombre. No se envió nada.");
+                break;
+            default:
+                status.Text = MacText.T("Nombre cancelado. No se envió nada.");
+                break;
         }
     }
 

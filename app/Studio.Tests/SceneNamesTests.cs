@@ -166,11 +166,17 @@ public sealed class SceneNamesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_failed_persist_surfaces_the_error_and_is_not_retried()
+    public async Task A_failed_persist_keeps_the_written_result_with_the_error_and_is_not_retried()
     {
+        // R4-002: 7/9 was verified; the step that stores it failed. The result is not discarded: the name is in RAM and the failure travels with it.
         var device = new FakeNamesDevice { FailPersist = new IOException("STORE no confirmado") };
-        await Assert.ThrowsAsync<IOException>(() => SceneRename.RunAsync(device, 3, 2, 3, _ => Task.FromResult(true)));
-        Assert.Equal(["read", "set 2=3", "persist 3"], device.Calls);
+        var result = await SceneRename.RunAsync(device, 3, 2, 3, _ => Task.FromResult(true));
+
+        Assert.Equal(SceneRenameOutcome.Written, result.Outcome);
+        Assert.False(result.Persisted);
+        Assert.Equal("Drive", result.Names!.NameOf(2));
+        Assert.Equal("STORE no confirmado", result.PersistFailure!.Message);
+        Assert.Equal(["read", "set 2=3", "persist 3"], device.Calls); // never repeated
     }
 
     [Fact]

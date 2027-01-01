@@ -20,6 +20,8 @@ internal static partial class MacText
         ["El preset activo ({0}) tiene cambios sin guardar y se perderían al ir a otra posición. No se guardó el nombre."] = "The active preset ({0}) has unsaved changes that would be lost by going to another position. The name was not stored.",
         ["El preset tiene cambios sin guardar: no se guardan con el nombre."] = "The preset has unsaved changes: they are not stored with the name.",
         ["El preset no tiene escenas o cambió. No se guardó ningún nombre."] = "The preset has no Scenes or it changed. No name was stored.",
+        ["La pedalera quedó en {0}: vuelve a tu preset a mano."] = "The pedal was left on {0}: go back to your preset by hand.",
+        ["El nombre se escribió y se verificó, pero solo está en la memoria de la GP-200: no se guardó en el preset. {0} Guarda el preset en la pedalera o repite el cambio."] = "The name was written and verified, but it is only in the GP-200's memory: it was not stored in the preset. {0} Save the preset on the pedal or repeat the change.",
         ["Los nombres no se conservaron al guardar el preset. No se repitió nada."] = "The names were not kept when the preset was stored. Nothing was repeated.",
         ["Espera a que termine la operación en curso."] = "Wait for the current operation to finish.",
         ["Los nombres de escena de este preset aún no se han leído de la GP-200."] = "This preset's Scene names have not been read from the GP-200 yet.",
