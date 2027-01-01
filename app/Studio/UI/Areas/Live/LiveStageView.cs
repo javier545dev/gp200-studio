@@ -52,6 +52,7 @@ internal sealed partial class LiveStageView : AreaView
         MinWidth = 860;
         MinHeight = 480;
 
+        var concertPanelView = BuildConcertPanel(); // adds its header button first: "Concierto", then Play View, then full screen
         playViewButton = AreaKit.IconButton(PlayViewIcon, MacText.T("Play View"), "LivePlayView");
         playViewButton.Click += (_, _) => SetPlayView(!playViewOn);
         AddHeaderAction(playViewButton);
@@ -147,6 +148,7 @@ internal sealed partial class LiveStageView : AreaView
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto") };
         root.Children.Add(top);
         root.Children.Add(BuildPlayViewPanel()); // S7a: the same cell as the stage; shown instead of it while the mode is on
+        root.Children.Add(concertPanelView);     // T4 / S5: the same cell again; the concert show
         var practice = BuildPracticePanel();
         Grid.SetRow(practice, 1);
         root.Children.Add(practice);
@@ -261,9 +263,10 @@ internal sealed partial class LiveStageView : AreaView
                 ? MacText.T("Abre un preset y conecta la GP-200 con firmware Custom para recuperar escenas.")
                 : MacText.T("Conecta la GP-200 con firmware Custom para recuperar escenas desde aquí."),
         };
-        hint.IsVisible = true;
+        hint.IsVisible = !concertOn;
         RefreshPractice();
         RefreshPlayView();
+        RefreshConcert();
     }
 
     /// <summary>The name the pedal stores for scene <paramref name="scene"/> (Custom 0.8.5), or null when it only has its letter or the firmware has none.</summary>
@@ -377,7 +380,7 @@ internal sealed partial class LiveStageView : AreaView
 
     /// <summary>
     /// Shortcuts of the live view, forwarded by the main window while it is shown: 1-8 or A-H recall a scene, 0 returns to
-    /// BASE, Left and Right step to the previous and next scene, F11 toggles full screen. Only without modifiers (Cmd+number
+    /// BASE, Left and Right step to the previous and next scene, F11 toggles full screen (in the "Concierto" show: see <see cref="HandleConcertKey"/>). Only without modifiers (Cmd+number
     /// keeps navigating the rail). True when the key was ours.
     /// </summary>
     internal bool HandleKey(Key key, KeyModifiers modifiers)
@@ -390,6 +393,8 @@ internal sealed partial class LiveStageView : AreaView
         }
         // Typing a section name must not recall scenes (a letter is a scene) nor step them (arrows move the caret).
         if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return false;
+        // The show (T4 / S5) has its own keys; scene letters and digits do nothing there so that a stray key cannot leave the show's place.
+        if (concertOn) return TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is ComboBox ? false : HandleConcertKey(key);
         int? scene = key switch
         {
             >= Key.D1 and <= Key.D8 => key - Key.D1,

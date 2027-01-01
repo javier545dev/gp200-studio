@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Regenerate fixtures/ai/*.json, the golden vectors that the JS tools and the C# port must both satisfy.
-// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs [songs|drafts|prompts|audio|drums ...]
+// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs [songs|drafts|prompts|audio|drums|concerts ...]
 // (the arguments regenerate only those files, so a rule change in one area does not rewrite the others).
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { buildSong, routingContract } from '../lib/song.mjs';
 import { check } from '../lib/draft.mjs';
 import { checkDrumPattern } from '../lib/drums.mjs';
+import { resolveConcert } from '../lib/concert.mjs';
 import { accepted, rejected, validPattern } from '../test/helpers/drum-cases.mjs';
 import { decodeAudio, describeFeatures, measureAudio, parseSection } from '../lib/audio.mjs';
 import { basePrompt, CLAUDE_SCHEMA, DRAFT_SCHEMA, refinePrompt, repairPrompt, toDraft } from '../lib/prompt.mjs';
@@ -19,7 +20,7 @@ const songs = JSON.parse(readFileSync(new URL('presets/songs/the-1975.json', roo
 const base = songs[0];
 const clone = (v) => structuredClone(v);
 const only = process.argv.slice(2);
-if (only.some((name) => !['songs', 'drafts', 'prompts', 'audio', 'drums'].includes(name))) throw new Error('usage: make-contract.mjs [songs|drafts|prompts|audio|drums ...]');
+if (only.some((name) => !['songs', 'drafts', 'prompts', 'audio', 'drums', 'concerts'].includes(name))) throw new Error('usage: make-contract.mjs [songs|drafts|prompts|audio|drums|concerts ...]');
 const wanted = (name) => only.length === 0 || only.includes(name);
 const outcome = (fn) => {
   try {
@@ -218,10 +219,132 @@ const drumVectors = drumCases.map(([name, pattern]) => ({
   expect: outcome(() => ({ pattern: checkDrumPattern(pattern) })),
 }));
 
+// 6. Concert files (odd/tasks/concert-mode.md S2): concert JSON + the songs files it points at -> resolved list, or the exact error.
+// `files` maps a repository-relative path to the parsed songs file (missing = the file does not exist); scenes only carry labels here
+// because a concert checks which scenes a song has, not what they change.
+const sceneOf = (label) => ({ label, changes: {} });
+const concertFiles = {
+  'presets/songs/a.json': {
+    author: 'test',
+    songs: [
+      { file: '01-One', name: '75 One', song: 'One', scenes: { A: sceneOf('Dry'), B: sceneOf('Lead'), D: sceneOf('Big') } },
+      { file: '02-Two', name: '75 Two', song: 'Two' },
+      { file: '03-Same-A', name: '75 Same', song: 'Same A' },
+      { file: '04-Same-B', name: '75 Same', song: 'Same B' },
+      { file: '05-Title', name: '75 Title Name', song: 'Shared' },
+      { file: '06-Title', name: '75 Other Name', song: 'Shared' },
+      { file: '07-Untitled' },
+      { file: '08-All', name: '75 All', song: 'All', scenes: Object.fromEntries('ABCDEFGH'.split('').map((id) => [id, sceneOf(`Scene ${id}`)])) },
+    ],
+  },
+  'presets/songs/not-a-songs-file.json': { hello: 1 },
+  'presets/songs/bad-entry.json': { author: 'x', songs: [{ file: 'ok' }, { name: 'no file' }] },
+};
+const cEntry = (over = {}) => ({ songsFile: 'presets/songs/a.json', song: '01-One', slot: '10-A', ...over });
+const cConcert = (over = {}) => ({ name: 'Test concert', songs: [cEntry()], ...over });
+const cWith = (over) => cConcert({ songs: [cEntry(over)] });
+const cSections = (sections, over = {}) => cWith({ sections, ...over });
+const cMany = (count, edit = (i) => ({ slot: i })) => cConcert({ songs: Array.from({ length: count }, (_, i) => cEntry(edit(i))) });
+const unset = (object, key) => { const copy = clone(object); delete copy[key]; return copy; };
+const concertCases = [
+  ['valid minimal', cConcert()],
+  ['valid with notes and sections', cWith({ notes: 'Capo 2. Count in on the hi-hat.', sections: [{ label: 'Verse', scene: 'A' }, { label: 'Chorus', scene: 'd' }, { label: 'Intro', scene: 'base' }] })],
+  ['valid sections repeat a scene', cSections([{ label: 'Chorus', scene: 'D' }, { label: 'Bridge', scene: 'B' }, { label: 'Chorus', scene: 'D' }])],
+  ['valid default sections from the song scenes', cConcert({ songs: [cEntry(), cEntry({ song: '08-All', slot: '10-B' })] })],
+  ['valid default sections without scenes', cWith({ song: '02-Two' })],
+  ['valid title falls back to the patch name and the file', cConcert({ songs: [cEntry({ song: '07-Untitled' }), cEntry({ song: '75 all', slot: '10-B' })] })],
+  ['valid slot forms', cConcert({ songs: [cEntry({ slot: '01-A' }), cEntry({ slot: '1b' }), cEntry({ slot: ' 64-d ' }), cEntry({ slot: 100 }), cEntry({ slot: 254 })] })],
+  ['valid slots assigned from firstSlot', { name: 'Auto', firstSlot: '20-A', songs: [cEntry({ slot: undefined }), cEntry({ slot: undefined, song: '02-Two' }), cEntry({ slot: '21-A', song: '03-Same-A' }), cEntry({ slot: undefined, song: '05-Title' })] }],
+  ['valid firstSlot as a number runs to 64-D', { name: 'Auto', firstSlot: 254, songs: [cEntry({ slot: undefined }), cEntry({ slot: undefined })] }],
+  ['valid firstSlot unused', cConcert({ firstSlot: '01-A' })],
+  ['valid name is trimmed', cConcert({ name: '  padded  ' })],
+  ['valid name of 64 characters', cConcert({ name: 'x'.repeat(64) })],
+  ['valid 100 songs', cMany(100)],
+  ['valid the same song twice', cConcert({ songs: [cEntry(), cEntry({ slot: '10-B' })] })],
+  ['valid song by patch name', cWith({ song: ' 75 TWO ' })],
+  ['valid song by title', cWith({ song: 'one' })],
+  ['valid notes of 500 characters', cWith({ notes: 'n'.repeat(500) })],
+  ['valid 32 sections', cSections(Array.from({ length: 32 }, (_, i) => ({ label: `S${i}`, scene: 'BASE' })))],
+  ['concert not an object', []],
+  ['concert null', null],
+  ['unknown concert field', cConcert({ format: 1 })],
+  ['name missing', unset(cConcert(), 'name')],
+  ['name not text', cConcert({ name: 7 })],
+  ['name blank', cConcert({ name: '   ' })],
+  ['name too long', cConcert({ name: 'x'.repeat(65) })],
+  ['songs missing', { name: 'n' }],
+  ['songs not a list', cConcert({ songs: 'x' })],
+  ['songs empty', cConcert({ songs: [] })],
+  ['songs over 100', cMany(101)],
+  ['song entry not an object', cConcert({ songs: ['x'] })],
+  ['unknown song field', cWith({ extra: 1 })],
+  ['firstSlot text', cConcert({ firstSlot: 'x' })],
+  ['firstSlot out of range', cConcert({ firstSlot: 300 })],
+  ['songsFile missing', cWith({ songsFile: undefined })],
+  ['songsFile not text', cWith({ songsFile: 3 })],
+  ['songsFile outside presets/songs', cWith({ songsFile: '../songs/a.json' })],
+  ['songsFile climbs out of presets/songs', cWith({ songsFile: 'presets/songs/../drums/x.json' })],
+  ['songsFile in another folder', cWith({ songsFile: 'presets/drums/a.json' })],
+  ['songsFile absolute', cWith({ songsFile: '/presets/songs/a.json' })],
+  ['songsFile not json', cWith({ songsFile: 'presets/songs/a.txt' })],
+  ['songsFile is the folder', cWith({ songsFile: 'presets/songs/' })],
+  ['songsFile with backslashes', cWith({ songsFile: 'presets\\songs\\a.json' })],
+  ['songsFile with an empty segment', cWith({ songsFile: 'presets/songs//a.json' })],
+  ['songsFile with a dot segment', cWith({ songsFile: 'presets/songs/./a.json' })],
+  ['songsFile not found', cWith({ songsFile: 'presets/songs/missing.json' })],
+  ['songsFile is not a songs file', cWith({ songsFile: 'presets/songs/not-a-songs-file.json' })],
+  ['songsFile has an entry without file', cWith({ songsFile: 'presets/songs/bad-entry.json', song: 'ok' })],
+  ['song missing', cWith({ song: undefined })],
+  ['song blank', cWith({ song: '  ' })],
+  ['song not text', cWith({ song: 4 })],
+  ['song null', cWith({ song: null })],
+  ['unknown song', cWith({ song: 'Nope' })],
+  ['unknown song is reported at its entry', cConcert({ songs: [cEntry(), cEntry({ slot: '10-B', song: 'Nope' })] })],
+  ['ambiguous song by patch name', cWith({ song: '75 Same' })],
+  ['ambiguous song by title', cWith({ song: 'shared' })],
+  ['slot text', cWith({ slot: 'x' })],
+  ['slot bank 0', cWith({ slot: '00-A' })],
+  ['slot bank 65', cWith({ slot: '65-A' })],
+  ['slot letter E', cWith({ slot: '10-E' })],
+  ['slot 256', cWith({ slot: 256 })],
+  ['slot negative', cWith({ slot: -1 })],
+  ['slot fraction', cWith({ slot: 1.5 })],
+  ['slot null', cWith({ slot: null })],
+  ['slot repeated', cConcert({ songs: [cEntry({ slot: '10-A' }), cEntry({ slot: 36, song: '02-Two' })] })],
+  ['slot repeated by an automatic one', { name: 'n', firstSlot: '10-A', songs: [cEntry({ slot: undefined }), cEntry({ slot: '10-A', song: '02-Two' })] }],
+  ['no slot and no firstSlot', cWith({ slot: undefined })],
+  ['automatic slot past 64-D', cConcert({ firstSlot: '64-D', songs: [cEntry({ slot: undefined }), cEntry({ slot: undefined })] })],
+  ['notes not text', cWith({ notes: 4 })],
+  ['notes too long', cWith({ notes: 'n'.repeat(501) })],
+  ['sections empty', cSections([])],
+  ['sections not a list', cSections('A')],
+  ['sections null', cSections(null)],
+  ['sections over 32', cSections(Array.from({ length: 33 }, () => ({ label: 'X', scene: 'BASE' })))],
+  ['section not an object', cSections(['A'])],
+  ['section with an unknown field', cSections([{ label: 'X', scene: 'A', extra: 1 }])],
+  ['section label missing', cSections([{ scene: 'A' }])],
+  ['section label empty', cSections([{ label: '', scene: 'A' }])],
+  ['section label too long', cSections([{ label: 'x'.repeat(41), scene: 'A' }])],
+  ['section scene missing', cSections([{ label: 'X' }])],
+  ['section scene not text', cSections([{ label: 'X', scene: 1 }])],
+  ['section scene letter out of A-H', cSections([{ label: 'X', scene: 'Z' }])],
+  ['section scene two letters', cSections([{ label: 'X', scene: 'AB' }])],
+  ['section scene the song does not have', cSections([{ label: 'X', scene: 'C' }])],
+  ['second section scene the song does not have', cSections([{ label: 'X', scene: 'A' }, { label: 'Y', scene: 'E' }])],
+  ['section scene on a song without scenes', cWith({ song: '02-Two', sections: [{ label: 'X', scene: 'A' }] })],
+];
+const concertVectors = concertCases.map(([name, concert]) => ({
+  name,
+  files: concertFiles,
+  concert,
+  expect: outcome(() => ({ concert: resolveConcert(concert, { loadSongsFile: (path) => concertFiles[path] }) })),
+}));
+
 const write = (name, data) => writeFileSync(new URL(`fixtures/ai/${name}`, root), `${JSON.stringify(data, null, 2)}\n`);
 if (wanted('songs')) write('songs.json', songVectors);
 if (wanted('drafts')) write('drafts.json', draftVectors);
 if (wanted('prompts')) write('prompts.json', prompts);
 if (wanted('drums')) write('drums.json', drumVectors);
+if (wanted('concerts')) write('concerts.json', concertVectors);
 if (wanted('audio')) write('audio.json', { tolerance: { db: 0.3, centroidRatio: 0.03, durationSec: 0.02 }, cases: audioVectors });
-console.log(`songs ${songVectors.length}, drafts ${draftVectors.length}, audio ${audioVectors.length}, drums ${drumVectors.length}`);
+console.log(`songs ${songVectors.length}, drafts ${draftVectors.length}, audio ${audioVectors.length}, drums ${drumVectors.length}, concerts ${concertVectors.length}`);

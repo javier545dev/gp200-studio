@@ -136,6 +136,7 @@ internal sealed partial class LiveStageView
     internal void SetPlayView(bool on)
     {
         if (playViewOn == on) return;
+        if (on && concertOn) SetConcertMode(false); // one mode at a time
         playViewOn = on;
         playViewButton.Classes.Set("primary", on);
         playViewPanel.IsVisible = on;

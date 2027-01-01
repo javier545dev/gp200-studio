@@ -1,0 +1,22 @@
+{
+  "name": "The 1975 example set",
+  "firstSlot": "20-A",
+  "songs": [
+    {
+      "songsFile": "presets/songs/the-1975.json",
+      "song": "01-Chocolate",
+      "notes": "Opener. Count in on the hi-hat, drums Pop 1 at 100 BPM. Start dry and open the delay on the lead line.",
+      "sections": [
+        { "label": "Intro", "scene": "BASE" },
+        { "label": "Verse", "scene": "A" },
+        { "label": "Lead line", "scene": "B" },
+        { "label": "Chorus", "scene": "C" },
+        { "label": "Solo", "scene": "D" }
+      ]
+    },
+    { "songsFile": "presets/songs/the-1975.json", "song": "02-The-Sound" },
+    { "songsFile": "presets/songs/the-1975.json", "song": "03-Robbers", "notes": "Slow one: let the reverb wash in the intro." },
+    { "songsFile": "presets/songs/the-1975.json", "song": "14-I-Always-Wanna-Die", "slot": "21-A", "notes": "Dual Chain: pre AMP CAB, A EQ, B MOD DLY. Check the live pan before the show." },
+    { "songsFile": "presets/songs/the-1975.json", "song": "15-Oh-Caroline", "slot": 81 }
+  ]
+}

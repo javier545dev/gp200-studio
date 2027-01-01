@@ -107,7 +107,7 @@ public sealed class LanguageTests : IDisposable
     public void The_switch_translates_the_Sincronizar_rail_item()
     {
         MacText.SetLanguage("es", persist: false);
-        var window = new EditorWindow([], autoConnect: false);
+        var window = new EditorWindow([], autoConnect: false) { Height = 1000 };   // 15 areas: tall enough that Sincronizar is not in the "…" menu
         window.Show();
         Assert.Equal("Sincronizar", RailLabelOf(window, "Sincronizar"));
 

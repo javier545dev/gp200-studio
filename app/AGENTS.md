@@ -175,6 +175,19 @@ dotnet test Gateway.Tests
   menu: `ShellLayoutTests` and `HeaderPolishTests` pin its seven rows. Seams: `SongHostForTest`, `SongChoiceForTest`, `SongConfirmForTest`, `SongResultForTest`, `SongsFileForTest`. Strings: `MacText.Songs.cs`.
   Tests: `SongWriterTests` (fake device and host: order of the two phases, names, drums, Dual Chain bytes, refusals with nothing written, backup first, stop reporting), `LoadSongUiTests`, `LibraryPanelTests`.
   Not verified on a real pedal.
+- Concert mode (`odd/tasks/concert-mode.md`, S2-S5): concert files `presets/concerts/*.json` (format in `presets/concerts/README.md`,
+  validated by `app/Ai/Concert/ConcertFile.cs`, mirror of `tools/lib/concert.mjs`, vectors `fixtures/ai/concerts.json`).
+  - Load: `SongWriteRequest.ForConcert` (explicit slot per song, `SongWriter.Concerts.cs`) and `EditorWindow.LoadConcertAsync(path)`
+    (`UI/Areas/Songs/EditorWindow.Concerts.cs`), same confirmation / full backup / result dialogs as the setlist. The gateway twin is
+    `load_concert` (`GatewayTools.Concerts.cs`, shared `WriteSongRunAsync` with `load_setlist`; never in an agent-mode group).
+  - "Conciertos" area (`UI/Areas/Concerts/`, UI-free store in `Studio/Concerts/`): list, create, rename (moves the file, refuses a taken
+    name), delete, edit songs / slot / notes / sections, drag or Alt+Up/Down to reorder, validate with `ConcertFile` on every change,
+    "Cargar en la GP-200" via `IConcertsHost`. Rail: 15 areas, after "Sincronizar"; rail tests that need every area visible use a
+    1000 px window (`RailOverflowTests.FullHeight`). Test seams: `ConcertsRepoRootForTest`, `ConcertLocator.RepoRootOverride`.
+  - Show mode in Live (`UI/Areas/Live/ConcertShow.cs` model, `LiveStageView.Concert.cs` view): song / section navigation
+    (Right or Space, Left, Down/N/PageDown, Up/P/PageUp), song change = `SelectPedalSlotAsync` (the preset-click path, never a write),
+    section = `RecallAsync`; on open it reads the 256 slot names and warns per mismatch ("10-B no tiene 75 Chocolate: ¿cargar el
+    concierto?"); offline it is a read-only rehearsal. Mutually exclusive with Play View; hides the practice panel.
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
 - Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S8): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
   NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580, all with transparent margins (291 RGBA, 32 palette+tRNS; the upstream PRE pictures are themselves cut at the

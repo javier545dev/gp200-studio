@@ -24,7 +24,7 @@ public sealed partial class EditorWindow
         var notes = scenes?.Scenes.GroupBy(scene => scene.Id).Select(group => new LiveSceneNote(group.Key, group.First().Label == group.Key ? "" : group.First().Label)).ToList() ?? [];
         string? name = entry is null ? null : string.IsNullOrWhiteSpace(entry.Document.Name) ? Path.GetFileNameWithoutExtension(entry.Path) : entry.Document.Name;
         return new LiveState(name, entry is null ? null : songCaptions.GetValueOrDefault(entry), notes, link, active, Mx42SceneUsb.Universal ? 8 : 4,
-            entry is null ? null : PracticeSongFor(entry), sceneToolbar.PedalNames);
+            entry is null ? null : PracticeSongFor(entry), sceneToolbar.PedalNames, live is not null ? entry?.DeviceSlot : null);
     }
 
     // Practice mode (S8b): the song spec of each open preset, looked up once off the UI thread like ScenesFor does. The view
@@ -78,10 +78,53 @@ public sealed partial class EditorWindow
         return await PlayViewReader.ReadAsync(source);
     }
 
+    // ---------- Concert show (odd/tasks/concert-mode.md S5): read-only towards the pedal ----------
+
+    /// <summary>The repository folder the concert files are looked up in (tests point it at a temp checkout); null = found from the app's own folder or the working directory.</summary>
+    internal string? ConcertRootForTest { get; set; }
+
+    string? ConcertRoot() => ConcertRootForTest ?? ConcertShowLocator.RepoRoot(AppContext.BaseDirectory, Directory.GetCurrentDirectory());
+
+    internal IReadOnlyList<LiveConcertChoice> LiveConcertChoices() => ConcertRoot() is { } root ? ConcertShowLocator.Choices(root) : [];
+
+    internal ConcertShow OpenLiveConcert(LiveConcertChoice choice) =>
+        ConcertShowLoader.Load(choice.Path, ConcertRoot() ?? throw new IOException(MacText.T("No se encontró la carpeta del proyecto con presets/concerts/.")));
+
+    /// <summary>
+    /// The show changes song: the pedal selects the slot through the very path a click on a preset of the list takes (<see cref="SelectPedalSlotAsync"/>:
+    /// BankService.SelectAsync, then the window follows the pedal). It never writes. True only when the open preset is now that slot; a refusal
+    /// (no pedal, operation in progress, selection not confirmed) is reported in the status bar by that path and gives false.
+    /// </summary>
+    internal async Task<bool> SelectConcertSlotAsync(int slot)
+    {
+        await SelectPedalSlotAsync(slot);
+        return live is not null && liveEntry?.DeviceSlot == slot;
+    }
+
+    /// <summary>
+    /// The pedal's slot names through the library's own read (<see cref="IPedalBank.ReadAllAsync"/>, a read of the 256 slots) while this window owns the pedal.
+    /// Null, reading nothing, when no pedal is connected or a live edit or another operation owns it; read errors reach the caller as they are.
+    /// </summary>
+    internal async Task<IReadOnlyList<PedalSlot>?> ReadConcertSlotsAsync()
+    {
+        if (((ILibraryHost)this).Pedal is not { } pedal || ((ILibraryHost)this).Busy || polling || sceneStatusPolling) return null;
+        liveBusy = true; // polls and edits wait until the read ends
+        try { return await pedal.ReadAllAsync(); }
+        finally
+        {
+            liveBusy = false;
+            PumpQueuedLive();
+        }
+    }
+
     sealed class LiveHost(EditorWindow editor) : ILiveHost
     {
         public LiveState State => editor.BuildLiveState();
         public Task RecallAsync(int scene) => editor.RecallLiveSceneAsync(scene);
+        public IReadOnlyList<LiveConcertChoice> Concerts => editor.LiveConcertChoices();
+        public ConcertShow OpenConcert(LiveConcertChoice choice) => editor.OpenLiveConcert(choice);
+        public Task<bool> SelectSlotAsync(int slot) => editor.SelectConcertSlotAsync(slot);
+        public Task<IReadOnlyList<PedalSlot>?> ReadPedalSlotsAsync() => editor.ReadConcertSlotsAsync();
         public Task<PlayViewData?> ReadPlayViewAsync() => editor.ReadPlayViewAsync();
         public IPracticeDrums? PracticeDrums => drums ??= new LiveDrums(editor);
         IPracticeDrums? drums;

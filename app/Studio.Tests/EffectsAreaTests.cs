@@ -46,12 +46,12 @@ public sealed class EffectsAreaTests : IDisposable
     [AvaloniaFact]
     public void The_rail_shows_efectos_then_IA_with_perfil_and_ajustes_at_the_bottom_and_no_firmware()
     {
-        var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
+        var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 1000 };   // tall enough for all 15 areas
         window.Show();
         window.UpdateLayout();
         var rail = window.GetVisualDescendants().OfType<Control>().First(c => c.Name == "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Conciertos", "Perfil", "Ajustes"], labels);
         Assert.DoesNotContain("Firmware", labels); // studio-settings-firmware.md S1: it is a page of Ajustes now
         window.Close();
     }

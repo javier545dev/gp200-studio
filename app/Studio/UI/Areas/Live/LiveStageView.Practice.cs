@@ -208,7 +208,7 @@ internal sealed partial class LiveStageView
     void RefreshPractice()
     {
         var song = state.Song;
-        practicePanel.IsVisible = song is not null;
+        practicePanel.IsVisible = song is not null && !concertOn;
         if (!ReferenceEquals(song, practiceSong))
         {
             if (session is not null) _ = StopPracticeAsync();

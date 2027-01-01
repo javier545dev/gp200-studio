@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { buildSong, routingContract } from '../lib/song.mjs';
 import { check } from '../lib/draft.mjs';
 import { checkDrumPattern } from '../lib/drums.mjs';
+import { resolveConcert } from '../lib/concert.mjs';
 import { decodeAudio, measureAudio, parseSection } from '../lib/audio.mjs';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../fixtures/ai/${name}`, import.meta.url), 'utf8'));
@@ -40,6 +41,14 @@ for (const v of fixture('drafts.json')) {
 for (const v of fixture('drums.json')) {
   test(`contract drums: ${v.name}`, () => {
     assert.deepEqual(JSON.parse(JSON.stringify(outcome(() => ({ pattern: checkDrumPattern(v.pattern) })))), v.expect);
+  });
+}
+
+// Concert files (concert-mode S2): the validator and slot/song/scene resolution (app/Ai/Concert mirrors it).
+for (const v of fixture('concerts.json')) {
+  test(`contract concert: ${v.name}`, () => {
+    const got = outcome(() => ({ concert: resolveConcert(v.concert, { loadSongsFile: (path) => v.files[path] }) }));
+    assert.deepEqual(JSON.parse(JSON.stringify(got)), v.expect);
   });
 }
 
