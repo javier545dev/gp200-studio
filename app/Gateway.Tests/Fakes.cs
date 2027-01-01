@@ -154,8 +154,33 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public Exception? FailRead { get; set; }
     /// <summary>What the pedal persists instead of the bank it was sent (a readback that differs).</summary>
     public Func<SceneBankView, SceneBankView>? StoreDifferent { get; set; }
+    /// <summary>
+    /// Custom 0.8.5 rule (odd/tasks/firmware-0.8.5.md L11/L12): the Scene names a bank import sets (7/9) are volatile, kept in RAM until the preset is
+    /// stored again. A bank read (the transactional export: it loads the slot and returns to the active preset) drops the names no persisting step
+    /// followed, exactly as the real pedal did. False = a firmware that keeps whatever an import sent.
+    /// </summary>
+    public bool VolatileNames { get; set; } = true;
+    /// <summary>Thrown by the persisting step (the STORE that follows a name).</summary>
+    public Exception? FailPersist { get; set; }
+    /// <summary>The names the pedal has in its memory (NOR) for each slot; null = none.</summary>
+    readonly Dictionary<int, byte[]?> persistedNames = [];
+    /// <summary>The names a bank import left in RAM: not persisted until <see cref="PersistNamesAsync"/>.</summary>
+    readonly Dictionary<int, byte[]?> pendingNames = [];
+    /// <summary>What the pedal would return for <paramref name="slot"/> after a reload: the persisted names only.</summary>
+    public byte[]? PersistedNames(int slot) => persistedNames.GetValueOrDefault(slot);
+    /// <summary>The slot holds a new preset (the name state is gone with it).</summary>
+    internal void ForgetNames(int slot)
+    {
+        persistedNames.Remove(slot);
+        pendingNames.Remove(slot);
+    }
     /// <summary>Registers a bank for <paramref name="slot"/> with this view (the human edited the Scenes on the pedal).</summary>
-    public SceneBank Replace(int slot, SceneBankView view) => Banks[slot] = Register(link.Bank.Slots[slot], view);
+    public SceneBank Replace(int slot, SceneBankView view)
+    {
+        persistedNames[slot] = view.NameIds;
+        pendingNames.Remove(slot);
+        return Banks[slot] = Register(link.Bank.Slots[slot], view);
+    }
     /// <summary>The words each block's Scenes own, as the pedal reports them for a preset without Scenes.</summary>
     public ushort[] EmptyOwned { get; set; } = new ushort[11];
     /// <summary>Runs on every bank read with the read count.</summary>
@@ -199,6 +224,8 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         byte[] stored = link.Bank.Slots[slot];
         var bank = Register(stored, new SceneBankView(count > 0, true, 255, owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))], nameIds));
         Banks[slot] = bank;
+        persistedNames[slot] = nameIds;
+        pendingNames.Remove(slot);
         return bank;
     }
 
@@ -207,6 +234,9 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         Calls.Add($"read {slot}");
         OnRead?.Invoke(++reads);
         if (FailRead is { } failure) throw failure;
+        // The export loads the slot from the pedal's memory: names that were only in RAM are gone.
+        if (VolatileNames && pendingNames.Remove(slot) && Banks.TryGetValue(slot, out var held) && !SceneBanks.SameNames(held.View.NameIds, persistedNames.GetValueOrDefault(slot)))
+            Banks[slot] = Register(held.Stored, held.View with { NameIds = persistedNames.GetValueOrDefault(slot) }, IdentityOf(held));
         return Task.FromResult(Banks.TryGetValue(slot, out var bank) ? bank : Register(link.Bank.Slots[slot], new SceneBankView(false, true, 255, EmptyOwned, State(link.Bank.Slots[slot]), [])));
     }
 
@@ -279,7 +309,37 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         }
         Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View), IdentityOf(bank)) : bank;
         link.Bank.Slots[slot] = (byte[])bank.Stored.Clone();
+        // The import sets the names in RAM (7/9, volatile); only the persisting step after it makes them permanent.
+        if (VolatileNames) pendingNames[slot] = Banks[slot].View.NameIds;
+        else persistedNames[slot] = Banks[slot].View.NameIds;
         if (FailAfterWriteAt?.Invoke(slot) is { } lateError) throw lateError;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The active preset has unsaved edits: the persisting step (and its pre-check) refuses before anything is sent.</summary>
+    public bool ActiveHasUnsavedEdits { get; set; }
+
+    public Task RequireNamesPersistableAsync(int slot)
+    {
+        Calls.Add($"check-persist {slot}");
+        if (ActiveHasUnsavedEdits) throw new SceneNamePersistence.UnsavedEditsException("El preset activo (06-B) tiene cambios sin guardar y se perderían al ir a otra posición. No se guardó el nombre.");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Runs after a persisting step succeeded, with its slot (the human edits the active preset between two slots of one operation).</summary>
+    public Action<int>? OnPersist { get; set; }
+
+    /// <summary>
+    /// The step after an import that stores the preset with the names in RAM: what the import sent becomes what a reload returns. Like the
+    /// production step it refuses, before storing anything, when the active preset has unsaved edits (they would be stored or dropped).
+    /// </summary>
+    public Task PersistNamesAsync(int slot, SceneBank bank)
+    {
+        Calls.Add($"persist {slot}");
+        if (FailPersist is { } error) throw error;
+        if (ActiveHasUnsavedEdits) throw new SceneNamePersistence.UnsavedEditsException("El preset activo (06-B) tiene cambios sin guardar y se perderían al ir a otra posición. No se guardó el nombre.");
+        if (pendingNames.Remove(slot, out var names)) persistedNames[slot] = names;
+        OnPersist?.Invoke(slot);
         return Task.CompletedTask;
     }
 }
@@ -295,6 +355,33 @@ sealed class FakeLive(FakeLink link) : IPedalLive
     public byte[] Current => (byte[])(active ??= (byte[])link.Bank.Slots[link.ActiveSlot].Clone()).Clone();
     /// <summary>The pedal loaded another preset: its memory holds the stored one again.</summary>
     public void Reset() => active = null;
+    /// <summary>The live pan of each slot (A, B); a slot never set reads (0, 0), like a Dual Chain preset just loaded.</summary>
+    public Dictionary<int, (int A, int B)> Pans { get; } = [];
+    /// <summary>The pedal answers "no branch pan" (status 4): the active preset is not a Dual Chain.</summary>
+    public bool PanUnavailable { get; set; }
+    public Exception? ReadPanFail { get; set; }
+    public Exception? SetPanFail { get; set; }
+    /// <summary>What the pedal stores for a set (branch, value), when it differs from the value sent: the readback then does not confirm.</summary>
+    public Func<int, int, int>? PanReadback { get; set; }
+    /// <summary>Every (slot, branch, value) sent, in order.</summary>
+    public List<(int Slot, int Branch, int Value)> PanSets { get; } = [];
+    public Task<BranchPanState?> ReadBranchPanAsync()
+    {
+        if (ReadPanFail is { } error) throw error;
+        if (PanUnavailable) return Task.FromResult<BranchPanState?>(null);
+        var (a, b) = Pans.GetValueOrDefault(link.ActiveSlot);
+        return Task.FromResult<BranchPanState?>(new(link.ActiveSlot, a, b));
+    }
+    public Task<BranchPanState> SetBranchPanAsync(int slot, int branch, int value)
+    {
+        if (SetPanFail is { } error) throw error;
+        PanSets.Add((slot, branch, value));
+        int stored = PanReadback?.Invoke(branch, value) ?? value;
+        var (a, b) = Pans.GetValueOrDefault(slot);
+        Pans[slot] = branch == 0 ? (stored, b) : (a, stored);
+        if (stored != value) throw new IOException("Pan A/B could not be confirmed.");
+        return Task.FromResult(new BranchPanState(slot, Pans[slot].A, Pans[slot].B));
+    }
     public Task<byte[]> ApplyAsync(byte[] candidate)
     {
         if (Fail is { } error) throw error;
@@ -332,7 +419,11 @@ sealed class FakeLink : IPedalLink
     {
         Scenes = new FakeScenes(this);
         Live = new FakeLive(this);
-        Bank.Stored = slot => Scenes?.Banks.Remove(slot);
+        Bank.Stored = slot =>
+        {
+            Scenes?.Banks.Remove(slot);
+            Scenes?.ForgetNames(slot);
+        };
         // MX42 bank transactions carry each preset's Scene bank with it.
         Bank.Swapped = (a, b) =>
         {

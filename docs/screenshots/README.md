@@ -8,7 +8,7 @@ cd app && dotnet run --project tools/Screenshots -- ../docs/screenshots
 
 ## Editor
 
-Editor: preset header, scene bar (BASE, A-H), signal chain and the selected block's parameters.
+Editor: preset header, scene bar (BASE, A-H), signal chain (each block with its model's picture) and the selected block's parameters.
 
 ![area-editor](area-editor.png)
 
@@ -126,3 +126,11 @@ Settings → App → Language.
 Settings → App → Agents: agent mode grant for the MCP gateway.
 
 ![settings-agentes](settings-agentes.png)
+
+## Images
+
+Settings → App → Images: the own images folder (Choose / Remove). Pictures there take priority over the ones the app ships; the folder is only
+referenced by path. The signal-chain blocks, the inspector header and the effect lists in the captures above show the shipped per-model pictures
+under a dark gradient.
+
+![settings-imagenes](settings-imagenes.png)

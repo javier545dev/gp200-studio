@@ -137,15 +137,69 @@ dotnet test Gateway.Tests
   **Layout**: upstream 0.8.5 no longer writes "Inherit" (63; `SceneFootswitchProtocol.Request` refuses it), so the Scene pickers do not offer "Heredar" any more and a stored 63 is
   displayed as "Usuario · action" (User template slot, or "EXT · action" for slots 20-21) and sends nothing (`SceneFootswitchSettings.cs`, d82d96c). Tests:
   `FootswitchColorsTests` (palette, nibbles, upstream's reply semantics with hand-built replies), `FootswitchAreaTests` (colors and inherited display).
+- Custom 0.8.5 extras in the app (`odd/tasks/firmware-0.8.5.md` T5, S7a-S7e; gateway untouched). **S7a Play View** = a mode of "En vivo" (`LivePlayView` header button, `LiveStageView.PlayView.cs`):
+  replaces the stage and the recall buttons by eight footswitch tiles (TAP/HOLD labels, ON/OFF LED dots where the firmware has colors, the tile that recalls the active Scene marked), the
+  active Scene with its name and a chip per Scene name; read-only (one control, "Actualizar"). Data = `PlayViewReader.ReadAsync(IFootswitchHost)` (`Studio/UI/Areas/Live/PlayView.cs`),
+  the Footswitch area's own read path (settings, Scene FS table, colors only after a ready 22-action table, scene status -> `FootswitchAreaWindow.TemplateFor`), reached through
+  `ILiveHost.ReadPlayViewAsync` -> `EditorWindow.ReadPlayViewAsync` (`new FootswitchAreaHost(this)`; seam `PlayViewSourceForTest`; null when not connected or busy). Read on switching the mode on, on
+  connect, after the active Scene changes, when the area is shown again, on "Actualizar" and every 10 s (`PlayViewInterval`, `PlayViewMinGap` 1 s); a failed read is text, not repeated per tick.
+  **S7b** = `SceneBankWatch` (`Studio/Device/SceneBanks.cs`): `SceneToolbar.SetPedalNames` compares (slot, bank generation, Scene count) of the names read the app already makes
+  (`PedalSceneNames.Source.Generation`; seam `SceneToolbar.GenerationOf`) and raises `BankChanged`; `EditorWindow.RefreshSceneBankFromPedal` marks the list badge stale, rebuilds the scene summary
+  and the inspector's scene table and says so in the status line. Not while the bar is paused (window sending) or the active Scene has uncaptured edits (`SceneToolbar.Editing`); the change waits for
+  the next idle read. Names read during the app's own rename are a baseline, not news. The per-scene table (`SceneSet`) still comes from the song spec, not the pedal. **S7c**: the display view (GLOBAL →
+  Display, selector 40) already has "Play View" as a 4th choice in upstream `DeviceSettings.Globals` on 0.8.5 (`DeviceSession.SupportsPlayView`), so Ajustes → General "Pantalla del equipo" and the gateway's
+  `read_settings`/`set_setting` offer it with the existing confirmed write; Ajustes adds `DisplayHint` where it is missing. **S7d**: `FxLabReport` reads the SDK's `report.json` (or `<name>.report.json`) next
+  to a local `.fxlab` (`peakPct`, only when its `sha256` is the package's own; the FXL1 envelope itself carries no DSP field) and the FX Lab area shows "DSP estimado: pico N %" or "no indicado". **S7e**:
+  Ajustes → Firmware has a "Ruta con Custom 0.8.5" card (web installer USB needs the V1.0.6 update interface, "First migration" .fxlab files, fallback "Download BIN" + Valeton's app, backup first, never flashes).
+  Tests: `PlayViewTests`, `SceneRefreshTests`, `FxLabAreaTests`, `SettingsAreaTests`, `FirmwareWindowTests`.
 - `Studio/Device/`: `PedalDevice` (connect/detect/release), `FirmwareDetection`, `FirmwareSession`, `PedalListWatch`,
   `PedalLock` (shared with the gateway), `NamInventory` (installed NAM names with the occupied flag, read like upstream
   `ReadNamNames`; used by the gateway's `inventory` / `read_preset`), `NamLoader` (the app's NAM check and upload for the gateway's
   `upload_nam`: `A2LiteModel.ParseWeights` on the bytes and `Mx42NamService.Upload`; nothing reimplemented).
 - `Studio/Songs/SongLibrary.cs` (roadmap-songs-live T1/S1, UI-free core of "song to pedal"): `SongsFile` reads a `presets/songs/*.json` spec and finds a song by `file`, patch `name` or
   title; `SongBuilds.Build` builds one song with `Ai/Song/SongBuilder` (the C# port of `tools/build.mjs`, errors prefixed by the song file as `build.mjs` prints them) and lists its
-  scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and, later, the app use it. Tests:
-  `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`.
+  scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and the app's "Cargar canción…" (next bullet) use it. Tests:
+  `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`. `Studio/Songs/SongsFileLocator.cs` finds the default `presets/songs/the-1975.json` (walking up from the app folder or the working directory).
+- "Cargar canción…" / "Cargar setlist…" (roadmap T15, S11; `odd/tasks/roadmap-songs-live.md` L15): the gateway's `load_song` / `load_setlist` logic inside the app, with the app's own
+  confirmation and backup rules. `Studio/Device/SongWriter*.cs` (UI-free): `SongWriter` (`Prepare` decides from the songs file alone: unknown / ambiguous / repeated song, range past 64-D,
+  invalid spec, no scenes; `RunAsync` reads the pedal, refuses, builds the ONE confirmation, takes a full backup for a setlist, rechecks the slots, writes and reports), `SongWriter.Scenes.cs`
+  (`SongScenePlanner`: the bank preview and the phase-2 seed, scenes A-D on the words the pedal's Scenes own, Dual Chain blend/align/inverted on VOL words 13/14, 0.8.5 names only when the label is one of the 31),
+  `SongWriter.Device.cs` (`ISongDevice` = the seam: `BankPedal` -> upstream `BankService` for the plain write, `Mx42PresetTransactions` export / import for the bank, `SceneNamePersistence` for 0.8.5 names, upstream
+  `DeviceSettings` for the drums; `ISongWriterHost` = what the window lends: connection, busy, the confirmation, the backup; `SongReadback` = the gateway's `PresetValidator.SameContent` rule). **Two phases per slot**:
+  plain preset write + readback, then the bank the pedal reports NOW seeds the first bank (a bank seeded from the slot's previous one is refused by the firmware, L11), scenes A-D are filled, imported, names persisted
+  only when they change (`NeedsNamePersist`), preset and bank read back. The first song's drums go last, only after everything verified (a run that stopped never touches them); a setlist ignores later songs' drums and says so.
+  A failure stops the run and `Stopped` says which slots were written, unwritten or unknown. Not applied and reported as such: the live pan of a Dual Chain song, the 0.8.5 names of scenes whose label is not one of the 31.
+  UI: `Studio/UI/Areas/Songs/SongLoadDialog.cs` (songs file box + picker, song list or ordered setlist list, first slot, scenes / drums switches; returns `SongLoadChoice`), `EditorWindow.Songs.cs` (`LoadSongAsync` /
+  `LoadSetlistAsync`, `SongHost`: `liveBusy` while it runs like the scene scan, `SyncBackup.RunAsync` for the backup, `LibraryDialogs.ConfirmListAsync` / `InfoAsync` for the confirmation and the result). The entries are
+  two small buttons `LibraryLoadSong` / `LibraryLoadSetlist` under the search row of the library's pedal list (`ILibraryHost.LoadSongAsync/LoadSetlistAsync`; disabled offline with a tooltip). They are NOT in the header "…"
+  menu: `ShellLayoutTests` and `HeaderPolishTests` pin its seven rows. Seams: `SongHostForTest`, `SongChoiceForTest`, `SongConfirmForTest`, `SongResultForTest`, `SongsFileForTest`. Strings: `MacText.Songs.cs`.
+  Tests: `SongWriterTests` (fake device and host: order of the two phases, names, drums, Dual Chain bytes, refusals with nothing written, backup first, stop reporting), `LoadSongUiTests`, `LibraryPanelTests`.
+  Not verified on a real pedal.
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
+- Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S8): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
+  NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580, all with transparent margins (291 RGBA, 32 palette+tRNS; the upstream PRE pictures are themselves cut at the
+  picture's edge); they reach every output folder through Core's `Content Include="../Editor/Data/**/*"`, so Studio, Studio.Tests and `tools/Screenshots` need no csproj
+  item) are shown **whole, never cropped** (S6, S8): Uniform ("contain"), on the chain block cards (in an image area of their own, a grid row between the
+  caption/name and the ON/OFF row), as the inspector's blurred background (S8: a layer behind the whole panel, the device centred and as large as the panel allows, Avalonia
+  `BlurEffect` radius 20, opacity 0.30, a radial `OpacityMask` that is transparent at the stage edge so no hard edge or file-edge cut shows; the knob cards, labels and scene
+  row stay unchanged and opaque on top, no overlay; the S6 inspector tile was rejected by the user) and as a
+  thumbnail at the left of the picker / Efectos rows (column reserved on every row so the names line up). `Studio/UI/Artwork/EffectArtwork.cs` (service: upstream's path
+  rules, own folder first, `Bitmap.DecodeToWidth/Height`, LRU bounded by entries and pixel bytes, thread-safe, a missing/corrupt file gives null, never throws;
+  `ContentOf(path|model)` = the content box of a file, decoded and measured once and cached until the own folder changes; `EffectArtwork.Shared` is what the UI reads and
+  tests swap with `ArtworkScope`), `ArtworkContent.cs` (content box: transparent and near-white margins ignored, white-background files flagged; `Measure` is a pure
+  function on 32-bit pixels), `ArtworkImage.cs` (the control: draws the content box Uniform in its area with `DrawImage(source, sourceRect, placement)`, so nothing is
+  cropped; decoded at one of `Steps` 192..1148 px for its area and display scale and decoded again only on a large change; a white-background file gets a neutral rounded
+  tile), `ArtworkBackdrop.cs` (`AttachThumb` for list rows) and `ArtworkPanelLayer.cs` (the inspector background layer; both files keep the names they had in S1-S5, when the picture
+  was a shaded backdrop), `Studio/UI/Artwork/EffectArtworkPreferences.cs` (own folder in `AppPaths.Root/effect-artwork.json`, `DefaultPath` seam like
+  `RailLayoutStore`). Models without a file keep the old look. `ChainBlock(.., model)` exposes `Artwork`, the workspace `InspectorArtLayer` / `InspectorArtwork`, the picker and the Efectos
+  list `ArtworkOf(model)`; list rows get their picture lazily (only rows near the viewport), so opening the 73-amp list does not decode 73 PNGs. The inspector layer (`InspectorArtLayer` > `InspectorArtBackground` stage > `InspectorArt`) sits in a grid behind
+  `InspectorBox`, measures to nothing (the box lays out exactly as without it, a test compares every card rectangle) and takes no clicks; the stage is the largest rectangle of
+  the device's aspect that fits the panel (`ArtworkPanelLayer.StageIn`, centred), the device is its inner 80 % (10 % fade margin per side); it is built again only when the block
+  or its model changes, and the image decodes again only on a large panel resize (decode steps as above). Ajustes → App →
+  «Imágenes» (`SettingsAreaWindow.Artwork.cs`, row `ImagesRow`, last of «App») chooses/clears the own folder (`ArtworkFolderChoose/Clear/Path/Status`; the picker is
+  injectable). Never commit third-party images; the own folder is referenced by path only. Tests: `EffectArtworkTests` (resolver, cache, coverage report S3),
+  `ArtworkContentTests` (content box on synthetic pixels and real Skia decodes, Uniform placement, decode steps), `EffectArtworkLayoutTests` (image areas do not overlap text), `InspectorBackgroundTests` (no tile, blur/opacity/mask, contain and centred, cards keep their positions), `EffectArtworkDecodeTests` (real Skia session: sizes, corrupt files), `EffectArtworkUiTests`. The default headless test platform decodes anything as a
+  blank bitmap of the requested width; real decoding needs `HeadlessUnitTestSession.StartNew(typeof(SkiaApp))`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).
   It is **not** a rail area: it is the last page of Ajustes → Pedalera (after Ritmos), hosted by `SettingsAreaWindow`
@@ -290,7 +344,7 @@ dotnet test Gateway.Tests
   conflicts need "Sobrescribir igual"), `PedalSyncHost` (preset via BankService, NAM via NamLoader, IR via IrService,
   settings via DeviceSettings; MIDI calls behind `PedalSyncDevice`; IR import must confirm or the item stays queued; a failed IR/NAM/settings/preset-list read only marks that kind via `PedalSnapshot.Unreadable`). `SyncBadge` ("N cambios pendientes") sits in the header's left panel. Queue from "En
   este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
-  invalid (no send path yet); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
+  invalid (no send path yet; `SongWriter` is the app's scene-bank write, not wired to the queue); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
   `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.
 - Practice mode (roadmap T9) inside "En vivo": `Studio/Practice/` (PracticePlan, PracticeTiming, PracticeSession with
   `IPracticeClock`/`IPracticeDrums`/`IPracticeScenes`, PracticeSongLookup) + `LiveStageView.Practice.cs`. Sections from

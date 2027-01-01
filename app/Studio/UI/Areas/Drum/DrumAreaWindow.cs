@@ -662,6 +662,22 @@ internal sealed class DrumAreaWindow : AreaView
         if (cells[r, c] is { } target) { target.Focus(); target.BringIntoView(); }
     }
 
+    HeaderMenu? cellMenu;
+
+    /// <summary>The menu that asks which hit of a step to remove or edit, while it is open (odd/tasks/studio-custom-dropdowns.md S2).</summary>
+    internal HeaderMenu? CellMenu => cellMenu is { IsOpen: true } ? cellMenu : null;
+
+    void ShowCellMenu(Button cell, IReadOnlyList<HeaderMenuItem> items)
+    {
+        cellMenu?.Close();
+        if (cell.Parent is not Panel host) return;
+        var menu = new HeaderMenu(cell, items, MacText.T("Golpes"), PlacementMode.BottomEdgeAlignedLeft, 4);
+        host.Children.Add(menu.Popup);
+        menu.Popup.Closed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => host.Children.Remove(menu.Popup));
+        cellMenu = menu;
+        menu.Open();
+    }
+
     Button Cell(DrumPattern p, int voice, int voiceRow, int col, int[] indices)
     {
         int start = col * Step;
@@ -686,15 +702,9 @@ internal sealed class DrumAreaWindow : AreaView
         void Pick(bool remove)
         {
             if (indices.Length == 1) { Choose(indices[0], remove); return; }
-            var menu = new MenuFlyout();
-            foreach (int index in indices)
-            {
-                var verb = remove ? MacText.T("Quitar") : MacText.T("Editar");
-                var item = new MenuItem { Header = $"{verb} · Tick {p.Hits[index].Tick} · {p.Hits[index].Value}" };
-                item.Click += (_, _) => Choose(index, remove);
-                menu.Items.Add(item);
-            }
-            menu.ShowAt(cell);
+            // Which of the hits of this step: the app's HeaderMenu under the cell (the grid is rebuilt by the edit that follows).
+            var verb = remove ? MacText.T("Quitar") : MacText.T("Editar");
+            ShowCellMenu(cell, [.. indices.Select(index => new HeaderMenuItem($"{verb} · Tick {p.Hits[index].Tick} · {p.Hits[index].Value}", null, () => Choose(index, remove)))]);
         }
         cell.Click += (_, _) =>
         {

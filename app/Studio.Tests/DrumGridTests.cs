@@ -397,4 +397,81 @@ public sealed class DrumGridTests
         Assert.True(Find<Button>(window, "DrumRevert").IsEnabled);
         Assert.DoesNotContain("commit", host.Calls);
     }
+
+    // ---------- odd/tasks/studio-custom-dropdowns.md S2/S4: the cell chooser is a HeaderMenu ----------
+
+    /// <summary>Row 0, <paramref name="col"/> gets two hits (5 ticks apart): its click then has to ask which one.</summary>
+    static async Task<int> TwoHitsInOneCell(DrumAreaWindow window)
+    {
+        int col = EmptyColumn(window);
+        while (Hits(window).Any(h => h.Voice == DrumAreaWindow.Voices[0] && h.Tick / Step == col + 1)) col++;
+        Click(Cell(window, 0, col)!);
+        Click(Cell(window, 0, col + 1)!);
+        Find<TextBox>(window, "DrumTick").Text = (col * Step + 5).ToString();
+        Click(Find<Button>(window, "DrumApply"));
+        await window.Idle();
+        Assert.Equal("2", Cell(window, 0, col)!.Content);
+        return col;
+    }
+
+    static string LabelOf(Button row) => string.Join(" ", row.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+
+    [AvaloniaFact]
+    public async Task A_cell_with_several_hits_asks_with_a_HeaderMenu_and_the_chosen_hit_goes()
+    {
+        var (window, host) = await Open();
+        var top = Shown(window).Top;
+        int col = await TwoHitsInOneCell(window);
+        var hits = Hits(window).Where(h => h.Voice == DrumAreaWindow.Voices[0] && h.Tick / Step == col).OrderBy(h => h.Tick).ToList();
+        Assert.Equal(2, hits.Count);
+        Assert.Null(window.CellMenu);
+
+        var cell = Cell(window, 0, col)!;
+        Click(cell);
+
+        var menu = Assert.IsType<HeaderMenu>(window.CellMenu);
+        Assert.True(menu.IsOpen);
+        Assert.Same(cell, menu.Anchor);
+        Assert.Equal(hits.Select(h => $"Quitar · Tick {h.Tick} · {h.Value}"), menu.Rows.Select(LabelOf));
+        Assert.All(menu.Rows, r => Assert.True(r.IsEnabled));
+        int before = Hits(window).Count;
+        Click(menu.Rows[1]);
+        await window.Idle();
+        Assert.False(menu.IsOpen);
+        Assert.Equal(before - 1, Hits(window).Count);
+        Assert.DoesNotContain(hits[1], Hits(window));
+        Assert.Contains(hits[0], Hits(window));
+        Assert.False(Sent(host));
+        GC.KeepAlive(top);
+    }
+
+    [AvaloniaFact]
+    public async Task Right_clicking_a_cell_with_several_hits_lists_Editar_and_picking_one_selects_it()
+    {
+        var (window, _) = await Open();
+        Shown(window);
+        int col = await TwoHitsInOneCell(window);
+        var hits = Hits(window).Where(h => h.Voice == DrumAreaWindow.Voices[0] && h.Tick / Step == col).OrderBy(h => h.Tick).ToList();
+
+        Cell(window, 0, col)!.RaiseEvent(new ContextRequestedEventArgs());
+
+        var menu = Assert.IsType<HeaderMenu>(window.CellMenu);
+        Assert.Equal(hits.Select(h => $"Editar · Tick {h.Tick} · {h.Value}"), menu.Rows.Select(LabelOf));
+        Click(menu.Rows[0]);
+        await window.Idle();
+        Assert.Equal(hits[0].Tick.ToString(), Find<TextBox>(window, "DrumTick").Text);
+        Assert.False(menu.IsOpen);
+    }
+
+    [AvaloniaFact]
+    public async Task A_cell_with_one_hit_removes_it_without_a_menu()
+    {
+        var (window, _) = await Open();
+        Shown(window);
+        int col = EmptyColumn(window);
+        Click(Cell(window, 0, col)!);
+        Click(Cell(window, 0, col)!);
+        Assert.Null(window.CellMenu);
+        Assert.Equal("", Cell(window, 0, col)!.Content);
+    }
 }

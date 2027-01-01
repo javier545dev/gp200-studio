@@ -16,6 +16,7 @@ internal static partial class MacText
         ["Las ramas suenan a la vez; BLEND las mezcla"] = "Both branches play at once; BLEND mixes them",
         ["Arrastra para reordenar"] = "Drag to reorder",
         ["Arrastra para reordenar · con teclado, ⌥ y flechas"] = "Drag to reorder · with the keyboard, ⌥ and arrows",
+        ["Leyenda"] = "Legend",
         ["Rama A"] = "Branch A",
         ["Rama B"] = "Branch B",
         ["Encender o apagar el bloque"] = "Turn the block on or off",

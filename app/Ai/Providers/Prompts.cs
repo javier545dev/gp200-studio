@@ -61,6 +61,34 @@ public static class Prompts
         ["additionalProperties"] = false,
     };
 
+    static JsonObject BlockList() => new() { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = Modules() } };
+
+    /// <summary>Optional Dual Chain (null = a normal single chain): the spec's routing block, every field required so strict providers accept it.</summary>
+    static JsonObject RoutingSchema() => new()
+    {
+        ["type"] = new JsonArray("object", "null"),
+        ["properties"] = new JsonObject
+        {
+            ["mode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("dual") },
+            ["pre"] = BlockList(),
+            ["a"] = BlockList(),
+            ["b"] = BlockList(),
+            ["post"] = BlockList(),
+            ["blend"] = new JsonObject { ["type"] = "number" },
+            ["align"] = new JsonObject { ["type"] = "number" },
+            ["inverted"] = new JsonObject { ["type"] = "boolean" },
+            ["pan"] = new JsonObject
+            {
+                ["type"] = new JsonArray("object", "null"),
+                ["properties"] = new JsonObject { ["a"] = new JsonObject { ["type"] = "number" }, ["b"] = new JsonObject { ["type"] = "number" } },
+                ["required"] = new JsonArray("a", "b"),
+                ["additionalProperties"] = false,
+            },
+        },
+        ["required"] = new JsonArray("mode", "pre", "a", "b", "post", "blend", "align", "inverted", "pan"),
+        ["additionalProperties"] = false,
+    };
+
     static JsonArray Modules() => new(Prst.SlotModules.Select(m => (JsonNode?)JsonValue.Create(m)).ToArray());
 
     /// <summary>The provider-neutral draft schema (OpenAI and Gemini).</summary>
@@ -115,8 +143,9 @@ public static class Prompts
                     ["additionalProperties"] = false,
                 },
             },
+            ["routing"] = RoutingSchema(),
         },
-        ["required"] = new JsonArray("file", "name", "song", "album", "bpm", "guitar", "notes", "blocks", "scenes"),
+        ["required"] = new JsonArray("file", "name", "song", "album", "bpm", "guitar", "notes", "blocks", "scenes", "routing"),
         ["additionalProperties"] = false,
     };
 
@@ -147,6 +176,7 @@ public static class Prompts
             "- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.",
             "- name: 1-16 printable ASCII characters for the patch name. file: kebab-case file name without extension.",
             "- scenes: up to 4 (A-D) only for sections that clearly need a different sound, each with a short label \"<section>: <changes>\". Changes use absolute values and only blocks of this preset; keep each scene small.",
+            "- routing: null for a normal single chain (the usual answer). Use a Dual Chain only when the tone really needs two parallel paths, for example a wide stereo guitar with a dry amp path A and a wet modulation/delay path B: { mode: \"dual\", pre, a, b, post, blend, align, inverted, pan }. pre, a, b and post list the 11 block names exactly once between them, in signal order; a and b may not be empty, pre and post may be; the chain runs pre, then the paths a and b side by side, then post. blend 0-100 is the A/B mix (50 = equal), align -32..32 (0 = none), inverted flips path B phase, pan is null or { a, b } from -100 to 100. Scenes never change the routing.",
             "- notes: one or two sentences on the tone and how to play it. Do not invent facts; say when something is an approximation.",
             "- Answer with a single JSON object that matches the schema. No prose.",
             "",
@@ -176,14 +206,34 @@ public static class Prompts
         {
             ["id"] = e.Key,
             ["label"] = e.Value?["label"]?.DeepClone(),
-            ["changes"] = new JsonArray(Prst.Entries(e.Value?["changes"]).Select(c => (JsonNode?)new JsonObject
+            // A scene's Dual Chain change (routing: blend, align, inverted) is not part of the draft shape: drafts never change the routing per scene.
+            ["changes"] = new JsonArray(Prst.Entries(e.Value?["changes"]).Where(c => c.Key != "routing").Select(c => (JsonNode?)new JsonObject
             {
                 ["block"] = c.Key,
                 ["on"] = c.Value?["on"]?.DeepClone(),
                 ["params"] = List(c.Value?["params"]),
             }).ToArray()),
         }).ToArray());
+        draft["routing"] = ToDraftRouting(song["routing"]);
         return draft;
+    }
+
+    /// <summary>The spec's routing in the draft shape (defaults filled, pan null when absent), or null for a single chain song.</summary>
+    static JsonNode? ToDraftRouting(JsonNode? routing)
+    {
+        if (routing is not JsonObject r) return null;
+        return new JsonObject
+        {
+            ["mode"] = r["mode"]?.DeepClone(),
+            ["pre"] = r["pre"]?.DeepClone(),
+            ["a"] = r["a"]?.DeepClone(),
+            ["b"] = r["b"]?.DeepClone(),
+            ["post"] = r["post"]?.DeepClone(),
+            ["blend"] = r["blend"]?.DeepClone() ?? 50,
+            ["align"] = r["align"]?.DeepClone() ?? 0,
+            ["inverted"] = r["inverted"]?.DeepClone() ?? false,
+            ["pan"] = r["pan"] is JsonObject pan ? new JsonObject { ["a"] = pan["a"]?.DeepClone(), ["b"] = pan["b"]?.DeepClone() } : null,
+        };
     }
 
     public static string RefinePrompt(string prompt, JsonObject draft, string feedback) =>

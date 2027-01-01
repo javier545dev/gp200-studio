@@ -38,6 +38,33 @@ public sealed class PromptContractTests
     }
 
     [Fact]
+    public void Refine_draft_of_a_dual_chain_song_keeps_the_routing_and_leaves_out_a_scenes_routing_change()
+    {
+        var dual = Fixture["refineDual"]!;
+        var draft = Prompts.ToDraft(JsonNode.Parse(dual["song"]!.ToJsonString())!.AsObject(), "Wide stereo.");
+        Assert.True(JsonNode.DeepEquals(dual["draft"], draft), draft.ToJsonString());
+        Assert.Equal(dual["prompt"]!.GetValue<string>(), Prompts.RefinePrompt(Text("basePlain"), draft, "narrower"));
+        Assert.Equal(-30, draft["routing"]!["pan"]!["a"]!.GetValue<int>());
+        Assert.Equal(50, draft["routing"]!["blend"]!.GetValue<int>());
+        Assert.DoesNotContain("\"block\":\"routing\"", draft.ToJsonString());
+    }
+
+    [Fact]
+    public void A_single_chain_song_has_a_null_routing_in_its_draft() =>
+        Assert.Null(Assert.Contains("routing", (IDictionary<string, JsonNode?>)Fixture["refineDraft"]!.AsObject()));
+
+    [Fact]
+    public void The_prompt_tells_the_model_when_a_dual_chain_fits_and_how_to_write_it()
+    {
+        string prompt = Prompts.BasePrompt(Text("request"), false, null);
+        Assert.Contains("- routing: null for a normal single chain", prompt);
+        Assert.Contains("Scenes never change the routing.", prompt);
+        var routing = Prompts.DraftSchema()["properties"]!["routing"]!;
+        Assert.Equal(["object", "null"], routing["type"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Contains("routing", Prompts.DraftSchema()["required"]!.AsArray().Select(n => n!.GetValue<string>()));
+    }
+
+    [Fact]
     public void Schemas_match()
     {
         Assert.True(JsonNode.DeepEquals(Fixture["draftSchema"], Prompts.DraftSchema()));

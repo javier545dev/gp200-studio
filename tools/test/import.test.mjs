@@ -24,7 +24,7 @@ test('importing generated presets and rebuilding them gives byte-identical files
   assert.equal(res.stderr, '');
   const imported = JSON.parse(res.stdout);
   assert.equal(imported.artist, 'The 1975');
-  assert.equal(imported.songs.length, 12);
+  assert.equal(imported.songs.length, files.length);
   assert.deepEqual(imported.songs.map((s) => s.file), files.map((f) => f.replace(/\.prst$/, '')));
 
   const original = JSON.parse(readFileSync(spec, 'utf8')).songs[0];

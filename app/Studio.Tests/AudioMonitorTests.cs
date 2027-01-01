@@ -565,15 +565,15 @@ public sealed class AudioMonitorTests : IDisposable
     static T Named<T>(Control window, string name) where T : Control => SettingsAreaTests.Named<T>(window, name);
 
     [AvaloniaFact]
-    public async Task The_audio_page_closes_the_app_section_with_the_switch_off()
+    public async Task The_audio_page_sits_before_the_images_page_in_the_app_section_with_the_switch_off()
     {
         var factory = new Factory();
         using var monitor = Monitor(factory);
         var (window, _) = await OpenPage(monitor);
         var labels = Named<ListBox>(window, "SettingsNav").Items.OfType<ListBoxItem>()
             .Select(i => ((i.Content as Panel)?.Children.OfType<TextBlock>().FirstOrDefault() ?? i.Content as TextBlock)?.Text).ToArray();
-        Assert.Equal(["Idioma", "Audio"], labels[^2..]);
-        Assert.Equal(labels.Length - 1, window.AudioRow);
+        Assert.Equal(["Idioma", "Audio", "Imágenes"], labels[^3..]); // Audio comes just before Imágenes, which closes «App»
+        Assert.Equal(labels.Length - 2, window.AudioRow);
         Assert.False(Named<ToggleSwitch>(window, "AudioMonitorSwitch").IsChecked);
         Assert.Equal(AudioMonitor.DefaultVolume * 100, Named<Slider>(window, "AudioMonitorVolume").Value, 3);
         var latency = Named<ComboBox>(window, "AudioMonitorLatency");
@@ -707,7 +707,8 @@ public sealed class AudioMonitorTests : IDisposable
     public async Task The_editor_hosts_the_audio_page_and_the_monitor_survives_a_language_change()
     {
         var (window, settings, factory) = await OpenInEditor();
-        Assert.Equal("Audio", Named<ListBox>(settings, "SettingsNav").Items.OfType<ListBoxItem>().Select(i => ((Panel)i.Content!).Children.OfType<TextBlock>().Single().Text).Last());
+        var audioItem = Named<ListBox>(settings, "SettingsNav").Items.OfType<ListBoxItem>().ToList()[^2]; // Imágenes closes «App»
+        Assert.Equal("Audio", ((Panel)audioItem.Content!).Children.OfType<TextBlock>().Single().Text);
         Named<ListBox>(settings, "SettingsNav").SelectedIndex = settings.AudioRow;
         Named<ToggleSwitch>(settings, "AudioMonitorSwitch").IsChecked = true;
         await settings.Idle();

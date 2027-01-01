@@ -278,4 +278,32 @@ public sealed class FirmwareWindowTests : IDisposable
         Assert.Equal(UiTheme.Danger, status.Foreground);
         window.Close();
     }
+
+    // odd/tasks/firmware-0.8.5.md S7e: the guide describes the Custom 0.8.5 path next to the four steps.
+    [AvaloniaFact]
+    public async Task The_guide_describes_the_0_8_5_path_and_the_app_still_never_flashes()
+    {
+        var (window, _) = await Open(folder);
+        var notes = Named<StackPanel>(window, "Firmware085Notes");
+        string Note(string name) => Named<TextBlock>(window, name).Text!;
+        Assert.Contains(notes.GetLogicalDescendants().OfType<Control>(), c => c.Name == "Firmware085Usb");
+
+        // The web installer updates over USB only on the V1.0.6 update interface; anything else is refused by the installer.
+        Assert.Contains("V1.0.6", Note("Firmware085Usb"));
+        Assert.Contains("USB", Note("Firmware085Usb"));
+        Assert.Contains("Unsupported update interface", Note("Firmware085Usb"));
+        // Coming from an older Custom: the installer's "First migration" .fxlab files.
+        Assert.Contains("First migration", Note("Firmware085Migration"));
+        Assert.Contains(".fxlab", Note("Firmware085Migration"));
+        // Fallback: "Download BIN" and Valeton's official app in update mode.
+        Assert.Contains("Download BIN", Note("Firmware085Fallback"));
+        Assert.Contains("software oficial de Valeton", Note("Firmware085Fallback"));
+        Assert.Contains("modo actualización", Note("Firmware085Fallback"));
+        // Back up first; this app never flashes.
+        Assert.Contains("respaldo", Note("Firmware085Backup"));
+        Assert.Contains("nunca escribe firmware", Note("Firmware085Backup"));
+        // The four steps are unchanged.
+        Assert.Equal(4, Named<Border>(window, "FirmwareSteps").GetLogicalDescendants().OfType<Grid>().Count(g => g.Name?.StartsWith("FirmwareStep", StringComparison.Ordinal) == true));
+        window.Close();
+    }
 }

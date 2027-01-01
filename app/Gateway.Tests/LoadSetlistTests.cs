@@ -160,7 +160,8 @@ public class LoadSetlistTests : IDisposable
         string path = Variant((_, songs) =>
         {
             var template = songs[0]!.AsObject();
-            for (int i = songs.Count; i < 60; i++)
+            // The first 12 are the single-chain The 1975 songs; the Dual Chain examples (14-16) need a Chain firmware this fake lacks.
+            for (int i = 12; i < 60; i++)
             {
                 var copy = JsonNode.Parse(template.ToJsonString())!.AsObject();
                 copy["file"] = $"s{i:D2}";

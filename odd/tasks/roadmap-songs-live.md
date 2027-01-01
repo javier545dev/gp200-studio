@@ -42,24 +42,32 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   user can practise through the Mac speakers/headphones without a DAW. Off by default, stops on disconnect, never
   touches the pedal's settings (requires pedal Global Settings → USB Audio → Normal; say so when the device is absent).
 
+- **S11** (L12) App action for S1/S2 (the MCP tools exist): in GP200 Studio, "Cargar canción…" (pick a song of a
+  presets/songs/*.json file, a target slot, scenes on/off, drums on/off) and "Cargar setlist…" (pick songs in order and
+  the first slot) write through the app's own confirmation and backup rules, with the same two-phase logic as the
+  gateway (plain preset write + verify, reread bank, seed like create_scenes, fill A-D, import + verify, names persisted
+  on 0.8.5 only when they change, drums, Dual Chain routing), reusing Studio device primitives (no second protocol).
+  One confirmation listing slots, songs and overwritten names; a full backup first for setlists.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 | worker (MCP tool + app action) | core + MCP tool done, app action pending | |
-| T2 | S2 | worker, after T1 | MCP tool `load_setlist` done (uncommitted); app action pending | |
+| T1 | S1 | worker (MCP tool + app action) | MCP done (ed673d6, real pedal L13); app action: T15 (L15) | |
+| T2 | S2 | worker, after T1 | MCP done (d25ac0e, real pedal L13); app action: T15 (L15) | |
 | T3 | S3 | worker | done | fe86bab |
 | T4 | S4 | needs real-pedal evidence first | blocked | |
 | T5 | S5 | worker (History area, Diario A/B) | done | feat(studio) history |
 | T6 | S6 | worker (History area, Respaldos) | done | feat(studio) history |
 | T7 | S7 | worker | done | 8ebd401 |
-| T8 | S8a | worker, after T1 | done (uncommitted); not verified on the real pedal | |
+| T8 | S8a | worker, after T1 | done | 09d7a05 ba304df c2b8dcc; drums verified with load_song on the pedal (L13) |
 | T9 | S8b | worker, after T8 and T3 | done | feat(studio) practice |
 | T10 | S8c | worker | done | ddadb03 |
-| T11 | S8d | worker | done (uncommitted); gateway tools not verified on the real pedal | |
+| T11 | S8d | worker | done | e54f2e1 94e313b; audition_drums from the library verified on the pedal |
 | T12 | S9 | worker (Studio sync core + view) | done | feat(studio) sync |
 | T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | done | 2718f80 |
 | T14 | S10 | worker (Studio audio monitor) | done | feat(studio) audio monitor |
+| T15 | S11 | worker | done in the working tree, not committed; not verified on the real pedal (L15) | |
 
 ## Log
 
@@ -198,3 +206,27 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   undo verified both slots and drums back. read_preset now shows CAB `userIr {slot 1, name "MATCH2x12 G12M"}` (code
   0x0a100000, native code: the old miss was in the mapping, not a universal code); set/undo verified.
 - **L14** (2026-12-31): user "integra la rama": gate on the exact tree (npm 309/309, presets rebuild unchanged, Core 26, Ai 156, Gateway 492, Studio 1085, Studio/Gateway/Screenshots builds 0 errors) then `git merge --no-ff feat/studio-ai-area` into develop = fe3e0b2 (local, no remote; main untouched).
+- **L12** (parent, 2027-01-01): ODD cleanup found the app action of T1/T2 never built (MCP only); user: "Ataca todos lo pendientes uno detrás del otro".
+- **L15** (T15 / S11, 2027-01-01, worker, uncommitted): **"Cargar canción…" and "Cargar setlist…" in GP200 Studio** (the app action of T1/T2; the MCP tools stay as they are). Same two-phase logic as the gateway
+  (`GatewayTools.Songs.cs`, `GuardedWriteAsync` SceneSeed phase 2, `WriteBankAsync`/`NeedsNamePersist`, `GatewayTools.SongDrums.cs`), written once more over the app's own primitives, no protocol code:
+  `Studio/Device/SongWriter.cs` (+ `.Types`, `.Scenes`, `.Device`), UI-free, behind two seams (`ISongDevice`: `BankPedal` -> upstream `BankService` for the plain write, `Mx42PresetTransactions` export / import for the bank,
+  `SceneNamePersistence` for 0.8.5 names, upstream `DeviceSettings` for the drums; `ISongWriterHost`: connection, busy, the ONE confirmation, the full backup). Order: the songs file alone decides what it can (unknown / ambiguous / repeated
+  song, range past 64-D, invalid spec with the build text, no scenes) without reading the pedal; then the pedal is read (slot names, old banks, drum state) and its refusals raised (no Custom/MX42 match, no Chain for a Dual Chain song,
+  no Scenes firmware with the «Escenas» switch as the way out, a scene word the pedal's Scenes do not own, scene memory > 380, unreadable drums); ONE themed confirmation (slots, songs, overwritten names, scenes, drums, Dual Chain paths,
+  what the write does not do, the backup rule); a setlist then takes a full backup (`SyncBackup.RunAsync` = `FullBackup.WriteAllAsync`; failure or no folder = nothing written); the slots are reread (a change while the dialog was open
+  refuses) and the 0.8.5 names step is checked once; per slot, phase 1 = plain write + readback (`SongReadback` = the gateway's `PresetValidator.SameContent` rule), phase 2 = the bank the pedal reports NOW seeds
+  `FirstBank`, scenes A-D (+ Dual Chain blend / align / inverted on VOL words 13/14, + 0.8.5 names when the label is one of the 31) are filled, imported, names persisted only when they change, preset and bank read back; then the first
+  song's drums (never after a run that stopped). A failure stops the run; `Stopped` says which slots were written, unwritten or unknown (a plain write that threw is "unwritten" only when a reread proves the slot unchanged). Reported as
+  "not applied" instead of done: the live pan of a Dual Chain song (no app path for it), the later songs' drums of a setlist, scene names that are not one of the 31. UI: `SongLoadDialog` (songs file box defaulting to
+  `presets/songs/the-1975.json` found by `SongsFileLocator`, picker, song list or ordered setlist list with Añadir/Quitar/Subir/Bajar, first slot, scenes / drums switches), `EditorWindow.Songs.cs` (`liveBusy` while it runs like the scene scan,
+  progress in the status line, `LibraryDialogs.ConfirmListAsync` / `InfoAsync` for the confirmation and the result), two buttons `LibraryLoadSong` / `LibraryLoadSetlist` under the search row of the library's pedal list
+  (disabled offline with the tooltip "Conecta la GP-200 para cargar canciones."). **Deviation from the brief:** the entries are NOT in the header "…" menu: `ShellLayoutTests.cs:153` (outside this task's surfaces) pins its seven rows
+  (`HeaderPolishTests` too); adding them there is one line in `EditorWindow.BuildHeader` (`LoadSongAsync` / `LoadSetlistAsync` are `internal` and ready) plus those two tests. Strings: `MacText.Songs.cs` (ES -> EN, covered by `LanguageTests`).
+  `SongLibraryTests` now expects the 15 songs of `the-1975.json` (it said 12).
+  RED: `SongWriterTests` (35) written first against a skeleton whose `RunAsync` / `Describe` threw `NotImplementedException`: `dotnet test Studio.Tests --filter SongWriterTests` exit 1, `Failed: 35, Passed: 0`. Then mutations of the implementation, each reverted:
+  names persisted on every bank -> 1 failing; no backup for setlists -> 2; drums applied after a stopped run -> 2; bank seeded from the preview instead of the post-write reread -> 20 (the fake refuses a bank nobody read after the plain write, like the firmware).
+  GREEN: `dotnet test Studio.Tests` exit 0, 1407/1407 (35 `SongWriterTests`, 19 `LoadSongUiTests`, +3 `LibraryPanelTests`, `SongLibraryTests` 12 -> 15 songs); `dotnet build Studio` exit 0, 0 warnings 0 errors. Not run: Gateway / Ai / Core tests and
+  `dotnet build Gateway` (another worker owns those surfaces and was editing them). Never opened MIDI (fakes only).
+  Not verified on the real pedal: the whole flow (`Mx42PresetTransactions` export / import while the app holds its live session, the preview export of every slot before the confirmation, the names step on 0.8.5, `SetDrum` after a
+  setlist); do the first run from the app with a full backup and 2-3 empty slots. Known gap: the scene-planning code (`SongScenePlanner`) duplicates the gateway's `PlanScene` / `FillSongScenes` on purpose (the Studio cannot reference the
+  Gateway); moving the gateway onto the Studio planner is a follow-up.

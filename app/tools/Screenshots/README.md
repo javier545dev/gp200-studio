@@ -20,6 +20,10 @@ directory).
   capture), where the rail moves what does not fit into the "…" button (`odd/tasks/studio-rail-overflow.md` S1).
 - `settings-<page>.png` for every enabled row of the Ajustes navigation (`settings-general`, `settings-firmware`, ...).
 
+The block, inspector and effect-list pictures (`odd/tasks/studio-effect-artwork.md` S4) come from this tool's own build output
+(`Data/OfficialImages` next to `Gp200.Screenshots.dll`, copied from `Editor/Data` by the Core project); the tool refuses to run when that
+folder is missing, and its own-images-folder preference lives in the sandbox.
+
 Both lists come from the app itself (the rail buttons and the `SettingsNav` rows), so a new or moved area or page is
 captured on the next run; the key is the Spanish label without accents, lower case, `-` between words. Existing files
 are overwritten; delete the ones that no longer exist.

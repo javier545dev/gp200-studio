@@ -19,8 +19,8 @@ test('builds every song of the spec into valid presets plus a guide', () => {
   const res = run(spec, '--out', out);
   assert.equal(res.status, 0, res.stderr);
   assert.equal(res.stderr, '');
-  assert.equal(res.stdout, `Wrote 12 presets and README.md to ${out}\n`);
   const songs = JSON.parse(readFileSync(spec, 'utf8')).songs;
+  assert.equal(res.stdout, `Wrote ${songs.length} presets and README.md to ${out}\n`);
   const files = readdirSync(out).filter((f) => f.endsWith('.prst')).sort();
   assert.deepEqual(files, songs.map((s) => `${s.file}.prst`).sort());
   for (const song of songs) {
@@ -136,7 +136,35 @@ test('the guide reports the scene memory estimate per song', () => {
   const out = mkdtempSync(join(tmpdir(), 'gp200-'));
   assert.equal(run(spec, '--out', out).status, 0);
   const guide = readFileSync(join(out, 'README.md'), 'utf8');
-  assert.equal([...guide.matchAll(/^- Scene memory \(estimate\): \d+ of 380 bytes$/gm)].length, 12);
+  assert.equal([...guide.matchAll(/^- Scene memory \(estimate\): \d+ of 380 bytes$/gm)].length, JSON.parse(readFileSync(spec, 'utf8')).songs.length);
+});
+
+test('the Dual Chain example songs carry a routing, build into dual presets and the guide marks them as unverified drafts', () => {
+  const out = mkdtempSync(join(tmpdir(), 'gp200-'));
+  assert.equal(run(spec, '--out', out).status, 0);
+  const songs = JSON.parse(readFileSync(spec, 'utf8')).songs;
+  const dual = songs.filter((s) => s.routing);
+  assert.deepEqual(dual.map((s) => s.file), ['14-I-Always-Wanna-Die', '15-Oh-Caroline', '16-Fallingforyou']);
+  // The first twelve songs are the documented ones and stay single chain.
+  assert.equal(songs.slice(0, 12).some((s) => s.routing), false);
+  const guide = readFileSync(join(out, 'README.md'), 'utf8');
+  for (const song of dual) {
+    assert.deepEqual(Object.keys(song.scenes), ['A', 'B', 'C', 'D']);
+    assert.ok(Object.values(song.scenes).some((sc) => sc.changes.routing), `${song.file}: a scene varies the blend`);
+    const buf = readFileSync(join(out, `${song.file}.prst`));
+    assert.equal(buf[0x42] & 0x80, 0x80, `${song.file}: dual mode byte`);
+    const start = song.routing.pre.length;
+    assert.deepEqual([buf[0x92], buf[0x93]], [start, start + song.routing.a.length + song.routing.b.length], `${song.file}: send/return`);
+    const section = guide.slice(guide.indexOf(`- File: \`${song.file}.prst\``), guide.indexOf('**Documented scenes', guide.indexOf(`- File: \`${song.file}.prst\``)));
+    assert.match(section, /^- Dual Chain \(Custom firmware\): before the split .+ · path A .+ · path B .+ · after the merge .+$/m);
+    assert.match(section, new RegExp(`^- Dual Chain values: BLEND ${song.routing.blend} \\(0 = path A, 100 = path B\\), ALIGN ${song.routing.align}, phase normal$`, 'm'));
+    assert.match(section, new RegExp(`^- Live pan \\(not stored in the preset; .*\\): A ${song.routing.pan.a}, B ${song.routing.pan.b}$`, 'm'));
+    assert.match(section, /^- \*\*Unverified draft:\*\* .*check by ear/m);
+  }
+  assert.match(guide, /^- Drums: pattern 49 "Pop 2" at 124 BPM/m);
+  // Single chain songs get no Dual Chain lines.
+  assert.equal([...guide.matchAll(/^- Dual Chain \(Custom firmware\)/gm)].length, dual.length);
+  assert.equal([...guide.matchAll(/^- \*\*Unverified draft:\*\*/gm)].length, dual.length);
 });
 
 test('missing spec argument prints usage and exits 1', () => {

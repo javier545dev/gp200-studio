@@ -21,6 +21,7 @@ internal sealed class FxLabAreaWindow : AreaView
     readonly ToggleButton compatible = AreaKit.Toggle(MacText.T("Solo disponibles"));
     readonly TextBlock file = new() { Name = "FxLabFile", FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock details = new() { Name = "FxLabDetails", FontSize = 11.5, Margin = new Thickness(0, 3, 0, 0), Foreground = UiTheme.Text2, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock dsp = new() { Name = "FxLabDsp", FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0), Foreground = UiTheme.Text2, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
     readonly TextBlock status = new() { Name = "FxLabStatus" };
     readonly TextBlock count = new() { Name = "FxLabCount", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Foreground = UiTheme.Text2 };
     readonly Border countChip;
@@ -66,6 +67,7 @@ internal sealed class FxLabAreaWindow : AreaView
         var labels = new StackPanel { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         labels.Children.Add(file);
         labels.Children.Add(details);
+        labels.Children.Add(dsp);
         packageRow.Children.Add(labels);
         browse.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(browse, 1);
@@ -199,6 +201,8 @@ internal sealed class FxLabAreaWindow : AreaView
             ToolTip.SetTip(file, package.FileName);
             details.Text = $"{MacText.T("Capacidad necesaria")}   {package.Stored:N0} B";
             details.IsVisible = true;
+            dsp.Text = FxLabReport.Text(package.PeakDspPercent);
+            dsp.IsVisible = true;
             Message(targets.Count == 0 ? MacText.T("Actualiza para leer la pedalera.") :
                 MacText.T("Elige un destino. El cambio afecta a todos los presets."));
         }
@@ -208,6 +212,7 @@ internal sealed class FxLabAreaWindow : AreaView
             ToolTip.SetTip(file, null);
             details.Text = "";
             details.IsVisible = false;
+            dsp.IsVisible = false;
             Message(error.Message, true);
         }
         Fill();

@@ -154,7 +154,15 @@ internal sealed class FirmwareWindow : AreaView
         var steps = AreaKit.TablePanel(list);
         steps.Name = "FirmwareSteps";
 
-        content = AreaKit.Stack(notice, AreaKit.Section(MacText.T("Versiones"), versions), AreaKit.Section(MacText.T("Pasos"), steps));
+        // odd/tasks/firmware-0.8.5.md S7e: the Custom 0.8.5 path, next to the four steps (which stay the fallback path).
+        var notes085 = new StackPanel { Name = "Firmware085Notes", Spacing = 8 };
+        notes085.Children.Add(Note085("Firmware085Usb", MacText.T("El instalador web de Goaltoday (Chrome o Edge) actualiza por USB, pero solo si la pedalera tiene la interfaz de actualización V1.0.6. Si dice «Unsupported update interface», no envió ningún dato: usa el camino alternativo.")));
+        notes085.Children.Add(Note085("Firmware085Migration", MacText.T("Si vienes de un Custom anterior, el instalador ofrece los archivos .fxlab de «First migration»: guárdalos y cárgalos en FX Lab después de actualizar. Conserva también tus .nam y .fxlab originales.")));
+        notes085.Children.Add(Note085("Firmware085Fallback", MacText.T("Alternativa: «Download BIN» en el instalador y después el software oficial de Valeton en modo actualización (pasos 3 y 4).")));
+        notes085.Children.Add(Note085("Firmware085Backup", MacText.T("Haz antes el respaldo de los 256 presets y de los patrones de batería. Esta app nunca escribe firmware: solo te guía.")));
+
+        content = AreaKit.Stack(notice, AreaKit.Section(MacText.T("Versiones"), versions), AreaKit.Section(MacText.T("Pasos"), steps),
+            AreaKit.Section(MacText.T("Ruta con Custom 0.8.5"), AreaKit.Panel(notes085)));
         ScrollBody(content);
         AddHeaderAction(check);
         SetFooter(guide, mark);
@@ -166,6 +174,10 @@ internal sealed class FirmwareWindow : AreaView
         Loaded = CheckAsync();
         pending = Loaded;
     }
+
+    /// <summary>One line of the 0.8.5 guide: 11.5 tx2, wrapped.</summary>
+    static TextBlock Note085(string name, string text) =>
+        new() { Name = name, Text = text, FontSize = 11.5, LineHeight = 16, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap };
 
     /// <summary>A version row: key 11.5 tx2 (width 150, no colon), value 12.5 tx.</summary>
     static Control Row(string label, Control value)

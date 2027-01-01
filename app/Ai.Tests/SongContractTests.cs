@@ -32,6 +32,31 @@ public sealed class SongContractTests
                 Assert.Equal(wanted.GetProperty("bpm").GetInt32(), drums.Bpm);
             }
             else Assert.Null(drums);
+            // T2 (dual-chain-songs): the resolved Dual Chain routing is part of the contract only for songs that carry it.
+            var routing = SongBuilder.ResolveRouting(song);
+            if (expect.TryGetProperty("routing", out var dual))
+            {
+                Assert.NotNull(routing);
+                string[] Names(string key) => [.. dual.GetProperty(key).EnumerateArray().Select(n => n.GetString()!)];
+                Assert.Equal(Names("pre"), routing.Pre);
+                Assert.Equal(Names("a"), routing.A);
+                Assert.Equal(Names("b"), routing.B);
+                Assert.Equal(Names("post"), routing.Post);
+                Assert.Equal(dual.GetProperty("start").GetInt32(), routing.Start);
+                Assert.Equal(dual.GetProperty("split").GetInt32(), routing.Split);
+                Assert.Equal(dual.GetProperty("end").GetInt32(), routing.End);
+                Assert.Equal(dual.GetProperty("blend").GetDouble(), routing.Blend);
+                Assert.Equal(dual.GetProperty("align").GetInt32(), routing.Align);
+                Assert.Equal(dual.GetProperty("inverted").GetBoolean(), routing.Inverted);
+                if (dual.TryGetProperty("pan", out var pan))
+                {
+                    Assert.NotNull(routing.Pan);
+                    Assert.Equal(pan.GetProperty("a").GetInt32(), routing.Pan.A);
+                    Assert.Equal(pan.GetProperty("b").GetInt32(), routing.Pan.B);
+                }
+                else Assert.Null(routing.Pan);
+            }
+            else Assert.Null(routing);
         }
         else
         {

@@ -47,5 +47,8 @@ internal static partial class MacText
         ["Ningún destino coincide"] = "No destination matches",
         ["Borra la búsqueda o desactiva Solo disponibles."] = "Clear the search or turn off Available only.",
         ["Los destinos FX Lab aparecen al terminar."] = "The FX Lab destinations appear when it finishes.",
+        // Peak DSP estimate of a local package (odd/tasks/firmware-0.8.5.md S7d).
+        ["DSP estimado: pico {0} %"] = "Estimated DSP: peak {0} %",
+        ["DSP estimado: no indicado"] = "DSP estimate: not stated",
     };
 }

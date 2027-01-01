@@ -50,6 +50,11 @@ public static class SongBuilder
         if (entries.Count == 0) throw Fail("no changes");
         foreach (var (module, change) in entries)
         {
+            if (module == "routing")
+            {
+                Prst.CheckSceneRouting(change, song, message => Fail($"routing: {message}"));
+                continue;
+            }
             if ((song["blocks"] as JsonObject)?[module] is not JsonObject baseBlock) throw Fail($"unknown block {module}");
             var fields = Prst.Entries(change).Select(e => e.Key).ToList();
             foreach (var field in fields) if (!ChangeFields.Contains(field)) throw Fail($"{module}: unknown field \"{field}\"");
@@ -71,13 +76,20 @@ public static class SongBuilder
     {
         var words = new List<int>();
         var blocks = (JsonObject)song["blocks"]!;
+        var routing = Prst.SceneRouting(song, scene);
         for (int m = 0; m < Prst.SlotModules.Length; m++)
         {
             string module = Prst.SlotModules[m];
             var change = (scene?["changes"] as JsonObject)?[module] as JsonObject;
             var (effect, _, values) = Prst.ResolveBlock(module, Merge((JsonObject)blocks[module]!, change));
             var slots = effect.Params.Select(p => p.Idx).Concat(m == 10 ? VolExtraSlots : []).Distinct().Order();
-            foreach (int slot in slots) words.Add(Bits(values[slot]));
+            foreach (int slot in slots)
+            {
+                // A Dual Chain song's VOL words 13/14 are the scene's packed CHAIN word and BLEND.
+                if (m == 10 && routing is not null && slot == 13) words.Add(unchecked((int)routing.ChainWord));
+                else if (m == 10 && routing is not null && slot == 14) words.Add(Bits((float)routing.Blend));
+                else words.Add(Bits(values[slot]));
+            }
         }
         return words.ToArray();
     }
@@ -120,7 +132,7 @@ public static class SongBuilder
     }
 
     /// <summary>A number node as a double whether it was parsed from text or built in code (an int-backed node does not convert with GetValue&lt;double&gt;).</summary>
-    static double AsDouble(JsonNode node) => double.Parse(node.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
+    static double AsDouble(JsonNode node) => Js.Double(node);
 
     /// <summary>
     /// Resolves the optional per-song <c>drums</c> ({ pattern, bpm }): <c>pattern</c> is a stock pattern name (ignoring case and outer spaces) or a
@@ -163,11 +175,14 @@ public static class SongBuilder
         return new SongDrums(pattern, DrumPatterns[pattern - 1], (int)bpm);
     }
 
-    /// <summary>Build one song into preset bytes, validating blocks, scenes, the optional drums and the SC10 estimate.</summary>
+    /// <summary>The song's Dual Chain routing (<c>routing</c>), resolved with the rules of tools/lib/prst.mjs <c>resolveRouting</c>; null for a single chain song.</summary>
+    public static SongRouting? ResolveRouting(JsonObject song) => Prst.ResolveRouting(song["routing"], song.ContainsKey("routing"));
+
+    /// <summary>Build one song into preset bytes, validating blocks, the optional Dual Chain routing, scenes, the optional drums and the SC10 estimate.</summary>
     public static (byte[] Bytes, int? SceneBytes) BuildSong(JsonObject song, string author)
     {
         var blocks = song["blocks"] as JsonObject ?? new JsonObject();
-        var bytes = Prst.BuildPreset(Prst.Template, song["name"], song.ContainsKey("name"), author, blocks);
+        var bytes = Prst.BuildPreset(Prst.Template, song["name"], song.ContainsKey("name"), author, blocks, song["routing"], song.ContainsKey("routing"));
         foreach (var key in blocks.Select(kv => kv.Key)) if (!Prst.SlotModules.Contains(key)) throw new SongException($"unknown block {key}");
         foreach (var (id, scene) in Prst.Entries(song["scenes"])) CheckScene(song, id, scene);
         ResolveDrums(song);

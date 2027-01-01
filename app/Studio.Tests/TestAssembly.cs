@@ -20,5 +20,7 @@ static class TestLogIsolation
         AgentMode.DefaultJournal = Path.Combine(Path.GetDirectoryName(LogPath)!, "diario");
         // studio-rail-overflow S2: never read or write the user's real rail order and pins.
         RailLayoutStore.DefaultPath = Path.Combine(Path.GetDirectoryName(LogPath)!, RailLayoutStore.FileName);
+        // studio-effect-artwork S2: never read or write the user's real own-images-folder preference.
+        EffectArtworkPreferences.DefaultPath = Path.Combine(Path.GetDirectoryName(LogPath)!, EffectArtworkPreferences.FileName);
     }
 }

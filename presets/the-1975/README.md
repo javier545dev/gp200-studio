@@ -20,6 +20,7 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 - Album: The 1975 (2013)
 - Approx. tempo: 100 BPM
 - Guitar: Single coils (Strat neck+middle) or a semi-hollow neck pickup. Muted, rhythmic picking.
+- Drums: pattern 48 "Pop 1" at 100 BPM (load_song leaves the pedal on it)
 
 | Block | Effect | On | Settings |
 | --- | --- | --- | --- |
@@ -360,4 +361,104 @@ Custom 0.8.4 supports up to eight captured scenes A-H plus the saved BASE preset
 - Scene A: Chorus: MOD Depth 70, RVB Mix 25.
 - Scene B: Lead: DST on, DLY Time 380, Mix 20.
 - Scene C: Dry funk: MOD off, DLY off.
+- Scene D: Solo/level boost: VOL Volume +10 over the base value.
+
+## I Always Wanna Die (Sometimes)
+
+- File: `14-I-Always-Wanna-Die.prst` (patch name `75 Always Wanna`)
+- Album: A Brief Inquiry into Online Relationships (2018)
+- Approx. tempo: 96 BPM
+- Guitar: Clean neck pickup, slow arpeggios and open chords; let the notes ring. Use EXP 1 for volume swells.
+- Dual Chain (Custom firmware): before the split PRE WAH DST AMP NR CAB · path A EQ · path B MOD DLY · after the merge RVB VOL
+- Dual Chain values: BLEND 45 (0 = path A, 100 = path B), ALIGN 0, phase normal
+- Live pan (not stored in the preset; load_song sets it when this preset is the active one): A -30, B 30
+- **Unverified draft:** Dual Chain design draft, not researched against the recording: the routing is a tone-design idea, and the tempo and settings are approximate. Unverified: check by ear and on the pedal before using it live.
+
+| Block | Effect | On | Settings |
+| --- | --- | --- | --- |
+| PRE | COMP | on | Sustain 45, Volume 50 |
+| WAH | V-Wah | off | Range 50, Q 50, Volume 50, Position 50 |
+| DST | Green OD | off | Gain 20, Tone 50, Volume 55 |
+| AMP | Dark Twin | on | Gain 22, Volume 55, Bass 50, Middle 45, Treble 55, Bright 1 |
+| NR | Gate 2 | off | Threshold 20, Attack 25, Release 60 |
+| CAB | Dark Twin | on | Volume 50, Low Cut 19, High Cut 20001 |
+| EQ | Guitar EQ 1 | on | 125Hz 0, 400Hz -3, 800Hz 0, 1.6kHz 0, 4kHz -6, Volume 50 |
+| MOD | M-Chorus | on | Mix 100, Rate 0.4, Filter 50, Depth L 45, Depth C 40, Depth R 45, Sync 0 |
+| DLY | Ambience 1 | on | Mix 100, Time 469, Feedback 45, Level 50, Mod 100, Tone 50, Sync 0, Trail 1 |
+| RVB | Shimmer | on | Mix 25, Pre Delay 40, Decay 75, Lo End 0, Hi End 0, Trail 1 |
+| VOL | Volume | on | Volume 85 |
+
+**Documented scenes (Custom firmware):** BASE is the saved preset.
+
+- Scene memory (estimate): 107 of 380 bytes
+- Scene A: Verse: blend 35 (mostly dry path A), RVB Mix 20.
+- Scene B: Build: blend 60, DLY Feedback 55.
+- Scene C: Wash: blend 85 (mostly wet path B), RVB Mix 45, Decay 90.
+- Scene D: Solo/level boost: VOL Volume +10 over the base value.
+
+## Oh Caroline
+
+- File: `15-Oh-Caroline.prst` (patch name `75 Oh Caroline`)
+- Album: Being Funny in a Foreign Language (2022)
+- Approx. tempo: 124 BPM
+- Guitar: Bright clean chords, bridge pickup; the parallel chorus path (B) adds the width.
+- Dual Chain (Custom firmware): before the split PRE WAH DST AMP NR CAB · path A EQ · path B MOD · after the merge DLY RVB VOL
+- Dual Chain values: BLEND 50 (0 = path A, 100 = path B), ALIGN 0, phase normal
+- Live pan (not stored in the preset; load_song sets it when this preset is the active one): A -50, B 50
+- Drums: pattern 49 "Pop 2" at 124 BPM (load_song leaves the pedal on it)
+- **Unverified draft:** Dual Chain design draft, not researched against the recording: the routing is a tone-design idea, and the tempo and settings are approximate. Unverified: check by ear and on the pedal before using it live.
+
+| Block | Effect | On | Settings |
+| --- | --- | --- | --- |
+| PRE | COMP | on | Sustain 40, Volume 55 |
+| WAH | V-Wah | off | Range 50, Q 50, Volume 50, Position 50 |
+| DST | Green OD | off | Gain 30, Tone 60, Volume 60 |
+| AMP | J-120 CL | on | Gain 35, Bass 40, Middle 55, Treble 65, Bright 1 |
+| NR | Gate 2 | on | Threshold 15, Attack 25, Release 60 |
+| CAB | J-120 | on | Volume 50, Low Cut 19, High Cut 20001 |
+| EQ | Guitar EQ 1 | off | 125Hz 0, 400Hz 0, 800Hz 0, 1.6kHz 0, 4kHz 0, Volume 50 |
+| MOD | M-Chorus | on | Mix 100, Rate 0.7, Filter 50, Depth L 50, Depth C 35, Depth R 50, Sync 0 |
+| DLY | Digital Delay S | on | Mix 12, Time 363, Feedback 18, Time R% 61.8, Spread 100, Level 50, Sync 0, Trail 0 |
+| RVB | Plate | on | Mix 20, Decay 40, High Damp 50, Trail 0 |
+| VOL | Volume | on | Volume 85 |
+
+**Documented scenes (Custom firmware):** BASE is the saved preset.
+
+- Scene memory (estimate): 123 of 380 bytes
+- Scene A: Verse: blend 35 (less chorus), MOD Rate 0.5.
+- Scene B: Chorus: blend 65 (wider), DLY Mix 20.
+- Scene C: Breakdown: blend 20 (nearly dry), DLY off, RVB Mix 12.
+- Scene D: Solo/level boost: VOL Volume +10 over the base value.
+
+## Fallingforyou
+
+- File: `16-Fallingforyou.prst` (patch name `75 Fallingforyou`)
+- Album: The 1975 (2013)
+- Approx. tempo: 90 BPM
+- Guitar: Clean, soft picking near the neck; delay (path A) and reverb (path B) run side by side so the echoes stay clear.
+- Dual Chain (Custom firmware): before the split PRE WAH DST AMP NR CAB EQ MOD · path A DLY · path B RVB · after the merge VOL
+- Dual Chain values: BLEND 50 (0 = path A, 100 = path B), ALIGN 0, phase normal
+- Live pan (not stored in the preset; load_song sets it when this preset is the active one): A -60, B 60
+- **Unverified draft:** Dual Chain design draft, not researched against the recording: the routing is a tone-design idea, and the tempo and settings are approximate. Unverified: check by ear and on the pedal before using it live.
+
+| Block | Effect | On | Settings |
+| --- | --- | --- | --- |
+| PRE | COMP | on | Sustain 40, Volume 50 |
+| WAH | V-Wah | off | Range 50, Q 50, Volume 50, Position 50 |
+| DST | Green OD | off | Gain 20, Tone 50, Volume 55 |
+| AMP | Silver Twin | on | Gain 20, Volume 55, Bass 45, Middle 50, Treble 55 |
+| NR | Gate 2 | off | Threshold 20, Attack 25, Release 60 |
+| CAB | Dark Twin | on | Volume 50, Low Cut 19, High Cut 20001 |
+| EQ | Guitar EQ 1 | off | 125Hz 0, 400Hz 0, 800Hz 0, 1.6kHz 0, 4kHz 0, Volume 50 |
+| MOD | G-Chorus | off | Depth 30, Rate 0.5, Volume 50, Sync 0 |
+| DLY | Tape | on | Mix 35, Time 500, Feedback 40, Sync 0, Trail 1 |
+| RVB | Hall | on | Mix 35, Pre Delay 30, Decay 70, Trail 1 |
+| VOL | Volume | on | Volume 85 |
+
+**Documented scenes (Custom firmware):** BASE is the saved preset.
+
+- Scene memory (estimate): 98 of 380 bytes
+- Scene A: Verse: blend 35 (more echoes than reverb).
+- Scene B: Chorus: blend 60 (more reverb), DLY Feedback 50.
+- Scene C: Ambient tail: blend 80, RVB Mix 55, Decay 90.
 - Scene D: Solo/level boost: VOL Volume +10 over the base value.
