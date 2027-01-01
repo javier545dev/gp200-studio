@@ -379,6 +379,19 @@ dotnet test Gateway.Tests
   este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
   invalid (no send path yet; `SongWriter` is the app's scene-bank write, not wired to the queue); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
   `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.
+- "Nivelar volumen" (`odd/tasks/live-studio-ideas.md` T2, S1; UI-free core in `Studio/Leveler/`): one row per preset of a bank (library bank menu, `ILibraryHost.LevelBankAsync`,
+  4 slots) or of a concert ("Conciertos" list and editor buttons `ConcertListLevel` / `ConcertLevel`, `IConcertsHost.LevelConcertAsync`, every slot of the saved file), with a
+  slider, "Escuchar" (`SelectPedalSlotAsync`, never a write), optional "Medir" and "Aplicar". **Level = the preset's own volume** (`PresetDocument.Volume`, "Volumen del
+  preset", 0-100, header record): it exists in every preset, is not moved by the EXP1 -> VOL template mapping and no Scene owns it; the VOL block's "Volume" is NOT used.
+  Empty / unreadable / unnamable presets are skipped with the reason. `LevelSession` = the run order of the song writer: connected? not busy? -> reread each changed preset
+  NOW (one changed on the pedal is left out) -> ONE confirmation ("20-A «Name»: 70 -> 64") -> full backup (`SyncBackup`) -> one guarded write per preset and a readback
+  (`SongReadback.SameContent` + the level) -> journal `AppPaths.Root/leveler-journal/*.json` -> "Deshacer nivelado" = the same run with the journal's previous levels (only slots
+  still holding the written level). Production write (`UsbLevelDevice`): Custom with Scenes = upstream `Mx42PresetTransactions` export + `LevelEdit.WithLevel(bundle)` + import
+  (Scenes, words and names stay: a plain `ReplaceManyAsync` on MX42 clears the Scene bank), else `BankService` plain write. "Medir" = `UsbLevelMeter` over `UsbAudioMeter`
+  (4 s, PEAK of the USB audio, not a loudness; the audio monitor itself only routes audio); "Sugerir niveles" scales the ORIGINAL level by the dB gap to the quietest (or
+  loudest) measured preset, assuming amplitude proportional to the level (approximate; writes nothing). Host glue `UI/Library/EditorWindow.Leveler.cs` (`LevelHost`, seams
+  `LevelHostForTest`, `LevelShowForTest`). Tests: `LevelerSessionTests`, `LevelerEditTests`, `LevelerDialogTests`, `LevelerWindowTests`, `ConcertsAreaLevelTests`, `LibraryPanelTests`.
+  Not verified on a real pedal.
 - Practice mode (roadmap T9) inside "En vivo": `Studio/Practice/` (PracticePlan, PracticeTiming, PracticeSession with
   `IPracticeClock`/`IPracticeDrums`/`IPracticeScenes`, PracticeSongLookup) + `LiveStageView.Practice.cs`. Sections from
   the spec's optional `sections: [{label, scene, bars}]` and `meter: "N/4"` (read-only here, not validated by tools/ or

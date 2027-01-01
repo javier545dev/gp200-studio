@@ -115,6 +115,13 @@ internal static partial class MacText
         ["en su sitio"] = "in place",
         ["Orden propio de este concierto: cada sección elige BASE o una escena A-H del preset (se comprueba al cargar el concierto)."] = "This concert's own order: each section picks BASE or a scene A-H of the preset (checked when the concert is loaded).",
         ["Sin secciones: el concierto usa el preset tal cual. Añade secciones (BASE o A-H) para fijar el orden de sus escenas."] = "No sections: the concert uses the preset as it is. Add sections (BASE or A-H) to set the order of its scenes.",
+        // "Nivelar volumen" (odd/tasks/live-studio-ideas.md T2, S1)
+        ["Nivelar volumen"] = "Level volume",
+        ["El concierto no es válido: corrige los errores antes de nivelarlo."] = "The concert is not valid: fix the errors before leveling it.",
+        ["Guarda el concierto antes de nivelarlo."] = "Save the concert before leveling it.",
+        ["Iguala el volumen de los presets del concierto: escuchar, ajustar y escribir solo los cambios (pide confirmación)."] =
+            "Evens out the volume of the concert's presets: listen, adjust and write only the changes (asks for confirmation).",
+        ["No se pudo nivelar el concierto: {0}"] = "The concert could not be leveled: {0}",
     };
 
     /// <summary>The catalog of the "Conciertos" area (tests check that every entry has a different English text).</summary>

@@ -73,5 +73,8 @@ internal static partial class MacText
         ["La GP-200 se desconectó: búsqueda de escenas detenida."] = "The GP-200 disconnected: scene search stopped.",
         ["No hay presets en la lista para buscar escenas. Actualiza la lista."] = "There are no presets in the list to search. Refresh the list.",
         ["No se pudo volver al preset activo:"] = "Could not return to the active preset:",
+        // Bank menu: "Nivelar volumen…" (odd/tasks/live-studio-ideas.md T2, S1; the dialog itself is in MacText.Leveler.cs)
+        ["Nivelar volumen…"] = "Level volume…",
+        ["Iguala el volumen de los 4 presets del banco (escuchar, ajustar y escribir solo los cambios)."] = "Evens out the volume of the bank's 4 presets (listen, adjust and write only the changes).",
     };
 }

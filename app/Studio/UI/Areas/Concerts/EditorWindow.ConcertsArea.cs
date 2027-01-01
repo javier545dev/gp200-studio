@@ -16,6 +16,7 @@ public sealed partial class EditorWindow
         public string? RepoRoot => editor.ConcertsRepoRootForTest ?? ConcertLocator.RepoRoot();
         public bool Connected => editor.live is not null;
         public Task LoadConcertAsync(string path) => editor.LoadConcertAsync(path);
+        public Task LevelConcertAsync(string path) => editor.LevelConcertAsync(path);
         public Task<IReadOnlyList<PedalSlot>?> ReadPedalSlotsAsync() => editor.ReadConcertSlotsAsync();
     }
 }

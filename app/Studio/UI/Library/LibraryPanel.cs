@@ -105,6 +105,11 @@ internal interface ILibraryHost
     /// </summary>
     Task LoadSongAsync() => Task.CompletedTask;
     Task LoadSetlistAsync() => Task.CompletedTask;
+    /// <summary>
+    /// "Nivelar volumen…" of a bank (odd/tasks/live-studio-ideas.md T2, S1): the host opens the leveler over the bank's 4 slots (<paramref name="firstSlot"/> is the first,
+    /// a multiple of 4); it audition-selects, asks its one confirmation, backs up and writes. A host without the leveler does nothing.
+    /// </summary>
+    Task LevelBankAsync(int firstSlot) => Task.CompletedTask;
 }
 
 /// <summary>Goaltoday BankService behind <see cref="IPedalBank"/>.</summary>
@@ -1105,6 +1110,8 @@ internal sealed class LibraryPanel : DockPanel
     [
         new(MacText.T("Copiar banco a…"), null, () => Fire(() => CopyBankAsync(bank / 4))),
         new(MacText.T("Mover banco a…"), null, () => Fire(() => MoveBankAsync(bank / 4)), Enabled: host.SupportsBankMove),
+        new(MacText.T("Nivelar volumen…"), null, () => Fire(() => host.LevelBankAsync(bank)), Enabled: Online,
+            Tooltip: Online ? MacText.T("Iguala el volumen de los 4 presets del banco (escuchar, ajustar y escribir solo los cambios).") : MacText.T("Conecta la GP-200 para nivelar el volumen.")),
     ];
 
     IReadOnlyList<HeaderMenuItem> SlotMenu(PedalSlot slot) =>
