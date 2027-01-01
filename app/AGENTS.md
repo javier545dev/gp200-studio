@@ -158,8 +158,23 @@ dotnet test Gateway.Tests
   `upload_nam`: `A2LiteModel.ParseWeights` on the bytes and `Mx42NamService.Upload`; nothing reimplemented).
 - `Studio/Songs/SongLibrary.cs` (roadmap-songs-live T1/S1, UI-free core of "song to pedal"): `SongsFile` reads a `presets/songs/*.json` spec and finds a song by `file`, patch `name` or
   title; `SongBuilds.Build` builds one song with `Ai/Song/SongBuilder` (the C# port of `tools/build.mjs`, errors prefixed by the song file as `build.mjs` prints them) and lists its
-  scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and, later, the app use it. Tests:
-  `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`.
+  scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and the app's "Cargar canción…" (next bullet) use it. Tests:
+  `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`. `Studio/Songs/SongsFileLocator.cs` finds the default `presets/songs/the-1975.json` (walking up from the app folder or the working directory).
+- "Cargar canción…" / "Cargar setlist…" (roadmap T15, S11; `odd/tasks/roadmap-songs-live.md` L15): the gateway's `load_song` / `load_setlist` logic inside the app, with the app's own
+  confirmation and backup rules. `Studio/Device/SongWriter*.cs` (UI-free): `SongWriter` (`Prepare` decides from the songs file alone: unknown / ambiguous / repeated song, range past 64-D,
+  invalid spec, no scenes; `RunAsync` reads the pedal, refuses, builds the ONE confirmation, takes a full backup for a setlist, rechecks the slots, writes and reports), `SongWriter.Scenes.cs`
+  (`SongScenePlanner`: the bank preview and the phase-2 seed, scenes A-D on the words the pedal's Scenes own, Dual Chain blend/align/inverted on VOL words 13/14, 0.8.5 names only when the label is one of the 31),
+  `SongWriter.Device.cs` (`ISongDevice` = the seam: `BankPedal` -> upstream `BankService` for the plain write, `Mx42PresetTransactions` export / import for the bank, `SceneNamePersistence` for 0.8.5 names, upstream
+  `DeviceSettings` for the drums; `ISongWriterHost` = what the window lends: connection, busy, the confirmation, the backup; `SongReadback` = the gateway's `PresetValidator.SameContent` rule). **Two phases per slot**:
+  plain preset write + readback, then the bank the pedal reports NOW seeds the first bank (a bank seeded from the slot's previous one is refused by the firmware, L11), scenes A-D are filled, imported, names persisted
+  only when they change (`NeedsNamePersist`), preset and bank read back. The first song's drums go last, only after everything verified (a run that stopped never touches them); a setlist ignores later songs' drums and says so.
+  A failure stops the run and `Stopped` says which slots were written, unwritten or unknown. Not applied and reported as such: the live pan of a Dual Chain song, the 0.8.5 names of scenes whose label is not one of the 31.
+  UI: `Studio/UI/Areas/Songs/SongLoadDialog.cs` (songs file box + picker, song list or ordered setlist list, first slot, scenes / drums switches; returns `SongLoadChoice`), `EditorWindow.Songs.cs` (`LoadSongAsync` /
+  `LoadSetlistAsync`, `SongHost`: `liveBusy` while it runs like the scene scan, `SyncBackup.RunAsync` for the backup, `LibraryDialogs.ConfirmListAsync` / `InfoAsync` for the confirmation and the result). The entries are
+  two small buttons `LibraryLoadSong` / `LibraryLoadSetlist` under the search row of the library's pedal list (`ILibraryHost.LoadSongAsync/LoadSetlistAsync`; disabled offline with a tooltip). They are NOT in the header "…"
+  menu: `ShellLayoutTests` and `HeaderPolishTests` pin its seven rows. Seams: `SongHostForTest`, `SongChoiceForTest`, `SongConfirmForTest`, `SongResultForTest`, `SongsFileForTest`. Strings: `MacText.Songs.cs`.
+  Tests: `SongWriterTests` (fake device and host: order of the two phases, names, drums, Dual Chain bytes, refusals with nothing written, backup first, stop reporting), `LoadSongUiTests`, `LibraryPanelTests`.
+  Not verified on a real pedal.
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
 - Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S8): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
   NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580, all with transparent margins (291 RGBA, 32 palette+tRNS; the upstream PRE pictures are themselves cut at the
@@ -329,7 +344,7 @@ dotnet test Gateway.Tests
   conflicts need "Sobrescribir igual"), `PedalSyncHost` (preset via BankService, NAM via NamLoader, IR via IrService,
   settings via DeviceSettings; MIDI calls behind `PedalSyncDevice`; IR import must confirm or the item stays queued; a failed IR/NAM/settings/preset-list read only marks that kind via `PedalSnapshot.Unreadable`). `SyncBadge` ("N cambios pendientes") sits in the header's left panel. Queue from "En
   este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
-  invalid (no send path yet); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
+  invalid (no send path yet; `SongWriter` is the app's scene-bank write, not wired to the queue); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
   `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.
 - Practice mode (roadmap T9) inside "En vivo": `Studio/Practice/` (PracticePlan, PracticeTiming, PracticeSession with
   `IPracticeClock`/`IPracticeDrums`/`IPracticeScenes`, PracticeSongLookup) + `LiveStageView.Practice.cs`. Sections from

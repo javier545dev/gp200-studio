@@ -99,6 +99,12 @@ internal interface ILibraryHost
     Task<SceneScanResult?> ScanScenesAsync(Action<int, int> progress, CancellationToken cancel) => Task.FromResult<SceneScanResult?>(null);
     /// <summary>The panel is about to write these slots (also when the write fails): what was remembered about them is stale (S5).</summary>
     void PedalSlotsWritten(IReadOnlyCollection<int> slots) { }
+    /// <summary>
+    /// "Cargar canción…" / "Cargar setlist…" (odd/tasks/roadmap-songs-live.md S11): the host gathers the choice, asks its one confirmation, backs up and writes
+    /// (Studio/Device/SongWriter); the panel only offers the entries. A host without songs does nothing.
+    /// </summary>
+    Task LoadSongAsync() => Task.CompletedTask;
+    Task LoadSetlistAsync() => Task.CompletedTask;
 }
 
 /// <summary>Goaltoday BankService behind <see cref="IPedalBank"/>.</summary>
@@ -243,6 +249,7 @@ internal sealed class LibraryPanel : DockPanel
         tools.Children.Add(scanButton);
         top.Children.Add(tools);
         top.Children.Add(BuildScanBar());
+        top.Children.Add(BuildSongActions());
         UpdateSceneScanButton();
 
         // .selbar, under the list: how many are selected + Listo, what can be done with them, and a note.
@@ -381,9 +388,50 @@ internal sealed class LibraryPanel : DockPanel
     /// <summary>Shows the scan button only on the pedal list, connected, when the host can scan (Custom with Scenes).</summary>
     internal void UpdateSceneScanButton()
     {
+        UpdateSongActions();
         if (scanButton is null) return;
         scanButton.IsVisible = pedalTab.IsChecked == true && Online && host.SceneScanAvailable;
         scanButton.IsEnabled = !Scanning;
+    }
+
+    // ---------- roadmap-songs-live.md S11: "Cargar canción…" and "Cargar setlist…" ----------
+
+    Button loadSong = null!, loadSetlist = null!;
+    Border songActions = null!;
+
+    /// <summary>The two entries of S11, under the search row of the pedal list. Offline they stay visible but disabled, with the reason as a tooltip.</summary>
+    Border BuildSongActions()
+    {
+        loadSong = UiButtons.Text(ButtonKind.Small, MacText.T("Cargar canción…"));
+        loadSong.Name = "LibraryLoadSong";
+        loadSong.Click += (_, _) => Fire(host.LoadSongAsync);
+        loadSetlist = UiButtons.Text(ButtonKind.Small, MacText.T("Cargar setlist…"));
+        loadSetlist.Name = "LibraryLoadSetlist";
+        loadSetlist.Click += (_, _) => Fire(host.LoadSetlistAsync);
+        foreach (var button in new[] { loadSong, loadSetlist })
+        {
+            ToolTip.SetShowOnDisabled(button, true);
+            Avalonia.Automation.AutomationProperties.SetName(button, button.Content as string);
+        }
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { loadSong, loadSetlist } };
+        songActions = new Border { Name = "LibrarySongActions", Margin = new Thickness(12, 0), Child = row };
+        return songActions;
+    }
+
+    /// <summary>Shown on the pedal list; enabled while the GP-200 is connected (the window answers the busy and firmware refusals itself).</summary>
+    void UpdateSongActions()
+    {
+        if (songActions is null) return;
+        songActions.IsVisible = pedalTab.IsChecked == true;
+        bool online = Online;
+        string hint = online
+            ? MacText.T("Escribe canciones de un archivo de canciones en la GP-200, con su confirmación y respaldo.")
+            : MacText.T("Conecta la GP-200 para cargar canciones.");
+        foreach (var button in new[] { loadSong, loadSetlist })
+        {
+            button.IsEnabled = online;
+            ToolTip.SetTip(button, hint);
+        }
     }
 
     /// <summary>The scan button was pressed: the host reads every non-empty slot while the bar shows its progress.</summary>

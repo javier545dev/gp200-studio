@@ -65,6 +65,74 @@ public sealed class LibraryPanelTests : IDisposable
         public Task SwitchToStockAsync() => Task.CompletedTask;
         public Task<DeviceBackupParts> ReadDevicePartsAsync() => Task.FromResult(new DeviceBackupParts(null, null, "fake"));
         public Task<string?> ChooseBackupAsync(IReadOnlyList<BackupChoice> choices) => Task.FromResult<string?>(choices.Count > 0 ? choices[0].Folder : null);
+        public List<string> Songs { get; } = [];
+        public Task LoadSongAsync() { Songs.Add("song"); return Task.CompletedTask; }
+        public Task LoadSetlistAsync() { Songs.Add("setlist"); return Task.CompletedTask; }
+    }
+
+    // ---------- odd/tasks/roadmap-songs-live.md T15, S11: "Cargar canción…" and "Cargar setlist…" ----------
+
+    [AvaloniaFact]
+    public void The_pedal_list_offers_load_song_and_load_setlist_which_are_disabled_offline_with_a_hint()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var (panel, window) = Shown(new Host(null));
+        panel.ShowSource(pedal: true);
+        window.UpdateLayout();
+
+        var song = Named<Button>(window, "LibraryLoadSong");
+        var setlist = Named<Button>(window, "LibraryLoadSetlist");
+        Assert.Equal(["Cargar canción…", "Cargar setlist…"], new[] { song, setlist }.Select(SceneBarTests.TextOf));
+        Assert.All(new[] { song, setlist }, b =>
+        {
+            Assert.True(b.IsVisible);
+            Assert.False(b.IsEnabled);
+            Assert.Equal("Conecta la GP-200 para cargar canciones.", ToolTip.GetTip(b));
+            Assert.True(ToolTip.GetShowOnDisabled(b));
+        });
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Connected_the_entries_call_the_host_and_on_this_Mac_they_are_hidden()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var host = new Host(new FakePedal());
+        var (panel, window) = Shown(host);
+        panel.ShowSource(pedal: true);
+        window.UpdateLayout();
+        var song = Named<Button>(window, "LibraryLoadSong");
+        var setlist = Named<Button>(window, "LibraryLoadSetlist");
+        Assert.True(song.IsEnabled && setlist.IsEnabled);
+
+        ClickButton(song);
+        ClickButton(setlist);
+        Assert.Equal(["song", "setlist"], host.Songs);
+
+        panel.ShowSource(pedal: false);
+        Assert.False(Named<Border>(window, "LibrarySongActions").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_entries_follow_the_language_and_the_connection()
+    {
+        var host = new Host(null);
+        MacText.SetLanguage("en", persist: false);
+        try
+        {
+            var (panel, window) = Shown(host);
+            panel.ShowSource(pedal: true);
+            Assert.Equal("Load song…", SceneBarTests.TextOf(Named<Button>(window, "LibraryLoadSong")));
+            Assert.Equal("Load setlist…", SceneBarTests.TextOf(Named<Button>(window, "LibraryLoadSetlist")));
+            Assert.Equal("Connect the GP-200 to load songs.", ToolTip.GetTip(Named<Button>(window, "LibraryLoadSong")));
+
+            host.Pedal = new FakePedal();
+            panel.ShowSource(pedal: true);
+            Assert.True(Named<Button>(window, "LibraryLoadSong").IsEnabled);
+            window.Close();
+        }
+        finally { MacText.SetLanguage("es", persist: false); }
     }
 
     [AvaloniaFact]

@@ -26,13 +26,13 @@ public class SongLibraryTests
     static SongsFile Parse(string json) => SongsFile.Parse(json, "test.json");
 
     [Fact]
-    public void LoadsTheTwelveSongsWithArtistAndAuthor()
+    public void LoadsTheFifteenSongsWithArtistAndAuthor()
     {
         var file = SongsFile.Load(The1975);
 
         Assert.Equal("The 1975", file.Artist);
         Assert.Equal("gp200-presets", file.Author);
-        Assert.Equal(12, file.Songs.Count);
+        Assert.Equal(15, file.Songs.Count);
         Assert.Equal(("01-Chocolate", "75 Chocolate", "Chocolate"), (file.Songs[0].File, file.Songs[0].Name, file.Songs[0].Title));
     }
 
