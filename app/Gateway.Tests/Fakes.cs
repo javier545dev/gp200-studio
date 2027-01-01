@@ -182,7 +182,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     {
         persistedNames[slot] = view.NameIds;
         pendingNames.Remove(slot);
-        return Banks[slot] = Register(link.Bank.Slots[slot], view);
+        return Banks[slot] = Register(link.Bank.Slots[slot], view, snapshotSlot: slot);
     }
     /// <summary>The words each block's Scenes own, as the pedal reports them for a preset without Scenes.</summary>
     public ushort[] EmptyOwned { get; set; } = new ushort[11];
@@ -195,6 +195,12 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     /// not match the native preset." A bank the pedal reports has the keys of the preset it holds; a first bank seeded from an older bank keeps the OLD keys.
     /// </summary>
     readonly Dictionary<string, uint[]> identities = [];
+    /// <summary>
+    /// The slot word of each bank's snapshot (upstream SceneLayout.Slot): the slot of the preset the bank was SEEDED from. The firmware's import
+    /// (Mx42PresetBundle.Validate) refuses a bank whose snapshot slot is not the stored preset's index: "Scene identity/order does not match the
+    /// native preset." A bank the pedal reports for a slot carries that slot; Rebase keeps the source's, like the real one.
+    /// </summary>
+    readonly Dictionary<string, int> snapshotSlots = [];
     int reads;
 
     internal static uint[] Models(byte[] preset)
@@ -213,11 +219,15 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         return [.. Enumerable.Range(0, 11).Select(m => document.GetEffect(m)).Select(e => new SceneBlockState(e.Enabled, (float[])e.Parameters.Clone()))];
     }
 
-    SceneBank Register(byte[] stored, SceneBankView view, uint[]? identity = null)
+    /// <summary>The slot the bank's snapshot names (null = a bank not seeded from any slot: never checked).</summary>
+    internal int? SnapshotSlotOf(SceneBank bank) => snapshotSlots.TryGetValue(Id(bank), out var slot) ? slot : null;
+
+    SceneBank Register(byte[] stored, SceneBankView view, uint[]? identity = null, int? snapshotSlot = null)
     {
         var bank = new SceneBank(System.Text.Encoding.UTF8.GetBytes(Guid.NewGuid().ToString("N")), (byte[])stored.Clone(), view);
         files[Id(bank)] = bank;
         identities[Id(bank)] = identity ?? Models(stored);
+        if (snapshotSlot is { } snapshot) snapshotSlots[Id(bank)] = snapshot;
         return bank;
     }
 
@@ -225,7 +235,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public SceneBank Bank(int slot, int count, ushort[] owned, byte[]? nameIds = null)
     {
         byte[] stored = link.Bank.Slots[slot];
-        var bank = Register(stored, new SceneBankView(count > 0, true, 255, owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))], nameIds));
+        var bank = Register(stored, new SceneBankView(count > 0, true, 255, owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))], nameIds), snapshotSlot: slot);
         Banks[slot] = bank;
         persistedNames[slot] = nameIds;
         pendingNames.Remove(slot);
@@ -239,8 +249,8 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         if (FailRead is { } failure) throw failure;
         // The export loads the slot from the pedal's memory: names that were only in RAM are gone.
         if (VolatileNames && pendingNames.Remove(slot) && Banks.TryGetValue(slot, out var held) && !SceneBanks.SameNames(held.View.NameIds, persistedNames.GetValueOrDefault(slot)))
-            Banks[slot] = Register(held.Stored, held.View with { NameIds = persistedNames.GetValueOrDefault(slot) }, IdentityOf(held));
-        return Task.FromResult(Banks.TryGetValue(slot, out var bank) ? bank : Register(link.Bank.Slots[slot], new SceneBankView(false, true, 255, EmptyOwned, State(link.Bank.Slots[slot]), [])));
+            Banks[slot] = Register(held.Stored, held.View with { NameIds = persistedNames.GetValueOrDefault(slot) }, IdentityOf(held), SnapshotSlotOf(held));
+        return Task.FromResult(Banks.TryGetValue(slot, out var bank) ? bank : Register(link.Bank.Slots[slot], new SceneBankView(false, true, 255, EmptyOwned, State(link.Bank.Slots[slot]), []), snapshotSlot: slot));
     }
 
     public SceneBank Parse(byte[] file) => files[System.Text.Encoding.UTF8.GetString(file)];
@@ -248,7 +258,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
     public SceneBank Rebase(SceneBank bank, byte[] stored)
     {
         Calls.Add("rebase");
-        return Register(stored, bank.View with { Active = 255, Base = State(stored) }, IdentityOf(bank));
+        return Register(stored, bank.View with { Active = 255, Base = State(stored) }, IdentityOf(bank), SnapshotSlotOf(bank));
     }
 
     public SceneBank WithScene(SceneBank bank, int scene, IReadOnlyList<(int Module, int Slot, float Value)> values, IReadOnlyList<(int Module, bool Enabled)> switches)
@@ -256,7 +266,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         var scenes = bank.View.Scenes.Select(s => s.Select(b => new SceneBlockState(b.Enabled, (float[])b.Values.Clone())).ToArray()).ToArray();
         foreach (var (module, slot, value) in values) scenes[scene][module].Values[slot] = value;
         foreach (var (module, enabled) in switches) scenes[scene][module] = scenes[scene][module] with { Enabled = enabled };
-        return Register(bank.Stored, bank.View with { Scenes = scenes }, IdentityOf(bank));
+        return Register(bank.Stored, bank.View with { Scenes = scenes }, IdentityOf(bank), SnapshotSlotOf(bank));
     }
 
     /// <summary>One Scene's name (Custom 0.8.5): the bank with its name IDs changed, everything else as it was.</summary>
@@ -265,7 +275,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         var ids = (byte[])(bank.View.NameIds ?? new byte[8]).Clone();
         ids[scene] = id;
         Calls.Add($"name {scene}={id}");
-        return Register(bank.Stored, bank.View with { NameIds = ids }, IdentityOf(bank));
+        return Register(bank.Stored, bank.View with { NameIds = ids }, IdentityOf(bank), SnapshotSlotOf(bank));
     }
 
     public bool Same(SceneBank a, SceneBank b) => a.File.AsSpan().SequenceEqual(b.File);
@@ -278,7 +288,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         Calls.Add($"create {count}");
         var view = new SceneBankView(true, true, 255, bank.View.Owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]);
         // Upstream Seed + Capture keep the seed bank's identity keys: only the BASE/LIVE words follow `stored`.
-        return new(Register(stored, view, IdentityOf(bank)), FirstBankBytes, 380);
+        return new(Register(stored, view, IdentityOf(bank), SnapshotSlotOf(bank)), FirstBankBytes, 380);
     }
 
     /// <summary>The scene-memory bytes a bank with filled Scenes needs (load_song); the pedal's limit is 380.</summary>
@@ -289,7 +299,7 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         Calls.Add($"fresh {count}");
         // Like the pedal: the old Scenes are dropped, but the words each block's Scenes own stay what the pedal reported.
         var view = new SceneBankView(true, true, 255, bank.View.Owned, State(stored), [.. Enumerable.Range(0, count).Select(_ => State(stored))]);
-        return new(Register(stored, view, IdentityOf(bank)), FirstBankBytes, 380);
+        return new(Register(stored, view, IdentityOf(bank), SnapshotSlotOf(bank)), FirstBankBytes, 380);
     }
 
     public (int Bytes, int Limit) Size(SceneBank bank)
@@ -305,12 +315,13 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         if (FailWrite is { } error) throw error;
         if (FailWriteAt?.Invoke(slot) is { } slotError) throw slotError;
         // The firmware's import validates the bundle before it sends anything (Mx42PresetBundle.Validate): the keys must be the stored preset's models.
-        if (!IdentityOf(bank).SequenceEqual(Models(bank.Stored)))
+        // It also refuses a snapshot that names another slot than the stored preset's (upstream: live.Index != s.Slot), e.g. a copy rebased from its source bank.
+        if (!IdentityOf(bank).SequenceEqual(Models(bank.Stored)) || SnapshotSlotOf(bank) is { } snapshot && snapshot != slot)
         {
             Rejected++;
             throw new InvalidDataException("Scene identity/order does not match the native preset.");
         }
-        Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View), IdentityOf(bank)) : bank;
+        Banks[slot] = StoreDifferent is { } change ? Register(bank.Stored, change(bank.View), IdentityOf(bank), SnapshotSlotOf(bank)) : bank;
         link.Bank.Slots[slot] = (byte[])bank.Stored.Clone();
         // The import sets the names in RAM (7/9, volatile); only the persisting step after it makes them permanent.
         if (VolatileNames) pendingNames[slot] = Banks[slot].View.NameIds;

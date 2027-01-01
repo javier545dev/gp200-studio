@@ -171,10 +171,15 @@ internal sealed partial class GatewayTools
             : $"Atención: se pierden {total} valor(es) de escena de {label} (escenas {string.Join(", ", lost.Select(l => l[..1]))}); están en la lista de cambios.");
     }
 
+    /// <summary>No block changed model: <see cref="RebuildScenes"/> keeps the values of every block.</summary>
+    const int NoChangedBlock = -1;
+
     /// <summary>
     /// Phase 2 (roadmap-songs-live S4): <paramref name="fresh"/> is the bank the pedal reports after the new preset was stored (identity and masks of the new
     /// models). The first bank is seeded from it like create_scenes and every Scene of <paramref name="old"/> is put back: bypass of all blocks, values of
     /// the words the old bank owned in every block but <paramref name="module"/>, then the Scene names. A refusal here happens after the preset was written.
+    /// <paramref name="module"/> = <see cref="NoChangedBlock"/> rebuilds every block as it was: a pedal preset copied to another slot (load_concert), whose
+    /// bank must start from the TARGET's fresh bank, never from the source's (its snapshot slot would not be the target's).
     /// </summary>
     static SceneBank RebuildScenes(IPedalSession session, SceneBank old, SceneBank fresh, byte[] stored, int module)
     {

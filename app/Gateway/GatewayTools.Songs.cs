@@ -756,7 +756,9 @@ internal sealed partial class GatewayTools
                     {
                         // Two phases per slot (L11): the plain preset write is verified first; the bank is then built from what the pedal reports for
                         // the slot, so its identity keys belong to the new preset (a bank seeded from the slot's previous one is rejected by the firmware).
-                        // A copy rebuilds the SOURCE's bank around the stored preset (same blocks: Scenes and names kept, BASE = stored).
+                        // A copy builds its bank from the FRESH bank of the target, exactly like a song (the snapshot carries the target's slot, identity keys and
+                        // masks; a bank rebased from the source keeps the SOURCE's slot and the firmware refuses it: "Scene identity/order does not match the
+                        // native preset."), then puts every Scene of the source on it: switches of all blocks, values of the words the bank owns, names.
                         await session.Bank.ReplaceManyAsync(slot, [preset]);
                         if (carries)
                         {
@@ -766,7 +768,7 @@ internal sealed partial class GatewayTools
                             presetStored = true;
                             var scenes = session.Scenes!;
                             var fresh = await ReadScenes(session, scenes, slot);
-                            var bank = entry is SongRunItem song ? SeedSongScenes(session, fresh, stored, song.Build) : scenes.Rebase(copyBank!, stored);
+                            var bank = entry is SongRunItem song ? SeedSongScenes(session, fresh, stored, song.Build) : RebuildScenes(session, copyBank!, fresh, stored, NoChangedBlock);
                             await WriteBankAsync(session, slot, bank, fresh);
                             expected[slot] = new SlotExpectation(bank.Stored, bank);
                         }

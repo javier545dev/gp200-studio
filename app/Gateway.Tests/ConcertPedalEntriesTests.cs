@@ -166,6 +166,44 @@ public class ConcertPedalEntriesTests : IDisposable
         OriginalsUntouched();
     }
 
+    /// <summary>
+    /// Real failure (Custom 0.8.5, 01-A -> 21-D): the copy's bank was the SOURCE's rebased, so its snapshot named the source slot and the firmware refused it
+    /// ("Scene identity/order does not match the native preset"). The bank the copy imports is built from the fresh bank the pedal reports for the TARGET.
+    /// </summary>
+    [Fact]
+    public async Task TheCopyImportsABankBuiltFromTheTargetsFreshBankNotTheSourcesSnapshot()
+    {
+        bool before = LeadBank.View.Scenes[1][2].Enabled;
+        h.Link.Scenes!.Banks[Lead] = h.Link.Scenes.WithScene(LeadBank, 1, [], [(2, !before)]);
+
+        var json = Json(await h.Call("load_concert", new { concert = Concert("one", new { name = "One", firstSlot = "20-B", songs = new object[] { Pedal("45-B") } }), drums = false }));
+
+        Assert.Equal(0, h.Link.Scenes.Rejected);
+        Assert.True(json["verified"]!.GetValue<bool>());
+        var copied = h.Link.Scenes.Banks[Target];
+        Assert.Equal(Target, h.Link.Scenes.SnapshotSlotOf(copied)); // the target's slot, not the source's (Lead)
+        Assert.DoesNotContain("rebase", h.Link.Scenes.Calls);
+        Assert.Equal(!before, copied.View.Scenes[1][2].Enabled); // the switches of every block come along
+        Assert.Equal(42f, copied.View.Scenes[0][7].Values[0]);
+        Assert.Equal(Names, copied.View.NameIds);
+    }
+
+    [Fact]
+    public async Task AWordTheSourceScenesOwnButTheTargetsFreshBankDoesNotOfferRefusesAfterThePlainWrite()
+    {
+        ushort[] owned = OwnsAll();
+        owned[7] &= 0x7ffe; // the target's fresh bank no longer lets the Scenes own VOL word 0 (the source's scene A changed it)
+        h.Link.Scenes!.EmptyOwned = owned;
+
+        var result = await h.Call("load_concert", new { concert = Concert("one", new { name = "One", firstSlot = "20-B", songs = new object[] { Pedal("45-B") } }), drums = false });
+
+        Assert.True(result.IsError);
+        Assert.Contains("se detuvo en 20-B: preset escrito, escenas no: Escena A: la pedalera ya no deja guardar en las escenas", result.Text);
+        Assert.Equal(Presets.Named("Lead Tone"), h.Link.Bank.Slots[Target]); // the plain preset stays written; undo restores it
+        Assert.Equal(0, h.Link.Scenes.Rejected);
+        OriginalsUntouched();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
