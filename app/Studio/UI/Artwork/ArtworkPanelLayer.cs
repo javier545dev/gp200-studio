@@ -12,7 +12,7 @@ namespace Gp200.Replica;
 internal sealed class ArtworkPanelLayer : Panel
 {
     /// <summary>The blur (Avalonia <see cref="BlurEffect.Radius"/>) and the opacity of the whole stage: ambience, not a picture.</summary>
-    internal const double BlurRadius = 20, StageOpacity = 0.30;
+    internal const double BlurRadius = 14, StageOpacity = 0.45; // user 2026-12-31: more visible than 20 / 0.30
 
     /// <summary>The stage is the device plus this share of it on every side (columns and rows 1*, 8*, 1*): room for the blur and the fade.</summary>
     internal const double Pad = 0.1;

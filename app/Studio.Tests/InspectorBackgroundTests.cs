@@ -98,8 +98,8 @@ public sealed class InspectorBackgroundTests : IDisposable
         var stage = Stage(window);
 
         var blur = Assert.IsType<BlurEffect>(stage.Effect);
-        Assert.InRange(blur.Radius, 16, 24);
-        Assert.InRange(stage.Opacity, 0.18, 0.30);
+        Assert.Equal(14, blur.Radius);
+        Assert.Equal(0.45, stage.Opacity, 3);
         // a soft fade: opaque in the middle, fully transparent at the edge, so no hard edge or file-edge cut shows
         var mask = Assert.IsAssignableFrom<IGradientBrush>(stage.OpacityMask);
         Assert.True(mask.GradientStops.Count >= 2);
