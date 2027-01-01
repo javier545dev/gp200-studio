@@ -326,12 +326,20 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         return Task.CompletedTask;
     }
 
-    /// <summary>The step after an import that stores the preset with the names in RAM: what the import sent becomes what a reload returns.</summary>
+    /// <summary>Runs after a persisting step succeeded, with its slot (the human edits the active preset between two slots of one operation).</summary>
+    public Action<int>? OnPersist { get; set; }
+
+    /// <summary>
+    /// The step after an import that stores the preset with the names in RAM: what the import sent becomes what a reload returns. Like the
+    /// production step it refuses, before storing anything, when the active preset has unsaved edits (they would be stored or dropped).
+    /// </summary>
     public Task PersistNamesAsync(int slot, SceneBank bank)
     {
         Calls.Add($"persist {slot}");
         if (FailPersist is { } error) throw error;
+        if (ActiveHasUnsavedEdits) throw new SceneNamePersistence.UnsavedEditsException("El preset activo (06-B) tiene cambios sin guardar y se perderían al ir a otra posición. No se guardó el nombre.");
         if (pendingNames.Remove(slot, out var names)) persistedNames[slot] = names;
+        OnPersist?.Invoke(slot);
         return Task.CompletedTask;
     }
 }

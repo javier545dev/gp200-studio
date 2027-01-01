@@ -376,6 +376,9 @@ internal sealed partial class GatewayTools
         var ignoredDrums = withDrums ? entries.Skip(1).Where((_, i) => builds[i + 1].Drums is not null).Select(ShownTitle).ToList() : [];
         // L5 follow-up (review-3f3649333e3812d7): what the pedal held before, to prove a slot whose write threw is unchanged.
         BankState? beforeState = null;
+        // L14: the first slot whose bank will carry Scene names (its plain write cleared the old ones, so it is checked against "no names"):
+        // that slot's bank write needs the persisting step, which is asked for once, before the first send.
+        int? persistsFrom = null;
 
         Task RequireScenes(IPedalSession session)
         {
@@ -391,6 +394,7 @@ internal sealed partial class GatewayTools
                 var lines = new List<string>();
                 expected.Clear();
                 summary.Clear();
+                persistsFrom = null;
                 for (int i = 0; i < slots.Length; i++)
                 {
                     int slot = slots[i];
@@ -421,6 +425,7 @@ internal sealed partial class GatewayTools
                     if (planned.Size > planned.Limit)
                         throw new GatewayRefusal($"Las escenas de «{entry.File}» ({Pos(slot)}) no caben en la memoria de escenas de la pedalera: se estiman {planned.Size} bytes y el límite es {planned.Limit}." + NothingSent);
                     expected[slot] = new SlotExpectation(planned.Bank.Stored, planned.Bank);
+                    if (session.Detected.SupportsSceneNames && !SameNames(planned.Bank.View.NameIds, null)) persistsFrom ??= slot;
                     lines.Add($"{Pos(slot)}: {old} -> «{name}» ({shown}; escenas {string.Join(", ", planned.Filled)})");
                     foreach (string id in planned.Filled) item["scenesFilled"]!.AsArray().Add(id);
                     item["sceneMemory"] = new JsonObject { ["bytes"] = planned.Size, ["limit"] = planned.Limit };
@@ -516,7 +521,8 @@ internal sealed partial class GatewayTools
             title: "Cargar setlist del agente",
             precheck: RequireScenes,
             incomplete: () => stopped,
-            drums: drums));
+            drums: drums,
+            namesNeedPersisting: _ => persistsFrom));
 
         var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
         if (drumsStage is not null) node["drums"] = DrumsNode(drumsStage);

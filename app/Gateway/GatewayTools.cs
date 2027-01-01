@@ -1070,18 +1070,28 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// <summary>Same Scene names; no name table equals all Scenes showing their letter (id 0).</summary>
     static bool SameNames(byte[]? a, byte[]? b) => (a ?? new byte[8]).SequenceEqual(b ?? new byte[8]);
 
+    /// <summary>
+    /// Review R4-001 / L14: whether the persisting step will refuse (unsaved edits on the active preset) is checked by the CALLER, once, before its
+    /// first send (GuardedWriteAsync before MarkWriting; load_setlist and the library undo in their recheck after the approval through
+    /// <see cref="RequireNamesPersistableUpFrontAsync"/>). Checking again here, slot by slot, would refuse after earlier slots were written and
+    /// then claim "No se escribió nada"; a step that still fails here is reported by the caller as a failure after a write.
+    /// </summary>
     internal static async Task WriteBankAsync(IPedalSession session, int slot, SceneBank bank, SceneBank? before = null)
     {
         var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
         bool persist = NeedsNamePersist(session, bank, before);
-        // Review R4-001: a persisting step refused after the import would leave preset and bank written but the names lost. Check first.
-        if (persist)
-        {
-            try { await scenes.RequireNamesPersistableAsync(slot); }
-            catch (SceneNamePersistence.UnsavedEditsException unsaved) { throw new GatewayRefusal(unsaved.Message + NothingSent); }
-        }
         await scenes.WriteAsync(slot, bank);
         if (persist) await scenes.PersistNamesAsync(slot, bank);
+    }
+
+    /// <summary>
+    /// The one up-front check of a multi-slot operation (nothing sent yet): when any slot's bank write will need the persisting step, refuse with
+    /// "No se escribió nada" while the active preset has unsaved edits. The caller journals the refusal as cancelled.
+    /// </summary>
+    static async Task RequireNamesPersistableUpFrontAsync(IPedalSession session, int slot)
+    {
+        try { await session.Scenes!.RequireNamesPersistableAsync(slot); }
+        catch (SceneNamePersistence.UnsavedEditsException unsaved) { throw new GatewayRefusal(unsaved.Message + NothingSent); }
     }
 
     static async Task<SceneBank> ReadScenes(IPedalSession session, IPedalScenes scenes, int slot)

@@ -165,3 +165,17 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   escribió nada"; they need a pre-check before the first send. Other follow-ups: Studio rename UI desync when the
   persisting step fails after 7/9, duplicate active-preset checks (3 reads, TOCTOU), swallowed select-back failure.
   Gateway.Tests 579/579, Studio.Tests 1301/1301. Not verified on the pedal yet.
+
+- **L14** (T4 open item of L13, worker, uncommitted, branch `feat/effect-artwork`; only `app/Gateway`, `app/Gateway.Tests`, this file):
+  `load_setlist` and the multi-slot library undo checked persistability per slot inside `WriteBankAsync`, after earlier slots were written, and the
+  library undo then failed with "… No se escribió nada." although slots were restored.
+  - **Fix**: one up-front check per multi-slot operation. `BankOperationAsync` takes `namesNeedPersisting` (slot or null) and, in its recheck after the approval
+    (after the re-reads, before `MarkWriting`), calls `RequireNamesPersistableAsync` once when it returns a slot on a firmware with names; a refusal is
+    "…No se escribió nada." + journal `cancelada`, nothing sent. `load_setlist` plans it with the SeedHasNames rule (first slot whose planned bank has names, checked
+    against "no names" because the plain write clears them); the undo with `NeedsNamePersist(parsed bank, bank held now)` for each slot that gets a bank back.
+    `WriteBankAsync` no longer re-checks (the single-slot `GuardedWriteAsync` pre-check before `MarkWriting` stays); a persisting step that still fails mid-way is
+    reported as a failure after a write: setlist "se detuvo en …; escritas: …; sin escribir: …" + `verificacion-fallida`, undo `fallo` ("La escritura … falló"), both undoable.
+  - **RED** (`dotnet test Gateway.Tests`): exit 1, 3 failed / 581 passed / 584 (setlist refused up front, multi-slot undo refused up front, undo failing half way
+    claimed "No se escribió nada"). **GREEN**: exit 0, 584/584 (579 + 5 new; `FakeScenes.PersistNamesAsync` now refuses on unsaved edits like production and has `OnPersist`);
+    `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. MIDI never opened. Not verified on the pedal.
+

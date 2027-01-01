@@ -94,7 +94,7 @@ internal sealed partial class GatewayTools
         Func<IPedalSession, Task> operation, CancellationToken cancel, Func<IPedalSession, Task>? before = null,
         Func<IPedalSession, BankState, string?>? warn = null, Func<IPedalSession, Task>? check = null, string? source = null,
         string title = "Biblioteca del agente", Func<IPedalSession, Task>? precheck = null, Func<string?>? incomplete = null,
-        Func<IPedalSession, Task<DrumsStage?>>? drums = null)
+        Func<IPedalSession, Task<DrumsStage?>>? drums = null, Func<IPedalSession, int?>? namesNeedPersisting = null)
     {
         BankState? state = null;
         Dictionary<int, SlotExpectation>? expected = null;
@@ -140,6 +140,10 @@ internal sealed partial class GatewayTools
                     bool had = state.Scenes.TryGetValue(slot, out var a), has = now.Scenes.TryGetValue(slot, out var b);
                     if (had != has || had && !session.Scenes!.Same(a!, b!)) return $"Las escenas de {BankService.Position(slot)}";
                 }
+                // L14: one persistability check for the whole run, after the last re-read and before the first send (the operation's slots are
+                // written one after another, so a per-slot refusal would come after earlier slots were already written).
+                if (session.Detected.SupportsSceneNames && session.Scenes is not null && namesNeedPersisting?.Invoke(session) is { } persistSlot)
+                    await RequireNamesPersistableUpFrontAsync(session, persistSlot);
                 return null;
             },
             async session =>
@@ -262,7 +266,10 @@ internal sealed partial class GatewayTools
                 return Task.CompletedTask;
             },
             source: folder,
-            drums: undoDrums is null ? null : undoDrums.PlanAsync));
+            drums: undoDrums is null ? null : undoDrums.PlanAsync,
+            // A slot that gets its bank back (import) needs the persisting step when that changes the names it holds now (review R4).
+            namesNeedPersisting: session => slots.Where(s => sceneFiles.TryGetValue(s, out var file)
+                && NeedsNamePersist(session, session.Scenes!.Parse(file), held?.Read?.GetValueOrDefault(s))).Select(s => (int?)s).FirstOrDefault()));
         if (undoDrums?.ResultNode() is not { } drumsNode) return result;
         var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
         node["drums"] = drumsNode;

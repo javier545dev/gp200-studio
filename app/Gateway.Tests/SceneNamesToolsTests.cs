@@ -567,6 +567,139 @@ public class SceneNamesToolsTests : IDisposable
         Assert.True(reloaded.View.NameIds is null || reloaded.View.NameIds.All(id => id == 0));
     }
 
+    // ---------- L14: a multi-slot operation checks persistability ONCE, before the first send ----------
+
+    /// <summary>A copy of the songs file whose first <paramref name="count"/> songs name their Scene A "Clean" (an exact name: it needs the persisting step).</summary>
+    string NamedSongs(int count)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(RepoFile("presets", "songs", "the-1975.json")))!.AsObject();
+        for (int i = 0; i < count; i++)
+        {
+            var a = root["songs"]!.AsArray()[i]!.AsObject()["scenes"]!.AsObject()["A"]!;
+            string label = a["label"]!.GetValue<string>();
+            a["label"] = "Clean:" + label[(label.IndexOf(':') + 1)..];
+        }
+        string path = Path.Combine(h.Folder, "named-setlist.json");
+        File.WriteAllText(path, root.ToJsonString());
+        return path;
+    }
+
+    object Setlist(string file, int count = 2) => new { songsFile = file, songs = new[] { "01-Chocolate", "02-The-Sound", "03-Robbers" }[..count], firstSlot = Empty, drums = false };
+
+    JournalEntry[] Entries() => [.. Directory.GetDirectories(h.Paths.Journal).Select(WriteJournal.Read)];
+
+    [Fact]
+    public async Task ASetlistWithMappedNamesAndUnsavedEditsIsRefusedBeforeAnySlotIsWritten()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.EmptyOwned = OwnsAll();
+        scenes.ActiveHasUnsavedEdits = true;
+
+        var result = await h.Call("load_setlist", Setlist(NamedSongs(2)));
+
+        Assert.True(result.IsError);
+        Assert.Contains("cambios sin guardar", result.Text);
+        Assert.Contains("No se escribió nada.", result.Text);
+        Assert.Equal(1, scenes.Calls.Count(c => c.StartsWith("check-persist", StringComparison.Ordinal))); // once, for the whole setlist
+        Assert.DoesNotContain(scenes.Calls, c => c.StartsWith("write", StringComparison.Ordinal) || c.StartsWith("persist", StringComparison.Ordinal));
+        Assert.False(h.Link.Bank.Wrote);
+        Assert.Equal(WriteJournal.Cancelled, Assert.Single(Entries()).Status);
+    }
+
+    [Fact]
+    public async Task ASetlistWithNoMappedNamesNeedsNoPersistabilityCheck()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.EmptyOwned = OwnsAll();
+        scenes.ActiveHasUnsavedEdits = true; // the shipped labels are none of the 31 names
+
+        Json(await h.Call("load_setlist", Setlist(RepoFile("presets", "songs", "the-1975.json"))));
+
+        Assert.DoesNotContain(scenes.Calls, c => c.StartsWith("check-persist", StringComparison.Ordinal) || c.StartsWith("persist", StringComparison.Ordinal));
+    }
+
+    /// <summary>Two slots with a bank each, a setlist over them that names a Scene (persisted), ready to be undone.</summary>
+    async Task NamedSetlistOverTwoBanks()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.EmptyOwned = OwnsAll();
+        scenes.Bank(Empty, 4, OwnsAll());
+        scenes.Bank(Empty + 1, 4, OwnsAll());
+        Json(await h.Call("load_setlist", Setlist(NamedSongs(2))));
+        Assert.Equal(1, scenes.PersistedNames(Empty)![0]);
+        Assert.Equal(1, scenes.PersistedNames(Empty + 1)![0]);
+    }
+
+    [Fact]
+    public async Task TheMultiSlotUndoThatMustClearNamesIsRefusedBeforeAnySlotIsRestored()
+    {
+        await NamedSetlistOverTwoBanks();
+        var scenes = h.Link.Scenes!;
+        int sceneCalls = scenes.Calls.Count, presetCalls = h.Link.Bank.Calls.Count;
+        scenes.ActiveHasUnsavedEdits = true;
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.True(undo.IsError);
+        Assert.Contains("cambios sin guardar", undo.Text);
+        Assert.Contains("No se escribió nada.", undo.Text);
+        Assert.Equal(1, scenes.Calls.Skip(sceneCalls).Count(c => c.StartsWith("check-persist", StringComparison.Ordinal)));
+        Assert.DoesNotContain(scenes.Calls.Skip(sceneCalls), c => c.StartsWith("write", StringComparison.Ordinal) || c.StartsWith("persist", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Link.Bank.Calls.Skip(presetCalls), c => c.StartsWith("write", StringComparison.Ordinal));
+        Assert.Equal(1, scenes.PersistedNames(Empty)![0]); // nothing restored
+        Assert.Equal(WriteJournal.Cancelled, Assert.Single(Entries(), e => e.Kind == WriteJournal.Undo).Status);
+
+        scenes.ActiveHasUnsavedEdits = false; // the human saved: the same undo is still there
+        Assert.False((await h.Call("undo_last_write")).IsError);
+        Assert.True(scenes.PersistedNames(Empty) is null || scenes.PersistedNames(Empty)!.All(id => id == 0));
+    }
+
+    [Fact]
+    public async Task APersistingStepThatFailsHalfWayThroughAMultiSlotUndoDoesNotSayNothingWasWritten()
+    {
+        await NamedSetlistOverTwoBanks();
+        var scenes = h.Link.Scenes!;
+        // The active preset gets edited after the first slot was restored and persisted: the second slot's step refuses.
+        scenes.OnPersist = slot => { if (slot == Empty) scenes.ActiveHasUnsavedEdits = true; };
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.True(undo.IsError);
+        Assert.DoesNotContain("No se escribió nada", undo.Text);
+        Assert.Contains("falló", undo.Text);
+        Assert.Equal(WriteJournal.Failed, Assert.Single(Entries(), e => e.Kind == WriteJournal.Undo).Status);
+        Assert.True(scenes.PersistedNames(Empty) is null || scenes.PersistedNames(Empty)!.All(id => id == 0)); // the first slot was restored
+
+        scenes.OnPersist = null;
+        scenes.ActiveHasUnsavedEdits = false;
+        Assert.False((await h.Call("undo_last_write")).IsError, "the setlist is still undoable");
+    }
+
+    [Fact]
+    public async Task APersistingStepThatFailsHalfWayThroughASetlistReportsTheWrittenSlots()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.EmptyOwned = OwnsAll();
+        scenes.OnPersist = slot => { if (slot == Empty) scenes.ActiveHasUnsavedEdits = true; }; // edited after the first slot
+
+        var result = await h.Call("load_setlist", Setlist(NamedSongs(3), 3));
+
+        Assert.True(result.IsError);
+        Assert.DoesNotContain("No se escribió nada", result.Text);
+        Assert.Contains("escritas: 02-B", result.Text);
+        Assert.Contains("sin escribir: 02-D", result.Text);
+        Assert.Equal(WriteJournal.Mismatch, Assert.Single(Entries()).Status);
+        Assert.Equal(1, scenes.PersistedNames(Empty)![0]);
+
+        scenes.OnPersist = null;
+        scenes.ActiveHasUnsavedEdits = false;
+        Assert.False((await h.Call("undo_last_write")).IsError, "the setlist is still undoable");
+    }
+
     [Fact]
     public async Task ANameFreeWriteSendsNoPersistingStep()
     {
