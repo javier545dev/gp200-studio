@@ -54,6 +54,7 @@ internal static partial class MacText
         ["Primera posición"] = "First position",
         ["Las canciones sin posición se reparten una tras otra desde aquí (p. ej. 20-A)."] = "Songs without a position are placed one after another from here (e.g. 20-A).",
         ["Concierto válido: {0}."] = "Valid concert: {0}.",
+        ["Patch + no recorrerá el concierto en orden: {0}."] = "Patch + will not walk the concert in order: {0}.",
         ["concierto nuevo"] = "new concert",
         ["(sin guardar)"] = "(unsaved)",
         ["Canciones"] = "Songs",

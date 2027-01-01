@@ -188,6 +188,15 @@ dotnet test Gateway.Tests
     (Right or Space, Left, Down/N/PageDown, Up/P/PageUp), song change = `SelectPedalSlotAsync` (the preset-click path, never a write),
     section = `RecallAsync`; on open it reads the 256 slot names and warns per mismatch ("10-B no tiene 75 Chocolate: ¿cargar el
     concierto?"); offline it is a read-only rehearsal. Mutually exclusive with Play View; hides the practice panel.
+  - The show follows the pedal (S6, option A; no MIDI input of its own): `LiveStageView.Refresh` (400 ms) feeds `ConcertShow.Follow(position, slot, scene)`
+    (pure) with `LiveState.DeviceSlot` and the scene status (`Active`; scene only when scenes are on). A slot of another concert song moves to that song
+    (next matching after the current, wrapping); a scene moves to the first section with it after the current, else the closest before; BASE = the BASE
+    section or before the first scene. Hints (`LiveConcertFollowHint`): slot not in the concert ("La GP-200 está en 12-C, que no es parte del concierto"),
+    scene not in the song. Read-only: a follow never calls `SelectSlotAsync`/`RecallAsync`. It reacts to a *change* of the (slot, scene) observation;
+    a move the show sent counts as seen, and nothing follows while a move is in flight, so a stale status never echoes. Opening the show does not
+    jump to the pedal's song. While the show is open and the view attached, `ILiveHost.SetConcertFollowing` makes `EditorWindow.SceneStatusInterval`
+    500 ms instead of 2 s (the `refreshTimer` ticks every 150 ms). "Conciertos" warns (`ConcertOrder`, amber `ConcertOrderWarning`, never blocks saving)
+    when the resolved slots are not each the previous one + 1: "Patch + no recorrerá el concierto en orden: 20-B -> 21-D."
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
 - Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S8): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
   NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580, all with transparent margins (291 RGBA, 32 palette+tRNS; the upstream PRE pictures are themselves cut at the

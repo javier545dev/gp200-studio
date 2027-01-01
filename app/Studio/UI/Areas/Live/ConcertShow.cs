@@ -54,7 +54,53 @@ internal sealed record ConcertShow(string Name, IReadOnlyList<ConcertShowSong> S
 
     /// <summary>The start of song <paramref name="song"/>, or null when the concert has no such song.</summary>
     internal ShowPosition? JumpTo(int song) => song >= 0 && song < Songs.Count ? Start(song) : null;
+
+    /// <summary>
+    /// S6 (the show follows the pedal): what the show does when the app observes the pedal on <paramref name="slot"/> (0-255, null = none known) with active
+    /// scene <paramref name="scene"/> ("BASE" or "A".."H", null = not reliable: offline or scenes off). Pure: it decides and never touches the pedal.
+    /// A slot of another concert song moves to that song at its start (the next matching one after the current, wrapping, when a song repeats; the
+    /// scene of that same observation is ignored, it may still belong to the previous preset). A slot that is no song of the concert keeps the song and
+    /// asks for a hint. With the current song's slot, a scene the current section already has is no move; otherwise the first section with that scene
+    /// after the current one, else the closest one before it, else no move and a hint. BASE is the song's BASE section or the position before its first scene.
+    /// </summary>
+    internal ConcertFollowResult Follow(ShowPosition current, int? slot, string? scene)
+    {
+        if (slot is not int pedal) return new(null, null);
+        if (Songs[current.Song].Slot != pedal)
+        {
+            for (int step = 1; step < Songs.Count; step++)
+            {
+                int index = (current.Song + step) % Songs.Count;
+                if (Songs[index].Slot == pedal) return new(Start(index), null);
+            }
+            return new(null, new ConcertFollowHint(ConcertFollowHintKind.SlotNotInConcert, ConcertFile.PositionLabel(pedal)));
+        }
+        if (scene is null || SceneAt(current) == scene) return new(null, null);
+        int sections = Songs[current.Song].Sections.Count;
+        int? forward = null, before = null;
+        for (int section = FirstSection(current.Song); section < sections; section++)
+        {
+            if (SceneAt(new ShowPosition(current.Song, section)) != scene) continue;
+            if (section > current.Section) { forward = section; break; }
+            if (section < current.Section) before = section;
+        }
+        if ((forward ?? before) is int found) return new(current with { Section = found }, null);
+        return new(null, new ConcertFollowHint(ConcertFollowHintKind.SceneNotInSong, scene));
+    }
 }
+
+internal enum ConcertFollowHintKind { SceneNotInSong, SlotNotInConcert }
+
+/// <summary>Something the performer should know about what the pedal is doing; <see cref="Value"/> is the scene letter or the slot's position.</summary>
+internal sealed record ConcertFollowHint(ConcertFollowHintKind Kind, string Value)
+{
+    internal string Text() => Kind == ConcertFollowHintKind.SceneNotInSong
+        ? string.Format(MacText.T("La escena {0} no está en el orden de secciones de esta canción"), Value)
+        : string.Format(MacText.T("La GP-200 está en {0}, que no es parte del concierto"), Value);
+}
+
+/// <summary>The answer of <see cref="ConcertShow.Follow"/>: where to move (null = stay) and the hint to show (null = none).</summary>
+internal readonly record struct ConcertFollowResult(ShowPosition? Move, ConcertFollowHint? Hint);
 
 /// <summary>A concert slot that does not hold its song: <see cref="Found"/> is the name the pedal has there (null = an empty slot).</summary>
 internal sealed record ConcertSlotMismatch(int Song, string Position, string Expected, string? Found)

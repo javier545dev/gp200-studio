@@ -25,7 +25,7 @@ internal sealed partial class ConcertsAreaView
     int selected = -1;
 
     TextBox? nameBox, firstSlotBox, slotBox, notesBox;
-    TextBlock? validation, notesCount;
+    TextBlock? validation, orderWarning, notesCount;
     ListBox? songList;
     Control? songsEmpty;
     StackPanel? detail, sectionsList;
@@ -78,6 +78,8 @@ internal sealed partial class ConcertsAreaView
         fields.Children.Add(firstNote);
 
         validation = new TextBlock { Name = "ConcertValidation", FontSize = 12, TextWrapping = TextWrapping.Wrap, MinHeight = 18, VerticalAlignment = VerticalAlignment.Center };
+        // S6: a warning only (amber), shown when the resolved slots are not consecutive in concert order.
+        orderWarning = new TextBlock { Name = "ConcertOrderWarning", FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.Accent, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
 
         songList = new ListBox { Name = "ConcertSongs", SelectionMode = SelectionMode.Single };
         Avalonia.Automation.AutomationProperties.SetName(songList, MacText.T("Canciones del concierto"));
@@ -125,11 +127,13 @@ internal sealed partial class ConcertsAreaView
         Grid.SetColumn(right, 2);
         columns.Children.Add(right);
 
-        var page = new Grid { Name = "ConcertEditor", RowDefinitions = new RowDefinitions("Auto,8,Auto,12,*") };
+        var page = new Grid { Name = "ConcertEditor", RowDefinitions = new RowDefinitions("Auto,8,Auto,4,Auto,12,*") };
         page.Children.Add(fields);
         Grid.SetRow(validation, 2);
         page.Children.Add(validation);
-        Grid.SetRow(columns, 4);
+        Grid.SetRow(orderWarning, 4);
+        page.Children.Add(orderWarning);
+        Grid.SetRow(columns, 6);
         page.Children.Add(columns);
         return page;
     }
@@ -175,6 +179,11 @@ internal sealed partial class ConcertsAreaView
         }
         validation.Text = planError ?? string.Format(MacText.T("Concierto válido: {0}."), SongCount(draft.Songs.Count));
         validation.Foreground = planError is null ? UiTheme.Live : UiTheme.Danger;
+        if (orderWarning is not null)
+        {
+            orderWarning.Text = plan is { } resolved ? ConcertOrder.Warning(resolved) ?? "" : "";
+            orderWarning.IsVisible = orderWarning.Text.Length > 0;
+        }
         for (int i = 0; i < positions.Count && i < draft.Songs.Count; i++) positions[i].Text = PositionOf(i);
         UpdateSlotPlaceholder();
         UpdateSectionsHeader();
