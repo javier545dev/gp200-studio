@@ -179,3 +179,6 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
     claimed "No se escribió nada"). **GREEN**: exit 0, 584/584 (579 + 5 new; `FakeScenes.PersistNamesAsync` now refuses on unsaved edits like production and has `OnPersist`);
     `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors. MIDI never opened. Not verified on the pedal.
 
+- **L15** (parent): fresh review of 770435f..9ff107c approved (review-8f56f728338ceb48). Advisory follow-ups: narrow window
+  between the unsaved-edits check and the select (R1-001); a failed STORE plus failed select-back leaves another preset
+  active without saying so (R4-001); Studio rename UI state when persisting fails (R4-002). Next: real-pedal check.
