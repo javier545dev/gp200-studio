@@ -128,6 +128,8 @@ internal interface IPedalScenes
     /// that replaces one which did.
     /// </summary>
     Task PersistNamesAsync(int slot, SceneBank bank);
+    /// <summary>Refuses (nothing sent) when <see cref="PersistNamesAsync"/> for <paramref name="slot"/> would be refused: checked before the import.</summary>
+    Task RequireNamesPersistableAsync(int slot);
 }
 
 /// <summary>Live edits on the active preset (upstream LiveEditing): nothing is stored.</summary>
@@ -263,5 +265,6 @@ internal sealed class UsbPedalLink : IPedalLink
         public Task WriteAsync(int slot, SceneBank bank) => new Mx42PresetTransactions("gateway-scenes-write").ImportAsync(slot, SceneBanks.Parse(bank.File));
         public Task PersistNamesAsync(int slot, SceneBank bank) =>
             SceneNamePersistence.PersistAsync(slot, SceneBanks.Parse(bank.File).NameIds ?? new byte[8], selectSlot: true);
+        public Task RequireNamesPersistableAsync(int slot) => SceneNamePersistence.RequirePersistableAsync(slot);
     }
 }

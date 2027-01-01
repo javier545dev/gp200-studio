@@ -316,6 +316,16 @@ sealed class FakeScenes(FakeLink link) : IPedalScenes
         return Task.CompletedTask;
     }
 
+    /// <summary>The active preset has unsaved edits: the persisting step (and its pre-check) refuses before anything is sent.</summary>
+    public bool ActiveHasUnsavedEdits { get; set; }
+
+    public Task RequireNamesPersistableAsync(int slot)
+    {
+        Calls.Add($"check-persist {slot}");
+        if (ActiveHasUnsavedEdits) throw new SceneNamePersistence.UnsavedEditsException("El preset activo (06-B) tiene cambios sin guardar y se perderían al ir a otra posición. No se guardó el nombre.");
+        return Task.CompletedTask;
+    }
+
     /// <summary>The step after an import that stores the preset with the names in RAM: what the import sent becomes what a reload returns.</summary>
     public Task PersistNamesAsync(int slot, SceneBank bank)
     {

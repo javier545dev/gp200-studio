@@ -47,6 +47,21 @@ internal static class SceneNamePersistence
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
+    /// <summary>
+    /// The check <see cref="PersistAsync"/> makes before sending anything, done before a bank import so a write that will need the persisting
+    /// step is refused while nothing has been written (review R4-001): the active preset must have no unsaved edits, whether the step selects
+    /// another slot (they would be dropped) or stores the active one (they would be stored with the names).
+    /// </summary>
+    internal static async Task RequirePersistableAsync(int slot)
+    {
+        var bank = new BankService();
+        var active = await bank.ActiveAsync();
+        if (!HasUnsavedEdits(active, await bank.ReadAsync(active.Index))) return;
+        throw new UnsavedEditsException(active.Index == slot
+            ? MacText.T("El preset tiene cambios sin guardar: no se guardan con el nombre.")
+            : string.Format(MacText.T("El preset activo ({0}) tiene cambios sin guardar y se perderían al ir a otra posición. No se guardó el nombre."), BankService.Position(active.Index)));
+    }
+
     /// <summary>The live preset differs from the stored one in more than what the pedal's EXP position and clock tempo change on their own.</summary>
     internal static bool HasUnsavedEdits(PresetDocument live, PresetDocument stored) =>
         !BankService.Equivalent(Mx42PresetTransactions.StageForStore(live, stored) ?? live, stored);

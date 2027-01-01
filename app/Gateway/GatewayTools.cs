@@ -903,6 +903,16 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             if (cancel.IsCancellationRequested) throw AgentCancelled();
             if (await GrantWithdrawnAsync(approval, tool, [slot], cancel) is { } withdrawn)
                 throw Stop(WriteJournal.Cancelled, $"El permiso del modo agente ya no cubre la escritura en {position} ({withdrawn}); vuelve a pedirla.{NothingSent} Diario: {folder}", "permiso retirado: " + withdrawn);
+            // Review R4-001: a bank write that will need the 0.8.5 name-persisting step is checked here, while nothing is sent, so a refused
+            // step never leaves preset and bank written with the names lost.
+            if (NeedsNamePersist(write, writing.SceneOnly ?? writing.Keep ?? bank, bank))
+            {
+                try { await write.Scenes!.RequireNamesPersistableAsync(slot); }
+                catch (SceneNamePersistence.UnsavedEditsException unsaved)
+                {
+                    throw Stop(WriteJournal.Cancelled, $"{unsaved.Message}{NothingSent} Diario: {folder}", unsaved.Message);
+                }
+            }
             journal.MarkWriting(folder);
             // Live edits (S11) on this slot are gone once it is written: nothing left to revert.
             if (liveBaseline is not null && liveSlot == slot) liveBaseline = null;
@@ -1044,12 +1054,23 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// 7/9 is volatile, so the import leaves the names in RAM and the next transactional read loses them unless the preset is stored with them.
     /// Needed when the bank carries names or replaces one that did (removing a name is a 7/9 too); 0.8.4 and name-less banks send nothing more.
     /// </summary>
+    /// <summary>The bank write needs the 0.8.5 name-persisting step: the firmware stores names and the bank carries names or replaces one that did.</summary>
+    static bool NeedsNamePersist(IPedalSession session, SceneBank? bank, SceneBank? before) =>
+        session.Detected.SupportsSceneNames && session.Scenes is not null && bank is { View.HasScenes: true }
+        && (bank.View.NameIds is not null || before?.View.NameIds is not null);
+
     internal static async Task WriteBankAsync(IPedalSession session, int slot, SceneBank bank, SceneBank? before = null)
     {
         var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
+        bool persist = NeedsNamePersist(session, bank, before);
+        // Review R4-001: a persisting step refused after the import would leave preset and bank written but the names lost. Check first.
+        if (persist)
+        {
+            try { await scenes.RequireNamesPersistableAsync(slot); }
+            catch (SceneNamePersistence.UnsavedEditsException unsaved) { throw new GatewayRefusal(unsaved.Message + NothingSent); }
+        }
         await scenes.WriteAsync(slot, bank);
-        if (session.Detected.SupportsSceneNames && bank.View.HasScenes && (bank.View.NameIds is not null || before?.View.NameIds is not null))
-            await scenes.PersistNamesAsync(slot, bank);
+        if (persist) await scenes.PersistNamesAsync(slot, bank);
     }
 
     static async Task<SceneBank> ReadScenes(IPedalSession session, IPedalScenes scenes, int slot)
