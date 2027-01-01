@@ -52,7 +52,7 @@ internal sealed class EffectsAreaWindow : AreaView
     readonly EffectArtwork artwork = EffectArtwork.Shared;
     readonly Dictionary<Border, TextBlock> rowNames = [];
     readonly HashSet<Border> artTried = [];
-    readonly Dictionary<Border, Border> artLayers = [];
+    readonly Dictionary<Border, ArtworkImage> artLayers = [];
     const int ArtFirstRows = 24;
     const double ArtMargin = 120;
     byte? typeFilter;
@@ -277,8 +277,8 @@ internal sealed class EffectsAreaWindow : AreaView
         EnsureArtwork();
     }
 
-    /// <summary>The picture layer behind a model's row, or null: no picture, or the row is not near the visible part of the list yet.</summary>
-    internal Border? ArtworkOf(AlgorithmInfo model) => rows.FirstOrDefault(r => r.Tag is AlgorithmInfo a && a.Code == model.Code && a.Module == model.Module) is { } row && artLayers.TryGetValue(row, out var layer) ? layer : null;
+    /// <summary>The thumbnail of a model's row, or null: no picture, or the row is not near the visible part of the list yet.</summary>
+    internal ArtworkImage? ArtworkOf(AlgorithmInfo model) => rows.FirstOrDefault(r => r.Tag is AlgorithmInfo a && a.Code == model.Code && a.Module == model.Module) is { } row && artLayers.TryGetValue(row, out var layer) ? layer : null;
 
     /// <summary>Gives the rows in (and around) the visible part of the list their picture, once each; before the first layout the first rows get it.</summary>
     void EnsureArtwork()
@@ -290,14 +290,8 @@ internal sealed class EffectsAreaWindow : AreaView
         {
             var row = rows[i];
             bool near = laidOut ? row.Bounds.Bottom >= top - ArtMargin && row.Bounds.Top <= top + height + ArtMargin : i < ArtFirstRows;
-            if (!near || !artTried.Add(row) || row.Tag is not AlgorithmInfo model || row.Child is not Control content) continue;
-            if (ArtworkBackdrop.AttachToRow(artwork, row, content, model, "EffectsArt") is { } layer)
-            {
-                artLayers[row] = layer;
-                foreach (var mark in content.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Name == "EffectsMark" && ReferenceEquals(t.Foreground, UiTheme.Text3)))
-                    mark.Foreground = UiTheme.Text2;
-                Paint(row);
-            }
+            if (!near || !artTried.Add(row) || row.Tag is not AlgorithmInfo model || row.Child is not Grid grid) continue;
+            if (ArtworkBackdrop.AttachThumb(artwork, grid, 0, model, "EffectsArt") is { } thumb) artLayers[row] = thumb;
         }
     }
 
@@ -315,8 +309,9 @@ internal sealed class EffectsAreaWindow : AreaView
 
     Border Row(byte module, AlgorithmInfo model)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"{ArtworkBackdrop.ThumbColumn},*,Auto") };
         var title = new TextBlock { Text = model.Name, FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Grid.SetColumn(title, 1);
         grid.Children.Add(title);
         var source = host.Mark(model);
         var chip = new TextBlock
@@ -324,7 +319,7 @@ internal sealed class EffectsAreaWindow : AreaView
             Name = "EffectsMark", Text = MarkText(source), FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
             Foreground = source == PickerMark.Device ? UiTheme.Accent : UiTheme.Text3,
         };
-        Grid.SetColumn(chip, 1);
+        Grid.SetColumn(chip, 2);
         grid.Children.Add(chip);
         var row = new Border
         {
@@ -352,8 +347,6 @@ internal sealed class EffectsAreaWindow : AreaView
     {
         bool on = selected is { } s && ReferenceEquals(s.Model, row.Tag) && rows.Contains(row) && row.Tag is AlgorithmInfo;
         row.Background = on ? UiTheme.Surface3 : Brushes.Transparent;
-        // The picture sits over the row's background: dim it on the selected row so the selection still reads.
-        if (artLayers.TryGetValue(row, out var layer)) layer.Opacity = on ? 0.5 : 1;
         if (rowNames.TryGetValue(row, out var name)) name.Foreground = on ? UiTheme.Accent : UiTheme.Text;
     }
 

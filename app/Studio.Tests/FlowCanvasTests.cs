@@ -231,7 +231,8 @@ public sealed class FlowCanvasTests
     [AvaloniaFact]
     public void Dragging_empty_canvas_space_pans_the_view()
     {
-        var (host, flow) = Show(Serial, 1000, 330);
+        // 270 px: the legend row no longer takes ~30 px under the canvas (S7), so the same overflow needs a shorter host
+        var (host, flow) = Show(Serial, 1000, 270);
         ZoomTo(host, flow, 150);
         var viewport = Viewport(flow);
         Assert.True(viewport.Extent.Width > viewport.Viewport.Width && viewport.Extent.Height > viewport.Viewport.Height, "the stage must overflow both ways");

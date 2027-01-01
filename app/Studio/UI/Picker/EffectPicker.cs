@@ -26,13 +26,12 @@ internal sealed class EffectPicker
     readonly ScrollViewer scroller;
     readonly TextBlock empty;
     readonly List<Border> rows = [];
-    // studio-effect-artwork S1: each row shows its model's picture (under a dark shade) once it is near the visible part of the list;
-    // decoding the 87 amps when the popup opens would stall the UI, and a row without a picture keeps the plain look.
+    // studio-effect-artwork S6: each row shows its model's picture as a thumbnail at its left once it is near the visible part of the list;
+    // decoding the 87 amps when the popup opens would stall the UI. The thumbnail column is reserved on every row, so names line up.
     readonly EffectArtwork artwork = EffectArtwork.Shared;
     readonly HashSet<Border> artTried = [];
-    readonly Dictionary<Border, Border> artLayers = [];
+    readonly Dictionary<Border, ArtworkImage> artLayers = [];
     const int ArtBuffer = 3;
-    const double HighlightedArtOpacity = 0.5;
     List<AlgorithmInfo> visible = [];
     int highlight = -1;
 
@@ -133,8 +132,8 @@ internal sealed class EffectPicker
     internal IReadOnlyList<AlgorithmInfo> Visible => visible;
     internal AlgorithmInfo? Highlighted => highlight >= 0 && highlight < visible.Count ? visible[highlight] : null;
 
-    /// <summary>The picture layer behind a row (a row's <see cref="Border.Tag"/> is its model), or null: no picture, or the row is not near the visible part yet.</summary>
-    internal Border? ArtworkOf(AlgorithmInfo model) => rows.FirstOrDefault(r => r.Tag is AlgorithmInfo a && a.Code == model.Code && a.Module == model.Module) is { } row && artLayers.TryGetValue(row, out var layer) ? layer : null;
+    /// <summary>The thumbnail of a row (a row's <see cref="Border.Tag"/> is its model), or null: no picture, or the row is not near the visible part yet.</summary>
+    internal ArtworkImage? ArtworkOf(AlgorithmInfo model) => rows.FirstOrDefault(r => r.Tag is AlgorithmInfo a && a.Code == model.Code && a.Module == model.Module) is { } row && artLayers.TryGetValue(row, out var layer) ? layer : null;
 
     internal void Open()
     {
@@ -209,13 +208,8 @@ internal sealed class EffectPicker
         for (int i = first; i <= last; i++)
         {
             var row = rows[i];
-            if (!artTried.Add(row) || row.Tag is not AlgorithmInfo model || row.Child is not Control content) continue;
-            if (ArtworkBackdrop.AttachToRow(artwork, row, content, model, "PickerArt") is not { } layer) continue;
-            artLayers[row] = layer;
-            // The source mark is 10 px grey text: lift it one step so it keeps its contrast over the picture.
-            foreach (var mark in content.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Name == "PickerMark" && ReferenceEquals(t.Foreground, UiTheme.Text3)))
-                mark.Foreground = UiTheme.Text2;
-            if (i == highlight) layer.Opacity = HighlightedArtOpacity;
+            if (!artTried.Add(row) || row.Tag is not AlgorithmInfo model || row.Child is not Grid grid) continue;
+            if (ArtworkBackdrop.AttachThumb(artwork, grid, 1, model, "PickerArt") is { } thumb) artLayers[row] = thumb;
         }
     }
 
@@ -223,7 +217,7 @@ internal sealed class EffectPicker
     {
         bool current = model.Code == MarkedCode;
         bool locked = Locked(model);
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("18,*,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"18,{ArtworkBackdrop.ThumbColumn},*,Auto") };
         if (current)
         {
             var check = Icons.Make(CheckPath, 12, 16, 2, UiTheme.Accent);
@@ -237,7 +231,7 @@ internal sealed class EffectPicker
             Text = model.Name, FontSize = 12.5, FontWeight = current ? FontWeight.Bold : FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
             Foreground = current ? UiTheme.Accent : UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        Grid.SetColumn(name, 1);
+        Grid.SetColumn(name, 2);
         grid.Children.Add(name);
         if (mark?.Invoke(model) is { } source)
         {
@@ -246,7 +240,7 @@ internal sealed class EffectPicker
                 Name = "PickerMark", Text = MarkText(source), FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
                 Foreground = source == PickerMark.Device ? UiTheme.Accent : UiTheme.Text3,
             };
-            Grid.SetColumn(chip, 2);
+            Grid.SetColumn(chip, 3);
             grid.Children.Add(chip);
         }
         var row = new Border
@@ -272,12 +266,9 @@ internal sealed class EffectPicker
         if (highlight >= 0 && highlight < rows.Count)
         {
             rows[highlight].Background = Brushes.Transparent;
-            if (artLayers.TryGetValue(rows[highlight], out var old)) old.Opacity = 1;
         }
         highlight = index;
         rows[index].Background = UiTheme.Surface3;
-        // The picture sits over the row's background: dim it on the highlighted row so the highlight still reads.
-        if (artLayers.TryGetValue(rows[index], out var lit)) lit.Opacity = HighlightedArtOpacity;
         rows[index].BringIntoView();
     }
 }

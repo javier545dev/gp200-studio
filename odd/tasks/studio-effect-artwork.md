@@ -55,6 +55,7 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 |---|---|---|---|---|
 | T1 | S1-S4 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 | T2 | S5 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
+| T3 | S6, S7 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 
 ## Log
 
@@ -109,3 +110,40 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   deletable by the worker). Note for the AGENTS.md owner: `app/AGENTS.md` still says "inspector header" in the effect-artwork paragraph (outside T2's edit surface).
 - **L9** (user, 2026-12-31): "como hacemos que las imagenes no se vean cortadas sino que se puedan ver completamente bien"
 - **L10** (user, 2026-12-31, screenshot of the legend row): "esto podemos ponerlo como una leyenda dentro del canva para que no quede ocupando espacio horizontal y se ve poco pulido tenerlo alli"
+- **L11** (T3, 2026-12-31) S6 implemented: the pictures are shown whole in areas of their own. **Background finding** (script in a temp dir, not committed): all 323 shipped
+  files are 1148x580 with a TRANSPARENT background (291 RGBA, 32 palette+tRNS, e.g. PRE/COMP, PRE/A-Wah; every corner has alpha 0; the only near-white opaque pixels are
+  parts of a few devices, 11 files above 2 %); none is white-background. The device box varies from 20 % to 99.6 % of the width (median 86 %). The upstream PRE pictures are
+  themselves cut at the picture's edge (COMP's pedal touches the top, left and bottom edges; the tile shows all of what the file has). New: `ArtworkContent.cs` (content box:
+  alpha < 16 ignored; when the outer ring is >= 90 % opaque near-white the file counts as white-background and near-white is ignored too, then it is drawn on a neutral
+  `#E4E7EC` rounded tile; an empty/unreadable picture = whole area), `ArtworkImage.cs` (control: `DrawImage(bitmap, contentBox, placement)`, Uniform and centred, so nothing
+  is cropped; decodes at the smallest of 192/288/384/576/864/1148 px that keeps the crop sharp for its area and display scale, and again only on a large change),
+  `EffectArtwork.ContentOf(path|model)` (decoded at 288 px once, measured, cached by path, cleared with the own folder, `ContentMeasured` counter for tests).
+  `ArtworkBackdrop.cs` is now only `AttachThumb`; `ArtworkPanelLayer.cs` is the inspector tile (both keep their S1-S5 file names: files cannot be renamed or deleted by the
+  worker; the owner may rename them). Placements: chain card body = grid rows `Auto,*,Auto` (caption+name / picture / ON-OFF), the picture in row 1, bypassed card keeps
+  opacity 0.4; inspector = `InspectorArtTile` (`InspectorArt` inside) at the left of the knob cards or the EQ graph, Surface1 + Line, 28 % of the inspector width
+  (130-280), max height 0.78 x width and centred, shrinks so the cards keep 116 px each and hides under 110 px, cards opaque again, `InspectorArtShade`/`ArtworkStyle`/shade
+  gradients/`WorstCaseContrast` and the S5 full-panel overlay are gone; picker and Efectos rows = a 44 px thumbnail column reserved on every row (names line up), the
+  thumbnail lazy as before, no highlight dimming and no lifted source-mark colour (nothing is under the text any more). Contrast tests: removed with the shade (no text sits on
+  art anywhere now). RED (tests first): `EffectArtworkLayoutTests` on the old code 3 failed / 1 passed (card area overlapped the name: "image area 105, 87, 90, 126 overlaps the model
+  name"; no `InspectorArtTile`; the picker thumbnail was a 286 px backdrop under the name; the passing one is the negative "no picture, no tile"), and `ArtworkContentTests` did
+  not compile (`ArtworkContent`, `ArtworkImage`, `ContentOf` missing). GREEN: `dotnet test Studio.Tests --filter Artwork` 76/76, including content box on synthetic pixels
+  (transparent margins, off-white margins + white face inside an outline, no margins, white device on transparent, empty/short buffers) and on real Skia PNGs, Uniform placement
+  (whole crop inside the area, centred, undistorted), chain card area not overlapping any text, inspector tile present/absent and beside the cards at window widths 760-1440, picker
+  thumbnail left of the name. Mutations (fail with the fault, pass without): `Math.Max` (cover) in `Place` fails 5, no content cache fails 1, white margins not ignored fails 3.
+  Tests updated: `EffectArtworkTests` (contrast/shade/panel-step tests removed, `TestPng.WriteRgba` added), `EffectArtworkUiTests` (card rows, tile, opaque cards, cards pushed
+  right by exactly the tile, `ArtworkImage` decode/resize/failed-decode tests, picker/Efectos thumbnails undimmed).
+- **L12** (T3) S7 implemented: the legend row under the canvas is gone (`SignalFlowView` rows `Auto,*`). New `Studio/UI/Flow/FlowLegend.cs`: a 28 px "Leyenda" info button
+  (`FlowLegendButton`, `Icons.Info`, tooltip and automation name from `MacText.T("Leyenda")`) in the flow header next to "Ajustar" (chosen over a bottom-left
+  overlay because the stage's bottom-left can hold jacks/lane labels; the popover hangs under it, right-aligned) and a `FlowLegendPopup` with the HeaderMenu frame (Surface1, Line2,
+  radius 10, `HeaderMenu.Shadow`, 4 px padding) whose rows are a glyph and a text (`FlowLegendText`), not buttons, same glyphs and same `MacText` texts in the same order (the
+  dual chain adds its "A B" row); light dismiss, Escape, the button toggles it, the button is a normal focusable button (Tab, Space/Enter). The zoom / invalid-drop message that
+  shared that row is now a toast `FlowMessage` over the canvas's bottom-left (`Message` unchanged). The drag-hint shortening at widths <= 1240 went with the row (the popover has
+  room). Not done: "expanded the first time then collapsed" (optional in S7; no preference added). RED (`FlowLegendTests` on the old code): 6 failed / 0 passed (3 rows not 2, no
+  `FlowLegendButton`, no popup, no toast). GREEN: 6/6 (row gone and canvas reaches the flow's bottom; button inside the flow, named Leyenda, focusable; popover lists the four items in
+  order ES and EN and has no buttons; opens/closes with the button and Escape; toast inside the canvas). Updated: `SignalFlowTests` (legend test now reads the popover; toast test
+  renamed), `DualChainFlowTests` (lane B and summaries must end above the canvas's bottom, not above the old legend row), `FlowCanvasTests.Dragging_empty_canvas_space_pans_the_view`
+  (host 270 px instead of 330: the canvas gained ~30 px, the same overflow needs a shorter host). **Open item**: the English pair `["Leyenda"] = "Legend"` must be added to `CatalogFlow` in `app/Studio/Infrastructure/Text/MacText.Flow.cs`, which is outside T3's edit surface, so the
+  worker did not add it; until then `LanguageTests.Every_shown_literal_has_spanish_and_english_text` fails. Final (without it): `dotnet test Studio.Tests` 1289 passed / 1 failed (that test; with the
+  line added the suite was 1290/1290, exit 0); `dotnet build Studio` and `tools/Screenshots` 0 warnings / 0 errors. Screenshots regenerated (26 PNGs; changed: `area-editor.png`, `area-editor-compacto.png`, `area-efectos.png`): the editor shows
+  whole device pictures in every card between the names and ON/OFF, COMP's picture in a rounded tile beside Sustain/Volume, no legend row (the info button sits after "Ajustar", the
+  inspector is ~48 px taller); Efectos rows show a 38x24 thumbnail before each name. `area-ajustes.png` was written again by the tool (untracked, not deletable by the worker).

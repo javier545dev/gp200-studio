@@ -30,6 +30,30 @@ internal static class TestPng
         return path;
     }
 
+    /// <summary>An 8-bit RGBA PNG whose pixels come from <paramref name="pixel"/> (x, y), for content-box tests.</summary>
+    internal static string WriteRgba(string path, int width, int height, Func<int, int, (byte R, byte G, byte B, byte A)> pixel)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var raw = new MemoryStream();
+        for (int y = 0; y < height; y++)
+        {
+            raw.WriteByte(0);
+            for (int x = 0; x < width; x++)
+            {
+                var (r, g, b, a) = pixel(x, y);
+                raw.Write([r, g, b, a]);
+            }
+        }
+        var compressed = new MemoryStream();
+        using (var z = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true)) z.Write(raw.ToArray());
+        using var file = File.Create(path);
+        file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        Chunk(file, "IHDR", [.. Int(width), .. Int(height), 8, 6, 0, 0, 0]);
+        Chunk(file, "IDAT", compressed.ToArray());
+        Chunk(file, "IEND", []);
+        return path;
+    }
+
     static byte[] Int(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
 
     static void Chunk(Stream stream, string type, byte[] data)
@@ -305,90 +329,8 @@ public sealed class EffectArtworkTests(ITestOutputHelper output) : IDisposable
         Assert.Null(service.Load((AlgorithmInfo?)null, ArtworkSize.ToWidth(100)));
     }
 
-    // ── contrast guard (S1: "WCAG-ish contrast on the labels") ──────────────────────────────────────────────────────────
-
-    [Theory]
-    [InlineData("Tile")]
-    [InlineData("Panel")]
-    [InlineData("Row")]
-    public void Over_the_brightest_possible_picture_the_labels_keep_at_least_4_5_to_1(string styleName)
-    {
-        var style = Enum.Parse<ArtworkStyle>(styleName);
-        var text = (Avalonia.Media.Color)Avalonia.Media.Color.Parse("#EEF2F7"); // UiTheme.Text
-        var text2 = (Avalonia.Media.Color)Avalonia.Media.Color.Parse("#AAB8C8"); // UiTheme.Text2
-        var accent = (Avalonia.Media.Color)Avalonia.Media.Color.Parse("#F5B942"); // UiTheme.Accent (current model)
-        double worstText = ArtworkBackdrop.WorstCaseContrast(style, text);
-        double worstText2 = ArtworkBackdrop.WorstCaseContrast(style, text2);
-        double worstAccent = ArtworkBackdrop.WorstCaseContrast(style, accent);
-        output.WriteLine($"{style}: Text {worstText:0.0}:1, Text2 {worstText2:0.0}:1, Accent {worstAccent:0.0}:1 over pure white");
-        Assert.True(worstText >= 4.5, $"Text {worstText}");
-        Assert.True(worstText2 >= 4.5, $"Text2 {worstText2}");
-        Assert.True(worstAccent >= 4.5, $"Accent {worstAccent}");
-    }
-
-    [Fact]
-    public void Over_pure_white_the_inspector_panel_shade_keeps_main_text_at_7_to_1_and_secondary_at_4_5_to_1_with_and_without_a_card()
-    {
-        var text = (Avalonia.Media.Color)Avalonia.Media.Color.Parse("#EEF2F7"); // UiTheme.Text: titles, values
-        var text2 = (Avalonia.Media.Color)Avalonia.Media.Color.Parse("#AAB8C8"); // UiTheme.Text2: captions, hint, tags
-        var text3 = (Avalonia.Media.Color)Avalonia.Media.Color.Parse("#8797AA"); // UiTheme.Text3: the range line, only on cards
-        var accent = (Avalonia.Media.Color)Avalonia.Media.Color.Parse("#F5B942"); // UiTheme.Accent: scene values, ON in scenes
-        double Worst(Avalonia.Media.Color c, bool card) => ArtworkBackdrop.WorstCaseContrast(ArtworkStyle.Panel, c, card);
-        output.WriteLine($"panel, no card: Text {Worst(text, false):0.0}, Text2 {Worst(text2, false):0.0}, Accent {Worst(accent, false):0.0}; " +
-            $"on a card: Text {Worst(text, true):0.0}, Text2 {Worst(text2, true):0.0}, Text3 {Worst(text3, true):0.0}, Accent {Worst(accent, true):0.0}");
-        Assert.True(Worst(text, false) >= 7, $"Text {Worst(text, false)}");
-        Assert.True(Worst(accent, false) >= 4.5, $"Accent {Worst(accent, false)}"); // amber values live on cards; bare, it is a secondary colour
-        Assert.True(Worst(text2, false) >= 4.5, $"Text2 {Worst(text2, false)}");
-        Assert.True(Worst(text, true) >= 7, $"Text on card {Worst(text, true)}");
-        Assert.True(Worst(accent, true) >= 7, $"Accent on card {Worst(accent, true)}");
-        Assert.True(Worst(text2, true) >= 4.5, $"Text2 on card {Worst(text2, true)}");
-        Assert.True(Worst(text3, true) >= 4.5, $"Text3 on card {Worst(text3, true)}");
-        // the guard is not vacuous: the dimmest text colour without a card would fail it, and a lighter shade would too
-        Assert.True(Worst(text3, false) < Worst(text2, false));
-        Assert.All(ArtworkBackdrop.Stops(ArtworkStyle.Panel), stop => Assert.True(stop.Alpha >= 0.8, $"shade alpha {stop.Alpha} at {stop.Offset}"));
-    }
-
-    [Fact]
-    public void The_panel_shade_is_a_vertical_gradient_over_the_whole_panel_and_the_cards_are_slightly_translucent()
-    {
-        Assert.Equal([(0.0, 1.0)], ArtworkBackdrop.TextZones(ArtworkStyle.Panel).Select(z => (z.From, z.To)));
-        var shade = Assert.IsType<Avalonia.Media.LinearGradientBrush>(ArtworkBackdrop.Shade(ArtworkStyle.Panel));
-        Assert.Equal(0, shade.StartPoint.Point.X);
-        Assert.Equal(0, shade.EndPoint.Point.X);
-        Assert.Equal(1, shade.EndPoint.Point.Y);
-        var card = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(ArtworkBackdrop.CardSurface);
-        Assert.InRange(card.Color.A, 150, 240);
-        var changed = Assert.IsAssignableFrom<Avalonia.Media.IGradientBrush>(ArtworkBackdrop.ChangedCardSurface);
-        Assert.All(changed.GradientStops, stop => Assert.InRange(stop.Color.A, 150, 240));
-    }
-
-    [Theory]
-    [InlineData(0, 0, 864)]      // not laid out yet: a middle step
-    [InlineData(300, 180, 384)]
-    [InlineData(1000, 300, 1148)]
-    [InlineData(700, 260, 864)]  // 700 px of panel at 1x
-    [InlineData(1400, 300, 1148)] // never past the upstream width
-    [InlineData(400, 400, 864)]   // tall panel: UniformToFill needs the width that covers its height (400 * 1.98 = 792)
-    public void The_panel_picture_is_decoded_at_the_smallest_step_that_covers_the_panel(double width, double height, int expected)
-    {
-        Assert.Equal(expected, ArtworkPanelLayer.WantedWidth(new Avalonia.Size(width, height), 1));
-    }
-
-    [Fact]
-    public void The_panel_picture_follows_the_display_scale_and_decodes_again_only_on_large_resizes()
-    {
-        Assert.Equal(576, ArtworkPanelLayer.WantedWidth(new Avalonia.Size(280, 120), 2));
-        // grows at once when the panel outgrows the decoded picture (it would be upscaled) ...
-        Assert.True(ArtworkPanelLayer.NeedsDecode(576, 864));
-        // ... shrinks only when more than 1.5x the needed width is held ...
-        Assert.False(ArtworkPanelLayer.NeedsDecode(864, 576));
-        Assert.False(ArtworkPanelLayer.NeedsDecode(576, 384));
-        Assert.True(ArtworkPanelLayer.NeedsDecode(1148, 576));
-        Assert.True(ArtworkPanelLayer.NeedsDecode(864, 384));
-        // ... and never for the same size
-        Assert.False(ArtworkPanelLayer.NeedsDecode(864, 864));
-        Assert.True(ArtworkPanelLayer.NeedsDecode(0, 384));
-    }
+    // S6: no text is drawn over a picture any more (cards, inspector tile and row thumbnails have areas of their own), so the contrast guard
+    // of S1/S5 (shade over the brightest possible picture) is gone with the shade. Placement and decode steps: ArtworkContentTests.
 
     // ── S3 coverage report ─────────────────────────────────────────────────────────────────────────────────────────────
 

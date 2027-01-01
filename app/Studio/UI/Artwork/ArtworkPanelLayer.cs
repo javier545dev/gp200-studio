@@ -1,76 +1,54 @@
-// The picture behind the whole inspector panel (odd/tasks/studio-effect-artwork.md S5): the selected model's picture, UniformToFill and
-// anchored to the left (the upstream 1148x580 pictures draw the device on the left over a white background), under the panel shade of
-// ArtworkBackdrop. It is decoded at the panel's pixel size, not at the picture's: one of a few steps, so a window drag does not decode on
-// every frame; it only decodes again when the panel outgrows the decoded picture or needs less than two thirds of it (the service caches both).
+// The inspector's picture tile (odd/tasks/studio-effect-artwork.md S6): a rounded tile at the left of the knob cards with the selected
+// model's device drawn whole in it (Uniform, never cropped). It has a place of its own in the inspector's layout, so nothing is drawn
+// over the picture and the picture is not drawn over any text or knob: there is no shade and the cards keep their opaque surface.
+// (The class keeps the name it had in S5, when the picture was a layer behind the whole panel.)
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
 
 namespace Gp200.Replica;
 
 internal sealed class ArtworkPanelLayer : Border
 {
-    /// <summary>Pixel widths a picture is decoded at (the last is the upstream width: never upscaled past it).</summary>
-    internal static readonly int[] Steps = [384, 576, 864, 1148];
+    /// <summary>Room between the tile and the knob cards.</summary>
+    internal const double Gap = 12;
 
-    /// <summary>Width/height of the upstream pictures; UniformToFill needs the width that also covers the panel's height.</summary>
-    internal const double PictureAspect = 1148.0 / 580;
+    /// <summary>The narrowest the tile gets before it is hidden, and the width a knob card (or, with no cards, the EQ graph) keeps before the tile gives way.</summary>
+    internal const double HideBelow = 110, CardRoom = 116, GraphRoom = 360;
 
-    readonly EffectArtwork service;
-    readonly AlgorithmInfo model;
-    readonly ImageBrush brush;
-    int decodedWidth;
+    /// <summary>Inner room between the tile's edge and the device.</summary>
+    internal const double Inner = 12;
 
-    ArtworkPanelLayer(EffectArtwork service, AlgorithmInfo model, ImageBrush brush)
+    ArtworkPanelLayer(ArtworkImage image)
     {
-        this.service = service;
-        this.model = model;
-        this.brush = brush;
-        Name = "InspectorArt";
-        IsHitTestVisible = false;
+        Name = "InspectorArtTile";
+        Image = image;
+        Child = image;
+        Padding = new Thickness(Inner);
+        Background = UiTheme.Surface1;
+        BorderBrush = UiTheme.Line;
+        BorderThickness = new Thickness(1);
+        CornerRadius = new CornerRadius(10);
         ClipToBounds = true;
-        Background = brush;
-        Child = new Border { Name = "InspectorArtShade", IsHitTestVisible = false, Background = ArtworkBackdrop.Shade(ArtworkStyle.Panel) };
+        IsHitTestVisible = false;
+        Margin = new Thickness(0, 8, Gap, 8);
+        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
     }
 
-    /// <summary>Pixel width the picture should be decoded at for a panel of <paramref name="panel"/> device-independent pixels (the smallest step that covers it).</summary>
-    internal static int WantedWidth(Size panel, double scaling)
+    /// <summary>The picture inside the tile (its name is <c>InspectorArt</c>).</summary>
+    internal ArtworkImage Image { get; }
+
+    /// <summary>The tile's width for an inspector of <paramref name="inspectorWidth"/> device-independent pixels: 28 % of it, 130 to 280 (210 while the width is not known).</summary>
+    internal static double WidthFor(double inspectorWidth) => inspectorWidth > 0 ? Math.Clamp(Math.Round(inspectorWidth * 0.28), 130, 280) : 210;
+
+    /// <summary>The tile is never taller than this times its width (the device pictures are about twice as wide as tall): a tall inspector centres it instead of stretching an empty tile.</summary>
+    internal const double MaxHeightPerWidth = 0.78;
+
+    /// <summary>The tile for <paramref name="model"/>, or null when it has no picture (the caller keeps today's plain inspector).</summary>
+    internal static ArtworkPanelLayer? Create(EffectArtwork service, AlgorithmInfo? model, double inspectorWidth, double scaling = 1)
     {
-        if (panel.Width <= 0 || panel.Height <= 0) return Steps[2]; // not laid out yet: a middle step, corrected by the first real size
-        double need = Math.Max(panel.Width, panel.Height * PictureAspect) * Math.Max(scaling, 1);
-        foreach (int step in Steps)
-            if (step >= need) return step;
-        return Steps[^1];
-    }
-
-    /// <summary>True when a picture decoded at <paramref name="decoded"/> should be decoded again for <paramref name="wanted"/>: it would be upscaled, or it is more than one and a half times what is needed (a neighbouring step never triggers it).</summary>
-    internal static bool NeedsDecode(int decoded, int wanted) => decoded <= 0 || wanted > decoded || decoded > wanted * 1.5;
-
-    /// <summary>Pixel width of the picture the brush holds now, and how many times a decode was asked for (tests).</summary>
-    internal int DecodedWidth => decodedWidth;
-    internal int DecodeCount { get; private set; }
-
-    /// <summary>The layer for <paramref name="model"/>, or null when it has no picture (the caller keeps today's plain look).</summary>
-    internal static ArtworkPanelLayer? Create(EffectArtwork service, AlgorithmInfo? model, Size panel, double scaling = 1)
-    {
-        if (model is null) return null;
-        int width = WantedWidth(panel, scaling);
-        if (service.Load(model, ArtworkSize.ToWidth(width)) is not { } bitmap) return null;
-        var brush = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Center };
-        var layer = new ArtworkPanelLayer(service, model, brush) { decodedWidth = width, DecodeCount = 1 };
-        layer.SizeChanged += (_, e) => layer.Fit(e.NewSize, TopLevel.GetTopLevel(layer)?.RenderScaling ?? 1);
-        return layer;
-    }
-
-    /// <summary>Re-decodes only when <see cref="NeedsDecode"/> says the size changed a lot; a failed decode keeps the picture on screen.</summary>
-    internal void Fit(Size panel, double scaling)
-    {
-        int wanted = WantedWidth(panel, scaling);
-        if (!NeedsDecode(decodedWidth, wanted)) return;
-        DecodeCount++;
-        if (service.Load(model, ArtworkSize.ToWidth(wanted)) is not { } bitmap) return;
-        brush.Source = bitmap;
-        decodedWidth = wanted;
+        double width = WidthFor(inspectorWidth);
+        var image = ArtworkImage.Create(service, model, new Size(width - 2 * Inner - 2, 150), scaling, "InspectorArt");
+        if (image is null) return null;
+        return new ArtworkPanelLayer(image) { Width = width, MaxHeight = width * MaxHeightPerWidth };
     }
 }

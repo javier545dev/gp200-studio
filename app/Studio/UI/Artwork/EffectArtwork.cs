@@ -1,8 +1,10 @@
-// Effect artwork (odd/tasks/studio-effect-artwork.md S1/S2): the per-model pictures GP200 Studio shows behind signal-chain
-// blocks, the inspector header and the effect pickers. Path rules are upstream's (Editor/Source/UI/EffectArtwork.cs):
+// Effect artwork (odd/tasks/studio-effect-artwork.md S1/S2/S6): the per-model pictures GP200 Studio shows in their own image area on
+// signal-chain blocks, in the inspector and as thumbnails in the effect pickers. Path rules are upstream's (Editor/Source/UI/EffectArtwork.cs):
 //   <root>/effects_bg/<MODULE>/<ResourceName>.png        and   <root>/effects_bg/NAM/NAM_<ResourceName>.png for NAM models
 // where <root> is Data/OfficialImages next to the executable. The user's own images folder (same relative names) is looked at
 // first. A missing or unreadable file is never an error: the caller gets null and keeps today's module colour.
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Media.Imaging;
 
 namespace Gp200.Replica;
@@ -37,6 +39,7 @@ internal sealed class EffectArtwork
     readonly object gate = new();
     readonly Dictionary<Key, LinkedListNode<Entry>> map = [];
     readonly LinkedList<Entry> lru = new(); // first = most recently used
+    readonly Dictionary<string, ArtworkContent> contents = [];
     readonly EffectArtworkPreferences? preferences;
     readonly int capacity;
     readonly long maxBytes;
@@ -72,6 +75,7 @@ internal sealed class EffectArtwork
             ownFolder = folder;
             map.Clear();
             lru.Clear();
+            contents.Clear();
             bytes = 0;
         }
         bool saved = preferences?.SaveOwnFolder(folder) ?? true;
@@ -159,6 +163,57 @@ internal sealed class EffectArtwork
             }
         }
         return bitmap;
+    }
+
+    /// <summary>Most content boxes remembered (a few dozen bytes each; the whole catalog is about 320).</summary>
+    const int MaxContents = 2048;
+
+    /// <summary>How many times a picture was decoded and measured (answers from the cache do not count); tests.</summary>
+    internal int ContentMeasured { get; private set; }
+
+    /// <summary>The content box of the model's picture (<see cref="ArtworkContent.Full"/> without a readable file). Measured once per file, see <see cref="ContentOf(string)"/>.</summary>
+    internal ArtworkContent ContentOf(AlgorithmInfo? model) => ResolvePath(model) is { } path ? ContentOf(path) : ArtworkContent.Full;
+
+    /// <summary>
+    /// The content box of one file: decoded once at <see cref="ArtworkContent.AnalysisWidth"/>, measured, and remembered by path until the own folder
+    /// changes, so no later placement, resize or redraw measures it again. An unreadable file gets the whole area. Never throws; safe from any thread.
+    /// </summary>
+    internal ArtworkContent ContentOf(string path)
+    {
+        lock (gate)
+        {
+            if (contents.TryGetValue(path, out var known)) return known;
+        }
+        var bitmap = Load(path, ArtworkSize.ToWidth(ArtworkContent.AnalysisWidth));
+        var content = bitmap is null ? ArtworkContent.Full : Measure(bitmap);
+        lock (gate)
+        {
+            ContentMeasured++;
+            if (contents.TryGetValue(path, out var raced)) return raced;
+            if (contents.Count >= MaxContents) contents.Clear();
+            contents[path] = content;
+        }
+        return content;
+    }
+
+    /// <summary>Reads the bitmap's 32-bit pixels and measures them; a bitmap that cannot be read (or is not 32-bit) is shown whole.</summary>
+    static ArtworkContent Measure(Bitmap bitmap)
+    {
+        try
+        {
+            var size = bitmap.PixelSize;
+            if (size.Width <= 0 || size.Height <= 0 || bitmap.Format is not { BitsPerPixel: 32 }) return ArtworkContent.Full;
+            int stride = size.Width * 4;
+            var buffer = new byte[stride * size.Height];
+            var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            try { bitmap.CopyPixels(new PixelRect(size), handle.AddrOfPinnedObject(), buffer.Length, stride); }
+            finally { handle.Free(); }
+            return ArtworkContent.Measure(buffer, size.Width, size.Height, stride);
+        }
+        catch (Exception)
+        {
+            return ArtworkContent.Full;
+        }
     }
 
     /// <summary>Pictures (or remembered failures) in the cache now.</summary>

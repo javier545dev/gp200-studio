@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Xunit;
 
@@ -185,13 +186,16 @@ public sealed class SignalFlowTests
     }
 
     [AvaloniaFact]
-    public void The_legend_under_the_flow_explains_how_to_read_it()
+    public void The_legend_explains_how_to_read_the_flow_in_its_popover()
     {
         var (window, flow) = Open();
-        Assert.Equal(
-            ["De izquierda a derecha: el orden en que suena", "Punteado: apagado, la señal pasa igual", "Ámbar: lo cambia la escena (antes→ahora)", "Arrastra para reordenar · con teclado, ⌥ y flechas"],
-            flow.LegendItems);
-        Assert.All(flow.LegendItems, item => Assert.Contains(item, Texts(flow)));
+        string[] expected = ["De izquierda a derecha: el orden en que suena", "Punteado: apagado, la señal pasa igual", "Ámbar: lo cambia la escena (antes→ahora)", "Arrastra para reordenar · con teclado, ⌥ y flechas"];
+        Assert.Equal(expected, flow.LegendItems);
+        // the sentences are not laid out in the flow any more; they show in the popover (FlowLegendTests covers opening and closing)
+        Assert.All(expected, item => Assert.DoesNotContain(item, Texts(flow)));
+        flow.Legend.Open();
+        Assert.Equal(expected, flow.Legend.Frame.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        flow.Legend.Close();
         window.Close();
     }
 
@@ -332,7 +336,7 @@ public sealed class SignalFlowTests
     }
 
     [AvaloniaFact]
-    public void Zoom_buttons_are_drawn_fit_is_pressed_at_100_and_the_legend_row_reports_the_zoom()
+    public void Zoom_buttons_are_drawn_fit_is_pressed_at_100_and_the_canvas_toast_reports_the_zoom()
     {
         var (window, flow) = Open();
         Assert.DoesNotContain("+", Texts(flow));

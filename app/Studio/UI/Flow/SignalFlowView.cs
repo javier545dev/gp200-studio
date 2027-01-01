@@ -135,10 +135,16 @@ internal sealed class SignalFlowView : Grid
     readonly Border usbDot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1.5), VerticalAlignment = VerticalAlignment.Center };
     readonly Jack jackIn, jackOut;
     readonly Button zoomOutButton, zoomInButton, fitButton;
-    readonly WrapPanel legendItems = new() { Orientation = Orientation.Horizontal };
-    readonly TextBlock message = new() { FontSize = 11.5, LineHeight = 16, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, IsVisible = false };
+    FlowLegend? flowLegend;
+    readonly TextBlock message = new() { FontSize = 11.5, LineHeight = 16, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+    /// <summary>The result of the last zoom or invalid drop (artboard .flowmsg): a small toast over the bottom-left of the canvas for a few seconds.</summary>
+    readonly Border messageToast = new()
+    {
+        Name = "FlowMessage", IsVisible = false, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+        Margin = new Thickness(10, 0, 10, 10), Padding = new Thickness(10, 4), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+        Background = UiTheme.Surface1, BorderBrush = UiTheme.Line2,
+    };
     readonly Avalonia.Threading.DispatcherTimer messageTimer = new() { Interval = TimeSpan.FromSeconds(4) };
-    TextBlock? dragHint;
     Plan plan = new();
     /// <summary>Scales the stage (vector, no bitmap cache): the scroll extent is the scaled size, so the viewport scrolls the canvas.</summary>
     readonly LayoutTransformControl zoomBox = new() { Name = "FlowZoom", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -168,7 +174,8 @@ internal sealed class SignalFlowView : Grid
         this.actions = actions;
         Metrics = FlowMetrics.For(routing.Dual);
         branchPan = routing.Pan;
-        RowDefinitions = new RowDefinitions("Auto,*,Auto");
+        // The header and the canvas: the legend that used to be a row under the canvas is a popover now (S7).
+        RowDefinitions = new RowDefinitions("Auto,*");
         cables = new CableLayer(this);
         int count = 0;
         foreach (var (tile, summary) in blocks)
@@ -217,11 +224,10 @@ internal sealed class SignalFlowView : Grid
         viewport.ScrollChanged += (_, _) => Remember();
         viewport.LayoutUpdated += (_, _) => Settle();
         WirePan();
-        Grid.SetRow(viewport, 1);
-        Children.Add(viewport);
-        var footer = Legend();
-        Grid.SetRow(footer, 2);
-        Children.Add(footer);
+        messageToast.Child = message;
+        var canvas = new Grid { Name = "FlowCanvas", Children = { viewport, messageToast } };
+        Grid.SetRow(canvas, 1);
+        Children.Add(canvas);
         SetUsbAudio(false);
         ToolTip.SetTip(InputMeter, MacText.T("La GP-200 envía un solo par estéreo por USB: se mide en Salida."));
         Meter.Updated += () => jackOut.Reading.Text = !Meter.HasSignal ? "—" : Meter.PeakDb <= UsbAudioMeter.FloorDb ? "−∞ dB" : $"{Meter.PeakDb:0} dB".Replace('-', '−');
@@ -231,9 +237,6 @@ internal sealed class SignalFlowView : Grid
         viewport.SizeChanged += (_, e) =>
         {
             if (e.NewSize.Width <= 0) return;
-            var top = TopLevel.GetTopLevel(this);
-            if (dragHint is not null && top is not null && !routing.Dual)
-                dragHint.Text = top.ClientSize.Width <= 1240 ? MacText.T("Arrastra para reordenar") : legend[^1];
             // "Ajustar" stays on while the area changes size: the stage is fitted again after the layout.
             if (fitted) refit = true;
         };
@@ -359,8 +362,12 @@ internal sealed class SignalFlowView : Grid
         zoom.Children.Add(zoomLabel);
         zoom.Children.Add(zoomInButton);
         zoom.Children.Add(fitButton);
+        flowLegend = new FlowLegend(LegendEntries());
+        zoom.Children.Add(flowLegend.Button);
         Grid.SetColumn(zoom, 4);
         bar.Children.Add(zoom);
+        Grid.SetColumn(flowLegend.Popup, 4);
+        bar.Children.Add(flowLegend.Popup);
         bar.Children.Add(Separator(5));
 
         var dual = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
@@ -415,13 +422,15 @@ internal sealed class SignalFlowView : Grid
         return dualSwitch;
     }
 
-    Control Legend()
+    /// <summary>The legend's rows (S7): the glyph and the text of each, in order; <see cref="LegendItems"/> has the texts.</summary>
+    List<(Control Icon, string Text)> LegendEntries()
     {
         legend.Add(MacText.T("De izquierda a derecha: el orden en que suena"));
         legend.Add(MacText.T("Punteado: apagado, la señal pasa igual"));
         legend.Add(MacText.T("Ámbar: lo cambia la escena (antes→ahora)"));
         if (routing.Dual) legend.Add(MacText.T("Las ramas suenan a la vez; BLEND las mezcla"));
         legend.Add(routing.Dual ? MacText.T("Arrastra para reordenar") : MacText.T("Arrastra para reordenar · con teclado, ⌥ y flechas"));
+        var entries = new List<(Control Icon, string Text)>();
         for (int i = 0; i < legend.Count; i++)
         {
             Control icon = i switch
@@ -432,28 +441,22 @@ internal sealed class SignalFlowView : Grid
                 3 when routing.Dual => new Border { BorderBrush = UiTheme.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 0), Child = new TextBlock { Text = "A B", FontSize = 9.5, FontWeight = FontWeight.ExtraBold, Foreground = UiTheme.Text } },
                 _ => Grip(),
             };
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 14, 3) };
-            item.Children.Add(icon);
-            var text = new TextBlock { Text = legend[i], FontSize = 11.5, LineHeight = 16, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center };
-            if (i == legend.Count - 1) dragHint = text;
-            item.Children.Add(text);
-            legendItems.Children.Add(item);
+            entries.Add((icon, legend[i]));
         }
-        // The result of the last zoom or invalid drop takes the place of the legend for a few seconds (artboard .flowmsg).
-        var row = new Grid { Children = { legendItems, message } };
-        return new Border { Child = row, BorderBrush = UiTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(4, 4, 4, 0), Padding = new Thickness(0, 5, 0, 0), MinHeight = 22 };
+        return entries;
     }
 
-    /// <summary>What the legend row says right now instead of the legend; empty when the legend shows.</summary>
-    internal string Message => message.IsVisible ? message.Text ?? "" : "";
+    /// <summary>The legend popover's button (inside the flow's header, next to the zoom controls) and its open state.</summary>
+    internal FlowLegend Legend => flowLegend!;
+
+    /// <summary>What the toast over the canvas says right now (last zoom or invalid drop); empty when it is hidden.</summary>
+    internal string Message => messageToast.IsVisible ? message.Text ?? "" : "";
 
     void ShowMessage(string text, bool bad = false)
     {
         message.Text = text;
         message.Foreground = bad ? UiTheme.Danger : UiTheme.Text;
-        message.IsVisible = true;
-        legendItems.Opacity = 0;
+        messageToast.IsVisible = true;
         messageTimer.Stop();
         messageTimer.Start();
     }
@@ -461,8 +464,7 @@ internal sealed class SignalFlowView : Grid
     void ClearMessage()
     {
         messageTimer.Stop();
-        message.IsVisible = false;
-        legendItems.Opacity = 1;
+        messageToast.IsVisible = false;
     }
 
     /// <summary>Artboard .lg-flow: an 18 x 2 line with a 6 px arrow head.</summary>
