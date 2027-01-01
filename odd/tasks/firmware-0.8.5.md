@@ -154,3 +154,14 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
     the pedal's own Scene SAVE), `SceneNamePersistence` ends with "Los nombres no se conservaron al guardar el preset" (it re-reads the names after the STORE) and the gateway
     journals a failed write, it does not report success; then the next step is the `.gpscene`/SAVE route upstream documents ("confirm SAVE on the pedal").
 
+- **L13** (parent, review of the name-persistence fix 770435f..9dabd66): review-d55ebfc5c7ac1233 required a correction
+  (R4-001: persisting step refused after the import when the active preset has unsaved edits); correction 8ccf915
+  rejected by the targeted validator (baseline value-only writes must not need the step) -> escalated. New hypothesis
+  ba56860 (persist only when names change; plain writes restore names against "no names") -> fresh
+  review-3b83280d4cd8613d required a correction (SceneSeed pre-check over-refused; bank undo kept persisted names);
+  correction 9dabd66 (SeedHasNames, undo passes the held bank) validated as resolving both claims but the lineage
+  escalated again (native_stop_required). Remaining open item from the validator: load_setlist and the multi-slot
+  library undo check persistability per slot after earlier slots/presets were written, then refuse saying "No se
+  escribió nada"; they need a pre-check before the first send. Other follow-ups: Studio rename UI desync when the
+  persisting step fails after 7/9, duplicate active-preset checks (3 reads, TOCTOU), swallowed select-back failure.
+  Gateway.Tests 579/579, Studio.Tests 1301/1301. Not verified on the pedal yet.
