@@ -73,5 +73,7 @@ internal static partial class MacText
         ["Sin conexión: ensayo de solo lectura, no se toca la GP-200."] = "Offline: read-only rehearsal, the GP-200 is not touched.",
         ["La GP-200 no está en esta canción: al avanzar se selecciona {0}."] = "The GP-200 is not on this song: moving on selects {0}.",
         ["No se pudo seleccionar {0} en la GP-200."] = "Could not select {0} on the GP-200.",
+        ["La escena {0} no está en el orden de secciones de esta canción"] = "Scene {0} is not in this song's section order",
+        ["La GP-200 está en {0}, que no es parte del concierto"] = "The GP-200 is on {0}, which is not part of the concert",
     };
 }

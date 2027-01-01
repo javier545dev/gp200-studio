@@ -39,6 +39,61 @@ internal static class SongScenePlanner
         return plan;
     }
 
+    /// <summary>
+    /// T8 (a pedal preset in a concert): the bank BEFORE the copy is written, for the confirmation and the refusals; <paramref name="old"/> is what the target holds now
+    /// (its identity is the old preset's, so what is imported is <see cref="SeedCopy"/>, built after the plain write) and <paramref name="source"/> the source's bank.
+    /// </summary>
+    internal static SongBankPlan PreviewCopy(Mx42PresetBundle old, Mx42PresetBundle source, PresetDocument document, int sceneCount, bool names)
+    {
+        var (first, _, _) = First(SceneBanks.WithoutScenes(old), document, sceneCount);
+        return Copy(first, source, names);
+    }
+
+    /// <summary>
+    /// T8 phase 2 of a copy: <paramref name="fresh"/> is the bank the pedal reports AFTER the copy's preset was stored (the identity of the new models); the first
+    /// bank is seeded from it like create_scenes and every Scene of <paramref name="source"/> is put on it (its switches and owned words, and its names on 0.8.5).
+    /// </summary>
+    internal static SongBankPlan SeedCopy(Mx42PresetBundle fresh, byte[] stored, Mx42PresetBundle source, int sceneCount, bool names)
+    {
+        var (first, _, _) = First(fresh, new PresetDocument(stored), sceneCount);
+        var plan = Copy(first, source, names);
+        if (plan.Bytes > plan.Limit)
+            throw Refuse(string.Format(MacText.T("Las escenas no caben en la memoria de escenas de la pedalera: se estiman {0} bytes y el límite es {1}."), plan.Bytes, plan.Limit));
+        return plan;
+    }
+
+    /// <summary>Each Scene of <paramref name="source"/> on <paramref name="first"/> (every Scene a copy of BASE): what differs from BASE, on the words the target's Scenes own.</summary>
+    static SongBankPlan Copy(Mx42PresetBundle first, Mx42PresetBundle source, bool names)
+    {
+        var from = SceneBanks.View(source);
+        var target = SceneBanks.View(first);
+        if (from.Count > target.Count)
+            throw Refuse(string.Format(MacText.T("El preset de origen tiene {0} escenas y el destino solo {1}."), from.Count, target.Count) + NothingWritten);
+        var current = first;
+        var filled = new List<string>();
+        for (int scene = 0; scene < from.Count; scene++)
+        {
+            var values = new List<(int Module, int Slot, float Value)>();
+            var switches = new List<(int Module, bool Enabled)>();
+            for (int module = 0; module < 11; module++)
+            {
+                var want = from.Scenes[scene][module];
+                var have = target.Scenes[scene][module];
+                if (want.Enabled != have.Enabled) switches.Add((module, want.Enabled));
+                for (int slot = 0; slot < 15; slot++)
+                    if (target.Owns(module, slot) && BitConverter.SingleToInt32Bits(want.Values[slot]) != BitConverter.SingleToInt32Bits(have.Values[slot]))
+                        values.Add((module, slot, want.Values[slot]));
+            }
+            if (values.Count > 0 || switches.Count > 0) current = SceneBanks.WithScene(current, scene, values, switches);
+            filled.Add(((char)('A' + scene)).ToString());
+        }
+        if (names && from.NameIds is { } ids)
+            for (int scene = 0; scene < from.Count && scene < ids.Length; scene++)
+                if (ids[scene] != 0) current = SceneBanks.WithName(current, scene, ids[scene]);
+        var (bytes, limit) = SceneBanks.Size(current);
+        return new(current, filled, bytes, limit, []);
+    }
+
     static (Mx42PresetBundle Bundle, int Bytes, int Limit) First(Mx42PresetBundle seed, PresetDocument stored, int sceneCount)
     {
         if (sceneCount != 8)

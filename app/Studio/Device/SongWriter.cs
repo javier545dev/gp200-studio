@@ -13,24 +13,40 @@
 //      spec, the bank is imported, its names persisted only when they change (0.8.5), and preset and bank are read back;
 //   5. the first song's drums (after everything verified, never after a run that stopped). A failure stops the run and says which slots were written,
 //      which were not and which are unknown.
+// A concert may also list presets that already sit in the pedal (odd/tasks/concert-mode.md T8, S7; SongPlacement.FromPedal): every source preset and its
+// Scene bank are read with the rest of step 2, before any write; each is then copied to its target in list order inside the same run (the same plain write,
+// then a bank rebuilt from the source's Scenes on the bank the pedal reports for the new preset: SongScenePlanner.SeedCopy) or, when the source is the
+// target, used where it is (nothing written). The sources are never written.
 using System.Text;
 using Gp200.Ai.Song;
 using Gp200.Replica.Songs;
 
 namespace Gp200.Replica;
 
-/// <summary>The songs a request names, found and built (no pedal needed).</summary>
-internal sealed record SongSet(IReadOnlyList<SongEntry> Entries, IReadOnlyList<SongBuild> Builds, IReadOnlyList<PresetDocument> Documents);
+/// <summary>The songs a request names, found and built (no pedal needed); null at the position of a pedal entry.</summary>
+internal sealed record SongSet(IReadOnlyList<SongEntry?> Entries, IReadOnlyList<SongBuild?> Builds, IReadOnlyList<PresetDocument?> Documents);
 
 internal sealed class SongWriter(ISongWriterHost host)
 {
     static string Nothing => MacText.T("No se escribió nada.");
 
-    sealed record SlotPlan(int Slot, SongEntry Entry, SongBuild Build, PresetDocument Document, byte[] Old, string? Overwritten, int OldScenes, SongBankPlan? Scenes)
+    /// <summary>A preset that already sits in the pedal: where it is, what it held when it was read and its Scene bank (null = none to copy).</summary>
+    sealed record PedalCopy(int Source, byte[] SourceOld, Mx42PresetBundle? Bank)
+    {
+        internal string Position => BankService.Position(Source);
+    }
+
+    sealed record SlotPlan(int Slot, SongEntry? Entry, SongBuild? Build, PresetDocument Document, byte[] Old, string? Overwritten, int OldScenes, SongBankPlan? Scenes, PedalCopy? Pedal = null)
     {
         internal string Position => BankService.Position(Slot);
-        internal string Title => SongText.Clean(string.IsNullOrEmpty(Entry.Title) ? Entry.File : Entry.Title);
         internal string PresetName => SongText.Clean(Document.Name);
+        internal string Title => Entry is null ? PresetName : SongText.Clean(string.IsNullOrEmpty(Entry.Title) ? Entry.File : Entry.Title);
+        /// <summary>A pedal preset used where it is: nothing is written for it.</summary>
+        internal bool InPlace => Pedal is { } p && p.Source == Slot;
+        /// <summary>The preset bytes the slot gets: the built song, or the source preset as it was read.</summary>
+        internal byte[] Preset => Pedal?.SourceOld ?? Build!.Preset;
+        /// <summary>What the outcome calls the entry: the song's file name, or the source position of a pedal preset.</summary>
+        internal string Key => Entry?.File ?? Pedal!.Position;
     }
 
     sealed record RunPlan(IReadOnlyList<SlotPlan> Slots, SongDrumsOutcome? Drums, IReadOnlyList<string> NotApplied, int? NamesFrom, string Message);
@@ -57,10 +73,22 @@ internal sealed class SongWriter(ISongWriterHost host)
                 throw Refuse(string.Format(MacText.T("No caben {0} canciones desde {1}: llegarían más allá de 64-D (desde esa posición caben {2})."), items.Count, BankService.Position(request.FirstSlot), 256 - request.FirstSlot));
         }
 
-        var entries = new List<SongEntry>();
-        var builds = new List<SongBuild>();
-        foreach (var (file, key, _) in items)
+        var entries = new List<SongEntry?>();
+        var builds = new List<SongBuild?>();
+        for (int n = 0; n < items.Count; n++)
         {
+            var (file, key, _) = items[n];
+            if (items[n].PedalSource is int source)
+            {
+                if (source is < 0 or > 255) throw Refuse(MacText.T("Posición no válida: usa de 01-A a 64-D."));
+                // Copies happen in list order: a source that an earlier entry has already written over is gone (an in-place entry writes nothing).
+                int writer = items.Take(n).ToList().FindLastIndex(i => i.Slot == source && !i.InPlace);
+                if (writer >= 0)
+                    throw Refuse(string.Format(MacText.T("El preset de {0} se sobrescribe en la entrada {1} antes de copiarse."), BankService.Position(source), writer + 1));
+                entries.Add(null);
+                builds.Add(null);
+                continue;
+            }
             var found = file.Find(key);
             if (found.Count == 0)
                 throw Refuse(string.Format(MacText.T("No hay ninguna canción «{0}» en {1}; las canciones son: {2}."), SongText.Clean(key), file.Path, string.Join(", ", file.Songs.Select(s => s.File))));
@@ -68,7 +96,7 @@ internal sealed class SongWriter(ISongWriterHost host)
                 throw Refuse(string.Format(MacText.T("«{0}» corresponde a varias canciones de {1}: {2}; usa el nombre de archivo de la canción."), SongText.Clean(key), file.Path, string.Join(", ", found.Select(s => s.File))));
             var entry = found[0];
             // A setlist writes each song once; a concert may play the same song at two slots.
-            int earlier = request.IsConcert ? -1 : entries.FindIndex(e => e.File == entry.File);
+            int earlier = request.IsConcert ? -1 : entries.FindIndex(e => e!.File == entry.File);
             if (earlier >= 0)
                 throw Refuse(string.Format(MacText.T("«{0}» repite la canción «{1}» (ya es la número {2} de la lista); cada canción se escribe una sola vez."), SongText.Clean(key), entry.File, earlier + 1));
             SongBuild build;
@@ -79,7 +107,7 @@ internal sealed class SongWriter(ISongWriterHost host)
             entries.Add(entry);
             builds.Add(build);
         }
-        return new(entries, builds, [.. builds.Select(b => new PresetDocument(b.Preset))]);
+        return new(entries, builds, [.. builds.Select(b => b is null ? null : new PresetDocument(b.Preset))]);
     }
 
     static SongWriteRefusal Refuse(string reason) => new(reason + " " + Nothing);
@@ -112,7 +140,7 @@ internal sealed class SongWriter(ISongWriterHost host)
             }
 
             string? backup = null;
-            if (request.Setlist)
+            if (request.Setlist && plan.Slots.Any(s => !s.InPlace))
             {
                 host.Progress(MacText.T("Haciendo el respaldo completo de la GP-200…"));
                 try { backup = await host.BackupAsync(); }
@@ -140,9 +168,10 @@ internal sealed class SongWriter(ISongWriterHost host)
         if (device.WriteRefusal is { } blocked) throw new SongWriteRefusal(blocked);
         for (int i = 0; i < set.Entries.Count; i++)
         {
-            if (set.Builds[i].Routing is not null && !detected.Has(FirmwareFlags.Chain))
-                throw Refuse(string.Format(MacText.T("La canción «{0}» usa Cadena doble (routing) y el firmware de la pedalera no la ofrece."), SongText.Clean(set.Entries[i].File)));
-            RequireModels(set.Documents[i], catalog);
+            if (set.Builds[i] is not { } built) continue; // a pedal entry is checked where its preset is read
+            if (built.Routing is not null && !detected.Has(FirmwareFlags.Chain))
+                throw Refuse(string.Format(MacText.T("La canción «{0}» usa Cadena doble (routing) y el firmware de la pedalera no la ofrece."), SongText.Clean(set.Entries[i]!.File)));
+            RequireModels(set.Documents[i]!, catalog);
         }
         if (request.Scenes && (!device.ScenesAvailable || detected.Scenes == 0))
             throw Refuse(MacText.T("La pedalera no ofrece las escenas completas: hacen falta el firmware Custom con Scenes (snapshot, restore y admisión de presets) y el catálogo Custom. Desactiva «Escenas» para cargar solo los presets."));
@@ -153,7 +182,14 @@ internal sealed class SongWriter(ISongWriterHost host)
         for (int i = 0; i < set.Entries.Count; i++)
         {
             int slot = request.Items[i].Slot;
-            var (entry, build, document) = (set.Entries[i], set.Builds[i], set.Documents[i]);
+            if (request.Items[i].PedalSource is int sourceSlot)
+            {
+                var copy = await PlanPedalAsync(request, request.Items[i], sourceSlot);
+                if (copy.Scenes is { } preview && detected.SupportsSceneNames && !SceneBanks.SameNames(preview.Bank.NameIds, null)) namesFrom ??= slot;
+                slots.Add(copy);
+                continue;
+            }
+            var (entry, build, document) = (set.Entries[i]!, set.Builds[i]!, set.Documents[i]!);
             string position = BankService.Position(slot);
             bool empty = await device.IsEmptyAsync(slot);
             byte[] old = await device.ReadPresetAsync(slot);
@@ -179,7 +215,7 @@ internal sealed class SongWriter(ISongWriterHost host)
 
         // The pedal has ONE drum state: a setlist leaves it on the first song's drums; later songs' drums are named and ignored.
         SongDrumsOutcome? drums = null;
-        if (request.Drums && set.Builds[0].Drums is { } wanted)
+        if (request.Drums && set.Builds.FirstOrDefault(b => b is not null)?.Drums is { } wanted)
         {
             try { drums = new SongDrumsOutcome(new SongDrumsState(wanted.Pattern, wanted.Bpm), await device.ReadDrumsAsync(), null, null); }
             catch (Exception error) when (error is not OutOfMemoryException)
@@ -190,15 +226,84 @@ internal sealed class SongWriter(ISongWriterHost host)
 
         var notApplied = new List<string>();
         if (request.Drums)
-            foreach (var later in slots.Skip(1).Where(s => s.Build.Drums is not null))
+            foreach (var later in slots.Where(s => s.Build is not null).Skip(1).Where(s => s.Build!.Drums is not null))
                 notApplied.Add(string.Format(request.IsConcert
                     ? MacText.T("La batería de «{0}» no se aplica: la pedalera tiene una sola batería y un concierto usa la de la primera canción.")
                     : MacText.T("La batería de «{0}» no se aplica: la pedalera tiene una sola batería y un setlist usa la de la primera canción."), later.Title));
-        foreach (var s in slots.Where(s => s.Build.Routing?.Pan is not null))
-            notApplied.Add(string.Format(MacText.T("Pan en vivo de «{0}»: A {1}, B {2} (no se aplica desde la app: es solo en vivo y no queda en el preset)."), s.Title, s.Build.Routing!.Pan!.A, s.Build.Routing.Pan.B));
+        foreach (var s in slots.Where(s => s.Build?.Routing?.Pan is not null))
+            notApplied.Add(string.Format(MacText.T("Pan en vivo de «{0}»: A {1}, B {2} (no se aplica desde la app: es solo en vivo y no queda en el preset)."), s.Title, s.Build!.Routing!.Pan!.A, s.Build.Routing.Pan.B));
         notApplied.AddRange(unnamed);
 
         return new RunPlan(slots, drums, notApplied, namesFrom, Question(request, slots, drums, notApplied));
+    }
+
+    /// <summary>
+    /// A pedal preset of a concert (odd/tasks/concert-mode.md S7): its slot and Scene bank are read here, before any write. Refused, with nothing sent, when the
+    /// source is empty, holds a block the app does not copy (FX Lab, Drop Tune, a model the catalog lacks) or lacks a scene that the concert's sections ask for.
+    /// An in-place entry (source == target) only gets those checks.
+    /// </summary>
+    async Task<SlotPlan> PlanPedalAsync(SongWriteRequest request, SongPlacement item, int sourceSlot)
+    {
+        var device = host.Device;
+        var detected = device.Detected;
+        var catalog = device.Catalog;
+        int slot = item.Slot;
+        string sourcePosition = BankService.Position(sourceSlot);
+        if (await device.IsEmptyAsync(sourceSlot))
+            throw Refuse(string.Format(MacText.T("La posición {0} está vacía: no hay ningún preset que usar."), sourcePosition));
+        byte[] sourceBytes = await device.ReadPresetAsync(sourceSlot);
+        var document = new PresetDocument(sourceBytes);
+        string name = SongText.Clean(document.Name);
+        RequireCopyable(document, catalog, name, sourcePosition);
+
+        Mx42PresetBundle? sourceBank = null;
+        if (request.Scenes || item.InPlace && item.PedalScenes.Count > 0 && device.ScenesAvailable)
+        {
+            var bank = await device.ReadBankAsync(sourceSlot);
+            var view = SceneBanks.View(bank);
+            foreach (string letter in item.PedalScenes)
+            {
+                int index = letter[0] - 'A';
+                if (view.HasScenes && index < view.Count) continue;
+                throw Refuse(string.Format(MacText.T("«{0}» ({1}) no tiene la escena {2} que piden las secciones del concierto: {3}."), name, sourcePosition, letter,
+                    view.HasScenes ? string.Format(MacText.T("solo tiene A … {0}"), (char)('A' + view.Count - 1)) : MacText.T("no tiene escenas")));
+            }
+            if (view.HasScenes && request.Scenes && !item.InPlace) sourceBank = bank;
+        }
+        if (item.InPlace) return new SlotPlan(slot, null, null, document, sourceBytes, null, 0, null, new PedalCopy(sourceSlot, sourceBytes, null));
+
+        bool empty = await device.IsEmptyAsync(slot);
+        byte[] old = await device.ReadPresetAsync(slot);
+        string? overwritten = empty ? null : SongText.Clean(new PresetDocument(old).Name);
+        int oldScenes = 0;
+        SongBankPlan? scenes = null;
+        if (request.Scenes)
+        {
+            var oldBank = await device.ReadBankAsync(slot);
+            var oldView = SceneBanks.View(oldBank);
+            oldScenes = oldView.HasScenes ? oldView.Count : 0;
+            if (sourceBank is not null)
+            {
+                try { scenes = SongScenePlanner.PreviewCopy(oldBank, sourceBank, document, detected.Scenes, detected.SupportsSceneNames); }
+                catch (SongWriteRefusal refusal) { throw new SongWriteRefusal($"«{name}» ({sourcePosition}): {refusal.Message}"); }
+                if (scenes.Bytes > scenes.Limit)
+                    throw Refuse(string.Format(MacText.T("Las escenas de «{0}» ({1}) no caben en la memoria de escenas de la pedalera: se estiman {2} bytes y el límite es {3}."), name, sourcePosition, scenes.Bytes, scenes.Limit));
+            }
+        }
+        return new SlotPlan(slot, null, null, document, old, overwritten, oldScenes, scenes, new PedalCopy(sourceSlot, sourceBytes, sourceBank));
+    }
+
+    /// <summary>What a concert does not copy: FX Lab and Drop Tune blocks (the same codes the gateway never assigns) and models the pedal's catalog lacks.</summary>
+    static void RequireCopyable(PresetDocument document, Catalog catalog, string name, string position)
+    {
+        var unsupported = Enumerable.Range(0, PresetDocument.Modules.Length)
+            .Where(module => document.GetEffect(module).Code is var code && (code >> 24 == 0xeb || code is 0x0400f084 or 0xe9000020))
+            .Select(module => PresetDocument.Modules[module])
+            .ToList();
+        if (unsupported.Count > 0)
+            throw Refuse(string.Format(MacText.T("«{0}» ({1}) usa un bloque FX Lab o Drop Tune ({2}): la app no copia esos presets."), name, position, string.Join(", ", unsupported)));
+        try { RequireModels(document, catalog); }
+        catch (SongWriteRefusal refusal) { throw new SongWriteRefusal($"«{name}» ({position}): {refusal.Message}"); }
     }
 
     /// <summary>Every model of the song must exist in the catalog the pedal answered as.</summary>
@@ -229,12 +334,20 @@ internal sealed class SongWriter(ISongWriterHost host)
         text.AppendLine();
         foreach (var s in slots)
         {
+            if (s.Pedal is { } pedal)
+            {
+                if (s.InPlace) { text.AppendLine($"• {pedal.Position} «{s.PresetName}» · " + MacText.T("se usa en su sitio")); continue; }
+                string replaces = s.Overwritten is null ? MacText.T("posición vacía") : string.Format(MacText.T("reemplaza «{0}»"), s.Overwritten);
+                string copied = s.Scenes is { } filled ? string.Format(MacText.T("escenas {0}"), string.Join(", ", filled.Filled)) : MacText.T("solo el preset, sin escenas");
+                text.AppendLine($"• {pedal.Position} «{s.PresetName}» → {s.Position} ({replaces}) · {copied}");
+                continue;
+            }
             string old = s.Overwritten is null ? MacText.T("(vacía)") : $"«{s.Overwritten}»";
             string what = s.Scenes is { } scenes
                 ? string.Format(MacText.T("escenas {0}"), string.Join(", ", scenes.Filled))
                 : MacText.T("solo el preset, sin escenas");
             text.AppendLine($"• {s.Position}: {old} → «{s.PresetName}» · {s.Title} · {what}");
-            if (s.Build.Routing is { } routing) text.AppendLine("   " + RoutingLine(routing));
+            if (s.Build!.Routing is { } routing) text.AppendLine("   " + RoutingLine(routing));
         }
         if (drums is not null)
         {
@@ -283,6 +396,12 @@ internal sealed class SongWriter(ISongWriterHost host)
             if (now.AsSpan().SequenceEqual(slot.Old) || SongReadback.SameContent(new PresetDocument(slot.Old), new PresetDocument(now), device.Catalog)) continue;
             throw Refuse(string.Format(MacText.T("La posición {0} cambió mientras se pedía la confirmación (ahora «{1}»); vuelve a cargar."), slot.Position, SongText.Clean(new PresetDocument(now).Name)));
         }
+        foreach (var copy in plan.Slots.Where(s => s.Pedal is { } p && !s.InPlace).Select(s => s.Pedal!))
+        {
+            byte[] now = await device.ReadPresetAsync(copy.Source);
+            if (now.AsSpan().SequenceEqual(copy.SourceOld) || SongReadback.SameContent(new PresetDocument(copy.SourceOld), new PresetDocument(now), device.Catalog)) continue;
+            throw Refuse(string.Format(MacText.T("La posición {0} cambió mientras se pedía la confirmación (ahora «{1}»); vuelve a cargar."), copy.Position, SongText.Clean(new PresetDocument(now).Name)));
+        }
         if (plan.NamesFrom is int persistFrom)
         {
             try { await device.RequireNamesPersistableAsync(persistFrom); }
@@ -298,19 +417,19 @@ internal sealed class SongWriter(ISongWriterHost host)
         var outcomes = new List<SongSlotOutcome>();
         string? stopped = null;
         SongDrumsOutcome? drums = null;
-        host.SlotsWritten([.. plan.Slots.Select(s => s.Slot)]);
+        host.SlotsWritten([.. plan.Slots.Where(s => !s.InPlace).Select(s => s.Slot)]);
         try
         {
             for (int i = 0; i < plan.Slots.Count && stopped is null; i++)
             {
                 var slot = plan.Slots[i];
                 host.Progress(string.Format(MacText.T("{0} de {1}: {2} «{3}»"), i + 1, plan.Slots.Count, slot.Position, slot.PresetName));
-                var outcome = await WriteSlotAsync(request, slot);
+                var outcome = slot.InPlace ? new SongSlotOutcome(slot.Slot, slot.Key, slot.PresetName, SongSlotState.InPlace, null, [], false) : await WriteSlotAsync(request, slot);
                 outcomes.Add(outcome);
-                if (outcome.State != SongSlotState.Written) stopped = Stop(plan, outcomes, outcome);
+                if (outcome.State is not (SongSlotState.Written or SongSlotState.InPlace)) stopped = Stop(plan, outcomes, outcome);
             }
             foreach (var rest in plan.Slots.Skip(outcomes.Count))
-                outcomes.Add(new SongSlotOutcome(rest.Slot, rest.Entry.File, rest.PresetName, SongSlotState.NotWritten, null, [], false));
+                outcomes.Add(new SongSlotOutcome(rest.Slot, rest.Key, rest.PresetName, SongSlotState.NotWritten, null, [], false));
 
             // The drums go after everything verified: a run that stopped never touches them.
             if (stopped is null && plan.Drums is { } wanted) drums = await ApplyDrumsAsync(device, wanted);
@@ -329,10 +448,10 @@ internal sealed class SongWriter(ISongWriterHost host)
         var detected = device.Detected;
         var catalog = device.Catalog;
         SongSlotOutcome Outcome(SongSlotState state, string? detail = null, IReadOnlyList<string>? scenes = null) =>
-            new(slot.Slot, slot.Entry.File, slot.PresetName, state, detail, scenes ?? [], state == SongSlotState.Written);
+            new(slot.Slot, slot.Key, slot.PresetName, state, detail, scenes ?? [], state == SongSlotState.Written);
 
         // Phase 1: the plain preset write (upstream BankService: its own automatic backup, STORE and readback), read back here.
-        try { await device.WritePresetAsync(slot.Slot, slot.Build.Preset); }
+        try { await device.WritePresetAsync(slot.Slot, slot.Preset); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             ConnectionLog.Write($"song load {slot.Position}: the plain write failed", error);
@@ -363,7 +482,9 @@ internal sealed class SongWriter(ISongWriterHost host)
         try
         {
             var fresh = await device.ReadBankAsync(slot.Slot);
-            plan = SongScenePlanner.Seed(fresh, stored, slot.Build, catalog, detected.Scenes, detected.SupportsSceneNames);
+            plan = slot.Pedal is { Bank: { } sourceBank }
+                ? SongScenePlanner.SeedCopy(fresh, stored, sourceBank, detected.Scenes, detected.SupportsSceneNames)
+                : SongScenePlanner.Seed(fresh, stored, slot.Build!, catalog, detected.Scenes, detected.SupportsSceneNames);
             await device.WriteBankAsync(slot.Slot, plan.Bank);
             if (NeedsNamePersist(detected, plan.Bank, fresh))
                 try { await device.PersistNamesAsync(slot.Slot, plan.Bank.NameIds ?? new byte[8]); }
@@ -480,6 +601,7 @@ internal sealed class SongWriter(ISongWriterHost host)
                 SongSlotState.Written when slot.Scenes.Count > 0 => string.Format(MacText.T("preset y escenas {0} escritos y verificados"), string.Join(", ", slot.Scenes)),
                 SongSlotState.Written => MacText.T("preset escrito y verificado"),
                 SongSlotState.PresetOnly => string.Format(MacText.T("preset escrito y verificado; escenas no: {0}"), slot.Detail),
+                SongSlotState.InPlace => MacText.T("se usa en su sitio, sin escribir"),
                 SongSlotState.Mismatch => string.Format(MacText.T("escrito, pero sin verificar: {0}"), slot.Detail),
                 SongSlotState.Unknown => string.Format(MacText.T("estado desconocido: {0}"), slot.Detail),
                 _ => MacText.T("sin escribir") + (slot.Detail is null ? "" : $": {slot.Detail}"),

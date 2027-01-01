@@ -54,6 +54,11 @@ internal interface ILiveHost
     Task<bool> SelectSlotAsync(int slot) => Task.FromResult(false);
     /// <summary>The names of the pedal's 256 slots (one read), or null when this host has no pedal to read or cannot read now.</summary>
     Task<IReadOnlyList<PedalSlot>?> ReadPedalSlotsAsync() => Task.FromResult<IReadOnlyList<PedalSlot>?>(null);
+    /// <summary>
+    /// S6: the view tells the host whether the show is open on screen (a concert loaded, the view attached), so the editor polls the scene status faster
+    /// (about every 0.5 s) to let the show follow the pedal. Only a polling rate: nothing is sent.
+    /// </summary>
+    void SetConcertFollowing(bool on) { }
 }
 
 /// <summary>Which scene comes before and after another, without touching the pedal.</summary>

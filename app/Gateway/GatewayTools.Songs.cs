@@ -603,21 +603,30 @@ internal sealed partial class GatewayTools
             $"load_setlist {SongText.Clean(string.Join(" ", entries.Select(e => e.File)), 200)}", items, withScenes, withDrums, cancel);
     }
 
+    /// <summary>One entry of a multi-slot run, in list order: a song (built from a songs file) or, for a concert, a preset of the pedal (<see cref="PedalRunItem"/>).</summary>
+    abstract record RunItem(int Slot);
+
     /// <summary>One song of a multi-slot run: the songs file it comes from, the song, its build and the slot it goes to.</summary>
-    sealed record SongRunItem(SongsFile File, SongEntry Entry, SongBuild Build, int Slot);
+    sealed record SongRunItem(SongsFile File, SongEntry Entry, SongBuild Build, int Slot) : RunItem(Slot);
 
     /// <summary>
-    /// The guarded multi-slot song write shared by load_setlist (consecutive slots) and load_concert (an explicit slot per song): ONE dialog listing every
+    /// The guarded multi-slot song write shared by load_setlist (consecutive slots) and load_concert (an explicit slot per entry): ONE dialog listing every
     /// slot, song and overwritten name, every overwritten slot journaled first (preset and bank), every slot written in two phases and read back, a run that
     /// fails stopped with its written/unwritten report, and undo_last_write restoring all of it. <paramref name="what"/> is the dialog's first sentence.
+    /// A concert may also carry <see cref="PedalRunItem"/> entries (odd/tasks/concert-mode.md T7/S7): a preset of the pedal is copied, with its Scene bank, to
+    /// the entry's slot in list order, inside this same run; one used in place is only read and is never a slot of the write.
     /// </summary>
-    async Task<object> WriteSongRunAsync(string tool, string title, string what, string source, IReadOnlyList<SongRunItem> items, bool withScenes, bool withDrums, CancellationToken cancel)
+    async Task<object> WriteSongRunAsync(string tool, string title, string what, string source, IReadOnlyList<RunItem> items, bool withScenes, bool withDrums, CancellationToken cancel)
     {
-        var entries = items.Select(i => i.Entry).ToList();
-        var builds = items.Select(i => i.Build).ToList();
-        var documents = builds.Select(b => PresetValidator.Decode(b.Preset)).ToList();
-        int[] slots = [.. items.Select(i => i.Slot)];
+        // An entry used in place is only read: it is not a slot of the write (no journal copy, no readback, no grant).
+        var run = items.Where(i => i is not PedalRunItem { InPlace: true }).ToList();
+        var songItems = items.OfType<SongRunItem>().ToList();
+        var documents = run.Select(i => i is SongRunItem song ? PresetValidator.Decode(song.Build.Preset) : null).ToList();
+        int[] slots = [.. run.Select(i => i.Slot)];
         string Pos(int slot) => BankService.Position(slot);
+        // Concert S7: the pedal presets (and banks) the entries copy, read before the first write; a later entry that overwrites a source cannot change them.
+        var sources = new Dictionary<int, PedalSource>();
+        byte[] PresetOf(RunItem item) => item is SongRunItem song ? song.Build.Preset : sources[((PedalRunItem)item).Source].Preset;
         var empty = new HashSet<int>();
         var expected = new Dictionary<int, SlotExpectation>();
         var summary = new List<JsonObject>();
@@ -625,11 +634,11 @@ internal sealed partial class GatewayTools
         string? stopped = null;
         // S8a: the pedal has ONE drum state, so a setlist leaves it on the first song's drums; later songs' drums are named in the dialog and ignored.
         DrumsStage? drumsStage = null;
-        Func<IPedalSession, Task<DrumsStage?>>? drums = withDrums && builds[0].Drums is { } wantedDrums
+        Func<IPedalSession, Task<DrumsStage?>>? drums = withDrums && songItems.Count > 0 && songItems[0].Build.Drums is { } wantedDrums
             ? async session => drumsStage = await PlanDrumsAsync(session, new DrumsState(wantedDrums.Pattern, wantedDrums.Bpm),
-                $"Batería de «{ShownTitle(entries[0])}» (primera canción)")
+                $"Batería de «{ShownTitle(songItems[0].Entry)}» (primera canción)")
             : null;
-        var ignoredDrums = withDrums ? entries.Skip(1).Where((_, i) => builds[i + 1].Drums is not null).Select(ShownTitle).ToList() : [];
+        var ignoredDrums = withDrums ? songItems.Skip(1).Where(s => s.Build.Drums is not null).Select(s => ShownTitle(s.Entry)).ToList() : [];
         // L5 follow-up (review-3f3649333e3812d7): what the pedal held before, to prove a slot whose write threw is unchanged.
         BankState? beforeState = null;
         // L14: the first slot whose bank will carry Scene names (its plain write cleared the old ones, so it is checked against "no names"):
@@ -638,7 +647,7 @@ internal sealed partial class GatewayTools
 
         Task RequireScenes(IPedalSession session)
         {
-            for (int i = 0; i < builds.Count; i++) RequireChain(session, entries[i], builds[i]);
+            foreach (var song in songItems) RequireChain(session, song.Entry, song.Build);
             if (withScenes && (session.Scenes is null || session.Detected.Scenes == 0)) throw new GatewayRefusal(NoScenes + PresetsOnlyHint + NothingSent);
             return Task.CompletedTask;
         }
@@ -652,15 +661,48 @@ internal sealed partial class GatewayTools
                 expected.Clear();
                 summary.Clear();
                 persistsFrom = null;
-                for (int i = 0; i < slots.Length; i++)
+                CheckPedalSources(session, items, sources, withScenes);
+                int at = 0; // the position in `run` (the written entries)
+                foreach (var candidate in items)
                 {
+                    if (candidate is PedalRunItem { InPlace: true } stay)
+                    {
+                        string stayName = SongText.Clean(new PresetDocument(sources[stay.Source].Preset).Name);
+                        lines.Add($"{Pos(stay.Slot)} «{stayName}» se usa en su sitio (no se escribe)");
+                        summary.Add(PedalItemNode(stay, stayName, null));
+                        continue;
+                    }
+                    int i = at++;
                     int slot = slots[i];
-                    var (entry, build, document) = (entries[i], builds[i], documents[i]);
-                    string shown = ShownTitle(entry), name = SongText.Clean(document.Name);
                     string old = empty.Contains(slot) ? "(vacía)" : $"«{SongText.Clean(Name(state.Presets[slot]))}»";
+                    if (candidate is PedalRunItem copy)
+                    {
+                        var from = sources[copy.Source];
+                        var fromDocument = new PresetDocument(from.Preset);
+                        string fromName = SongText.Clean(fromDocument.Name);
+                        var node = PedalItemNode(copy, fromName, Name(state.Presets[slot]));
+                        lines.Add(empty.Contains(slot) ? $"{Pos(copy.Source)} «{fromName}» -> {Pos(slot)} (vacía)" : $"{Pos(copy.Source)} «{fromName}» -> {Pos(slot)} (reemplaza {old})");
+                        bool carries = withScenes && from.Bank is { View.HasScenes: true };
+                        if (!withScenes) lines.Add($"{Pos(slot)}: solo el preset, sin escenas");
+                        else if (!carries) lines.Add($"{Pos(slot)}: el preset de origen no tiene escenas; queda sin escenas");
+                        else
+                        {
+                            var view = from.Bank!.View;
+                            bool named = session.Detected.SupportsSceneNames && !SameNames(view.NameIds, null);
+                            lines.Add($"{Pos(slot)}: con sus {view.Count} escenas ({SceneLetter(0)} … {SceneLetter(view.Count - 1)}){(named ? " y sus nombres" : "")}");
+                            if (named) persistsFrom ??= slot;
+                            foreach (int scene in Enumerable.Range(0, view.Count)) node["scenesCopied"]!.AsArray().Add(SceneLetter(scene));
+                        }
+                        expected[slot] = new SlotExpectation(from.Preset, carries ? from.Bank : null);
+                        summary.Add(node);
+                        continue;
+                    }
+                    var song = (SongRunItem)candidate;
+                    var (entry, build, document) = (song.Entry, song.Build, documents[i]!);
+                    string shown = ShownTitle(entry), name = SongText.Clean(document.Name);
                     var item = new JsonObject
                     {
-                        ["song"] = entry.File, ["songTitle"] = entry.Title, ["slot"] = slot, ["position"] = Pos(slot),
+                        ["kind"] = "song", ["song"] = entry.File, ["songTitle"] = entry.Title, ["slot"] = slot, ["position"] = Pos(slot),
                         ["before"] = Name(state.Presets[slot]), ["after"] = document.Name,
                         ["scenesFilled"] = new JsonArray(),
                     };
@@ -703,21 +745,28 @@ internal sealed partial class GatewayTools
                 for (int i = 0; i < slots.Length; i++)
                 {
                     int slot = slots[i];
+                    var entry = run[i];
+                    byte[] preset = PresetOf(entry);
+                    var document = documents[i] ?? new PresetDocument(preset);
+                    // A song always has its scenes; a copied preset only when its source had a bank (the plain write of a copy without one leaves none).
+                    var copyBank = entry is PedalRunItem pedal ? sources[pedal.Source].Bank : null;
+                    bool carries = withScenes && (entry is SongRunItem || copyBank is { View.HasScenes: true });
                     bool presetStored = false;
                     try
                     {
                         // Two phases per slot (L11): the plain preset write is verified first; the bank is then built from what the pedal reports for
                         // the slot, so its identity keys belong to the new preset (a bank seeded from the slot's previous one is rejected by the firmware).
-                        await session.Bank.ReplaceManyAsync(slot, [builds[i].Preset]);
-                        if (withScenes)
+                        // A copy rebuilds the SOURCE's bank around the stored preset (same blocks: Scenes and names kept, BASE = stored).
+                        await session.Bank.ReplaceManyAsync(slot, [preset]);
+                        if (carries)
                         {
                             byte[] stored = await session.Bank.ReadAsync(slot);
-                            if (!PresetValidator.SameContent(documents[i], new PresetDocument(stored), session.Catalog))
+                            if (!PresetValidator.SameContent(document, new PresetDocument(stored), session.Catalog))
                                 throw new InvalidOperationException("la lectura posterior del preset no coincide con el enviado");
                             presetStored = true;
                             var scenes = session.Scenes!;
                             var fresh = await ReadScenes(session, scenes, slot);
-                            var bank = SeedSongScenes(session, fresh, stored, builds[i]);
+                            var bank = entry is SongRunItem song ? SeedSongScenes(session, fresh, stored, song.Build) : scenes.Rebase(copyBank!, stored);
                             await WriteBankAsync(session, slot, bank, fresh);
                             expected[slot] = new SlotExpectation(bank.Stored, bank);
                         }
@@ -731,7 +780,7 @@ internal sealed partial class GatewayTools
                             (written.Count == 0 ? "ninguna" : string.Join(", ", written.Select(Pos))) + "; sin escribir: " +
                             (untouched.Length == 0 ? "ninguna" : string.Join(", ", untouched.Select(Pos))) + $"; preset escrito sin escenas: {Pos(slot)}";
                         // Its preset is still checked by the readback (without Scenes); the later slots were never written.
-                        expected[slot] = new SlotExpectation(builds[i].Preset, null);
+                        expected[slot] = new SlotExpectation(preset, null);
                         foreach (int rest in untouched) expected.Remove(rest);
                         return;
                     }
@@ -759,6 +808,8 @@ internal sealed partial class GatewayTools
                 empty.Clear();
                 foreach (int slot in slots)
                     if (await session.Bank.IsEmptyAsync(slot)) empty.Add(slot);
+                // Every source is read here, before the first write: a later entry that overwrites one cannot change what an earlier entry copies.
+                await ReadPedalSourcesAsync(session, items, sources, withScenes);
             },
             warn: (session, state) =>
             {
@@ -772,7 +823,12 @@ internal sealed partial class GatewayTools
                         (withScenes ? "se reemplazan" : "se borran") + " (copias en el diario).";
                 return text;
             },
-            check: RequireScenes,
+            // After the approval the same check runs again: the sources read before the dialog must still be what the pedal holds.
+            check: async session =>
+            {
+                await RequireScenes(session);
+                await RecheckPedalSourcesAsync(session, sources);
+            },
             source: source,
             title: title,
             precheck: RequireScenes,
