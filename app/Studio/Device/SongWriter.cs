@@ -2,7 +2,9 @@
 // load_song / load_setlist (Gateway/GatewayTools.Songs.cs), over the app's own device primitives (ISongDevice, see SongWriter.Device.cs), with the app's
 // own confirmation and backup rules instead of the gateway's approval dialog and journal:
 //
-//   1. the songs file alone decides what it can (unknown, ambiguous or repeated song, range past 64-D, invalid spec, no scenes): nothing is read;
+//   1. the songs file alone decides what it can (unknown, ambiguous or repeated song, range past 64-D, invalid spec, no scenes): nothing is read.
+//      A concert (odd/tasks/concert-mode.md T2, S3) is the same run with an explicit slot per song (SongWriteRequest.ForConcert: songs of several
+//      songs files, the same song allowed twice, a repeated or out-of-range slot refused) and always takes the full backup;
 //   2. the pedal is read (what each slot holds, the bank it has, the drum state) and every refusal the pedal decides is raised: still nothing sent;
 //   3. ONE confirmation lists slots, songs and the names it overwrites; a setlist then takes a full backup; the slots are read again (a change while
 //      the dialog was open refuses) and the 0.8.5 names step is checked once;
@@ -38,27 +40,39 @@ internal sealed class SongWriter(ISongWriterHost host)
     /// <summary>Everything the songs file alone decides; a <see cref="SongWriteRefusal"/> says why nothing can be written.</summary>
     internal static SongSet Prepare(SongWriteRequest request)
     {
-        var keys = request.Songs;
-        if (keys.Count == 0) throw Refuse(MacText.T("Elige al menos una canción para cargar."));
-        if (request.FirstSlot is < 0 or > 255) throw Refuse(MacText.T("Posición no válida: usa de 01-A a 64-D."));
-        if (request.FirstSlot + keys.Count > 256)
-            throw Refuse(string.Format(MacText.T("No caben {0} canciones desde {1}: llegarían más allá de 64-D (desde esa posición caben {2})."), keys.Count, BankService.Position(request.FirstSlot), 256 - request.FirstSlot));
+        var items = request.Items;
+        if (items.Count == 0) throw Refuse(MacText.T("Elige al menos una canción para cargar."));
+        if (request.IsConcert)
+        {
+            // A concert's slots are explicit: each one in range and none twice (the concert file already checks this; the writer does not trust it).
+            foreach (var item in items)
+                if (item.Slot is < 0 or > 255) throw Refuse(MacText.T("Posición no válida: usa de 01-A a 64-D."));
+            if (items.GroupBy(i => i.Slot).FirstOrDefault(g => g.Count() > 1) is { } twice)
+                throw Refuse(string.Format(MacText.T("La posición {0} aparece más de una vez en el concierto."), BankService.Position(twice.Key)));
+        }
+        else
+        {
+            if (request.FirstSlot is < 0 or > 255) throw Refuse(MacText.T("Posición no válida: usa de 01-A a 64-D."));
+            if (request.FirstSlot + items.Count > 256)
+                throw Refuse(string.Format(MacText.T("No caben {0} canciones desde {1}: llegarían más allá de 64-D (desde esa posición caben {2})."), items.Count, BankService.Position(request.FirstSlot), 256 - request.FirstSlot));
+        }
 
         var entries = new List<SongEntry>();
         var builds = new List<SongBuild>();
-        foreach (string key in keys)
+        foreach (var (file, key, _) in items)
         {
-            var found = request.File.Find(key);
+            var found = file.Find(key);
             if (found.Count == 0)
-                throw Refuse(string.Format(MacText.T("No hay ninguna canción «{0}» en {1}; las canciones son: {2}."), SongText.Clean(key), request.File.Path, string.Join(", ", request.File.Songs.Select(s => s.File))));
+                throw Refuse(string.Format(MacText.T("No hay ninguna canción «{0}» en {1}; las canciones son: {2}."), SongText.Clean(key), file.Path, string.Join(", ", file.Songs.Select(s => s.File))));
             if (found.Count > 1)
-                throw Refuse(string.Format(MacText.T("«{0}» corresponde a varias canciones de {1}: {2}; usa el nombre de archivo de la canción."), SongText.Clean(key), request.File.Path, string.Join(", ", found.Select(s => s.File))));
+                throw Refuse(string.Format(MacText.T("«{0}» corresponde a varias canciones de {1}: {2}; usa el nombre de archivo de la canción."), SongText.Clean(key), file.Path, string.Join(", ", found.Select(s => s.File))));
             var entry = found[0];
-            int earlier = entries.FindIndex(e => e.File == entry.File);
+            // A setlist writes each song once; a concert may play the same song at two slots.
+            int earlier = request.IsConcert ? -1 : entries.FindIndex(e => e.File == entry.File);
             if (earlier >= 0)
                 throw Refuse(string.Format(MacText.T("«{0}» repite la canción «{1}» (ya es la número {2} de la lista); cada canción se escribe una sola vez."), SongText.Clean(key), entry.File, earlier + 1));
             SongBuild build;
-            try { build = SongBuilds.Build(request.File, entry); }
+            try { build = SongBuilds.Build(file, entry); }
             catch (SongException error) { throw Refuse(string.Format(MacText.T("Canción no válida: {0}."), error.Message.TrimEnd('.'))); }
             if (request.Scenes && build.Scenes.Count == 0)
                 throw Refuse(string.Format(MacText.T("La canción «{0}» no define escenas; desactiva «Escenas» para cargar solo el preset."), entry.File));
@@ -138,7 +152,7 @@ internal sealed class SongWriter(ISongWriterHost host)
         int? namesFrom = null;
         for (int i = 0; i < set.Entries.Count; i++)
         {
-            int slot = request.FirstSlot + i;
+            int slot = request.Items[i].Slot;
             var (entry, build, document) = (set.Entries[i], set.Builds[i], set.Documents[i]);
             string position = BankService.Position(slot);
             bool empty = await device.IsEmptyAsync(slot);
@@ -177,7 +191,9 @@ internal sealed class SongWriter(ISongWriterHost host)
         var notApplied = new List<string>();
         if (request.Drums)
             foreach (var later in slots.Skip(1).Where(s => s.Build.Drums is not null))
-                notApplied.Add(string.Format(MacText.T("La batería de «{0}» no se aplica: la pedalera tiene una sola batería y un setlist usa la de la primera canción."), later.Title));
+                notApplied.Add(string.Format(request.IsConcert
+                    ? MacText.T("La batería de «{0}» no se aplica: la pedalera tiene una sola batería y un concierto usa la de la primera canción.")
+                    : MacText.T("La batería de «{0}» no se aplica: la pedalera tiene una sola batería y un setlist usa la de la primera canción."), later.Title));
         foreach (var s in slots.Where(s => s.Build.Routing?.Pan is not null))
             notApplied.Add(string.Format(MacText.T("Pan en vivo de «{0}»: A {1}, B {2} (no se aplica desde la app: es solo en vivo y no queda en el preset)."), s.Title, s.Build.Routing!.Pan!.A, s.Build.Routing.Pan.B));
         notApplied.AddRange(unnamed);
@@ -202,9 +218,14 @@ internal sealed class SongWriter(ISongWriterHost host)
     {
         var text = new StringBuilder();
         string artist = SongText.Clean(request.File.Artist);
-        text.AppendLine(slots.Count == 1
-            ? string.Format(MacText.T("Se cargará «{0}» de {1} en la GP-200:"), slots[0].Title, artist)
-            : string.Format(MacText.T("Se cargarán {0} canciones de {1} en la GP-200:"), slots.Count, artist));
+        if (request.Concert is { } concert)
+            text.AppendLine(slots.Count == 1
+                ? string.Format(MacText.T("Se cargará el concierto «{0}» (1 canción) en la GP-200:"), SongText.Clean(concert))
+                : string.Format(MacText.T("Se cargará el concierto «{0}» ({1} canciones) en la GP-200:"), SongText.Clean(concert), slots.Count));
+        else
+            text.AppendLine(slots.Count == 1
+                ? string.Format(MacText.T("Se cargará «{0}» de {1} en la GP-200:"), slots[0].Title, artist)
+                : string.Format(MacText.T("Se cargarán {0} canciones de {1} en la GP-200:"), slots.Count, artist));
         text.AppendLine();
         foreach (var s in slots)
         {
