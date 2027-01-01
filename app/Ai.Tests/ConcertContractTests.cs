@@ -45,7 +45,11 @@ public sealed class ConcertContractTests
             {
                 var a = songs[i];
                 var b = got.Songs[i];
+                Assert.Equal(a.GetProperty("kind").GetString(), b.Kind == ConcertEntryKind.Pedal ? "pedal" : "song");
                 Assert.Equal(a.GetProperty("slot").GetInt32(), b.Slot);
+                Assert.Equal(a.GetProperty("sourceSlot").ValueKind == JsonValueKind.Null ? (int?)null : a.GetProperty("sourceSlot").GetInt32(), b.SourceSlot);
+                Assert.Equal(a.GetProperty("sourcePosition").GetString(), b.SourcePosition);
+                Assert.Equal(a.GetProperty("inPlace").GetBoolean(), b.InPlace);
                 Assert.Equal(a.GetProperty("position").GetString(), b.Position);
                 Assert.Equal(a.GetProperty("songsFile").GetString(), b.SongsFile);
                 Assert.Equal(a.GetProperty("song").GetString(), b.Song);
@@ -61,6 +65,40 @@ public sealed class ConcertContractTests
             var error = Assert.Throws<ConcertException>(() => ConcertFile.Resolve(concert, Load));
             Assert.Equal(expect.GetProperty("error").GetString(), error.Message);
         }
+    }
+
+    [Fact]
+    public void Pedal_entries_expose_source_target_and_no_sections_by_default()
+    {
+        var plan = ConcertFile.Parse("""
+            { "name": "c", "firstSlot": "20-A", "songs": [
+              { "pedalSlot": "45-B", "notes": "Capo 1" },
+              { "pedalSlot": "30-A", "slot": "30-A", "sections": [ { "label": "Verse", "scene": "a" } ] } ] }
+            """, _ => null);
+        var copy = plan.Songs[0];
+        Assert.Equal(ConcertEntryKind.Pedal, copy.Kind);
+        Assert.True(copy.IsPedal);
+        Assert.False(copy.InPlace);
+        Assert.Equal((76, "20-A", 177, "45-B"), (copy.Slot, copy.Position, copy.SourceSlot, copy.SourcePosition));
+        Assert.Equal(("", "", ""), (copy.SongsFile, copy.Song, copy.Title));
+        Assert.Equal("Capo 1", copy.Notes);
+        Assert.Empty(copy.Sections);
+        var inPlace = plan.Songs[1];
+        Assert.True(inPlace.InPlace);
+        Assert.Equal(new ConcertSection("Verse", "A"), Assert.Single(inPlace.Sections));
+    }
+
+    [Fact]
+    public void Song_entries_are_not_pedal_entries()
+    {
+        var plan = ConcertFile.Parse("""{ "name": "c", "songs": [ { "songsFile": "presets/songs/a.json", "song": "x", "slot": 0 } ] }""",
+            _ => JsonNode.Parse("""{ "songs": [ { "file": "x" } ] }"""));
+        var song = plan.Songs[0];
+        Assert.Equal(ConcertEntryKind.Song, song.Kind);
+        Assert.False(song.IsPedal);
+        Assert.False(song.InPlace);
+        Assert.Null(song.SourceSlot);
+        Assert.Null(song.SourcePosition);
     }
 
     [Theory]

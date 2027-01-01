@@ -1034,4 +1034,307 @@ public sealed class SongWriterTests : IDisposable
         var repeated = await h.Run(["01-Chocolate", "01-Chocolate"], 40, drums: false, setlist: true);
         Assert.Contains("repite la canción", repeated.Refusal);
     }
+
+    // ---------- pedal presets in a concert (odd/tasks/concert-mode.md T8, S7) ----------
+
+    const int Source = 177, Target = 77; // 45-B and 20-B
+
+    static SongWriteRequest Mixed(bool scenes, bool drums, params SongPlacement[] items) => SongWriteRequest.ForConcert("Mi concierto", items, scenes, drums);
+
+    /// <summary>A pedal whose 45-B holds a song written the normal way (preset and Scene bank), with the log of that first write cleared.</summary>
+    static async Task<Harness> WithSource(string song = "01-Chocolate", bool scenes = true, bool names = false)
+    {
+        var h = new Harness();
+        if (names) h.Device.Detected = FakeSongDevice.Firmware(names: true);
+        var first = await h.Run([song], Source, scenes, drums: false);
+        Assert.True(first.AllWritten, Why(first));
+        h.Log.Clear();
+        h.Host.Confirmations.Clear();
+        h.Host.Written.Clear();
+        return h;
+    }
+
+    static void AssertSameScenes(FakeSongDevice device, int from, int to)
+    {
+        var a = SceneBanks.View(device.Banks[from]);
+        var b = SceneBanks.View(device.Banks[to]);
+        Assert.Equal(a.Count, b.Count);
+        for (int scene = 0; scene < a.Count; scene++)
+            for (int module = 0; module < 11; module++)
+            {
+                Assert.Equal(a.Scenes[scene][module].Enabled, b.Scenes[scene][module].Enabled);
+                for (int slot = 0; slot < 15; slot++)
+                    if (b.Owns(module, slot)) Assert.Equal(a.Scenes[scene][module].Values[slot], b.Scenes[scene][module].Values[slot]);
+            }
+    }
+
+    [Fact]
+    public async Task A_pedal_entry_is_copied_with_its_scene_bank_in_list_order_inside_the_same_run_as_songs_and_the_original_is_untouched()
+    {
+        var h = await WithSource();
+        h.Device.Occupy(Target, "Old Tone");
+        byte[] original = (byte[])h.Device.Slots[Source].Clone();
+        var originalBank = h.Device.Banks[Source];
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false,
+            new SongPlacement(h.File, "02-The-Sound", 3), SongPlacement.FromPedal(Source, Target), new SongPlacement(h.File, "03-Robbers", 200)));
+
+        Assert.True(result.AllWritten, Why(result));
+        Assert.Equal([3, Target, 200], result.Slots.Select(s => s.Slot));
+        Assert.Equal(["write-preset 3", "write-preset 77", "write-preset 200"], h.Log.Where(c => c.StartsWith("write-preset", StringComparison.Ordinal)));
+        // Every source is read before the confirmation and before anything is written; one confirmation, the backup between it and the first write.
+        int firstWrite = h.Log.FindIndex(c => c.StartsWith("write-", StringComparison.Ordinal));
+        Assert.InRange(h.Log.IndexOf("read-preset 177"), 0, h.Log.IndexOf("confirm") - 1);
+        Assert.InRange(h.Log.IndexOf("read-bank 177"), 0, h.Log.IndexOf("confirm") - 1);
+        Assert.True(h.Log.IndexOf("confirm") < h.Log.IndexOf("backup") && h.Log.IndexOf("backup") < firstWrite, string.Join(", ", h.Log));
+        Assert.Single(h.Host.Confirmations);
+        // The two-phase rule of songs for the copy: plain write, the bank the pedal reports NOW, import, readback of both.
+        var copy = h.Log.SkipWhile(c => c != "write-preset 77").TakeWhile(c => c != "write-preset 200").Where(c => c.EndsWith(" 77", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["write-preset 77", "read-preset 77", "read-bank 77", "write-bank 77", "read-preset 77", "read-bank 77"], copy);
+        // The copy is the source: same preset, same scenes; the original is exactly as it was.
+        Assert.True(SongReadback.SameContent(new PresetDocument(original), new PresetDocument(h.Device.Slots[Target]), h.Device.Catalog));
+        AssertSameScenes(h.Device, Source, Target);
+        Assert.False(SceneBanks.View(h.Device.Banks[Target]).Scenes[0][7].Enabled); // 01-Chocolate scene A: MOD off
+        Assert.Equal(["A", "B", "C", "D", "E", "F", "G", "H"], result.Slots[1].Scenes);
+        Assert.Equal(original, h.Device.Slots[Source]);
+        Assert.Same(originalBank, h.Device.Banks[Source]);
+        Assert.DoesNotContain(h.Log, c => c.StartsWith("write-", StringComparison.Ordinal) && c.EndsWith(" 177", StringComparison.Ordinal));
+        Assert.Equal([3, Target, 200], h.Host.Written);
+    }
+
+    [Fact]
+    public async Task The_confirmation_names_each_pedal_copy_with_its_source_target_and_the_preset_it_replaces_and_each_in_place_entry()
+    {
+        var h = await WithSource();
+        h.Device.Occupy(Target, "Old Tone");
+        var inPlace = await h.Run(["02-The-Sound"], 100, drums: false);
+        Assert.True(inPlace.AllWritten, Why(inPlace));
+        h.Host.Confirmations.Clear();
+
+        await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target), SongPlacement.FromPedal(100, 100), SongPlacement.FromPedal(Source, 12)));
+
+        string message = Assert.Single(h.Host.Confirmations);
+        Assert.Contains("Se cargará el concierto «Mi concierto» (3 canciones) en la GP-200:", message);
+        Assert.Contains("• 45-B «75 Chocolate» → 20-B (reemplaza «Old Tone») · escenas A, B, C, D, E, F, G, H", message);
+        Assert.Contains("• 26-A «75 The Sound» · se usa en su sitio", message);
+        Assert.Contains("• 45-B «75 Chocolate» → 04-A (posición vacía) · escenas A, B, C, D, E, F, G, H", message);
+        Assert.Contains("Atención: se sobrescribe 1 preset que ya tiene contenido.", message); // the in-place preset is not overwritten
+        Assert.Contains("respaldo completo", message);
+    }
+
+    [Fact]
+    public async Task An_in_place_entry_is_used_where_it_is_and_nothing_is_written_for_it()
+    {
+        var h = await WithSource();
+        byte[] original = (byte[])h.Device.Slots[Source].Clone();
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Source), new SongPlacement(h.File, "02-The-Sound", 3)));
+
+        Assert.True(result.AllWritten, Why(result));
+        Assert.Equal([SongSlotState.InPlace, SongSlotState.Written], result.Slots.Select(s => s.State));
+        Assert.Equal(["write-preset 3"], h.Log.Where(c => c.StartsWith("write-preset", StringComparison.Ordinal)));
+        Assert.Equal([3], h.Host.Written);
+        Assert.Equal(original, h.Device.Slots[Source]);
+        string text = SongWriter.Describe(result);
+        Assert.Contains("• 45-B «75 Chocolate»: se usa en su sitio, sin escribir", text);
+        Assert.StartsWith("2 canciones cargadas y verificadas.", text);
+
+        // A concert of in-place entries only writes nothing: no backup, no write, no drums.
+        var alone = await WithSource();
+        var none = await new SongWriter(alone.Host).RunAsync(Mixed(true, true, SongPlacement.FromPedal(Source, Source)));
+        Assert.True(none.AllWritten, Why(none));
+        Assert.False(alone.Device.WroteAnything);
+        Assert.DoesNotContain("backup", alone.Log);
+        Assert.Single(alone.Host.Confirmations);
+    }
+
+    [Fact]
+    public async Task A_pedal_preset_without_a_scene_bank_is_copied_as_the_preset_alone()
+    {
+        var h = await WithSource(scenes: false);
+        Assert.Empty(h.Device.Banks);
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+
+        Assert.True(result.AllWritten, Why(result));
+        Assert.Equal("75 Chocolate", new PresetDocument(h.Device.Slots[Target]).Name);
+        Assert.DoesNotContain("write-bank 77", h.Log);
+        Assert.Empty(result.Slots[0].Scenes);
+        Assert.Contains("solo el preset, sin escenas", Assert.Single(h.Host.Confirmations));
+    }
+
+    [Fact]
+    public async Task Without_scenes_a_pedal_entry_copies_the_preset_and_never_reads_the_source_bank()
+    {
+        var h = await WithSource();
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(false, false, SongPlacement.FromPedal(Source, Target)));
+
+        Assert.True(result.AllWritten, Why(result));
+        Assert.DoesNotContain(h.Log, c => c.Contains("-bank"));
+        Assert.DoesNotContain(Target, h.Device.Banks.Keys);
+    }
+
+    [Fact]
+    public async Task A_pedal_entrys_scene_names_are_persisted_only_when_the_source_has_them_on_a_firmware_that_stores_them()
+    {
+        var named = await WithSource("14-I-Always-Wanna-Die", names: true);
+        byte[] ids = SceneBanks.View(named.Device.Banks[Source]).NameIds!;
+
+        var result = await new SongWriter(named.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+
+        Assert.True(result.AllWritten, Why(result));
+        var persisted = Assert.Single(named.Device.Persisted, p => p.Slot == Target);
+        Assert.Equal(ids, persisted.Ids);
+        Assert.Equal(ids, SceneBanks.View(named.Device.Banks[Target]).NameIds);
+
+        var plain = await WithSource("01-Chocolate", names: true);
+        var again = await new SongWriter(plain.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+        Assert.True(again.AllWritten, Why(again));
+        Assert.DoesNotContain(plain.Log, c => c.StartsWith("persist", StringComparison.Ordinal) || c.StartsWith("check-persist", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_sections_scene_the_source_bank_lacks_refuses_before_anything_is_sent()
+    {
+        var bare = await WithSource(scenes: false);
+        var none = await new SongWriter(bare.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target, ["B"])));
+        Assert.Equal("«75 Chocolate» (45-B) no tiene la escena B que piden las secciones del concierto: no tiene escenas. No se escribió nada.", none.Refusal);
+        AssertNothingSent(bare);
+
+        // In place it is checked too, whatever the scenes choice: the bank is the one on the pedal.
+        var inPlace = await new SongWriter(bare.Host).RunAsync(Mixed(false, false, SongPlacement.FromPedal(Source, Source, ["A"])));
+        Assert.StartsWith("«75 Chocolate» (45-B) no tiene la escena A", inPlace.Refusal);
+        AssertNothingSent(bare);
+
+        var full = await WithSource();
+        var ok = await new SongWriter(full.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target, ["A", "H"])));
+        Assert.True(ok.AllWritten, Why(ok));
+    }
+
+    [Fact]
+    public async Task Sources_the_app_cannot_copy_are_refused_before_anything_is_sent()
+    {
+        var empty = new Harness();
+        var vacant = await new SongWriter(empty.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+        Assert.Equal("La posición 45-B está vacía: no hay ningún preset que usar. No se escribió nada.", vacant.Refusal);
+        AssertNothingSent(empty);
+
+        var fxLab = await WithSource();
+        var document = new PresetDocument(fxLab.Device.Slots[Source]);
+        document.SetAlgorithm(3, new AlgorithmInfo("AMP", 0xeb123456u, "Efecto", [], null));
+        fxLab.Device.Slots[Source] = document.ToBytes();
+        var refused = await new SongWriter(fxLab.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+        Assert.StartsWith("«", refused.Refusal);
+        Assert.Contains("(45-B) usa un bloque FX Lab o Drop Tune (AMP)", refused.Refusal);
+        Assert.EndsWith("No se escribió nada.", refused.Refusal);
+        AssertNothingSent(fxLab);
+
+        var drop = await WithSource();
+        var withDrop = new PresetDocument(drop.Device.Slots[Source]);
+        withDrop.SetAlgorithm(3, new AlgorithmInfo("AMP", 0xe9000020u, "Drop Tune", [], null));
+        drop.Device.Slots[Source] = withDrop.ToBytes();
+        var dropped = await new SongWriter(drop.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+        Assert.Contains("usa un bloque FX Lab o Drop Tune", dropped.Refusal);
+        AssertNothingSent(drop);
+    }
+
+    [Fact]
+    public async Task A_source_that_an_earlier_entry_overwrites_or_is_out_of_range_is_refused_and_a_repeated_target_still_is()
+    {
+        var h = await WithSource();
+        var overwritten = await new SongWriter(h.Host).RunAsync(Mixed(true, false, new SongPlacement(h.File, "02-The-Sound", Source), SongPlacement.FromPedal(Source, Target)));
+        Assert.Equal("El preset de 45-B se sobrescribe en la entrada 1 antes de copiarse. No se escribió nada.", overwritten.Refusal);
+        AssertNothingSent(h);
+
+        var range = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(256, Target)));
+        Assert.Equal("Posición no válida: usa de 01-A a 64-D. No se escribió nada.", range.Refusal);
+
+        var twice = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target), new SongPlacement(h.File, "02-The-Sound", Target)));
+        Assert.Contains("La posición 20-B aparece más de una vez en el concierto.", twice.Refusal);
+        AssertNothingSent(h);
+    }
+
+    [Fact]
+    public async Task A_source_or_target_that_changes_while_the_confirmation_is_open_refuses_the_run()
+    {
+        var h = await WithSource();
+        h.Host.OnConfirm = () => h.Device.Occupy(Source, "Otro");
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+
+        Assert.StartsWith("La posición 45-B cambió mientras se pedía la confirmación (ahora «Otro»)", result.Refusal);
+        Assert.False(h.Device.WroteAnything);
+    }
+
+    [Fact]
+    public async Task A_copy_that_stops_names_the_scattered_slots_and_never_touches_the_source()
+    {
+        var h = await WithSource();
+        byte[] original = (byte[])h.Device.Slots[Source].Clone();
+        h.Device.FailWritePresetAt = slot => slot == Target ? new IOException("STORE refused") : null;
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false,
+            new SongPlacement(h.File, "02-The-Sound", 3), SongPlacement.FromPedal(Source, Target), new SongPlacement(h.File, "03-Robbers", 200)));
+
+        Assert.False(result.AllWritten);
+        Assert.Equal("se detuvo en 20-B: STORE refused; escritas: 01-D; sin escribir: 20-B, 51-A", result.Stopped);
+        Assert.Equal("EMPTY", new PresetDocument(h.Device.Slots[200]).Name);
+        Assert.Equal(original, h.Device.Slots[Source]);
+    }
+
+    [Fact]
+    public async Task A_copy_whose_bank_is_refused_leaves_the_preset_written_and_says_so()
+    {
+        var h = await WithSource();
+        h.Device.FailWriteBankAt = slot => slot == Target ? new IOException("bank refused") : null;
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target), new SongPlacement(h.File, "03-Robbers", 200)));
+
+        Assert.Equal([SongSlotState.PresetOnly, SongSlotState.NotWritten], result.Slots.Select(s => s.State));
+        Assert.Contains("preset escrito, escenas no: bank refused", result.Stopped);
+        Assert.Equal("75 Chocolate", new PresetDocument(h.Device.Slots[Target]).Name);
+        Assert.Equal("EMPTY", new PresetDocument(h.Device.Slots[200]).Name);
+    }
+
+    [Fact]
+    public async Task A_copy_whose_readback_differs_is_reported_as_unverified()
+    {
+        var h = await WithSource();
+        h.Device.ReadbackOf = slot => slot == Target ? SongFixtures.Named("Otra cosa") : null;
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target)));
+
+        Assert.Equal(SongSlotState.Mismatch, result.Slots[0].State);
+        Assert.Contains("la lectura posterior del preset no coincide con el enviado", result.Slots[0].Detail);
+    }
+
+    [Fact]
+    public async Task The_drums_of_a_concert_with_a_pedal_entry_first_are_the_first_songs()
+    {
+        var h = await WithSource();
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, true, SongPlacement.FromPedal(Source, Target), new SongPlacement(h.File, "01-Chocolate", 10)));
+
+        Assert.True(result.AllWritten, Why(result));
+        Assert.Contains("set-drums 48/100", h.Log);
+        Assert.Empty(result.NotApplied);
+    }
+
+    [Fact]
+    public async Task A_pedal_entry_request_is_translated()
+    {
+        var h = await WithSource();
+        h.Device.Occupy(Target, "Old Tone");
+        UiText.Language = "en";
+
+        var result = await new SongWriter(h.Host).RunAsync(Mixed(true, false, SongPlacement.FromPedal(Source, Target), SongPlacement.FromPedal(Source, Source)));
+
+        string message = Assert.Single(h.Host.Confirmations);
+        Assert.Contains("45-B «75 Chocolate» → 20-B (replaces «Old Tone»)", message);
+        Assert.Contains("45-B «75 Chocolate» · used where it is", message);
+        Assert.DoesNotContain("reemplaza", message);
+        Assert.DoesNotContain("en su sitio", message);
+        Assert.Contains("used where it is, nothing written", SongWriter.Describe(result));
+    }
 }

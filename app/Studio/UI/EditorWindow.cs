@@ -1850,7 +1850,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             }
         }
         catch { sceneToolbar.Confirm(null); }
-        finally { nextSceneStatus = DateTime.UtcNow.AddSeconds(2); }
+        finally { nextSceneStatus = DateTime.UtcNow.Add(SceneStatusPollInterval); }
     }
 
     /// <summary>The scene letter for a mailbox status (A-H), or null for BASE / scenes off.</summary>

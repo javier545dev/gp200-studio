@@ -178,4 +178,85 @@ public sealed class ConcertLoadTests : IDisposable
         Assert.Contains("se detuvo en 01-D: STORE refused", flow.Result);
         Assert.Contains("escritas: 11-A", flow.Result);
     }
+
+    // ---------- pedal presets (odd/tasks/concert-mode.md T8, S7) ----------
+
+    const string WithPedal = """
+        { "name": "Show", "songs": [
+          { "songsFile": "presets/songs/the-1975.json", "song": "02-The-Sound", "slot": "01-D" },
+          { "pedalSlot": "45-B", "slot": "20-B", "sections": [ { "label": "Intro", "scene": "A" }, { "label": "Base", "scene": "BASE" }, { "label": "Final", "scene": "C" }, { "label": "Otra", "scene": "A" } ] },
+          { "pedalSlot": "45-B", "slot": "45-B" } ] }
+        """;
+
+    /// <summary>A pedal whose 45-B holds 01-Chocolate with its scenes (written the normal way), its log cleared.</summary>
+    static async Task Seed(Flow flow)
+    {
+        var first = await new SongWriter(flow.Host).RunAsync(new SongWriteRequest(SongFixtures.The1975(), ["01-Chocolate"], 177, true, false, false));
+        Assert.True(first.AllWritten);
+        flow.Log.Clear();
+        flow.Host.Confirmations.Clear();
+    }
+
+    [Fact]
+    public void Pedal_entries_become_pedal_placements_with_the_scene_letters_of_their_sections()
+    {
+        var request = ConcertSongs.TryRequestFor(Concert(WithPedal), true, true, out string? refusal);
+
+        Assert.Null(refusal);
+        var items = request!.Items;
+        Assert.Equal([false, true, true], items.Select(i => i.IsPedal));
+        Assert.Equal([3, 77, 177], items.Select(i => i.Slot));
+        Assert.Equal([null, 177, 177], items.Select(i => i.PedalSource));
+        Assert.Equal(["A", "C"], items[1].PedalScenes); // BASE needs no scene, a repeated letter counts once
+        Assert.Empty(items[2].PedalScenes);
+        Assert.True(items[2].InPlace);
+        Assert.False(items[1].InPlace);
+    }
+
+    [AvaloniaFact]
+    public async Task A_concert_with_pedal_entries_copies_and_uses_them_in_one_confirmation_and_the_result_says_which()
+    {
+        using var flow = new Flow();
+        await Seed(flow);
+        flow.Device.Occupy(77, "Old Tone");
+
+        await flow.Window.LoadConcertAsync(Concert(WithPedal));
+
+        string message = Assert.Single(flow.Host.Confirmations);
+        Assert.Contains("• 45-B «75 Chocolate» → 20-B (reemplaza «Old Tone»)", message);
+        Assert.Contains("• 45-B «75 Chocolate» · se usa en su sitio", message);
+        Assert.Equal("75 Chocolate", new PresetDocument(flow.Device.Slots[77]).Name);
+        Assert.Equal("75 The Sound", new PresetDocument(flow.Device.Slots[3]).Name);
+        Assert.StartsWith("3 canciones cargadas y verificadas.", flow.Result);
+        Assert.Contains("• 45-B «75 Chocolate»: se usa en su sitio, sin escribir", flow.Result);
+        Assert.DoesNotContain("write-preset 177", flow.Log);
+        Assert.True(flow.Log.IndexOf("backup") < flow.Log.IndexOf("write-preset 3"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_section_scene_the_pedal_preset_lacks_is_refused_in_the_window_before_anything_is_sent()
+    {
+        using var flow = new Flow();
+        var first = await new SongWriter(flow.Host).RunAsync(new SongWriteRequest(SongFixtures.The1975(), ["01-Chocolate"], 177, false, false, false));
+        Assert.True(first.AllWritten);
+        flow.Log.Clear();
+
+        await flow.Window.LoadConcertAsync(Concert(WithPedal));
+
+        Assert.StartsWith("«75 Chocolate» (45-B) no tiene la escena A que piden las secciones del concierto: no tiene escenas.", flow.Result);
+        Assert.EndsWith("No se escribió nada.", flow.Result);
+        Assert.False(flow.Device.WroteAnything);
+        Assert.DoesNotContain("backup", flow.Log);
+    }
+
+    [Fact]
+    public void A_pedal_entry_with_a_bad_slot_is_refused_with_the_concert_file_text()
+    {
+        string path = Concert("""{ "name": "Bad", "songs": [ { "pedalSlot": "70-A", "slot": 5 } ] }""");
+
+        Assert.Null(ConcertSongs.TryRequestFor(path, true, true, out string? refusal));
+
+        Assert.StartsWith("Concierto no válido: songs[0]: pedalSlot", refusal);
+        Assert.EndsWith("No se escribió nada.", refusal);
+    }
 }

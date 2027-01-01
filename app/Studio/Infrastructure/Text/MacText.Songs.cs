@@ -46,6 +46,18 @@ internal static partial class MacText
         // Refusals: the songs file
         ["No se escribió nada."] = "Nothing was written.",
         ["Elige al menos una canción para cargar."] = "Choose at least one song to load.",
+        // Pedal presets in a concert (odd/tasks/concert-mode.md T8, S7)
+        ["El preset de {0} se sobrescribe en la entrada {1} antes de copiarse."] = "The preset at {0} is overwritten by entry {1} before it is copied.",
+        ["La posición {0} está vacía: no hay ningún preset que usar."] = "Position {0} is empty: there is no preset to use.",
+        ["«{0}» ({1}) no tiene la escena {2} que piden las secciones del concierto: {3}."] = "«{0}» ({1}) does not have the scene {2} that the concert's sections ask for: {3}.",
+        ["solo tiene A … {0}"] = "it only has A … {0}",
+        ["no tiene escenas"] = "it has no scenes",
+        ["«{0}» ({1}) usa un bloque FX Lab o Drop Tune ({2}): la app no copia esos presets."] = "«{0}» ({1}) uses an FX Lab or Drop Tune block ({2}): the app does not copy those presets.",
+        ["El preset de origen tiene {0} escenas y el destino solo {1}."] = "The source preset has {0} scenes and the target only {1}.",
+        ["se usa en su sitio"] = "used where it is",
+        ["se usa en su sitio, sin escribir"] = "used where it is, nothing written",
+        ["posición vacía"] = "empty position",
+        ["reemplaza «{0}»"] = "replaces «{0}»",
         ["Posición no válida: usa de 01-A a 64-D."] = "Invalid position: use 01-A to 64-D.",
         ["No caben {0} canciones desde {1}: llegarían más allá de 64-D (desde esa posición caben {2})."] = "{0} songs do not fit from {1}: they would run past 64-D (from that position {2} fit).",
         ["No hay ninguna canción «{0}» en {1}; las canciones son: {2}."] = "There is no song «{0}» in {1}; the songs are: {2}.",

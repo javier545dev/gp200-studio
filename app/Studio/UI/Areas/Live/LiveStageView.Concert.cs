@@ -26,6 +26,12 @@ internal sealed partial class LiveStageView
     IReadOnlyList<LiveConcertChoice> concertChoices = [];
     Task concertTask = Task.CompletedTask;
 
+    // S6, the show follows the pedal: the last (slot, scene) the show looked at, the hint the last follow left and whether the view is on screen.
+    readonly record struct FollowObservation(int? Slot, string? Scene);
+    FollowObservation? followSeen;
+    ConcertFollowHint? followHint;
+    bool attached;
+
     Button concertButton = null!;
     Border concertPanel = null!;
     ComboBox concertPicker = null!;
@@ -44,6 +50,7 @@ internal sealed partial class LiveStageView
     readonly TextBlock concertNextSong = new() { Name = "LiveConcertNextSong", FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Text, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock concertNotes = new() { Name = "LiveConcertNotes", FontSize = 20, Foreground = UiTheme.Text, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock concertHint = new() { Name = "LiveConcertHint", FontSize = 15, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock concertFollowHint = new() { Name = "LiveConcertFollowHint", FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = UiTheme.Accent, TextWrapping = TextWrapping.Wrap, IsVisible = false };
     readonly TextBlock concertCheckResult = new() { Name = "LiveConcertCheckResult", FontSize = 15, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock concertKeys = new() { Name = "LiveConcertKeys", FontSize = 13, Foreground = UiTheme.Text3, TextWrapping = TextWrapping.Wrap };
 
@@ -127,13 +134,14 @@ internal sealed partial class LiveStageView
         concertWarnings.Margin = new Thickness(0, 12, 0, 0);
         concertCheckResult.Margin = new Thickness(0, 8, 0, 0);
         concertHint.Margin = new Thickness(0, 8, 0, 0);
+        concertFollowHint.Margin = new Thickness(0, 8, 0, 0);
         concertKeys.Text = MacText.T("→ o Espacio: sección siguiente · ←: sección anterior · ↓, N o PageDown: canción siguiente · ↑, P o PageUp: canción anterior · F11: pantalla completa");
         concertKeys.Margin = new Thickness(0, 12, 0, 0);
 
         var info = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { bar, concertSong, songLine, cards, concertNotesCard, concertWarnings, concertCheckResult, concertHint },
+            Children = { bar, concertSong, songLine, cards, concertNotesCard, concertWarnings, concertFollowHint, concertCheckResult, concertHint },
         };
 
         prevSongButton = ConcertButton("LiveConcertPrevSong", MacText.T("Canción anterior"), () => concertTask = ConcertPreviousSongAsync());
@@ -208,6 +216,32 @@ internal sealed partial class LiveStageView
         }
         RefreshPractice();
         RefreshConcert();
+        SyncConcertFollowing();
+    }
+
+    /// <summary>S6: tells the host whether the show is open on screen, so the editor polls the scene status faster while it is.</summary>
+    void SyncConcertFollowing() => host.SetConcertFollowing(concertOn && concert is not null && attached);
+
+    // ---------- Following the pedal (S6) ----------
+
+    /// <summary>What the pedal shows the app: its slot and, only while the scene status is reliable (scenes on), its active scene ("BASE" or a letter).</summary>
+    static FollowObservation Observe(LiveState from) =>
+        new(from.DeviceSlot, from.Link == LiveLink.Ready ? from.Active is int scene ? LiveScenes.Letter(scene) : "BASE" : null);
+
+    /// <summary>
+    /// The show moves along with what the app observes of the pedal (<see cref="ConcertShow.Follow"/>): it only updates its position and hint, it never
+    /// selects a slot or recalls a scene. It reacts to a <i>change</i> of the observation, and a move the show made itself counts as already seen (see
+    /// <see cref="MoveAsync"/>), so a stale status after its own selection cannot move it a second time. Nothing while a move is in flight.
+    /// </summary>
+    void FollowPedal()
+    {
+        if (!concertOn || concert is not { } show || concertBusy) return;
+        var seen = Observe(state);
+        if (followSeen == seen) return;
+        followSeen = seen;
+        var result = show.Follow(concertPos, seen.Slot, seen.Scene);
+        followHint = result.Hint;
+        if (result.Move is { } move) concertPos = move;
     }
 
     // ---------- Opening and checking ----------
@@ -231,11 +265,19 @@ internal sealed partial class LiveStageView
         concertPos = opened.Start(0);
         slotWarnings = [];
         checkResult = null;
-        paintingConcert = true;
-        concertSongs.ItemsSource = opened.Songs.Select((song, index) => $"{index + 1}. {song.Title}  ·  {song.Position}").ToList();
-        paintingConcert = false;
+        state = host.State;
+        (followSeen, followHint) = (Observe(state), null); // where the pedal is when the show opens is not a change: it starts on its first song
+        ShowSongList(opened);
         RefreshConcert();
+        SyncConcertFollowing();
         await ConcertCheckAsync();
+    }
+
+    void ShowSongList(ConcertShow show)
+    {
+        paintingConcert = true;
+        concertSongs.ItemsSource = show.Songs.Select((song, index) => $"{index + 1}. {song.Title}  ·  {song.Position}").ToList();
+        paintingConcert = false;
     }
 
     /// <summary>
@@ -261,6 +303,13 @@ internal sealed partial class LiveStageView
             if (slots is null) (slotWarnings, checkResult) = ([], MacText.T("No se pudieron leer los presets de la GP-200 ahora; vuelve a comprobar."));
             else
             {
+                // T8: a pedal preset of the concert is titled by the name the pedal has at its slot.
+                var titled = show.WithPedalNames(slots);
+                if (!ReferenceEquals(titled, show))
+                {
+                    concert = show = titled;
+                    ShowSongList(titled);
+                }
                 slotWarnings = ConcertSlotCheck.Mismatches(show, slots);
                 checkResult = slotWarnings.Count == 0 ? MacText.T("Los presets de la GP-200 coinciden con el concierto.") : null;
             }
@@ -337,6 +386,8 @@ internal sealed partial class LiveStageView
         finally
         {
             concertBusy = false;
+            state = host.State;
+            (followSeen, followHint) = (Observe(state), null); // what the pedal reports after the show's own move is not a follow
             RefreshConcert();
         }
     }
@@ -412,6 +463,8 @@ internal sealed partial class LiveStageView
         concertCheckResult.IsVisible = concertCheckResult.Text.Length > 0;
         concertHint.Text = ConcertHint(show);
         concertHint.IsVisible = concertHint.Text.Length > 0;
+        concertFollowHint.Text = followHint?.Text() ?? "";
+        concertFollowHint.IsVisible = concertFollowHint.Text.Length > 0;
     }
 
     /// <summary>What the show needs the performer to know about the pedal right now ("" = nothing).</summary>

@@ -187,6 +187,8 @@ internal sealed partial class LiveStageView : AreaView
     {
         base.OnAttachedToVisualTree(e);
         if (playViewOn) playNeedsRead = true; // assignments may have been changed in the Footswitch area meanwhile
+        attached = true;
+        SyncConcertFollowing();
         Refresh();
         timer.Start();
     }
@@ -194,6 +196,8 @@ internal sealed partial class LiveStageView : AreaView
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         timer.Stop();
+        attached = false;
+        SyncConcertFollowing();
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -266,6 +270,7 @@ internal sealed partial class LiveStageView : AreaView
         hint.IsVisible = !concertOn;
         RefreshPractice();
         RefreshPlayView();
+        FollowPedal();
         RefreshConcert();
     }
 

@@ -34,11 +34,26 @@ internal sealed record SongWriteRequest(SongsFile File, IReadOnlyList<string> So
         { Placements = placements, Concert = name };
 }
 
-/// <summary>One song to write: its songs file, its key in that file (file name, patch name or title) and the slot it goes to.</summary>
-internal sealed record SongPlacement(SongsFile File, string Song, int Slot);
+/// <summary>
+/// One entry to write: a song (its songs file, its key in that file: file name, patch name or title) and the slot it goes to, or (odd/tasks/concert-mode.md T8,
+/// S7) a preset that already sits in the pedal (<see cref="PedalSource"/> = its slot; File/Song are empty): it is copied WITH its scene bank to
+/// <see cref="Slot"/>, or used where it is when the source is the target (<see cref="InPlace"/>, nothing is written). <see cref="PedalScenes"/> are the scene
+/// letters (A-H) the concert's sections ask of it; they are checked against the source's bank before anything is sent.
+/// </summary>
+internal sealed record SongPlacement(SongsFile File, string Song, int Slot)
+{
+    internal int? PedalSource { get; init; }
+    internal IReadOnlyList<string> PedalScenes { get; init; } = [];
+    internal bool IsPedal => PedalSource is not null;
+    internal bool InPlace => PedalSource == Slot;
 
-/// <summary>How one slot ended. <see cref="PresetOnly"/>: the preset is on the pedal and verified, its scenes are not (the reason is in the detail).</summary>
-internal enum SongSlotState { Written, PresetOnly, Mismatch, Unknown, NotWritten }
+    /// <summary>A preset of the pedal at <paramref name="source"/> that the concert plays from <paramref name="slot"/>.</summary>
+    internal static SongPlacement FromPedal(int source, int slot, IEnumerable<string>? scenes = null) =>
+        new(new SongsFile("", "", "", []), "", slot) { PedalSource = source, PedalScenes = [.. scenes ?? []] };
+}
+
+/// <summary>How one slot ended. <see cref="InPlace"/>: a pedal preset the concert uses where it is (nothing was written). <see cref="PresetOnly"/>: the preset is on the pedal and verified, its scenes are not (the reason is in the detail).</summary>
+internal enum SongSlotState { Written, PresetOnly, Mismatch, Unknown, NotWritten, InPlace }
 
 internal sealed record SongSlotOutcome(int Slot, string Song, string PresetName, SongSlotState State, string? Detail, IReadOnlyList<string> Scenes, bool Verified)
 {
@@ -75,7 +90,7 @@ internal sealed record SongWriteResult(
     internal bool Ran => Refusal is null && !Cancelled;
 
     /// <summary>Every slot has its preset (and scenes when asked) on the pedal and verified, and nothing stopped the run.</summary>
-    internal bool AllWritten => Ran && Stopped is null && Slots.Count > 0 && Slots.All(s => s.State == SongSlotState.Written && s.Verified) && Drums is not { Verified: false };
+    internal bool AllWritten => Ran && Stopped is null && Slots.Count > 0 && Slots.All(s => s.State == SongSlotState.InPlace || s.State == SongSlotState.Written && s.Verified) && Drums is not { Verified: false };
 
     internal IEnumerable<SongSlotOutcome> WrittenSlots => Slots.Where(s => s.State is SongSlotState.Written or SongSlotState.PresetOnly or SongSlotState.Mismatch);
 }

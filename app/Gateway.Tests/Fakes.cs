@@ -36,12 +36,15 @@ static class Presets
     }
 
     /// <summary>The preset with the effect of <paramref name="module"/> set to a code no catalog knows.</summary>
-    internal static byte[] WithUnknownModel(string name, int module)
+    internal static byte[] WithUnknownModel(string name, int module) => WithModel(name, module, 0x7EADBEEF);
+
+    /// <summary>The preset with the effect of <paramref name="module"/> set to <paramref name="code"/> (raw edit, checksum fixed).</summary>
+    internal static byte[] WithModel(string name, int module, uint code)
     {
         byte[] bytes = Named(name);
         var document = new PresetDocument(bytes);
         var record = document.Records.Single(r => r.Type == 20 && r.Length >= 72 && bytes[r.Offset + 4] == module);
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(record.Offset + 8), 0x7EADBEEF);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(record.Offset + 8), code);
         return Resum(bytes);
     }
 

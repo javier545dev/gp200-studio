@@ -209,3 +209,104 @@ internal sealed class ConcertSongPicker : ConcertDialogWindow
         Close();
     }
 }
+
+/// <summary>
+/// Adds presets that already sit in the pedal (odd/tasks/concert-mode.md T8, S7). With the pedal's slot names (connected) it lists the slots that hold a preset,
+/// in position order, and any number can be chosen; without them (offline, or the read failed) it takes one typed position ("45-B", "45b" or 0-255) and says
+/// what is wrong with it. <see cref="Result"/> is the chosen slots (0-255), empty when cancelled.
+/// </summary>
+internal sealed class ConcertPedalPicker : ConcertDialogWindow
+{
+    /// <summary>The list of the pedal's presets; null when no slot names were given (the typed position is used).</summary>
+    internal ListBox? PedalList { get; }
+    /// <summary>The typed position; null when the pedal's slot names are listed.</summary>
+    internal TextBox? PositionBox { get; }
+    internal TextBlock ErrorText { get; }
+    internal TextBlock Hint { get; }
+    internal Button OkButton { get; }
+    internal Button CancelButton { get; }
+
+    /// <summary>The slots to add, in list order (empty when cancelled).</summary>
+    internal IReadOnlyList<int> Result { get; private set; } = [];
+
+    internal ConcertPedalPicker(IReadOnlyList<PedalSlot>? slots)
+        : base(MacText.T("Añadir preset de la GP-200"), 520)
+    {
+        ErrorText = new TextBlock { Name = "PedalPickerError", FontSize = 11.5, Foreground = UiTheme.Danger, TextWrapping = TextWrapping.Wrap, MinHeight = 16 };
+        Hint = new TextBlock { Name = "PedalPickerHint", FontSize = 11.5, Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap };
+        CancelButton = Choice(MacText.T("Cancelar"), "PedalPickerCancel");
+        OkButton = Choice(MacText.T("Añadir"), "PedalPickerOk", primary: true);
+        OkButton.IsEnabled = false;
+        CancelButton.Click += (_, _) => Close();
+        OkButton.Click += (_, _) => Accept();
+
+        var root = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
+        if (slots is not null)
+        {
+            PedalList = new ListBox { Name = "PedalList", SelectionMode = SelectionMode.Multiple, MinHeight = 220, MaxHeight = 360 };
+            Avalonia.Automation.AutomationProperties.SetName(PedalList, MacText.T("Presets de la GP-200"));
+            foreach (var slot in slots.Where(s => !s.Empty).OrderBy(s => s.Slot))
+            {
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("60,*") };
+                row.Children.Add(new TextBlock { Text = ConcertFile.PositionLabel(slot.Slot), Foreground = UiTheme.Text3, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+                var name = new TextBlock { Text = slot.Name.Trim(), Foreground = UiTheme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+                Grid.SetColumn(name, 1);
+                row.Children.Add(name);
+                PedalList.Items.Add(new ListBoxItem { Content = row, Tag = slot.Slot });
+            }
+            PedalList.SelectionChanged += (_, _) => OkButton.IsEnabled = PedalList.Items.OfType<ListBoxItem>().Any(item => item.IsSelected);
+            root.Children.Add(new TextBlock { Text = MacText.T("Presets de la GP-200 (elige los que quieras usar)"), Foreground = UiTheme.Text2 });
+            root.Children.Add(AreaKit.TablePanel(PedalList));
+            if (PedalList.Items.Count == 0) Hint.Text = MacText.T("La GP-200 no tiene presets con contenido.");
+        }
+        else
+        {
+            PositionBox = new TextBox { Name = "PedalPosition", Watermark = "45-B" };
+            Avalonia.Automation.AutomationProperties.SetName(PositionBox, MacText.T("Posición del preset en la GP-200"));
+            PositionBox.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) Check(); };
+            PositionBox.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter && OkButton.IsEnabled) { e.Handled = true; Accept(); }
+                else if (e.Key == Key.Escape) { e.Handled = true; Close(); }
+            };
+            root.Children.Add(new TextBlock { Text = MacText.T("Posición del preset en la GP-200 (por ejemplo 45-B o un número 0-255)"), Foreground = UiTheme.Text2, TextWrapping = TextWrapping.Wrap });
+            root.Children.Add(PositionBox);
+            Hint.Text = MacText.T("Sin conexión no se puede ver el nombre del preset: se comprueba al cargar el concierto.");
+            Opened += (_, _) => PositionBox.Focus();
+        }
+        root.Children.Add(ErrorText);
+        root.Children.Add(Hint);
+        root.Children.Add(Buttons(CancelButton, OkButton));
+        Content = root;
+    }
+
+    void Check()
+    {
+        string text = PositionBox?.Text ?? "";
+        ErrorText.Text = "";
+        OkButton.IsEnabled = false;
+        if (text.Trim().Length == 0) return; // an empty box only disables OK: nothing to scold yet
+        try
+        {
+            ConcertFile.ParseSlot(TypedPosition(text), "pedalSlot");
+            OkButton.IsEnabled = true;
+        }
+        catch (ConcertException bad) { ErrorText.Text = bad.Message; }
+    }
+
+    /// <summary>A typed position as the concert file has it: digits are the number 0-255 form, anything else text.</summary>
+    static System.Text.Json.Nodes.JsonNode TypedPosition(string text)
+    {
+        string typed = text.Trim();
+        return typed.Length is > 0 and <= 6 && typed.All(char.IsAsciiDigit) ? System.Text.Json.Nodes.JsonValue.Create(int.Parse(typed))! : System.Text.Json.Nodes.JsonValue.Create(typed)!;
+    }
+
+    void Accept()
+    {
+        if (PedalList is not null)
+            Result = [.. PedalList.Items.OfType<ListBoxItem>().Where(item => item.IsSelected).Select(item => (int)item.Tag!)];
+        else if (PositionBox is not null && OkButton.IsEnabled)
+            Result = [ConcertFile.ParseSlot(TypedPosition(PositionBox.Text ?? ""), "pedalSlot").Slot];
+        Close();
+    }
+}

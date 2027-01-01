@@ -26,6 +26,11 @@ internal interface IConcertsHost
     bool Connected { get; }
     /// <summary>Writes the saved concert file to the pedal (the host asks for the confirmation and takes the backup).</summary>
     Task LoadConcertAsync(string path);
+    /// <summary>
+    /// The pedal's slot names (one read of the 256 slots, nothing written) for "Añadir preset de la GP-200" and the pedal rows; null when no pedal is
+    /// connected or the read cannot run now. Without an answer the area works from the typed positions.
+    /// </summary>
+    Task<IReadOnlyList<PedalSlot>?> ReadPedalSlotsAsync() => Task.FromResult<IReadOnlyList<PedalSlot>?>(null);
 }
 
 internal sealed partial class ConcertsAreaView : AreaView
@@ -63,6 +68,8 @@ internal sealed partial class ConcertsAreaView : AreaView
     /// <summary>Title, message and the confirm button's text; true when the user confirms.</summary>
     internal Func<string, string, string, Task<bool>> Confirm { get; set; }
     internal Func<ConcertCatalog, Task<IReadOnlyList<SongPick>>> PickSongs { get; set; }
+    /// <summary>The pedal presets to add (odd/tasks/concert-mode.md T8): given the pedal's slot names, or null to ask for a typed position; the chosen slots (0-255).</summary>
+    internal Func<IReadOnlyList<PedalSlot>?, Task<IReadOnlyList<int>>> PickPedal { get; set; }
     /// <summary>Starts the operating system drag of the song at an index.</summary>
     internal Func<PointerEventArgs, int, Task> BeginDrag { get; set; }
 
@@ -95,6 +102,12 @@ internal sealed partial class ConcertsAreaView : AreaView
         PickSongs = async songs =>
         {
             var dialog = new ConcertSongPicker(songs);
+            await dialog.ShowDialog(OwnerWindow);
+            return dialog.Result;
+        };
+        PickPedal = async slots =>
+        {
+            var dialog = new ConcertPedalPicker(slots);
             await dialog.ShowDialog(OwnerWindow);
             return dialog.Result;
         };
@@ -188,11 +201,27 @@ internal sealed partial class ConcertsAreaView : AreaView
         {
             busy = false;
             UpdateButtons();
+            ReadPedalIfNeeded();
         }
     }
 
     /// <summary>The connection may have changed: the two "Cargar en la GP-200" buttons follow it (a timer calls this while the area is shown).</summary>
-    internal void RefreshConnection() => UpdateButtons();
+    internal void RefreshConnection()
+    {
+        bool connected = host.Connected;
+        if (connected != pedalConnected)
+        {
+            pedalConnected = connected;
+            pedalRead = false;
+            if (!connected && pedalSlots is not null)
+            {
+                pedalSlots = null;
+                RepaintPedalRows();
+            }
+        }
+        UpdateButtons();
+        ReadPedalIfNeeded();
+    }
 
     void UpdateButtons()
     {

@@ -3,6 +3,9 @@
 // (fixtures/ai/concerts.json contract).
 //
 //   { "name", "firstSlot"?, "songs": [ { "songsFile", "song", "slot"?, "notes"?, "sections"?: [ { "label", "scene" } ] } ] }
+//   an entry may instead be { "pedalSlot", "slot"?, "notes"?, "sections"? } (S7): "use the preset that is in the pedal at pedalSlot". Loading the
+//   concert copies it (with its scene bank) to the entry's `slot`; `slot` equal to `pedalSlot` means "in place" (nothing is written). An entry
+//   is EITHER songsFile + song OR pedalSlot, never both. `pedalSlot` is the SOURCE: the target is `slot`, else the next automatic one.
 //
 // Only the concert's own shape, the songs and their scenes are checked here; building the presets is the songs' business (SongBuilder).
 using System.Text.Json;
@@ -24,8 +27,25 @@ public sealed record SlotPosition(int Slot, string Position);
 /// <summary>One scene step of a song in the concert: a label and the scene it selects (BASE or A-H).</summary>
 public sealed record ConcertSection(string Label, string Scene);
 
-/// <summary>One resolved entry: the slot, the songs file and the song's <c>file</c>, its title, the stage notes ("" when none) and the sections.</summary>
-public sealed record ConcertSong(int Slot, string Position, string SongsFile, string Song, string Title, string Notes, IReadOnlyList<ConcertSection> Sections);
+/// <summary>What a concert entry plays: a song of a songs file (built and written at load time) or a preset that already sits in the pedal (copied).</summary>
+public enum ConcertEntryKind { Song, Pedal }
+
+/// <summary>
+/// One resolved entry. <see cref="Slot"/>/<see cref="Position"/> are always the TARGET slot in the concert block. A <see cref="ConcertEntryKind.Song"/> entry has
+/// its songs file, the song's <c>file</c> and its title; a <see cref="ConcertEntryKind.Pedal"/> entry has "" in those three (its name is read from the pedal)
+/// and the SOURCE slot in <see cref="SourceSlot"/>/<see cref="SourcePosition"/> (null for songs). <see cref="Notes"/> is "" when none. <see cref="Sections"/> of a song
+/// entry default to the song's own scenes; a pedal entry keeps them as written (scene letters unchecked: the copied bank is read at load time) and has
+/// NONE (empty list: the show uses the scenes the bank has) when the file gives none.
+/// </summary>
+public sealed record ConcertSong(
+    int Slot, string Position, string SongsFile, string Song, string Title, string Notes, IReadOnlyList<ConcertSection> Sections,
+    ConcertEntryKind Kind = ConcertEntryKind.Song, int? SourceSlot = null, string? SourcePosition = null)
+{
+    public bool IsPedal => Kind == ConcertEntryKind.Pedal;
+
+    /// <summary>A pedal entry whose source is its own target: "use it in place", nothing is written for it.</summary>
+    public bool InPlace => IsPedal && SourceSlot == Slot;
+}
 
 /// <summary>A validated concert with every song resolved.</summary>
 public sealed record ConcertPlan(string Name, IReadOnlyList<ConcertSong> Songs);
@@ -36,7 +56,7 @@ public static class ConcertFile
     const string SongsDir = "presets/songs/";
 
     static readonly string[] Fields = ["name", "songs", "firstSlot"];
-    static readonly string[] SongFields = ["songsFile", "song", "slot", "notes", "sections"];
+    static readonly string[] SongFields = ["songsFile", "song", "pedalSlot", "slot", "notes", "sections"];
     static readonly string[] SectionFields = ["label", "scene"];
     static readonly Regex Position = new("^([0-9]{1,2})-?([A-Da-d])\\z", RegexOptions.CultureInvariant);
     static readonly Regex SceneLetter = new("^[A-H]\\z", RegexOptions.CultureInvariant);
@@ -149,6 +169,7 @@ public static class ConcertFile
 
         var files = new Dictionary<string, List<JsonObject>>();
         var taken = new Dictionary<int, int>();
+        var written = new Dictionary<int, int>();
         int? cursor = first?.Slot;
         var songs = new List<ConcertSong>();
         for (int i = 0; i < entries.Count; i++)
@@ -158,15 +179,31 @@ public static class ConcertFile
             if (entries[i] is not JsonObject entry) throw At("expected an object { songsFile, song, slot, notes, sections }");
             foreach (var field in entry.Select(p => p.Key)) if (!SongFields.Contains(field)) throw At($"unknown field \"{field}\"");
 
-            if (!entry.ContainsKey("songsFile")) throw At("songsFile is required (for example \"presets/songs/the-1975.json\")");
-            if (!Js.IsString(entry["songsFile"])) throw At("songsFile must be text");
-            string songsFile = entry["songsFile"]!.GetValue<string>();
+            bool isPedal = entry.ContainsKey("pedalSlot");
+            if (isPedal && (entry.ContainsKey("songsFile") || entry.ContainsKey("song")))
+                throw At("pedalSlot cannot be combined with songsFile or song (an entry is either a song of a songs file or a preset of the pedal)");
+            if (!isPedal && !entry.ContainsKey("songsFile") && !entry.ContainsKey("song"))
+                throw At("songsFile + song or pedalSlot is required (for example { \"songsFile\": \"presets/songs/the-1975.json\", \"song\": \"01-Chocolate\" } or { \"pedalSlot\": \"45-B\" })");
+            SlotPosition? source = null;
+            string songsFile = "";
+            string? key = null;
             Exception Outside() => At($"songsFile \"{songsFile}\" must be a .json file inside {SongsDir}");
-            if (!IsSongsFilePath(songsFile)) throw Outside();
+            if (isPedal)
+            {
+                try { source = ParseSlot(entry["pedalSlot"], "pedalSlot"); }
+                catch (ConcertException bad) { throw At(bad.Message); }
+            }
+            else
+            {
+                if (!entry.ContainsKey("songsFile")) throw At("songsFile is required (for example \"presets/songs/the-1975.json\")");
+                if (!Js.IsString(entry["songsFile"])) throw At("songsFile must be text");
+                songsFile = entry["songsFile"]!.GetValue<string>();
+                if (!IsSongsFilePath(songsFile)) throw Outside();
 
-            if (entry.ContainsKey("song") && !Js.IsString(entry["song"])) throw At("song must be text");
-            string? key = entry.ContainsKey("song") ? entry["song"]!.GetValue<string>() : null;
-            if (key is null || key.Trim() == "") throw At("song is required (the file, name or title of a song in songsFile)");
+                if (entry.ContainsKey("song") && !Js.IsString(entry["song"])) throw At("song must be text");
+                key = entry.ContainsKey("song") ? entry["song"]!.GetValue<string>() : null;
+                if (key is null || key.Trim() == "") throw At("song is required (the file, name or title of a song in songsFile)");
+            }
 
             SlotPosition? slot = null;
             if (entry.ContainsKey("slot"))
@@ -182,33 +219,39 @@ public static class ConcertFile
             }
             var sections = entry.ContainsKey("sections") ? CheckSections(entry["sections"], At) : null;
 
-            if (!files.ContainsKey(songsFile))
+            JsonObject? song = null;
+            string file = "";
+            List<string> scenes = [];
+            if (!isPedal)
             {
-                JsonNode? loaded;
-                try { loaded = loadSongsFile(songsFile); }
-                catch (ConcertOutsideException) { throw Outside(); }
-                catch (Exception error) when (error is not ConcertException) { throw At($"songsFile \"{songsFile}\": {error.Message}"); }
-                if (loaded is null) throw At($"songsFile \"{songsFile}\" not found");
-                try { files[songsFile] = CheckSongsFile(loaded); }
-                catch (ConcertException bad) { throw At($"songsFile \"{songsFile}\": {bad.Message}"); }
-            }
-            var found = FindSongs(files[songsFile], key);
-            if (found.Count == 0) throw At($"song \"{key}\" not found in \"{songsFile}\"");
-            if (found.Count > 1)
-                throw At($"song \"{key}\" matches more than one song of \"{songsFile}\": {string.Join(", ", found.Select(s => Text(s, "file")))} (use the file name)");
-            var song = found[0];
-            string file = Text(song, "file")!;
-            var scenes = song["scenes"] is JsonObject sceneObject
-                ? sceneObject.Select(p => p.Key).Where(id => SceneLetter.IsMatch(id)).OrderBy(id => id, StringComparer.Ordinal).ToList()
-                : [];
-
-            if (sections is not null)
-            {
-                for (int j = 0; j < sections.Count; j++)
+                if (!files.ContainsKey(songsFile))
                 {
-                    string scene = sections[j].Scene;
-                    if (scene != "BASE" && !scenes.Contains(scene))
-                        throw At($"sections[{j}]: scene {scene} is not in song \"{file}\" (scenes: {string.Join(", ", new[] { "BASE" }.Concat(scenes))})");
+                    JsonNode? loaded;
+                    try { loaded = loadSongsFile(songsFile); }
+                    catch (ConcertOutsideException) { throw Outside(); }
+                    catch (Exception error) when (error is not ConcertException) { throw At($"songsFile \"{songsFile}\": {error.Message}"); }
+                    if (loaded is null) throw At($"songsFile \"{songsFile}\" not found");
+                    try { files[songsFile] = CheckSongsFile(loaded); }
+                    catch (ConcertException bad) { throw At($"songsFile \"{songsFile}\": {bad.Message}"); }
+                }
+                var found = FindSongs(files[songsFile], key!);
+                if (found.Count == 0) throw At($"song \"{key}\" not found in \"{songsFile}\"");
+                if (found.Count > 1)
+                    throw At($"song \"{key}\" matches more than one song of \"{songsFile}\": {string.Join(", ", found.Select(s => Text(s, "file")))} (use the file name)");
+                song = found[0];
+                file = Text(song, "file")!;
+                scenes = song["scenes"] is JsonObject sceneObject
+                    ? sceneObject.Select(p => p.Key).Where(id => SceneLetter.IsMatch(id)).OrderBy(id => id, StringComparer.Ordinal).ToList()
+                    : [];
+
+                if (sections is not null)
+                {
+                    for (int j = 0; j < sections.Count; j++)
+                    {
+                        string scene = sections[j].Scene;
+                        if (scene != "BASE" && !scenes.Contains(scene))
+                            throw At($"sections[{j}]: scene {scene} is not in song \"{file}\" (scenes: {string.Join(", ", new[] { "BASE" }.Concat(scenes))})");
+                    }
                 }
             }
 
@@ -221,10 +264,20 @@ public static class ConcertFile
             }
             if (taken.TryGetValue(slot.Slot, out int owner)) throw At($"slot {slot.Position} is already used by songs[{owner}]");
             taken[slot.Slot] = i;
+            if (isPedal)
+            {
+                // Copies happen in list order: a source that an earlier entry has already written over is gone. An in-place entry writes nothing.
+                if (written.TryGetValue(source!.Slot, out int writer))
+                    throw At($"pedalSlot {source.Position} is overwritten by songs[{writer}] before it is copied");
+                if (source.Slot != slot.Slot) written[slot.Slot] = i;
+                songs.Add(new ConcertSong(slot.Slot, slot.Position, "", "", "", notes ?? "", sections ?? [], ConcertEntryKind.Pedal, source.Slot, source.Position));
+                continue;
+            }
+            written[slot.Slot] = i;
 
-            string title = new[] { Text(song, "song"), Text(song, "name"), file }.First(t => !string.IsNullOrWhiteSpace(t))!;
+            string title = new[] { Text(song!, "song"), Text(song!, "name"), file }.First(t => !string.IsNullOrWhiteSpace(t))!;
             sections ??= scenes.Count > 0
-                ? [.. scenes.Select(id => new ConcertSection(Text((JsonObject)((JsonObject)song["scenes"]!)[id]!, "label") is { } label && label.Trim() != "" ? label : id, id))]
+                ? [.. scenes.Select(id => new ConcertSection(Text((JsonObject)((JsonObject)song!["scenes"]!)[id]!, "label") is { } label && label.Trim() != "" ? label : id, id))]
                 : [new ConcertSection("BASE", "BASE")];
             songs.Add(new ConcertSong(slot.Slot, slot.Position, songsFile, file, title, notes ?? "", sections));
         }

@@ -188,6 +188,26 @@ dotnet test Gateway.Tests
     (Right or Space, Left, Down/N/PageDown, Up/P/PageUp), song change = `SelectPedalSlotAsync` (the preset-click path, never a write),
     section = `RecallAsync`; on open it reads the 256 slot names and warns per mismatch ("10-B no tiene 75 Chocolate: ¿cargar el
     concierto?"); offline it is a read-only rehearsal. Mutually exclusive with Play View; hides the practice panel.
+  - The show follows the pedal (S6, option A; no MIDI input of its own): `LiveStageView.Refresh` (400 ms) feeds `ConcertShow.Follow(position, slot, scene)`
+    (pure) with `LiveState.DeviceSlot` and the scene status (`Active`; scene only when scenes are on). A slot of another concert song moves to that song
+    (next matching after the current, wrapping); a scene moves to the first section with it after the current, else the closest before; BASE = the BASE
+    section or before the first scene. Hints (`LiveConcertFollowHint`): slot not in the concert ("La GP-200 está en 12-C, que no es parte del concierto"),
+    scene not in the song. Read-only: a follow never calls `SelectSlotAsync`/`RecallAsync`. It reacts to a *change* of the (slot, scene) observation;
+    a move the show sent counts as seen, and nothing follows while a move is in flight, so a stale status never echoes. Opening the show does not
+    jump to the pedal's song. While the show is open and the view attached, `ILiveHost.SetConcertFollowing` makes `EditorWindow.SceneStatusInterval`
+    500 ms instead of 2 s (the `refreshTimer` ticks every 150 ms). "Conciertos" warns (`ConcertOrder`, amber `ConcertOrderWarning`, never blocks saving)
+    when the resolved slots are not each the previous one + 1: "Patch + no recorrerá el concierto en orden: 20-B -> 21-D."
+  - Pedal presets in a concert (S7, T8; `{ "pedalSlot", "slot"?, ... }` entries, `ConcertSong.Kind == Pedal`): `SongPlacement.FromPedal(source, slot, scenes)` goes
+    through the same `SongWriter` run as songs (`PlanPedalAsync`): every source preset + Scene bank is read with the rest of the pedal reads, before the one
+    confirmation and any write ("45-B «Name» → 20-B (reemplaza «Old»)", in place "· se usa en su sitio"), then in list order the plain preset write and the
+    same phase 2 as songs with `SongScenePlanner.SeedCopy` (bank the pedal reports for the new preset, seeded like create_scenes, then each source Scene's
+    switches / owned words and, on 0.8.5, its names; names persisted only when they change). In place = `SongSlotState.InPlace`, nothing written (no backup
+    when nothing is written); sources are never written and are reread after the confirmation. Refused before anything is sent: empty source, FX Lab /
+    Drop Tune (`0xeb…`, `0x0400f084`, `0xe9000020`) or a model the catalog lacks, a section scene (A-H) beyond the source bank, a source an earlier entry
+    overwrites. The drums are the first SONG's. "Conciertos": "Añadir preset de la GP-200" (`ConcertPedalPicker`: the pedal's slot names when connected via
+    `IConcertsHost.ReadPedalSlotsAsync`, a typed position offline); rows read "45-B «Name» → 20-B" / "· en su sitio" with a red `PedalState` line when the
+    source is empty or unreadable (names read once per connection); sections offer BASE and A-H (`DraftSong.PedalSlot`). The show titles a pedal entry with
+    the name the pedal has at its TARGET slot (`ConcertShow.WithPedalNames`, after the slot read of `ConcertCheckAsync`), its position offline.
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
 - Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S8): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
   NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580, all with transparent margins (291 RGBA, 32 palette+tRNS; the upstream PRE pictures are themselves cut at the

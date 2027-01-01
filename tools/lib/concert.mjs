@@ -1,15 +1,20 @@
 // Concert files (presets/concerts/*.json, odd/tasks/concert-mode.md S2): an ordered list of songs of the songs files, each with its pedal
-// slot, stage notes and the order of its scenes. A concert never duplicates preset data; it points at songs (`songsFile` + `song`).
+// slot, stage notes and the order of its scenes. A concert never duplicates preset data; it points at songs (`songsFile` + `song`)
+// or, from S7, at a preset that already sits in the pedal (`pedalSlot`).
 // app/Ai/Concert/ConcertFile.cs is the C# port; the error texts below are part of the contract (fixtures/ai/concerts.json).
 //
 //   { "name", "firstSlot"?, "songs": [ { "songsFile", "song", "slot"?, "notes"?, "sections"?: [ { "label", "scene" } ] } ] }
+//   an entry may instead be { "pedalSlot", "slot"?, "notes"?, "sections"? } (S7): "use the preset that is in the pedal at pedalSlot". Loading the
+//   concert copies it (with its scene bank) to the entry's `slot`; `slot` equal to `pedalSlot` means "in place" (nothing is written). An entry
+//   is EITHER songsFile + song OR pedalSlot, never both. `pedalSlot` is the SOURCE: the target is `slot`, else the next automatic one.
 //
 // - `songsFile`: repository-relative path with "/" (for example "presets/songs/the-1975.json"), a .json file inside presets/songs/.
 // - `song`: the song's `file`, else its patch `name`, else its `song` title (ignoring case and outer spaces), as the songs library finds it.
 // - `slot` / `firstSlot`: "01-A" .. "64-D" (bank 1-64, letter A-D; the dash is optional) or the position index 0-255, as the gateway takes them.
 //   Songs without `slot` take consecutive positions from `firstSlot`, in list order (explicit slots do not move that cursor).
 // - `sections`: the concert's order of scenes for that song (`scene` is BASE or a scene letter A-H the song has). Absent: the song's own scenes in
-//   letter order with their labels, or one BASE section when it has none.
+//   letter order with their labels, or one BASE section when it has none. Pedal entries keep the sections as written (the scene letters are
+//   checked against the copied bank at load time); when absent they have NO sections (`[]`: the show uses the scenes the bank has).
 // Only the concert's own shape, the songs and their scenes are checked here; building the presets is the songs' business (tools/lib/song.mjs).
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -17,7 +22,7 @@ import { join, sep } from 'node:path';
 export const LIMITS = { nameMax: 64, songs: [1, 100], notesMax: 500, sections: [1, 32], labelMax: 40, slots: 256 };
 
 const FIELDS = ['name', 'songs', 'firstSlot'];
-const SONG_FIELDS = ['songsFile', 'song', 'slot', 'notes', 'sections'];
+const SONG_FIELDS = ['songsFile', 'song', 'pedalSlot', 'slot', 'notes', 'sections'];
 const SECTION_FIELDS = ['label', 'scene'];
 const SONGS_DIR = 'presets/songs/';
 const POSITION = /^([0-9]{1,2})-?([A-Da-d])$/;
@@ -98,7 +103,9 @@ function checkSongsFile(value) {
 /**
  * Validate a concert (the parsed JSON) and resolve it against its songs files. `loadSongsFile(path)` returns the parsed songs file at a
  * repository-relative path, `undefined` (or `null`) when it does not exist (it may throw; with `err.outside` set the path is refused as outside presets/songs/).
- * Returns `{ name, songs: [{ slot (0-255), position ("NN-L"), songsFile, song (the song's file), title, notes, sections: [{ label, scene }] }] }`
+ * Returns `{ name, songs: [{ kind ("song" | "pedal"), slot (TARGET 0-255), position (TARGET "NN-L"), sourceSlot / sourcePosition (the pedalSlot of a pedal
+ * entry, else null), inPlace (a pedal entry whose source is its target: nothing to write), songsFile, song (the song's file), title (these three are "" for
+ * a pedal entry: its name is read from the pedal), notes ("" when none), sections: [{ label, scene }] (a pedal entry without sections has []) }] }`
  * or throws with the exact text the C# port throws. Entries are checked in order, each one completely, so the first error is the entry's own.
  */
 export function resolveConcert(concert, { loadSongsFile }) {
@@ -119,20 +126,35 @@ export function resolveConcert(concert, { loadSongsFile }) {
 
   const files = new Map();
   const taken = new Map();
+  const written = new Map();
   let cursor = first?.slot ?? null;
   const songs = concert.songs.map((entry, i) => {
     const at = (message) => fail(`songs[${i}]: ${message}`);
     if (!isObject(entry)) at('expected an object { songsFile, song, slot, notes, sections }');
     for (const field of Object.keys(entry)) if (!SONG_FIELDS.includes(field)) at(`unknown field "${field}"`);
 
-    if (!present(entry, 'songsFile')) at('songsFile is required (for example "presets/songs/the-1975.json")');
-    if (!isText(entry.songsFile)) at('songsFile must be text');
-    const outside = () => at(`songsFile "${entry.songsFile}" must be a .json file inside ${SONGS_DIR}`);
-    if (!isSongsFilePath(entry.songsFile)) outside();
+    const isPedal = present(entry, 'pedalSlot');
+    if (isPedal && (present(entry, 'songsFile') || present(entry, 'song'))) {
+      at('pedalSlot cannot be combined with songsFile or song (an entry is either a song of a songs file or a preset of the pedal)');
+    }
+    if (!isPedal && !present(entry, 'songsFile') && !present(entry, 'song')) {
+      at('songsFile + song or pedalSlot is required (for example { "songsFile": "presets/songs/the-1975.json", "song": "01-Chocolate" } or { "pedalSlot": "45-B" })');
+    }
+    let source = null;
+    let outside;
+    let key;
+    if (isPedal) {
+      try { source = parseSlot(entry.pedalSlot, 'pedalSlot'); } catch (err) { at(err.message); }
+    } else {
+      if (!present(entry, 'songsFile')) at('songsFile is required (for example "presets/songs/the-1975.json")');
+      if (!isText(entry.songsFile)) at('songsFile must be text');
+      outside = () => at(`songsFile "${entry.songsFile}" must be a .json file inside ${SONGS_DIR}`);
+      if (!isSongsFilePath(entry.songsFile)) outside();
 
-    const key = present(entry, 'song') ? entry.song : undefined;
-    if (key !== undefined && !isText(key)) at('song must be text');
-    if (key === undefined || key.trim() === '') at('song is required (the file, name or title of a song in songsFile)');
+      key = present(entry, 'song') ? entry.song : undefined;
+      if (key !== undefined && !isText(key)) at('song must be text');
+      if (key === undefined || key.trim() === '') at('song is required (the file, name or title of a song in songsFile)');
+    }
 
     let slot = null;
     if (present(entry, 'slot')) {
@@ -141,27 +163,31 @@ export function resolveConcert(concert, { loadSongsFile }) {
     if (present(entry, 'notes') && (!isText(entry.notes) || entry.notes.length > LIMITS.notesMax)) at(`notes must be text of up to ${LIMITS.notesMax} characters`);
     const sections = present(entry, 'sections') ? checkSections(entry.sections, at) : null;
 
-    if (!files.has(entry.songsFile)) {
-      let loaded;
-      try {
-        loaded = loadSongsFile(entry.songsFile);
-      } catch (err) {
-        if (err.outside) outside();
-        at(`songsFile "${entry.songsFile}": ${err.message}`);
+    let song = null;
+    let scenes = [];
+    if (!isPedal) {
+      if (!files.has(entry.songsFile)) {
+        let loaded;
+        try {
+          loaded = loadSongsFile(entry.songsFile);
+        } catch (err) {
+          if (err.outside) outside();
+          at(`songsFile "${entry.songsFile}": ${err.message}`);
+        }
+        if (loaded === undefined || loaded === null) at(`songsFile "${entry.songsFile}" not found`);
+        try { files.set(entry.songsFile, checkSongsFile(loaded)); } catch (err) { at(`songsFile "${entry.songsFile}": ${err.message}`); }
       }
-      if (loaded === undefined || loaded === null) at(`songsFile "${entry.songsFile}" not found`);
-      try { files.set(entry.songsFile, checkSongsFile(loaded)); } catch (err) { at(`songsFile "${entry.songsFile}": ${err.message}`); }
-    }
-    const found = findSongs(files.get(entry.songsFile), key);
-    if (found.length === 0) at(`song "${key}" not found in "${entry.songsFile}"`);
-    if (found.length > 1) at(`song "${key}" matches more than one song of "${entry.songsFile}": ${found.map((s) => s.file).join(', ')} (use the file name)`);
-    const song = found[0];
-    const scenes = isObject(song.scenes) ? Object.keys(song.scenes).filter((id) => SCENE_LETTER.test(id)).sort() : [];
+      const found = findSongs(files.get(entry.songsFile), key);
+      if (found.length === 0) at(`song "${key}" not found in "${entry.songsFile}"`);
+      if (found.length > 1) at(`song "${key}" matches more than one song of "${entry.songsFile}": ${found.map((s) => s.file).join(', ')} (use the file name)`);
+      song = found[0];
+      scenes = isObject(song.scenes) ? Object.keys(song.scenes).filter((id) => SCENE_LETTER.test(id)).sort() : [];
 
-    if (sections) {
-      sections.forEach(({ scene }, j) => {
-        if (scene !== 'BASE' && !scenes.includes(scene)) at(`sections[${j}]: scene ${scene} is not in song "${song.file}" (scenes: ${['BASE', ...scenes].join(', ')})`);
-      });
+      if (sections) {
+        sections.forEach(({ scene }, j) => {
+          if (scene !== 'BASE' && !scenes.includes(scene)) at(`sections[${j}]: scene ${scene} is not in song "${song.file}" (scenes: ${['BASE', ...scenes].join(', ')})`);
+        });
+      }
     }
 
     if (slot === null) {
@@ -172,15 +198,26 @@ export function resolveConcert(concert, { loadSongsFile }) {
     }
     if (taken.has(slot.slot)) at(`slot ${slot.position} is already used by songs[${taken.get(slot.slot)}]`);
     taken.set(slot.slot, i);
+    const inPlace = isPedal && source.slot === slot.slot;
+    if (isPedal) {
+      // Copies happen in list order: a source that an earlier entry has already written over is gone. An in-place entry writes nothing.
+      if (written.has(source.slot)) at(`pedalSlot ${source.position} is overwritten by songs[${written.get(source.slot)}] before it is copied`);
+      if (!inPlace) written.set(slot.slot, i);
+    } else {
+      written.set(slot.slot, i);
+    }
 
+    const notes = present(entry, 'notes') ? entry.notes : '';
+    const where = { slot: slot.slot, position: slot.position, sourceSlot: source?.slot ?? null, sourcePosition: source?.position ?? null, inPlace };
+    if (isPedal) return { kind: 'pedal', ...where, songsFile: '', song: '', title: '', notes, sections: sections ?? [] };
     const title = [song.song, song.name, song.file].find((t) => isText(t) && t.trim() !== '');
     return {
-      slot: slot.slot,
-      position: slot.position,
+      kind: 'song',
+      ...where,
       songsFile: entry.songsFile,
       song: song.file,
       title,
-      notes: present(entry, 'notes') ? entry.notes : '',
+      notes,
       sections: sections ?? (scenes.length > 0
         ? scenes.map((id) => ({ label: isText(song.scenes[id]?.label) && song.scenes[id].label.trim() !== '' ? song.scenes[id].label : id, scene: id }))
         : [{ label: 'BASE', scene: 'BASE' }]),

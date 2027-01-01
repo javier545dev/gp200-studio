@@ -16,11 +16,18 @@ internal sealed class DraftSection(string label, string scene)
     internal DraftSection Copy() => new(Label, Scene);
 }
 
-/// <summary>One entry of the concert: a song of a songs file with its slot text ("" = automatic), stage notes and sections (null = the song's own scenes).</summary>
+/// <summary>
+/// One entry of the concert: a song of a songs file with its slot text ("" = automatic), stage notes and sections (null = the song's own scenes).
+/// With <see cref="PedalSlot"/> set (odd/tasks/concert-mode.md T8, S7) it is instead a preset that already sits in the pedal, as typed ("45-B"): the entry is
+/// written as { pedalSlot, slot, notes, sections } and its sections (null = none, the preset as it is) are checked against its Scene bank when the concert is loaded.
+/// </summary>
 internal sealed class DraftSong(string songsFile, string song)
 {
     public string SongsFile { get; set; } = songsFile;
     public string Song { get; set; } = song;
+    /// <summary>The source position of a pedal preset as typed; null for a song of a songs file.</summary>
+    public string? PedalSlot { get; set; }
+    public bool IsPedal => PedalSlot is not null;
     public string Slot { get; set; } = "";
     public string Notes { get; set; } = "";
     public List<DraftSection>? Sections { get; set; }
@@ -85,7 +92,19 @@ internal sealed class ConcertDraft
         var songs = new JsonArray();
         foreach (var song in Songs)
         {
-            var entry = new JsonObject { ["songsFile"] = song.SongsFile, ["song"] = Trim(song.Song) };
+            var entry = new JsonObject();
+            if (song.IsPedal)
+            {
+                entry["pedalSlot"] = SlotNode(song.PedalSlot!, "pedalSlot", canonical);
+                // A song's fields on a pedal entry are kept when typed, so ConcertFile reports the mix instead of the draft hiding it.
+                if (song.SongsFile.Length > 0) entry["songsFile"] = song.SongsFile;
+                if (song.Song.Length > 0) entry["song"] = Trim(song.Song);
+            }
+            else
+            {
+                entry["songsFile"] = song.SongsFile;
+                entry["song"] = Trim(song.Song);
+            }
             if (song.Slot.Trim().Length > 0) entry["slot"] = SlotNode(song.Slot, "slot", canonical);
             if (song.Notes.Length > 0) entry["notes"] = song.Notes;
             if (song.Sections is { } sections)
@@ -111,6 +130,19 @@ internal sealed class ConcertDraft
         catch (ConcertException) { return raw; }
     }
 
+    /// <summary>The position 0-255 a typed slot text means ("45-B", "45b", "177"), or false when it does not parse.</summary>
+    internal static bool TryParsePosition(string text, out int slot)
+    {
+        slot = -1;
+        if (text.Trim().Length == 0) return false;
+        try
+        {
+            slot = ConcertFile.ParseSlot(SlotNode(text, "slot", canonical: false), "slot").Slot;
+            return true;
+        }
+        catch (ConcertException) { return false; }
+    }
+
     static string SlotText(JsonNode? node) => node switch
     {
         _ when Js.IsNumber(node) => Js.Number(Js.Double(node!)),
@@ -134,6 +166,7 @@ internal sealed class ConcertDraft
             {
                 if (entries[i] is not JsonObject entry) throw new ConcertException($"songs[{i}]: expected an object {{ songsFile, song, slot, notes, sections }}");
                 var song = new DraftSong(Text(entry["songsFile"]), Text(entry["song"])) { Slot = SlotText(entry["slot"]), Notes = Text(entry["notes"]) };
+                if (entry.ContainsKey("pedalSlot")) song.PedalSlot = SlotText(entry["pedalSlot"]);
                 if (entry["sections"] is JsonArray sections)
                 {
                     song.Sections = [];

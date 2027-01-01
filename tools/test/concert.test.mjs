@@ -34,7 +34,8 @@ test('valid concert: resolved slot, position, song, title, notes and sections', 
   assert.deepEqual(got, {
     name: 'Test concert',
     songs: [{
-      slot: 36, position: '10-A', songsFile: FILE, song: '01-One', title: 'One', notes: 'Capo 2',
+      kind: 'song', slot: 36, position: '10-A', sourceSlot: null, sourcePosition: null, inPlace: false,
+      songsFile: FILE, song: '01-One', title: 'One', notes: 'Capo 2',
       sections: [{ label: 'Verse', scene: 'BASE' }, { label: 'Chorus', scene: 'D' }],
     }],
   });
@@ -206,4 +207,74 @@ test('loadConcertFile: invalid JSON, missing file, bad songs files and a songs f
     assert.equal(err.message, 'songs[0]: songsFile "presets/songs/evil.json" must be a .json file inside presets/songs/');
     return true;
   });
+});
+
+// Pedal entries (concert-mode S7): { pedalSlot, slot?, notes?, sections? } instead of songsFile + song.
+const pedal = (over = {}) => ({ pedalSlot: '45-B', slot: '10-B', ...over });
+
+test('pedal entry: kind, source and target positions, notes, sections kept as written, none by default', () => {
+  const got = resolve(concert({ songs: [entry(), pedal({ notes: 'Capo 1', sections: [{ label: 'Verse', scene: 'a' }, { label: 'Lift', scene: 'h' }] }), pedal({ slot: '10-C' })] }));
+  assert.deepEqual(got.songs[0].kind, 'song');
+  assert.deepEqual(got.songs[1], {
+    kind: 'pedal', slot: 37, position: '10-B', sourceSlot: 177, sourcePosition: '45-B', inPlace: false,
+    songsFile: '', song: '', title: '', notes: 'Capo 1',
+    sections: [{ label: 'Verse', scene: 'A' }, { label: 'Lift', scene: 'H' }],
+  });
+  // Absent sections = no sections (the show uses the scenes the bank has); never the song defaults.
+  assert.deepEqual(got.songs[2].sections, []);
+  assert.equal(got.songs[2].notes, '');
+  // Pedal sections are not checked against any song (the bank is read at load time), but the syntax is.
+  fails(concert({ songs: [pedal({ sections: [{ label: 'X', scene: 'Z' }] })] }), 'songs[0]: sections[0]: scene "Z" must be "BASE" or a scene letter A-H');
+  fails(concert({ songs: [pedal({ sections: [] })] }), 'songs[0]: sections must be a list of 1-32 sections');
+});
+
+test('pedal entry slots: the same syntax and range, automatic assignment like a song, pedalSlot is not the target', () => {
+  const got = resolve({ name: 'n', firstSlot: '20-A', songs: [entry({ slot: undefined }), { pedalSlot: '45-B' }, { pedalSlot: 0 }, entry({ slot: undefined, song: '02-Two' })] });
+  assert.deepEqual(got.songs.map((s) => [s.kind, s.position, s.sourcePosition]), [['song', '20-A', null], ['pedal', '20-B', '45-B'], ['pedal', '20-C', '01-A'], ['song', '20-D', null]]);
+  assert.equal(parseSlot(' 45b ').position, '45-B');
+  fails(concert({ songs: [pedal({ pedalSlot: 'x' })] }), 'songs[0]: pedalSlot must be "01-A".."64-D" or a whole number 0..255');
+  fails(concert({ songs: [pedal({ pedalSlot: 256 })] }), 'songs[0]: pedalSlot 256 outside 0..255');
+  fails(concert({ songs: [pedal({ pedalSlot: '65-A' })] }), 'songs[0]: pedalSlot "65-A" outside "01-A".."64-D"');
+  fails(concert({ songs: [pedal({ pedalSlot: null })] }), 'songs[0]: pedalSlot must be "01-A".."64-D" or a whole number 0..255');
+  fails(concert({ songs: [{ pedalSlot: '45-B' }] }), 'songs[0]: no slot and the concert has no firstSlot');
+  fails(concert({ songs: [pedal({ slot: 'x' })] }), 'songs[0]: slot must be "01-A".."64-D" or a whole number 0..255');
+  fails(concert({ firstSlot: '64-D', songs: [{ pedalSlot: 1 }, { pedalSlot: 2 }] }), 'songs[1]: automatic slot 256 is past 64-D');
+  fails(concert({ songs: [entry(), pedal({ slot: '10-A' })] }), 'songs[1]: slot 10-A is already used by songs[0]');
+});
+
+test('pedal entry in place: slot equal to pedalSlot', () => {
+  const got = resolve(concert({ songs: [pedal({ pedalSlot: '45-B', slot: '45-B' }), pedal({ pedalSlot: 1, slot: 1 })] }));
+  assert.deepEqual(got.songs.map((s) => [s.position, s.sourcePosition, s.inPlace]), [['45-B', '45-B', true], ['01-B', '01-B', true]]);
+  // A copy is not in place, and a song never is.
+  assert.equal(resolve(concert({ songs: [pedal()] })).songs[0].inPlace, false);
+  // An in-place entry writes nothing, so a later entry may still copy from it.
+  assert.equal(resolve(concert({ songs: [pedal({ pedalSlot: '20-B', slot: '20-B' }), pedal({ pedalSlot: '20-B', slot: '21-A' })] })).songs.length, 2);
+  // A copy that lands on an earlier in-place source's slot is a repeated slot.
+  fails(concert({ songs: [pedal({ pedalSlot: '20-B', slot: '20-B' }), entry({ slot: '20-B' })] }), 'songs[1]: slot 20-B is already used by songs[0]');
+});
+
+test('pedal entry: a source that an EARLIER entry overwrites is refused, a later overwrite is fine', () => {
+  const msg = (i, j) => `songs[${i}]: pedalSlot 20-B is overwritten by songs[${j}] before it is copied`;
+  fails(concert({ songs: [entry({ slot: '20-B' }), pedal({ pedalSlot: '20-B', slot: '30-A' })] }), msg(1, 0));
+  fails(concert({ songs: [entry({ slot: '20-B' }), entry({ slot: '20-C', song: '02-Two' }), pedal({ pedalSlot: ' 20b ', slot: '30-A' })] }), msg(2, 0));
+  fails(concert({ songs: [pedal({ pedalSlot: '50-A', slot: '20-B' }), pedal({ pedalSlot: '20-B', slot: '30-A' })] }), msg(1, 0));
+  fails({ name: 'n', firstSlot: '20-A', songs: [entry({ slot: undefined }), { pedalSlot: '20-A' }] }, 'songs[1]: pedalSlot 20-A is overwritten by songs[0] before it is copied');
+  // The copies are made in list order, so a later entry may overwrite the source of an earlier one.
+  const later = resolve(concert({ songs: [pedal({ pedalSlot: '20-B', slot: '30-A' }), entry({ slot: '20-B' })] }));
+  assert.deepEqual(later.songs.map((s) => s.position), ['30-A', '20-B']);
+  // Own slot: an entry copying from its own target is in place, not an overwrite.
+  assert.equal(resolve(concert({ songs: [pedal({ pedalSlot: '20-B', slot: '20-B' })] })).songs[0].inPlace, true);
+});
+
+test('an entry is EITHER songsFile + song OR pedalSlot', () => {
+  const both = 'songs[0]: pedalSlot cannot be combined with songsFile or song (an entry is either a song of a songs file or a preset of the pedal)';
+  fails(concert({ songs: [entry({ pedalSlot: '45-B' })] }), both);
+  fails(concert({ songs: [pedal({ songsFile: FILE })] }), both);
+  fails(concert({ songs: [pedal({ song: '01-One' })] }), both);
+  fails(concert({ songs: [{ slot: '10-A' }] }), 'songs[0]: songsFile + song or pedalSlot is required (for example { "songsFile": "presets/songs/the-1975.json", "song": "01-Chocolate" } or { "pedalSlot": "45-B" })');
+  // Existing messages are unchanged when one half of a song entry is present.
+  fails(concert({ songs: [entry({ songsFile: undefined })] }), 'songs[0]: songsFile is required (for example "presets/songs/the-1975.json")');
+  fails(concert({ songs: [entry({ song: undefined })] }), 'songs[0]: song is required (the file, name or title of a song in songsFile)');
+  // Entries may be mixed and each is reported at its own index.
+  fails(concert({ songs: [entry(), pedal({ pedalSlot: 'x' })] }), 'songs[1]: pedalSlot must be "01-A".."64-D" or a whole number 0..255');
 });

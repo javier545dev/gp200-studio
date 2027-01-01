@@ -117,6 +117,14 @@ public sealed partial class EditorWindow
         }
     }
 
+    // S6: while the Live concert show is open the scene status is polled about every 0.5 s (else every 2 s), so the show follows the footswitches.
+    bool concertFollowing;
+
+    /// <summary>The scene status polling period: half a second while the Live concert show is open, two seconds otherwise.</summary>
+    internal static TimeSpan SceneStatusInterval(bool concertFollowing) => concertFollowing ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(2);
+
+    internal TimeSpan SceneStatusPollInterval => SceneStatusInterval(concertFollowing);
+
     sealed class LiveHost(EditorWindow editor) : ILiveHost
     {
         public LiveState State => editor.BuildLiveState();
@@ -125,6 +133,7 @@ public sealed partial class EditorWindow
         public ConcertShow OpenConcert(LiveConcertChoice choice) => editor.OpenLiveConcert(choice);
         public Task<bool> SelectSlotAsync(int slot) => editor.SelectConcertSlotAsync(slot);
         public Task<IReadOnlyList<PedalSlot>?> ReadPedalSlotsAsync() => editor.ReadConcertSlotsAsync();
+        public void SetConcertFollowing(bool on) => editor.concertFollowing = on;
         public Task<PlayViewData?> ReadPlayViewAsync() => editor.ReadPlayViewAsync();
         public IPracticeDrums? PracticeDrums => drums ??= new LiveDrums(editor);
         IPracticeDrums? drums;

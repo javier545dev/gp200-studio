@@ -127,7 +127,11 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   `{ "name", "firstSlot"?, "songs": [ { "songsFile", "song", "slot"?, "notes"?, "sections"?: [ { "label", "scene" } ] } ] }`. It only points at
   songs (`songsFile` = repo-relative `presets/songs/*.json`, `song` = the song's `file`, else patch `name`, else title), no preset data is copied.
   `slot`/`firstSlot`: `"01-A"` … `"64-D"` or 0-255 (same as the gateway); songs without `slot` take consecutive positions from `firstSlot`.
-  `sections` = the concert's scene order (`BASE` or a scene the song has); absent = the song's own scenes. Validated by
+  `sections` = the concert's scene order (`BASE` or a scene the song has); absent = the song's own scenes. An entry may instead be
+  `{ "pedalSlot", "slot"?, "notes"?, "sections"? }` (S7: a preset that already sits in the pedal, copied with its scenes to `slot` at load time;
+  EITHER `songsFile`+`song` OR `pedalSlot`; `pedalSlot` is the source, not the target; `slot` == `pedalSlot` = in place; a `pedalSlot` that an
+  EARLIER entry overwrites is an error; sections are kept as written, scene letters A-H/BASE only, none by default). Resolved entries carry
+  `kind` (`song`|`pedal`), target `slot`/`position`, `sourceSlot`/`sourcePosition`, `inPlace`. Validated by
   `tools/lib/concert.mjs` (`resolveConcert`, `loadConcertFile`) and mirrored in `app/Ai/Concert/ConcertFile.cs` with the same error texts;
   vectors in `fixtures/ai/concerts.json` (`node tools/dev/make-contract.mjs concerts` regenerates only that file).
 - Contract: `fixtures/ai/*.json` must stay green in both `tools/test/contract.test.mjs` and `app/Ai.Tests`.
