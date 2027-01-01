@@ -17,6 +17,14 @@ itself is documented for later and not supported.
   format evidence, licences. Read-only research first.
 - **S4** Inventory first, then decide: preset tags in the library, block copy/paste between presets, EXP 1 A/B / EXP 2
   assignment editing (min/max) — what GP200 Studio already has.
+- **S5** Block copy/paste: "Copiar bloque" on a block of the open preset keeps its effect + 15 parameters in an in-app clipboard;
+  "Pegar bloque" on the same module of another (or the same) preset applies it through the app's normal edit path (live edit +
+  the existing save/transaction flow), refusing a different module type and FX Lab/Drop Tune like the model change rules.
+- **S6** EXP assignments in Studio: edit EXP 1 Mode A/B and EXP 2 (target parameter, min/max within the parameter bounds) for the
+  current preset, reusing the upstream logic (`app/Editor/Source/UI/PatchSettingsWindow.cs` SetExpression + bounds) moved or
+  shared, not copied.
+- **S7** Preset tags in the library: tags (predefined Clean, Crunch, Lead, Metal, Ambient, Favorito + custom) per pedal slot and per
+  library file, stored in a side index (never inside the .prst), filter by tag in the library panel.
 
 ## Tasks
 
@@ -24,7 +32,10 @@ itself is documented for later and not supported.
 |---|---|---|---|---|
 | T1 | S2 | worker (Live area) | in progress | |
 | T2 | S1 | worker (leveler) | in progress | |
-| T3 | S3, S4 | explore + research (read-only) | in progress | |
+| T3 | S3, S4 | explore + research (read-only) | done (L3) | |
+| T4 | S5 | worker | in progress | |
+| T5 | S6 | worker | in progress | |
+| T6 | S7 | worker (after T2, shares Library) | pending | |
 
 ## Log
 
@@ -32,3 +43,7 @@ itself is documented for later and not supported.
   para mejorar lo nuestro"; then "Investiga cuanto vale ese gp forge", "Donde consigo ese firmware ya que es muy sonado".
 - **L2** (user): "Ok vamos con eso. Dejamos documentado lo de gpforge para luego" — go with the ideas (leveler, stage lock,
   `.nam` -> SnapTone, tags / block copy / EXP); GP Forge documented in docs/firmware-comparison.md.
+- **L3** (parent, T3): `.nam` -> SnapTone already exists (`app/Editor/Source/Services/SnapToneLibrary.cs` ConvertAsync via the MIT
+  `GP200ConversionWorker` binary; `.clo` = 8840 B VTSI filter block, CloDocument; Studio SnapTone area "Solo convertir" / "Cargar",
+  gateway `upload_snaptone`): no new converter; verify it on the real pedal. S4 inventory: no tags, no block copy/paste (only
+  whole-preset duplicate), EXP editing only in upstream PatchSettingsWindow -> S5-S7 added (user asked to go with these ideas).
