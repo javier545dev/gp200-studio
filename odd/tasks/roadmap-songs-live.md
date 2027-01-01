@@ -46,17 +46,17 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 | worker (MCP tool + app action) | core + MCP tool done, app action pending | |
-| T2 | S2 | worker, after T1 | MCP tool `load_setlist` done (uncommitted); app action pending | |
+| T1 | S1 | worker (MCP tool + app action) | MCP done (ed673d6, real pedal L13); app action pending | |
+| T2 | S2 | worker, after T1 | MCP done (d25ac0e, real pedal L13); app action pending | |
 | T3 | S3 | worker | done | fe86bab |
 | T4 | S4 | needs real-pedal evidence first | blocked | |
 | T5 | S5 | worker (History area, Diario A/B) | done | feat(studio) history |
 | T6 | S6 | worker (History area, Respaldos) | done | feat(studio) history |
 | T7 | S7 | worker | done | 8ebd401 |
-| T8 | S8a | worker, after T1 | done (uncommitted); not verified on the real pedal | |
+| T8 | S8a | worker, after T1 | done | 09d7a05 ba304df c2b8dcc; drums verified with load_song on the pedal (L13) |
 | T9 | S8b | worker, after T8 and T3 | done | feat(studio) practice |
 | T10 | S8c | worker | done | ddadb03 |
-| T11 | S8d | worker | done (uncommitted); gateway tools not verified on the real pedal | |
+| T11 | S8d | worker | done | e54f2e1 94e313b; audition_drums from the library verified on the pedal |
 | T12 | S9 | worker (Studio sync core + view) | done | feat(studio) sync |
 | T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | done | 2718f80 |
 | T14 | S10 | worker (Studio audio monitor) | done | feat(studio) audio monitor |

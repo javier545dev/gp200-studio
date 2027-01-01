@@ -31,8 +31,8 @@ Branch `feat/studio-ai-area` (stacked; gateway work).
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 S2 S6(docs for reads) | gentle-ai-worker (reads) | done | feat(gateway) read_preset |
-| T2 | S3 S4 S5 S6 | gentle-ai-worker (writes), after T1 | implemented, not committed (see L5) | |
-| T3 | S1-S5 | parent: verify, native review (writes), real-pedal reads then approved writes | pending | |
+| T2 | S3 S4 S5 S6 | gentle-ai-worker (writes), after T1 | done | e59f799 2ee5c29 |
+| T3 | S1-S5 | parent: verify, native review (writes), real-pedal reads then approved writes | done | real pedal 2026-12-30 (read_preset, inventory, set_block_model/resource + undo); upload_nam not run |
 
 ## Log
 
