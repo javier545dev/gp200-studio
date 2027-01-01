@@ -20,6 +20,20 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   a feature needs 0.8.5 the UI says so.
 - **S6** Real-pedal check on 0.8.5 (user flashes; agents never flash) before the README table marks the branch tested.
 
+- **S7** (L16) 0.8.5 extras in the app (and MCP where it applies):
+  - **S7a** "En vivo" gets a Play View mode mirroring the pedal's: the 8 footswitches with their current assignment
+    labels (read_footswitch data), ON/OFF colors on 0.8.5, the active scene and scene names; read-only.
+  - **S7b** Scene edits made on the pedal (0.8.5 "Edit and save Scenes directly on the pedal") are picked up: the app
+    notices a changed scene bank of the active preset (polling it already does) and refreshes the scene bar/table and
+    badges without a manual reload.
+  - **S7c** The pedal display view (GLOBAL → Display: Footswitch / Patch / Signal Chain / Play View) in Ajustes and in
+    `set_setting`/`read_settings` — only if the 0.8.5 settings protocol exposes it (check upstream DeviceSettings and
+    the d82d96c diff); otherwise document that it is pedal-only.
+  - **S7d** FX Lab area shows the peak DSP estimate a 0.8.5 SDK 1.2 package carries (read from the .fxlab metadata if
+    present) for local packages; installing stays out of agents.
+  - **S7e** Firmware guide (Ajustes → Firmware) describes the 0.8.5 path: web installer USB update (V1.0.6 update
+    interface only), the "First migration" FX Lab files, and the fallback "Download BIN" + official app; never flashes.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -27,7 +41,8 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
 | T1 | S2 | parent: subtree update of app/ to upstream 726e1f5, resolve conflicts, all suites green | done | d82d96c |
 | T2 | S3 S5 | worker | done | 5ce1c03 f80f4ea 972d1d3 |
 | T3 | S4 S5 | worker | done | 6914b8c 5ea5781 4e45aca 01db5b6 |
-| T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | blocked | |
+| T4 | S6 | user + parent, on a pedal flashed to 0.8.5 | colors verified; names fixed, pending final pedal check | |
+| T5 | S7 | worker | in progress | |
 
 ## Log
 
@@ -182,3 +197,4 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
 - **L15** (parent): fresh review of 770435f..9ff107c approved (review-8f56f728338ceb48). Advisory follow-ups: narrow window
   between the unsaved-edits check and the select (R1-001); a failed STORE plus failed select-back leaves another preset
   active without saying so (R4-001); Studio rename UI state when persisting fails (R4-002). Next: real-pedal check.
+- **L16** (user, 2027-01-01): "Ataca todos lo pendientes uno detrás del otro" (the extras proposed after "dime que trae de nuevo esta version 0.8.5 para integrar eso y exponerlo en el app y por el mcp"); "La verificación la hacemos de ultimo".
