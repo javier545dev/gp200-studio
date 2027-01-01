@@ -219,7 +219,7 @@ const drumVectors = drumCases.map(([name, pattern]) => ({
   expect: outcome(() => ({ pattern: checkDrumPattern(pattern) })),
 }));
 
-// 6. Concert files (odd/tasks/concert-mode.md S2): concert JSON + the songs files it points at -> resolved list, or the exact error.
+// 6. Concert files (odd/tasks/concert-mode.md S2, pedal entries S7): concert JSON + the songs files it points at -> resolved list, or the exact error.
 // `files` maps a repository-relative path to the parsed songs file (missing = the file does not exist); scenes only carry labels here
 // because a concert checks which scenes a song has, not what they change.
 const sceneOf = (label) => ({ label, changes: {} });
@@ -241,6 +241,7 @@ const concertFiles = {
   'presets/songs/bad-entry.json': { author: 'x', songs: [{ file: 'ok' }, { name: 'no file' }] },
 };
 const cEntry = (over = {}) => ({ songsFile: 'presets/songs/a.json', song: '01-One', slot: '10-A', ...over });
+const cPedal = (over = {}) => ({ pedalSlot: '45-B', slot: '10-B', ...over });
 const cConcert = (over = {}) => ({ name: 'Test concert', songs: [cEntry()], ...over });
 const cWith = (over) => cConcert({ songs: [cEntry(over)] });
 const cSections = (sections, over = {}) => cWith({ sections, ...over });
@@ -332,6 +333,45 @@ const concertCases = [
   ['section scene the song does not have', cSections([{ label: 'X', scene: 'C' }])],
   ['second section scene the song does not have', cSections([{ label: 'X', scene: 'A' }, { label: 'Y', scene: 'E' }])],
   ['section scene on a song without scenes', cWith({ song: '02-Two', sections: [{ label: 'X', scene: 'A' }] })],
+  // Pedal entries (concert-mode S7): { pedalSlot, slot?, notes?, sections? } instead of songsFile + song.
+  ['valid pedal entry copied to its slot', cConcert({ songs: [cPedal()] })],
+  ['valid pedal entry with notes and sections kept as written', cConcert({ songs: [cPedal({ notes: 'Capo 1', sections: [{ label: 'Verse', scene: 'a' }, { label: 'Lift', scene: 'h' }, { label: 'Intro', scene: 'base' }] })] })],
+  ['valid pedal entry without sections has none', cConcert({ songs: [cPedal(), cPedal({ pedalSlot: '46-A', slot: '10-C' })] })],
+  ['valid pedal entry in place', cConcert({ songs: [cPedal({ pedalSlot: '45-B', slot: '45-B' })] })],
+  ['valid pedal entry in place with another slot form', cConcert({ songs: [cPedal({ pedalSlot: ' 45b ', slot: 177 })] })],
+  ['valid pedal slot forms', cConcert({ songs: [cPedal({ pedalSlot: '01-A' }), cPedal({ pedalSlot: '1b', slot: '10-C' }), cPedal({ pedalSlot: ' 64-d ', slot: '10-D' }), cPedal({ pedalSlot: 0, slot: '11-A' }), cPedal({ pedalSlot: 255, slot: '11-B' })] })],
+  ['valid songs and pedal entries mixed', cConcert({ songs: [cEntry(), cPedal({ slot: '10-B' }), cEntry({ song: '02-Two', slot: '10-C' })] })],
+  ['valid pedal entries take automatic slots from firstSlot', { name: 'Auto', firstSlot: '20-A', songs: [cEntry({ slot: undefined }), { pedalSlot: '45-B' }, { pedalSlot: 0, notes: 'n' }, cEntry({ slot: undefined, song: '02-Two' })] }],
+  ['valid pedal source is not a target but a later entry may overwrite it', cConcert({ songs: [cPedal({ pedalSlot: '20-B', slot: '30-A' }), cEntry({ slot: '20-B' })] })],
+  ['valid pedal source is the in place slot of an earlier entry', cConcert({ songs: [cPedal({ pedalSlot: '20-B', slot: '20-B' }), cPedal({ pedalSlot: '20-B', slot: '21-A' })] })],
+  ['valid the same pedal preset twice', cConcert({ songs: [cPedal(), cPedal({ slot: '10-C' })] })],
+  ['pedalSlot with songsFile and song', cConcert({ songs: [cEntry({ pedalSlot: '45-B' })] })],
+  ['pedalSlot with songsFile only', cConcert({ songs: [cPedal({ songsFile: 'presets/songs/a.json' })] })],
+  ['pedalSlot with song only', cConcert({ songs: [cPedal({ song: '01-One' })] })],
+  ['entry with neither songsFile, song nor pedalSlot', cConcert({ songs: [{ slot: '10-A' }] })],
+  ['pedalSlot text', cConcert({ songs: [cPedal({ pedalSlot: 'x' })] })],
+  ['pedalSlot blank', cConcert({ songs: [cPedal({ pedalSlot: '' })] })],
+  ['pedalSlot null', cConcert({ songs: [cPedal({ pedalSlot: null })] })],
+  ['pedalSlot bank 0', cConcert({ songs: [cPedal({ pedalSlot: '00-A' })] })],
+  ['pedalSlot bank 65', cConcert({ songs: [cPedal({ pedalSlot: '65-A' })] })],
+  ['pedalSlot letter E', cConcert({ songs: [cPedal({ pedalSlot: '45-E' })] })],
+  ['pedalSlot 256', cConcert({ songs: [cPedal({ pedalSlot: 256 })] })],
+  ['pedalSlot negative', cConcert({ songs: [cPedal({ pedalSlot: -1 })] })],
+  ['pedalSlot fraction', cConcert({ songs: [cPedal({ pedalSlot: 1.5 })] })],
+  ['pedal entry slot text', cConcert({ songs: [cPedal({ slot: 'x' })] })],
+  ['pedal entry unknown field', cConcert({ songs: [cPedal({ extra: 1 })] })],
+  ['pedal entry notes too long', cConcert({ songs: [cPedal({ notes: 'n'.repeat(501) })] })],
+  ['pedal entry sections empty', cConcert({ songs: [cPedal({ sections: [] })] })],
+  ['pedal entry section scene letter out of A-H', cConcert({ songs: [cPedal({ sections: [{ label: 'X', scene: 'Z' }] })] })],
+  ['pedal entry section label missing', cConcert({ songs: [cPedal({ sections: [{ scene: 'A' }] })] })],
+  ['pedal entry without slot and no firstSlot', cConcert({ songs: [{ pedalSlot: '45-B' }] })],
+  ['pedal entry automatic slot past 64-D', cConcert({ firstSlot: '64-D', songs: [{ pedalSlot: 1 }, { pedalSlot: 2 }] })],
+  ['pedal entry slot repeated', cConcert({ songs: [cEntry(), cPedal({ slot: '10-A' })] })],
+  ['pedal entry repeats the slot of an in place entry', cConcert({ songs: [cPedal({ pedalSlot: '20-B', slot: '20-B' }), cEntry({ slot: '20-B' })] })],
+  ['pedalSlot overwritten by an earlier song', cConcert({ songs: [cEntry({ slot: '20-B' }), cPedal({ pedalSlot: '20-B', slot: '30-A' })] })],
+  ['pedalSlot overwritten by an earlier pedal copy', cConcert({ songs: [cPedal({ pedalSlot: '50-A', slot: '20-B' }), cPedal({ pedalSlot: '20-B', slot: '30-A' })] })],
+  ['pedalSlot overwritten by an automatic slot', { name: 'n', firstSlot: '20-A', songs: [cEntry({ slot: undefined }), { pedalSlot: '20-A' }] }],
+  ['pedalSlot overwritten is reported at its own entry', cConcert({ songs: [cEntry({ slot: '20-B' }), cEntry({ song: '02-Two', slot: '20-C' }), cPedal({ pedalSlot: ' 20b ', slot: '30-A' })] })],
 ];
 const concertVectors = concertCases.map(([name, concert]) => ({
   name,
