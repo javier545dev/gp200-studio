@@ -60,3 +60,12 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
 - **L6** (parent): T2 load_concert + app LoadConcertAsync (Gateway 643/643), T4 show mode (36 tests), T3 Conciertos area (rail now 15
   areas; 4 rail test files adjusted for the extra area with parent approval). Full Studio.Tests 1529/1529, build 0 warnings. Not yet on
   the real pedal.
+- **L7** (parent, T5 investigation, user: "Vamos con el 2 investiga"): no unsolicited pedal->app channel today (CoreMIDI input
+  opened only inside `Exchange`, `app/Editor/Source/Transport/CoreMidiBackend.cs:143`); the app polls the active preset
+  (`EditorWindow.cs` ~1783, 500 ms idle / 150 ms after activity, `DevicePollSchedule`) and the active scene (`SceneToolbar`, on slot
+  change or every 2 s). Footswitch actions include Patch +/-, Patch A-D, Bank +/-, scene actions and MIDI
+  (`DeviceSettings.cs:34`). Valeton manual: a MIDI control mode (FS 7+8) makes each footswitch send up to 3 CC/PC messages on a
+  configurable USB/DIN output channel, but it takes the footswitches away from presets/scenes. Options: A "follow the pedal" via the
+  existing polls (read-only; the show moves when the observed slot/scene matches a concert song/section; concert slots should be
+  consecutive so Patch + walks the set); B listen to MIDI-mode CC on a persistent input port (needs real-pedal proof and loses scene
+  footswitches). Recommended: A.
