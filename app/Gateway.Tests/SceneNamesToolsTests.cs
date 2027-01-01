@@ -113,10 +113,29 @@ public class SceneNamesToolsTests : IDisposable
 
     // ---------- write_scene { name } ----------
 
-    // Review R4-001: a value-only write on a named bank needs the persisting step; with unsaved edits on the active preset it must be
-    // refused before the import, never after preset and bank were written.
+    // Review R4-001: a value-only write on a named bank changes no name, so it needs no persisting step and, as before the fix, succeeds even
+    // when the active preset has unsaved edits (the import returns to it with its edits).
     [Fact]
-    public async Task AWriteThatNeedsThePersistingStepIsRefusedBeforeTheImportWhenTheActivePresetHasUnsavedEdits()
+    public async Task AValueOnlyWriteOnANamedBankSkipsThePersistingStepEvenWithUnsavedEdits()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix(), [0, 4, 0, 0, 0, 0, 0, 0]);
+        scenes.ActiveHasUnsavedEdits = true;
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "A", changes = new[] { Change("DLY", "Mix", 30) } });
+
+        Assert.False(result.IsError, result.Text);
+        Assert.Contains("write 2", scenes.Calls);
+        Assert.DoesNotContain("check-persist 2", scenes.Calls);
+        Assert.DoesNotContain("persist 2", scenes.Calls);
+        Assert.Equal([0, 4, 0, 0, 0, 0, 0, 0], scenes.Banks[2].View.NameIds);
+        Assert.True(Json(result)["verified"]!.GetValue<bool>());
+    }
+
+    // A write that changes a name needs the step; with unsaved edits on the active preset it is refused before the import.
+    [Fact]
+    public async Task ANameChangeIsRefusedBeforeTheImportWhenTheActivePresetHasUnsavedEdits()
     {
         Firmware085();
         var scenes = h.Link.Scenes!;
@@ -124,14 +143,13 @@ public class SceneNamesToolsTests : IDisposable
         var stored = scenes.Banks[2];
         scenes.ActiveHasUnsavedEdits = true;
 
-        var result = await h.Call("write_scene", new { slot = 2, scene = "A", changes = new[] { Change("DLY", "Mix", 30) } });
+        var result = await h.Call("write_scene", new { slot = 2, scene = "B", name = "clean" });
 
         Assert.True(result.IsError);
         Assert.Contains("cambios sin guardar", result.Text);
         Assert.EndsWith("No se escribió nada.", result.Text.Split(" Diario:")[0].TrimEnd());
         Assert.Contains("check-persist 2", scenes.Calls);
         Assert.DoesNotContain("write 2", scenes.Calls);
-        Assert.DoesNotContain("persist 2", scenes.Calls);
         Assert.Same(stored, scenes.Banks[2]);
         Assert.False(h.Link.Bank.Wrote);
     }

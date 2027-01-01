@@ -905,7 +905,11 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 throw Stop(WriteJournal.Cancelled, $"El permiso del modo agente ya no cubre la escritura en {position} ({withdrawn}); vuelve a pedirla.{NothingSent} Diario: {folder}", "permiso retirado: " + withdrawn);
             // Review R4-001: a bank write that will need the 0.8.5 name-persisting step is checked here, while nothing is sent, so a refused
             // step never leaves preset and bank written with the names lost.
-            if (NeedsNamePersist(write, writing.SceneOnly ?? writing.Keep ?? bank, bank))
+            // A plain preset write (Keep / SceneSeed paths) clears the slot's bank and its names, so those restore against "no names".
+            bool mayPersist = writing.SceneOnly is { } onlyBank ? NeedsNamePersist(write, onlyBank, bank)
+                : writing.Keep is { } kept ? NeedsNamePersist(write, kept, null)
+                : writing.SceneSeed is not null && write.Detected.SupportsSceneNames && write.Scenes is not null;
+            if (mayPersist)
             {
                 try { await write.Scenes!.RequireNamesPersistableAsync(slot); }
                 catch (SceneNamePersistence.UnsavedEditsException unsaved)
@@ -974,7 +978,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 {
                     expectedScenes = write.Scenes!.Rebase(keep, after);
                     File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), expectedScenes.File);
-                    await WriteBankAsync(write, slot, expectedScenes, keep);
+                    await WriteBankAsync(write, slot, expectedScenes, null); // the plain write cleared the names: restore them
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -1054,10 +1058,16 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// 7/9 is volatile, so the import leaves the names in RAM and the next transactional read loses them unless the preset is stored with them.
     /// Needed when the bank carries names or replaces one that did (removing a name is a 7/9 too); 0.8.4 and name-less banks send nothing more.
     /// </summary>
-    /// <summary>The bank write needs the 0.8.5 name-persisting step: the firmware stores names and the bank carries names or replaces one that did.</summary>
+    /// <summary>
+    /// The bank write needs the 0.8.5 name-persisting step: the firmware stores names and the write CHANGES them. Names already stored and
+    /// sent again unchanged are what a reload returns, so a value-only write keeps the baseline behaviour with no extra step (review R4-001).
+    /// </summary>
     static bool NeedsNamePersist(IPedalSession session, SceneBank? bank, SceneBank? before) =>
         session.Detected.SupportsSceneNames && session.Scenes is not null && bank is { View.HasScenes: true }
-        && (bank.View.NameIds is not null || before?.View.NameIds is not null);
+        && !SameNames(bank.View.NameIds, before?.View.NameIds);
+
+    /// <summary>Same Scene names; no name table equals all Scenes showing their letter (id 0).</summary>
+    static bool SameNames(byte[]? a, byte[]? b) => (a ?? new byte[8]).SequenceEqual(b ?? new byte[8]);
 
     internal static async Task WriteBankAsync(IPedalSession session, int slot, SceneBank bank, SceneBank? before = null)
     {
