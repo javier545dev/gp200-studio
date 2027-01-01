@@ -12,6 +12,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Gp200.Core.Tests" />
     <InternalsVisibleTo Include="GP200 Studio" />
+    <InternalsVisibleTo Include="Gp200.Gateway" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Editor/Source/Model/**/*.cs" />

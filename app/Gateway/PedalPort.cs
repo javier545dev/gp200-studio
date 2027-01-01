@@ -139,7 +139,17 @@ internal interface IPedalLive
     byte[] Current { get; }
     /// <summary>Sends the difference to the pedal and returns the readback.</summary>
     Task<byte[]> ApplyAsync(byte[] candidate);
+    /// <summary>
+    /// The live Dual Chain pan of the active preset (upstream LiveEditing.ReadBranchPanAsync: Mx42Integration 1/2); null without the BranchPan
+    /// capability or when the pedal answers that the active preset has no branch pan (status 4). Never stored in the preset.
+    /// </summary>
+    Task<BranchPanState?> ReadBranchPanAsync();
+    /// <summary>Sets one path's pan (branch 0 = A, 1 = B, -100..100) and returns the pedal's own reread; throws unless that read confirms the value.</summary>
+    Task<BranchPanState> SetBranchPanAsync(int slot, int branch, int value);
 }
+
+/// <summary>The live pan of the two Dual Chain paths (-100..100) of the active preset <see cref="Slot"/>.</summary>
+internal sealed record BranchPanState(int Slot, int A, int B);
 
 internal sealed class UsbPedalLink : IPedalLink
 {
@@ -188,6 +198,9 @@ internal sealed class UsbPedalLink : IPedalLink
     {
         public byte[] Current => live.Baseline.ToBytes();
         public async Task<byte[]> ApplyAsync(byte[] candidate) => (await live.ApplyAsync(new PresetDocument(candidate))).ToBytes();
+        public Task<BranchPanState?> ReadBranchPanAsync() => LivePan.ReadAsync(live);
+        public async Task<BranchPanState> SetBranchPanAsync(int slot, int branch, int value) =>
+            await LivePan.SetAsync(live, slot, branch, value) ?? throw new IOException("Pan A/B: the pedal returned no state.");
     }
 
     sealed class UsbDrums : IPedalDrums
@@ -267,4 +280,18 @@ internal sealed class UsbPedalLink : IPedalLink
             SceneNamePersistence.PersistAsync(slot, SceneBanks.Parse(bank.File).NameIds ?? new byte[8], selectSlot: true);
         public Task RequireNamesPersistableAsync(int slot) => SceneNamePersistence.RequirePersistableAsync(slot);
     }
+}
+
+/// <summary>
+/// The branch pan of the active Dual Chain preset: upstream LiveEditing.ReadBranchPanAsync / SetBranchPanAsync (Core grants this gateway
+/// InternalsVisibleTo), mapped to the gateway's own state. Null stays null (the pedal has no pan for the preset).
+/// </summary>
+internal static class LivePan
+{
+    internal static async Task<BranchPanState?> ReadAsync(LiveEditing live) => Map(await live.ReadBranchPanAsync());
+
+    internal static async Task<BranchPanState?> SetAsync(LiveEditing live, int slot, int branch, int value) =>
+        Map(await live.SetBranchPanAsync(slot, branch, value));
+
+    static BranchPanState? Map(BranchPan? pan) => pan is null ? null : new(pan.Slot, pan.A, pan.B);
 }

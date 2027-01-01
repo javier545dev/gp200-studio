@@ -700,6 +700,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         bool removesBank = entry.Tool is "create_scenes" or "load_song" && savedScenes is null && writtenScenes is not null;
         // S8a: a song written with drums put the pedal's pattern and tempo back with it.
         var undoDrums = UndoDrums.Read(folder);
+        // S3 (dual-chain-songs): a song written with a live pan put the pedal's previous pan back with it.
+        var undoPan = UndoPan.Read(folder, entry.Slot);
         return await Locked(async () =>
         {
             var result = await GuardedWriteAsync("undo_last_write", WriteJournal.Undo, entry.Slot, folder, entry.Id,
@@ -730,11 +732,15 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     return warnings.Count == 0 ? null : string.Join("\n", warnings);
                 },
                 cancel,
-                drums: undoDrums is null ? null : undoDrums.PlanAsync);
+                drums: undoDrums is null ? null : undoDrums.PlanAsync,
+                pan: undoPan is null ? null : undoPan.Plan);
             journal.MarkUndone(folder);
-            if (undoDrums?.ResultNode() is not { } drumsNode) return result;
+            var drumsNode = undoDrums?.ResultNode();
+            var panNode = undoPan?.ResultNode();
+            if (drumsNode is null && panNode is null) return result;
             var node = JsonSerializer.SerializeToNode(result, Indented)!.AsObject();
-            node["drums"] = drumsNode;
+            if (drumsNode is not null) node["drums"] = drumsNode;
+            if (panNode is not null) node["pan"] = panNode;
             return node;
         });
     }
@@ -778,8 +784,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, WritePlan> plan,
         Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel,
-        Func<IPedalSession, Task<DrumsStage?>>? drums = null) =>
-        GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel, drums: drums);
+        Func<IPedalSession, Task<DrumsStage?>>? drums = null, Func<IPedalSession, PanStage?>? pan = null) =>
+        GuardedWriteAsync(tool, kind, slot, source, undoOf, check, (session, before, bank) => Task.FromResult(plan(session, before, bank)), ask, warn, cancel, drums: drums, pan: pan);
 
     /// <summary>
     /// The same flow for a plan that needs to read something else from the pedal (an IR, SnapTone or NAM inventory) with the same short session;
@@ -788,7 +794,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     async Task<object> GuardedWriteAsync(string tool, string kind, int slot, string source, string? undoOf,
         Action<IPedalSession> check, Func<IPedalSession, byte[], SceneBank?, Task<WritePlan>> plan,
         Func<string, string, string, string, ApprovalRequest> ask, Func<IPedalSession, byte[], SceneBank?, string?>? warn, CancellationToken cancel,
-        Func<IPedalSession, Task<string?>>? recheck = null, Func<IPedalSession, Task<DrumsStage?>>? drums = null)
+        Func<IPedalSession, Task<string?>>? recheck = null, Func<IPedalSession, Task<DrumsStage?>>? drums = null, Func<IPedalSession, PanStage?>? pan = null)
     {
         string position = BankService.Position(slot);
         byte[] before;
@@ -797,6 +803,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
         string? warning;
         bool scenesUnknown;
         DrumsStage? stage = null;
+        PanStage? panStage = null;
         await using (var session = await OpenAsync())
         {
             check(session);
@@ -807,6 +814,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             // D2: the firmware keeps Scenes but this session cannot read or restore them.
             scenesUnknown = session.Detected.Scenes > 0 && session.Scenes is null;
             writing = await plan(session, before, bank);
+            // S3 (dual-chain-songs): the live pan of a Dual Chain song (or the one an undo restores), decided here from the firmware and the active preset.
+            if (pan is not null && (panStage = pan(session)) is not null) writing = writing with { Lines = [.. writing.Lines, panStage.Line()] };
             if (stage is not null) writing = writing with { Lines = [.. writing.Lines, DrumsLine(stage)] };
             warning = warn?.Invoke(session, before, bank);
         }
@@ -904,6 +913,8 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             if (cancel.IsCancellationRequested) throw AgentCancelled();
             if (await GrantWithdrawnAsync(approval, tool, [slot], cancel) is { } withdrawn)
                 throw Stop(WriteJournal.Cancelled, $"El permiso del modo agente ya no cubre la escritura en {position} ({withdrawn}); vuelve a pedirla.{NothingSent} Diario: {folder}", "permiso retirado: " + withdrawn);
+            // S3: the pan the pedal holds is read (and journaled) right before the first send; a failed read only leaves the pan out of this write.
+            if (panStage is { Planned: true }) await panStage.PrepareAsync(write, folder);
             // Review R4-001: a bank write that will need the 0.8.5 name-persisting step is checked here, while nothing is sent, so a refused
             // step never leaves preset and bank written with the names lost.
             // A plain preset write (Keep / SceneSeed paths) clears the slot's bank and its names, so those restore against "no names".
@@ -1021,6 +1032,9 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     throw new GatewayRefusal($"Se escribió en {position} pero las escenas leídas después no coinciden con las enviadas. La copia previa está en {folder}; undo_last_write restaura el preset y sus escenas.");
                 }
             }
+            // S3: the live pan goes after the verified write (preset and Scenes) and before the drums; the pan is live-only, so a pedal that does not
+            // confirm it is reported in the result (pan.applied: false + reason) and undo puts the previous pan back, but the stored write stays applied.
+            if (panStage is { Planned: true }) await panStage.ApplyAsync(write, folder);
             if (stage is { Changes: true })
             {
                 var (problem, drumsFile) = await ApplyDrumsStageAsync(write, stage, folder);

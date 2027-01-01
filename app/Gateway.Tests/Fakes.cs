@@ -355,6 +355,33 @@ sealed class FakeLive(FakeLink link) : IPedalLive
     public byte[] Current => (byte[])(active ??= (byte[])link.Bank.Slots[link.ActiveSlot].Clone()).Clone();
     /// <summary>The pedal loaded another preset: its memory holds the stored one again.</summary>
     public void Reset() => active = null;
+    /// <summary>The live pan of each slot (A, B); a slot never set reads (0, 0), like a Dual Chain preset just loaded.</summary>
+    public Dictionary<int, (int A, int B)> Pans { get; } = [];
+    /// <summary>The pedal answers "no branch pan" (status 4): the active preset is not a Dual Chain.</summary>
+    public bool PanUnavailable { get; set; }
+    public Exception? ReadPanFail { get; set; }
+    public Exception? SetPanFail { get; set; }
+    /// <summary>What the pedal stores for a set (branch, value), when it differs from the value sent: the readback then does not confirm.</summary>
+    public Func<int, int, int>? PanReadback { get; set; }
+    /// <summary>Every (slot, branch, value) sent, in order.</summary>
+    public List<(int Slot, int Branch, int Value)> PanSets { get; } = [];
+    public Task<BranchPanState?> ReadBranchPanAsync()
+    {
+        if (ReadPanFail is { } error) throw error;
+        if (PanUnavailable) return Task.FromResult<BranchPanState?>(null);
+        var (a, b) = Pans.GetValueOrDefault(link.ActiveSlot);
+        return Task.FromResult<BranchPanState?>(new(link.ActiveSlot, a, b));
+    }
+    public Task<BranchPanState> SetBranchPanAsync(int slot, int branch, int value)
+    {
+        if (SetPanFail is { } error) throw error;
+        PanSets.Add((slot, branch, value));
+        int stored = PanReadback?.Invoke(branch, value) ?? value;
+        var (a, b) = Pans.GetValueOrDefault(slot);
+        Pans[slot] = branch == 0 ? (stored, b) : (a, stored);
+        if (stored != value) throw new IOException("Pan A/B could not be confirmed.");
+        return Task.FromResult(new BranchPanState(slot, Pans[slot].A, Pans[slot].B));
+    }
     public Task<byte[]> ApplyAsync(byte[] candidate)
     {
         if (Fail is { } error) throw error;

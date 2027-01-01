@@ -5,7 +5,7 @@ namespace Gp200.Replica.Gateway;
 /// <summary>
 /// odd/tasks/dual-chain-songs.md T2/S3: a song spec with a Dual Chain `routing` loads through load_song / load_setlist: the preset carries the chain
 /// permutation, mode, send/return and VOL words 13/14, the dialog lists both paths, Scenes may change blend/align/inverted (never the topology),
-/// the live-only pan is reported as not applied (the gateway has no branch-pan path) and undo restores. Fakes only: no MIDI, no dialog.
+/// the live-only pan is applied after the verified write when the written slot is the active preset (else reported with the reason) and undo restores it. Fakes only: no MIDI, no dialog.
 /// </summary>
 public class DualChainSongTests : IDisposable
 {
@@ -175,21 +175,214 @@ public class DualChainSongTests : IDisposable
         NothingChanged();
     }
 
-    [Fact]
-    public async Task PanIsReportedAsNotAppliedBecauseTheGatewayHasNoBranchPanPath()
+    // ---- S3: the live pan of the two paths (Mx42Integration 1/2 read, 1/3 write) ----
+
+    void WithBranchPan() =>
+        h.Link.Detected = DetectedFirmware.Custom(FirmwareFlags.SceneSnapshot | FirmwareFlags.PresetAdmission | FirmwareFlags.Chain | FirmwareFlags.BranchPan, 1024, true, true, 7, [1, 2, 3, 4]);
+
+    /// <summary>The first song with a pan, on a pedal whose active preset is the slot written and whose pan before is (10, -10).</summary>
+    string PanSong()
     {
-        string file = Songs(s => s["routing"]!["pan"] = JsonNode.Parse("""{ "a": -30, "b": 30 }"""));
+        WithBranchPan();
+        h.Link.ActiveSlot = Empty;
+        h.Link.Live.Pans[Empty] = (10, -10);
+        return Songs(s => s["routing"]!["pan"] = JsonNode.Parse("""{ "a": -30, "b": 30 }"""));
+    }
 
-        var json = Json(await h.Call("load_song", Args(file)));
+    static string JournalFile(JsonNode json, string name) => Path.Combine(json["journal"]!.GetValue<string>(), name);
 
+    [Fact]
+    public async Task PanIsAppliedAfterTheVerifiedWriteAndJournaledWhenTheWrittenSlotIsActive()
+    {
+        var json = Json(await h.Call("load_song", Args(PanSong())));
+
+        Assert.Equal([(Empty, 0, -30), (Empty, 1, 30)], h.Link.Live.PanSets);
         var pan = json["routing"]!["pan"]!;
         Assert.Equal(-30, pan["a"]!.GetValue<int>());
         Assert.Equal(30, pan["b"]!.GetValue<int>());
-        Assert.False(pan["applied"]!.GetValue<bool>());
-        Assert.Contains("no se aplicó", pan["note"]!.GetValue<string>());
-        Assert.Contains("Pan en vivo: A -30, B 30", Assert.Single(h.Approver.Requests).Message);
+        Assert.True(pan["applied"]!.GetValue<bool>());
+        Assert.Null(pan["reason"]);
+        Assert.Equal(10, pan["previousA"]!.GetValue<int>());
+        Assert.Equal(-10, pan["previousB"]!.GetValue<int>());
+        string message = Assert.Single(h.Approver.Requests).Message;
+        Assert.Contains("Pan en vivo: A -30, B 30 (se aplica", message);
+        var before = JsonNode.Parse(File.ReadAllText(JournalFile(json, "antes-pan.json")))!;
+        Assert.Equal((10, -10), (before["a"]!.GetValue<int>(), before["b"]!.GetValue<int>()));
+        Assert.True(File.Exists(JournalFile(json, "pan-enviado.json")));
         // The pan never reaches the preset: the file is the same as without it.
         Assert.Equal(0x43486420u, Word(h.Link.Bank.Slots[Empty], 13));
+    }
+
+    [Fact]
+    public async Task PanIsNotAppliedWhenTheWrittenSlotIsNotTheActivePresetAndTheDialogSaysWhy()
+    {
+        string file = PanSong();
+        h.Link.ActiveSlot = 1;
+
+        var json = Json(await h.Call("load_song", Args(file)));
+
+        Assert.Empty(h.Link.Live.PanSets);
+        var pan = json["routing"]!["pan"]!;
+        Assert.False(pan["applied"]!.GetValue<bool>());
+        Assert.Contains("no es el preset activo", pan["reason"]!.GetValue<string>());
+        Assert.Contains("Pan en vivo: A -30, B 30 (no se aplicará: ", Assert.Single(h.Approver.Requests).Message);
+        Assert.False(File.Exists(JournalFile(json, "antes-pan.json")));
+        Assert.False(File.Exists(JournalFile(json, "pan-enviado.json")));
+    }
+
+    [Fact]
+    public async Task PanIsNotAppliedWithoutTheBranchPanCapability()
+    {
+        string file = PanSong();
+        h.Link.Detected = DetectedFirmware.Custom(FirmwareFlags.SceneSnapshot | FirmwareFlags.PresetAdmission | FirmwareFlags.Chain, 1024, true, true, 7, [1, 2, 3, 4]);
+
+        var json = Json(await h.Call("load_song", Args(file)));
+
+        Assert.Empty(h.Link.Live.PanSets);
+        var pan = json["routing"]!["pan"]!;
+        Assert.False(pan["applied"]!.GetValue<bool>());
+        Assert.Contains("no ofrece el pan A/B", pan["reason"]!.GetValue<string>());
+        Assert.Contains("no se aplicará: el firmware de la pedalera no ofrece el pan A/B", Assert.Single(h.Approver.Requests).Message);
+    }
+
+    [Fact]
+    public async Task APanWithNoValuesInTheSongAddsNoPanToTheResultOrTheDialog()
+    {
+        WithBranchPan();
+        h.Link.ActiveSlot = Empty;
+
+        var json = Json(await h.Call("load_song", Args(Songs())));
+
+        Assert.Null(json["routing"]!["pan"]);
+        Assert.DoesNotContain("Pan en vivo", Assert.Single(h.Approver.Requests).Message);
+        Assert.Empty(h.Link.Live.PanSets);
+    }
+
+    [Fact]
+    public async Task IfThePreviousPanCannotBeReadThePresetIsStillWrittenAndThePanIsNotApplied()
+    {
+        string file = PanSong();
+        h.Link.Live.ReadPanFail = new IOException("Pan A/B: MXE1 status 7.");
+
+        var json = Json(await h.Call("load_song", Args(file)));
+
+        Assert.True(json["verified"]!.GetValue<bool>());
+        Assert.Equal(0x86, h.Link.Bank.Slots[Empty][0x42]);
+        Assert.Empty(h.Link.Live.PanSets);
+        var pan = json["routing"]!["pan"]!;
+        Assert.False(pan["applied"]!.GetValue<bool>());
+        Assert.Contains("no se pudo leer el pan previo", pan["reason"]!.GetValue<string>());
+        Assert.Contains("MXE1 status 7", pan["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task APanThePedalDoesNotConfirmIsReportedNotAppliedAndUndoStillRestoresIt()
+    {
+        string file = PanSong();
+        h.Link.Live.PanReadback = (branch, value) => branch == 1 ? 0 : value;
+
+        var json = Json(await h.Call("load_song", Args(file)));
+
+        Assert.True(json["verified"]!.GetValue<bool>());
+        var pan = json["routing"]!["pan"]!;
+        Assert.False(pan["applied"]!.GetValue<bool>());
+        Assert.Contains("could not be confirmed", pan["reason"]!.GetValue<string>());
+        // A was set and B half way: the marker is there, so undo puts the previous pan back.
+        Assert.True(File.Exists(JournalFile(json, "pan-enviado.json")));
+        h.Link.Live.PanReadback = null;
+        h.Link.Live.PanSets.Clear();
+
+        var undo = Json(await h.Call("undo_last_write"));
+
+        Assert.Equal([(Empty, 0, 10), (Empty, 1, -10)], h.Link.Live.PanSets);
+        Assert.True(undo["pan"]!["restored"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task UndoRestoresThePreviousPanAlongWithThePresetAndTheBank()
+    {
+        byte[] original = (byte[])h.Link.Bank.Slots[Empty].Clone();
+        Json(await h.Call("load_song", Args(PanSong())));
+        Assert.Equal((-30, 30), h.Link.Live.Pans[Empty]);
+        h.Link.Live.PanSets.Clear();
+
+        var undo = Json(await h.Call("undo_last_write"));
+
+        Assert.Equal(original, h.Link.Bank.Slots[Empty]);
+        Assert.False(h.Link.Scenes!.Banks.ContainsKey(Empty));
+        Assert.Equal([(Empty, 0, 10), (Empty, 1, -10)], h.Link.Live.PanSets);
+        Assert.Equal((10, -10), h.Link.Live.Pans[Empty]);
+        var pan = undo["pan"]!;
+        Assert.True(pan["restored"]!.GetValue<bool>());
+        Assert.Equal(10, pan["a"]!.GetValue<int>());
+        Assert.Equal(-10, pan["b"]!.GetValue<int>());
+        Assert.Contains("Pan en vivo (se restaura): A 10, B -10", h.Approver.Requests[^1].Message);
+    }
+
+    [Fact]
+    public async Task UndoStillRestoresThePresetAndTheBankWhenThePanCannotBeReadAndSaysSo()
+    {
+        byte[] original = (byte[])h.Link.Bank.Slots[Empty].Clone();
+        Json(await h.Call("load_song", Args(PanSong())));
+        h.Link.Live.PanSets.Clear();
+        h.Link.Live.ReadPanFail = new IOException("USB timeout");
+
+        var result = await h.Call("undo_last_write");
+
+        var undo = Json(result);
+        Assert.Equal(original, h.Link.Bank.Slots[Empty]);
+        Assert.False(h.Link.Scenes!.Banks.ContainsKey(Empty));
+        Assert.Empty(h.Link.Live.PanSets);
+        var pan = undo["pan"]!;
+        Assert.False(pan["restored"]!.GetValue<bool>());
+        Assert.Contains("no se pudo leer el pan actual", pan["reason"]!.GetValue<string>());
+        Assert.Contains("USB timeout", pan["reason"]!.GetValue<string>());
+        Assert.Equal(10, pan["previousA"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task UndoOfAWriteThatDidNotApplyThePanTouchesNoPanAndReportsNone()
+    {
+        string file = PanSong();
+        h.Link.ActiveSlot = 1;
+        Json(await h.Call("load_song", Args(file)));
+
+        var undo = Json(await h.Call("undo_last_write"));
+
+        Assert.Empty(h.Link.Live.PanSets);
+        Assert.Null(undo["pan"]);
+    }
+
+    [Fact]
+    public async Task WhenThePreviousPresetHadNoReadablePanUndoSaysThereIsNothingToRestore()
+    {
+        string file = PanSong();
+        h.Link.Live.PanUnavailable = true;
+        var json = Json(await h.Call("load_song", Args(file)));
+        Assert.True(json["routing"]!["pan"]!["applied"]!.GetValue<bool>());
+        Assert.Null(json["routing"]!["pan"]!["previousA"]);
+        h.Link.Live.PanSets.Clear();
+
+        var undo = Json(await h.Call("undo_last_write"));
+
+        Assert.Empty(h.Link.Live.PanSets);
+        Assert.False(undo["pan"]!["restored"]!.GetValue<bool>());
+        Assert.Contains("no había pan previo", undo["pan"]!["reason"]!.GetValue<string>());
+        Assert.Contains("Pan en vivo (se restaura): no se restaura (no había pan previo", h.Approver.Requests[^1].Message);
+    }
+
+    [Fact]
+    public async Task LoadSetlistReportsThePanAsNotAppliedAndPointsToLoadSong()
+    {
+        string file = PanSong();
+
+        var json = Json(await h.Call("load_setlist", new { songsFile = file, songs = new[] { "01-Chocolate", "02-The-Sound" }, firstSlot = Empty, drums = false }));
+
+        Assert.Empty(h.Link.Live.PanSets);
+        var pan = json["songs"]!.AsArray()[0]!["routing"]!["pan"]!;
+        Assert.False(pan["applied"]!.GetValue<bool>());
+        Assert.Contains("usa load_song para aplicar el pan", pan["reason"]!.GetValue<string>());
+        Assert.Contains("Pan en vivo: A -30, B 30 (no se aplica en un setlist: usa load_song para aplicar el pan)", Assert.Single(h.Approver.Requests).Message);
     }
 
     [Fact]
