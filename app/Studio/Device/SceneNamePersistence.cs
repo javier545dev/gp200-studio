@@ -7,9 +7,10 @@ namespace Gp200.Replica;
 /// (<c>Transport/DeviceOperationKind.cs:32</c>; <c>UI/SceneLabelSettings.cs</c>: "Name edits apply in RAM", <c>docs/LIMITATIONS.md</c>): a name set by
 /// 7/9 lives in the pedal's RAM and is lost the next time the preset is loaded, unless the preset is STOREd with it.
 /// <c>Mx42PresetTransactions.Write</c> (<c>Services/Mx42PresetTransactions.cs:191-206</c>) sets the names and then live-applies the EXP/tempo
-/// staging before its STORE, and verifies them with a reload that the pedal answers from RAM: on the real pedal the .gpscene v2 import of
-/// write_scene 01-A A "Dry" passed its own check and the next transactional read (after the pedal had gone to another preset) returned every
-/// Scene as "letter". The app's own Save flow is the other order: name (7/9), then STORE at once (<c>Services/BankService.cs:181-216, StoreActive</c>).
+/// staging before its STORE, and verifies them with a reload: on the real pedal the .gpscene v2 import of write_scene 01-A A "Dry" passed its
+/// own check and the next transactional read returned every Scene as "letter". L12 blamed a volatile 7/9; research/scene-names-0.8.5.md shows the
+/// pedal kept the names and the local <c>WithStoredBase</c> patch dropped them from the export (fixed there). This step stays as the documented
+/// persisting order and its check now reloads the preset (select another slot and back) before the 7/8 read. The app's own Save flow is the other order: name (7/9), then STORE at once (<c>Services/BankService.cs:181-216, StoreActive</c>).
 /// This is that order: stage the stored EXP/tempo first (STORE samples LIVE, 5570107), then the names, then the STORE with nothing in between.
 /// </summary>
 internal static class SceneNamePersistence
@@ -116,6 +117,10 @@ internal static class SceneNamePersistence
         if (!names.Ids.SequenceEqual(ids)) await device.SetNamesAsync(names, ids);
         await device.SaveActiveAsync(slot);
 
+        // Verify what the pedal keeps, not what its RAM still holds (research/scene-names-0.8.5.md §3-4, upstream Mx42PresetTransactions.Write
+        // reloads before its 7/8 check): select another preset and come back, then read the names again. Nothing is sent twice.
+        await device.SelectAsync(slot == 0 ? 1 : 0);
+        await device.SelectAsync(slot);
         var after = await device.ReadNamesAsync();
         if (after.Slot != slot || !after.Ids.SequenceEqual(ids))
             throw new IOException(MacText.T("Los nombres no se conservaron al guardar el preset. No se repitió nada."));
