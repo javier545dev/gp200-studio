@@ -42,6 +42,13 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   user can practise through the Mac speakers/headphones without a DAW. Off by default, stops on disconnect, never
   touches the pedal's settings (requires pedal Global Settings → USB Audio → Normal; say so when the device is absent).
 
+- **S11** (L12) App action for S1/S2 (the MCP tools exist): in GP200 Studio, "Cargar canción…" (pick a song of a
+  presets/songs/*.json file, a target slot, scenes on/off, drums on/off) and "Cargar setlist…" (pick songs in order and
+  the first slot) write through the app's own confirmation and backup rules, with the same two-phase logic as the
+  gateway (plain preset write + verify, reread bank, seed like create_scenes, fill A-D, import + verify, names persisted
+  on 0.8.5 only when they change, drums, Dual Chain routing), reusing Studio device primitives (no second protocol).
+  One confirmation listing slots, songs and overwritten names; a full backup first for setlists.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -60,6 +67,7 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
 | T12 | S9 | worker (Studio sync core + view) | done | feat(studio) sync |
 | T13 | S8a | worker: drum undo fixes (review-1f1b97ea86f93d0c R1, R4) | done | 2718f80 |
 | T14 | S10 | worker (Studio audio monitor) | done | feat(studio) audio monitor |
+| T15 | S11 | worker | in progress | |
 
 ## Log
 
@@ -198,3 +206,4 @@ Branch: new feature branches per item (stacked on feat/studio-ai-area until the 
   undo verified both slots and drums back. read_preset now shows CAB `userIr {slot 1, name "MATCH2x12 G12M"}` (code
   0x0a100000, native code: the old miss was in the mapping, not a universal code); set/undo verified.
 - **L14** (2026-12-31): user "integra la rama": gate on the exact tree (npm 309/309, presets rebuild unchanged, Core 26, Ai 156, Gateway 492, Studio 1085, Studio/Gateway/Screenshots builds 0 errors) then `git merge --no-ff feat/studio-ai-area` into develop = fe3e0b2 (local, no remote; main untouched).
+- **L12** (parent, 2027-01-01): ODD cleanup found the app action of T1/T2 never built (MCP only); user: "Ataca todos lo pendientes uno detrás del otro".
