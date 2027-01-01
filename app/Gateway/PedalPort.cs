@@ -122,6 +122,12 @@ internal interface IPedalScenes
     bool Same(SceneBank a, SceneBank b);
     /// <summary>Writes the preset and its Scene bank (upstream import: STORE, persisted bank verified after reload).</summary>
     Task WriteAsync(int slot, SceneBank bank);
+    /// <summary>
+    /// The step after <see cref="WriteAsync"/> that makes the bank's Scene names permanent (Custom 0.8.5: the import sets them in RAM, 7/9 is
+    /// volatile, and the next transactional read loses them unless the preset is stored with them). Only for a bank that carries names, or
+    /// that replaces one which did.
+    /// </summary>
+    Task PersistNamesAsync(int slot, SceneBank bank);
 }
 
 /// <summary>Live edits on the active preset (upstream LiveEditing): nothing is stored.</summary>
@@ -255,5 +261,7 @@ internal sealed class UsbPedalLink : IPedalLink
         public SceneBank WithName(SceneBank bank, int scene, byte id) => Wrap(SceneBanks.WithName(SceneBanks.Parse(bank.File), scene, id));
         public bool Same(SceneBank a, SceneBank b) => SceneBanks.SameBank(SceneBanks.Parse(a.File), SceneBanks.Parse(b.File));
         public Task WriteAsync(int slot, SceneBank bank) => new Mx42PresetTransactions("gateway-scenes-write").ImportAsync(slot, SceneBanks.Parse(bank.File));
+        public Task PersistNamesAsync(int slot, SceneBank bank) =>
+            SceneNamePersistence.PersistAsync(slot, SceneBanks.Parse(bank.File).NameIds ?? new byte[8], selectSlot: true);
     }
 }

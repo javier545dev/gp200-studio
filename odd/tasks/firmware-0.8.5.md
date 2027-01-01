@@ -119,3 +119,38 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   verified (journal 000060). **Scene names DEFECT**: write_scene 01-A A name "Dry" approved but readback still
   "letter" -> `verificacion-fallida` (journal 000056: nuevo.gpscene vs despues.gpscene). A following value write +
   undo kept working. Active preset at the time was 06-B, not 01-A.
+- **L12** (T4 defect of L11, worker, uncommitted, branch `feat/effect-artwork`; only `app/Gateway`, `app/Gateway.Tests`, `app/Studio`, `app/Studio.Tests`, this file):
+  scene names written to a non-active slot were lost. Evidence read from `/private/tmp/t4-evidence`, the write's backup folder
+  (`Backups/…-mx42-gateway-scenes-write-…`) and `conexion.log`: `nuevo.gpscene` is v2 with `NameIds [18,0,0,0,0,0,0,0]` ("Dry"), `despues.gpscene` is v1 without
+  names, the Scene bank is otherwise identical (only the generation 0xa -> 0x1a and the revision CRC differ), the stored preset only differs in the EXP records the
+  pedal rewrites; the write folder shows the whole upstream import ran (preset replacement, ONE STORE of slot 0 "75 Chocolate" = `0004-native.json` type 0x2003,
+  tail back to 06-B) and ended without an exception, so the defect is not a failed import: the gateway's own readback (`GatewayTools.cs:1003`, `SameScenes`) is what
+  found the names gone, 10 s later.
+  - **Root cause** (our path + upstream, **inferred from code and those artifacts, not observed on the pedal**): 7/9 is a volatile operation
+    (`Editor/Source/Transport/DeviceOperationKind.cs:32`; `UI/SceneLabelSettings.cs` "Name edits apply in RAM", `docs/LIMITATIONS.md`). Our only path for a name on
+    another slot, `UsbScenes.WriteAsync` (`Gateway/PedalPort.cs:263`) = upstream `Mx42PresetTransactions.ImportAsync`, sets the names at
+    `Services/Mx42PresetTransactions.cs:191`, then live-applies the EXP/tempo staging (`:195-197`, always needed on our presets: EXP1 -> VOL template caveat) and only then
+    STOREs (`:202`); its check (`:204-206`) reloads by selecting the neighbour slot and back, which the pedal can answer from RAM, so it passed while the next transactional
+    read (after the pedal had gone to 06-B, `Transaction` tail `:223`) returned "letter". The gateway never followed the import with a persisting step of its own
+    (`GatewayTools.cs:911,948,967`, `GatewayTools.Library.cs:244`, `GatewayTools.Songs.cs:458` all called `WriteAsync` only), and Studio's rename
+    (`Studio/Device/SceneNames.cs` `SceneRename`, `UI/EditorWindow.SceneNames.cs`) stopped at the 7/9 too ("Guarda el preset": Studio has no pedal STORE of the live preset,
+    so the name was lost on the next load unless the user pressed SAVE on the pedal). The order the app's own Save uses is name (7/9) then STORE at once
+    (`BankService.cs:181-216`); that order was never run for a name.
+  - **Fix**: `IPedalScenes.PersistNamesAsync` + `GatewayTools.WriteBankAsync` (import, then the persisting step when the bank carries names or replaces one that did, only
+    on firmware with names; 5 call sites: write_scene, load_song seed, plain-write restore, library undo, load_setlist); production `Studio/Device/SceneNamePersistence.cs`
+    (select the slot if needed, refuse when the active preset has unsaved edits, stage the stored EXP/tempo, 7/9, `BankService.SaveActiveAsync` at once, re-read the names,
+    return to the original preset; the STORE is never repeated). Studio rename: `ISceneNamesDevice.PersistAsync` after `SetAsync`; with unsaved edits it keeps the RAM-only
+    name and says so (storing would save the user's live edits with it). ES/EN texts and `Gateway/README.md` updated.
+  - **RED** (fakes now reproduce the rule: `FakeScenes.VolatileNames` keeps an import's names in RAM and the next `ReadAsync` drops them unless `PersistNamesAsync` ran;
+    `FakeNamesDevice.Reload`): `dotnet test Gateway.Tests` exit 1, 7 failed / 559 passed / 566 (`WriteSceneSetsAScenesNameThroughTheGuardedFlow`, `TheApprovalDialogListsTheNameChange`,
+    `LetterRemovesAName`, `ANameAndParameterChangesGoInOneWrite`, `UndoRestoresThePreviousSceneNames`, `LoadSongMapsSpecLabelsToNamesOnlyOnAnExactMatchAndSaysSo`,
+    `D10UndoAfterWriteSceneRestoresTheBankWithoutWarning` (a fake artifact fixed in the fake: it rebuilt the bank object when no name was involved)), failing like the pedal:
+    "Se escribió en 01-C pero las escenas leídas después no coinciden con las enviadas" (journal `verificacion-fallida`); `dotnet test Studio.Tests --filter SceneNames`
+    exit 1, 5 failed / 49.
+  - **GREEN** (from `app/`): `dotnet test Gateway.Tests` exit 0, 574/574 (was 566, +8 new: persisted on a non-active slot and survives the read, fake loses it without the step, persist
+    failure = `fallo` never repeated, removing a name, undo, name-free write and 0.8.4 send nothing extra, load_song); `dotnet test Studio.Tests` exit 0, 1301/1301 (+4 new);
+    `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors; `dotnet build Studio` exit 0, 0 warnings 0 errors. MIDI never opened (fakes only).
+  - **Not verified on a pedal (T4 stays open)**: the real persisting step is new blind hardware code. If the STORE itself does not keep names on 0.8.5 (names persisted only by
+    the pedal's own Scene SAVE), `SceneNamePersistence` ends with "Los nombres no se conservaron al guardar el preset" (it re-reads the names after the STORE) and the gateway
+    journals a failed write, it does not report success; then the next step is the `.gpscene`/SAVE route upstream documents ("confirm SAVE on the pedal").
+

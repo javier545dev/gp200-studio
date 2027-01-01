@@ -45,7 +45,7 @@ public sealed partial class EditorWindow
 
     /// <summary>
     /// "Nombre de escena…": the confirmed write of scene <paramref name="scene"/>'s name (<paramref name="id"/> 0 = the letter alone) through
-    /// upstream SceneLabels, under the same guards as a scene command. The name lives in the pedal's RAM until the preset is saved.
+    /// upstream SceneLabels, under the same guards as a scene command. 7/9 is volatile (L11/L12): the name is stored with the preset right after the write (SceneRename), unless the preset has unsaved edits; then it lives in the pedal's RAM until the preset is saved.
     /// </summary>
     async Task RenameSceneAsync(int scene, byte id)
     {
@@ -73,9 +73,12 @@ public sealed partial class EditorWindow
             {
                 case SceneRenameOutcome.Written:
                     sceneToolbar.SetPedalNames(result.Names);
-                    entry.MarkSceneCaptured();
+                    // Stored with the preset: nothing is left to save. Otherwise (unsaved edits) the name is RAM only, like the edits.
+                    if (!result.Persisted) entry.MarkSceneCaptured();
                     sceneBadges.MarkDirty();
-                    status.Text = MacText.T("Nombre verificado en la memoria de la GP-200. Guarda el preset para conservarlo.");
+                    status.Text = result.Persisted
+                        ? MacText.T("Nombre guardado en el preset de la GP-200 y verificado.")
+                        : MacText.T("Nombre verificado en la memoria de la GP-200. Guarda el preset para conservarlo.");
                     break;
                 case SceneRenameOutcome.Unchanged:
                     sceneToolbar.SetPedalNames(result.Names);

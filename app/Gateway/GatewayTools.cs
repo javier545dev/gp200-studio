@@ -908,7 +908,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
             if (liveBaseline is not null && liveSlot == slot) liveBaseline = null;
             try
             {
-                if (writing.SceneOnly is { } scenesOnly) await write.Scenes!.WriteAsync(slot, scenesOnly);
+                if (writing.SceneOnly is { } scenesOnly) await WriteBankAsync(write, slot, scenesOnly, bank);
                 else await write.Bank.ReplaceManyAsync(slot, [writing.Incoming]);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
@@ -945,7 +945,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                     var fresh = await ReadScenes(write, scenes, slot);
                     expectedScenes = seed(write, fresh, after);
                     File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), expectedScenes.File);
-                    await scenes.WriteAsync(slot, expectedScenes);
+                    await WriteBankAsync(write, slot, expectedScenes, fresh);
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -964,7 +964,7 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
                 {
                     expectedScenes = write.Scenes!.Rebase(keep, after);
                     File.WriteAllBytes(Path.Combine(folder, WriteJournal.NewScenesFile), expectedScenes.File);
-                    await write.Scenes.WriteAsync(slot, expectedScenes);
+                    await WriteBankAsync(write, slot, expectedScenes, keep);
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -1039,6 +1039,19 @@ internal sealed partial class GatewayTools(IPedalLink link, PedalLock pedalLock,
     /// D5: a Scene bank read is the upstream export transaction: it loads the slot, reads its bank and selects the active
     /// preset again with its unsaved edits. A failure may leave another preset active: say which one to check.
     /// </summary>
+    /// <summary>
+    /// Writes a Scene bank (upstream import) and, on a firmware that stores Scene names, the step that makes its names permanent (L11/L12):
+    /// 7/9 is volatile, so the import leaves the names in RAM and the next transactional read loses them unless the preset is stored with them.
+    /// Needed when the bank carries names or replaces one that did (removing a name is a 7/9 too); 0.8.4 and name-less banks send nothing more.
+    /// </summary>
+    internal static async Task WriteBankAsync(IPedalSession session, int slot, SceneBank bank, SceneBank? before = null)
+    {
+        var scenes = session.Scenes ?? throw new GatewayRefusal(NoScenes + NothingSent);
+        await scenes.WriteAsync(slot, bank);
+        if (session.Detected.SupportsSceneNames && bank.View.HasScenes && (bank.View.NameIds is not null || before?.View.NameIds is not null))
+            await scenes.PersistNamesAsync(slot, bank);
+    }
+
     static async Task<SceneBank> ReadScenes(IPedalSession session, IPedalScenes scenes, int slot)
     {
         try { return await scenes.ReadAsync(slot); }

@@ -241,7 +241,7 @@ internal sealed partial class GatewayTools
             {
                 // A slot that had Scenes gets its preset and bank back together (Scene import); the others a plain write.
                 foreach (int slot in slots)
-                    if (sceneFiles.TryGetValue(slot, out var file)) await session.Scenes!.WriteAsync(slot, session.Scenes.Parse(file));
+                    if (sceneFiles.TryGetValue(slot, out var file)) await WriteBankAsync(session, slot, session.Scenes!.Parse(file));
                     else await session.Bank.ReplaceManyAsync(slot, [presets[slot]]);
             }, cancel,
             warn: (session, state) =>

@@ -386,4 +386,132 @@ public class SceneNamesToolsTests : IDisposable
         Assert.True(result.IsError);
         Assert.Contains("no coinciden", result.Text);
     }
+
+    // ---------- L11/L12: 7/9 is volatile, the persisting step ----------
+    // Real pedal (Custom 0.8.5, write_scene 01-A A "Dry" approved, active preset 06-B): the import passed its own check, the next transactional read
+    // returned every Scene as "letter" (verificacion-fallida). FakeScenes.VolatileNames reproduces it: a name no persisting step followed is lost on the read.
+
+    [Fact]
+    public async Task ANameWrittenToANonActiveSlotIsPersistedAndSurvivesTheNextTransactionalRead()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+        Assert.NotEqual(2, h.Link.ActiveSlot); // the slot is not the active preset, like 01-A while 06-B was active
+
+        var json = Json(await h.Call("write_scene", new { slot = 2, scene = "A", name = "Dry" }));
+
+        Assert.Equal(WriteJournal.Applied, WriteJournal.Read(json["journal"]!.GetValue<string>()).Status);
+        int write = scenes.Calls.IndexOf("write 2"), persist = scenes.Calls.IndexOf("persist 2");
+        Assert.True(write >= 0 && persist == write + 1, string.Join(", ", scenes.Calls)); // the persisting step follows the import at once
+        Assert.Equal("read 2", scenes.Calls[persist + 1]); // and the readback that checks the names comes after it
+        Assert.Equal([18, 0, 0, 0, 0, 0, 0, 0], scenes.PersistedNames(2)); // what a reload of the slot returns
+        // The read after a fresh transactional read (the pedal went elsewhere and back) still has it.
+        var again = Json(await h.Call("read_scenes", new { slot = 2 }));
+        Assert.Equal("Dry", again["states"]!.AsArray()[1]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task WithoutThePersistingStepTheNameIsLostOnTheNextReadAndTheWriteIsAMismatch()
+    {
+        // The fake itself: what the gateway did before L12 (import only).
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+        var bank = scenes.WithName(await scenes.ReadAsync(2), 0, 18);
+
+        await scenes.WriteAsync(2, bank);
+        Assert.Equal([18, 0, 0, 0, 0, 0, 0, 0], scenes.Banks[2].View.NameIds); // in RAM right after the import
+        var reread = await scenes.ReadAsync(2);
+
+        Assert.Null(reread.View.NameIds);
+        Assert.Null(scenes.PersistedNames(2));
+    }
+
+    [Fact]
+    public async Task APersistFailureIsAFailedWriteWithTheBackupAndNothingIsRetried()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+        scenes.FailPersist = new IOException("El preset activo (06-B) tiene cambios sin guardar.");
+
+        var result = await h.Call("write_scene", new { slot = 2, scene = "A", name = "Dry" });
+
+        Assert.True(result.IsError);
+        Assert.Contains("falló", result.Text);
+        Assert.Contains("tiene cambios sin guardar", result.Text);
+        Assert.Equal(1, scenes.Calls.Count(c => c == "persist 2")); // never repeated
+        Assert.Equal(1, scenes.Calls.Count(c => c == "write 2"));
+    }
+
+    [Fact]
+    public async Task RemovingANameIsPersistedToo()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix(), [0, 4, 0, 0, 0, 0, 0, 0]);
+
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", name = "letter" }));
+
+        Assert.Contains("persist 2", scenes.Calls);
+        Assert.Equal(new byte[8], scenes.PersistedNames(2));
+        await scenes.ReadAsync(2);
+        Assert.True(scenes.Banks[2].View.NameIds is null || scenes.Banks[2].View.NameIds!.All(id => id == 0));
+    }
+
+    [Fact]
+    public async Task UndoOfANameWritePersistsTheNamesItPutBack()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix(), [4, 0, 0, 0, 0, 0, 0, 0]);
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", name = "Clean" }));
+        Assert.Equal([4, 1, 0, 0, 0, 0, 0, 0], scenes.PersistedNames(2));
+
+        var undo = await h.Call("undo_last_write");
+
+        Assert.False(undo.IsError, undo.Text);
+        Assert.Equal([4, 0, 0, 0, 0, 0, 0, 0], scenes.PersistedNames(2));
+        Assert.Equal(2, scenes.Calls.Count(c => c == "persist 2"));
+    }
+
+    [Fact]
+    public async Task ANameFreeWriteSendsNoPersistingStep()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", changes = new[] { Change("DLY", "Mix", 70) } }));
+
+        Assert.DoesNotContain(scenes.Calls, c => c.StartsWith("persist", StringComparison.Ordinal)); // no extra STORE without names
+    }
+
+    [Fact]
+    public async Task On084NothingIsPersistedAndTheWriteIsAsBefore()
+    {
+        Firmware084();
+        var scenes = h.Link.Scenes!;
+        scenes.Bank(2, 4, OwnsDlyMix());
+
+        Json(await h.Call("write_scene", new { slot = 2, scene = "B", changes = new[] { Change("DLY", "Mix", 70) } }));
+
+        Assert.DoesNotContain(scenes.Calls, c => c.StartsWith("persist", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LoadSongNamesArePersistedAndSurviveTheNextRead()
+    {
+        Firmware085();
+        var scenes = h.Link.Scenes!;
+        scenes.EmptyOwned = OwnsAll();
+        string file = Spec(("A", "Clean: MOD off, DLY Mix 8."), ("B", "lead: DST on, DLY Mix 25, Feedback 25."));
+
+        Json(await h.Call("load_song", new { songsFile = file, song = "01-Chocolate", slot = Empty, drums = false }));
+
+        Assert.Contains($"persist {Empty}", scenes.Calls);
+        Assert.Equal([1, 4, 0, 0, 0, 0, 0, 0], scenes.PersistedNames(Empty));
+        Assert.Equal([1, 4, 0, 0, 0, 0, 0, 0], (await scenes.ReadAsync(Empty)).View.NameIds);
+    }
 }

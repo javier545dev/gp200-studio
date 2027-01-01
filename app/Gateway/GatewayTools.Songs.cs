@@ -455,7 +455,7 @@ internal sealed partial class GatewayTools
                             presetStored = true;
                             var scenes = session.Scenes!;
                             var bank = SeedSongScenes(session, await ReadScenes(session, scenes, slot), stored, builds[i]);
-                            await scenes.WriteAsync(slot, bank);
+                            await WriteBankAsync(session, slot, bank);
                             expected[slot] = new SlotExpectation(bank.Stored, bank);
                         }
                     }
