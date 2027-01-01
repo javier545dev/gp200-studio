@@ -26,6 +26,20 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   is drawn) and the white upstream background never shows as a bright area. Knob cards may get a slightly translucent
   surface so the art reads through. Fallback without image: today's look. The header band of S1 is replaced by this.
 
+- **S6** (L9) "como hacemos que las imagenes no se vean cortadas sino que se puedan ver completamente bien": the
+  artwork is shown whole and clearly, never cropped or dimmed behind a dark overlay. Upstream images are 1148x580 with
+  the device centred (check whether the background is transparent or white per file). Replace the cover/overlay
+  approach of S1/S5 with "contain" (Uniform) placements that do not overlap text:
+  - chain block cards: the device image fully visible in its own area of the card (between the module/model labels and
+    the ON/OFF row), centred, Uniform; bypassed cards keep a dimmed look;
+  - inspector: a clearly visible, uncropped device image (Uniform) in a dedicated area of the inspector (e.g. a tile at
+    the left of the knob cards or a band above them), sized so the device reads well; knobs and labels on the plain
+    surface (no overlay);
+  - effect picker / Effects list rows: a Uniform thumbnail at the left of each row (not a background band).
+  If a file has a white background, auto-crop to the device bounds (content box ignoring near-white/transparent
+  margins) and present it on a neutral rounded tile so it does not look like a bright hole; transparent files are
+  placed directly. Missing image: current fallback. The S2 own folder and the S3 coverage keep working.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -84,3 +98,4 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   `area-editor.png` and `area-editor-compacto.png` changed): COMP's compressor drawing fills the panel from the left under the dark shade, header, both knob
   cards, hint and "EN CADA ESCENA" row stay legible; the tool has no way to select another block. `area-ajustes.png` was written again by the tool (untracked, not
   deletable by the worker). Note for the AGENTS.md owner: `app/AGENTS.md` still says "inspector header" in the effect-artwork paragraph (outside T2's edit surface).
+- **L9** (user, 2026-12-31): "como hacemos que las imagenes no se vean cortadas sino que se puedan ver completamente bien"
