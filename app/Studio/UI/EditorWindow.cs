@@ -103,6 +103,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         // roadmap-songs-live.md S3: the live view's shortcuts (1-8 / A-H, 0, Left / Right, F11) run on the way down, before the
         // arrow keys can move focus between buttons.
         AddHandler(KeyDownEvent, OnLiveKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // live-studio-ideas.md S5: Cmd+Shift+C / Cmd+Shift+V copy and paste the selected block (EditorWindow.BlockClipboard.cs).
+        AddHandler(KeyDownEvent, OnBlockClipboardKey, Avalonia.Interactivity.RoutingStrategies.Bubble);
         Content = BuildModernShell();
         if (current is not null)
             RenderDocument();
@@ -756,6 +758,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     {
         meteredFlow = flow;
         flow.SetUsbAudio(usbMeter is not null);
+        AttachBlockMenus(flow);
     }
 
     void UpdateUsbMeter(bool connected)
