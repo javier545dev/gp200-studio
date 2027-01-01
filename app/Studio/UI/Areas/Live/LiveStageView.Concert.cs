@@ -81,7 +81,7 @@ internal sealed partial class LiveStageView
         concertCheck = AreaKit.IconButton(AreaKit.ReadIcon, MacText.T("Comprobar la GP-200"), "LiveConcertCheck");
         concertCheck.Click += (_, _) => concertTask = ConcertCheckAsync();
 
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), Margin = new Thickness(0, 0, 0, 12) };
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 12) };
         concertName.Margin = new Thickness(16, 0, 0, 0);
         concertCheck.Margin = new Thickness(10, 0, 0, 0);
         Grid.SetColumn(concertCheck, 1);
@@ -89,6 +89,10 @@ internal sealed partial class LiveStageView
         bar.Children.Add(concertPicker);
         bar.Children.Add(concertCheck);
         bar.Children.Add(concertName);
+        var lockControl = BuildLockButton();
+        lockControl.Margin = new Thickness(16, 0, 0, 0);
+        Grid.SetColumn(lockControl, 3);
+        bar.Children.Add(lockControl);
 
         var songLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24, Children = { concertSlot, concertCounter } };
 
@@ -135,7 +139,7 @@ internal sealed partial class LiveStageView
         concertCheckResult.Margin = new Thickness(0, 8, 0, 0);
         concertHint.Margin = new Thickness(0, 8, 0, 0);
         concertFollowHint.Margin = new Thickness(0, 8, 0, 0);
-        concertKeys.Text = MacText.T("→ o Espacio: sección siguiente · ←: sección anterior · ↓, N o PageDown: canción siguiente · ↑, P o PageUp: canción anterior · F11: pantalla completa");
+        concertKeys.Text = MacText.T("→ o Espacio: sección siguiente · ←: sección anterior · ↓, N o PageDown: canción siguiente · ↑, P o PageUp: canción anterior · F11: pantalla completa · Cmd+L: bloquear o desbloquear");
         concertKeys.Margin = new Thickness(0, 12, 0, 0);
 
         var info = new StackPanel
@@ -152,10 +156,12 @@ internal sealed partial class LiveStageView
         var buttons = new UniformGrid { Name = "LiveConcertButtons", Rows = 1, Columns = 4, Margin = new Thickness(0, 12, 0, 0) };
         foreach (var button in new[] { prevSongButton, prevSectionButton, nextSectionButton, nextSongButton }) buttons.Children.Add(button);
 
-        var left = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto") };
+        var left = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto") };
         var scroll = new ScrollViewer { Content = info, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(buttons, 1);
-        Grid.SetRow(concertKeys, 2);
+        Grid.SetRow(scroll, 1);
+        Grid.SetRow(buttons, 2);
+        Grid.SetRow(concertKeys, 3);
+        left.Children.Add(lockBanner);
         left.Children.Add(scroll);
         left.Children.Add(buttons);
         left.Children.Add(concertKeys);
@@ -163,7 +169,9 @@ internal sealed partial class LiveStageView
         concertSongs = new ListBox { Name = "LiveConcertSongs", Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
         concertSongs.SelectionChanged += (_, _) =>
         {
-            if (!paintingConcert && concertSongs.SelectedIndex is >= 0 and var index && index != concertPos.Song) concertTask = ConcertJumpAsync(index);
+            if (paintingConcert) return;
+            if (stageLocked) { RefreshConcert(); return; } // a tap on the list while locked: the selection snaps back to the current song
+            if (concertSongs.SelectedIndex is >= 0 and var index && index != concertPos.Song) concertTask = ConcertJumpAsync(index);
         };
         var list = new Border
         {
@@ -200,6 +208,7 @@ internal sealed partial class LiveStageView
         if (concertOn == on) return;
         if (on && playViewOn) SetPlayView(false);
         concertOn = on;
+        if (!on) SetStageLock(false); // the lock lives only while the show is open
         concertButton.Classes.Set("primary", on);
         concertPanel.IsVisible = on;
         stageRow.IsVisible = !on;
@@ -252,7 +261,7 @@ internal sealed partial class LiveStageView
     /// </summary>
     internal async Task OpenConcertAsync(LiveConcertChoice choice)
     {
-        if (concertBusy) return;
+        if (concertBusy || stageLocked) return;
         ConcertShow opened;
         try { opened = host.OpenConcert(choice); }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -286,7 +295,7 @@ internal sealed partial class LiveStageView
     /// </summary>
     internal async Task ConcertCheckAsync()
     {
-        if (concert is not { } show || concertBusy) return;
+        if (concert is not { } show || concertBusy || stageLocked) return;
         state = host.State;
         if (state.Link == LiveLink.Offline)
         {
@@ -344,7 +353,7 @@ internal sealed partial class LiveStageView
     /// </summary>
     async Task MoveAsync(ShowPosition? target)
     {
-        if (target is not { } to || concert is not { } show || concertBusy) return;
+        if (target is not { } to || concert is not { } show || concertBusy || stageLocked) return;
         state = host.State;
         var song = show.Songs[to.Song];
         bool online = state.Link != LiveLink.Offline;
@@ -414,8 +423,9 @@ internal sealed partial class LiveStageView
         if (!concertOn) return;
         var show = concert;
         bool has = show is not null;
-        bool free = has && !concertBusy;
-        concertPicker.IsEnabled = !concertBusy;
+        bool free = has && !concertBusy && !stageLocked;
+        concertPicker.IsEnabled = !concertBusy && !stageLocked;
+        concertSongs.IsHitTestVisible = !stageLocked;
         concertCheck.IsEnabled = free && state.Link != LiveLink.Offline;
         concertName.Text = show?.Name ?? "";
 
