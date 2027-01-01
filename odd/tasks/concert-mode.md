@@ -32,10 +32,10 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S2 | worker (format + JS/C# validation + vectors + example concert) | done-pending-commit | |
-| T2 | S3 | worker (gateway tools + app action) | pending | |
-| T3 | S4 | worker (Studio area) | pending | |
-| T4 | S5 | worker (Live show mode) | pending | |
+| T1 | S2 | worker (format + JS/C# validation + vectors + example concert) | done | 6ad51bf |
+| T2 | S3 | worker (gateway tools + app action) | done (gateway 461f132; app in the load commit) | |
+| T3 | S4 | worker (Studio area) | done | |
+| T4 | S5 | worker (Live show mode) | done | |
 | T5 | S6 | investigation | pending | |
 
 ## Log
@@ -57,3 +57,6 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
   by a cursor from `firstSlot` that explicit slots do not move; `song` is found by `file`, then patch `name`, then `song` title (as
   `SongsFile.Find`); `songsFile` is a repo-relative `presets/songs/*.json` path (checked lexically, and on disk by real path so a symlink cannot
   leave the folder); a concert does not build its songs; default sections are the song's scenes A-H with their labels, or one `BASE` section.
+- **L6** (parent): T2 load_concert + app LoadConcertAsync (Gateway 643/643), T4 show mode (36 tests), T3 Conciertos area (rail now 15
+  areas; 4 rail test files adjusted for the extra area with parent approval). Full Studio.Tests 1529/1529, build 0 warnings. Not yet on
+  the real pedal.
