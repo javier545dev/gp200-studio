@@ -89,6 +89,23 @@ forked, but testing needs a second pedal and agents never flash firmware in this
 Naming note: a separate browser editor also called **gp200-studio** (by kabir0st, v1.1.0) is listed on
 [reverbose](https://reverbose.com/h/valeton/gp-200); it is unrelated to this repo's GP200 Studio.
 
+## Update 2027-01-01: GP Forge and Live Studio
+
+- [HECHO] "GP Forge (`v53`)" is a GP-200 firmware mod known only from the firmware updater of **Live Studio**
+  (copperchain-labs, https://copperchain-labs.github.io/, repo `github.com/copperchain-labs/Live-Studio`: README and
+  releases only, "100% Gratis · Software Privativo"). Its card there says: "96 amps, pedales y reverbs (Neural DSP + Strymon
+  BigSky + Cory Wong + 32 NAMs con 3-Band EQ), 8 Escenas A–H, 2° Efecto por slot, Split C/D y medición de DSP real".
+- [HECHO] No public author, source, license, price or separate download was found (2027-01-01). `gpforge.org` is an unrelated
+  PARI/GP math workspace and `github.com/CJX0712/gp-forge` an unrelated Gaussian-process lab; the altstrument GP-200 catalog does
+  not list it.
+- [INFERENCIA] The brand names suggest unlicensed model names; the image cannot be reviewed; it would replace Goaltoday Custom
+  (no FX Lab, Drop Tune, 0.8.5 scene names / footswitch colors), and GP200 Studio and the MCP gateway do not support it.
+- Decision (user, 2027-01-01): documented for later; not installed, not supported. If tried: full backup first, keep the stock
+  1.8.2 and Custom 0.8.5 BINs for recovery, select a stock patch before updating, and flash it yourself (agents never flash).
+- Live Studio itself (Windows, macOS, Linux, Android; stock 1.8.2, Goaltoday 0.8.4, GP Forge, GP-Snap 1.0.0): ideas worth
+  taking are tracked in `odd/tasks/live-studio-ideas.md` (bank/concert volume leveler, stage lock, `.nam` -> SnapTone, tags,
+  block copy/paste, EXP assignments).
+
 ## Feature matrix
 
 | | Goaltoday Custom 0.8.4 | GP-Snap 1.0.0 | GP Forge v21 | gp200-patcher v1.0 | Tap tempo global v1.3.0 | English patch |
