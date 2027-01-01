@@ -175,9 +175,10 @@ internal sealed partial class GatewayTools
         public async Task ApplyAsync(IPedalSession session, string folder)
         {
             if (!Planned || Skipped is not null || Wanted is not { } wanted) return;
-            File.WriteAllBytes(Path.Combine(folder, SentPanFile), PanFile(Slot, wanted));
             try
             {
+                // Review R3-001: a failed marker write is a pan problem too, never a reason to stop a verified write (nothing was sent yet).
+                File.WriteAllBytes(Path.Combine(folder, SentPanFile), PanFile(Slot, wanted));
                 await session.Live.SetBranchPanAsync(Slot, 0, wanted.A);
                 var read = await session.Live.SetBranchPanAsync(Slot, 1, wanted.B);
                 Applied = new PanValues(read.A, read.B);

@@ -322,13 +322,18 @@ internal sealed class SongWriter(ISongWriterHost host)
                 : Outcome(SongSlotState.Unknown, Clean(error) + " · " + unknown);
         }
         byte[] stored;
-        try { stored = await device.ReadPresetAsync(slot.Slot); }
+        PresetDocument storedDocument;
+        try
+        {
+            stored = await device.ReadPresetAsync(slot.Slot);
+            storedDocument = new PresetDocument(stored); // review R3-001: a malformed readback stops this slot with a report, never the whole run
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             ConnectionLog.Write($"song load {slot.Position}: the readback failed", error);
             return Outcome(SongSlotState.Mismatch, string.Format(MacText.T("se escribió pero no se pudo verificar: {0}"), Clean(error)));
         }
-        if (!SongReadback.SameContent(slot.Document, new PresetDocument(stored), catalog))
+        if (!SongReadback.SameContent(slot.Document, storedDocument, catalog))
             return Outcome(SongSlotState.Mismatch, MacText.T("la lectura posterior del preset no coincide con el enviado"));
         if (slot.Scenes is null) return Outcome(SongSlotState.Written);
 

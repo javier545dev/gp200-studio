@@ -779,6 +779,21 @@ public sealed class SongWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_malformed_readback_is_a_reported_mismatch_not_an_escaping_error()
+    {
+        var h = new Harness();
+        h.Device.ReadbackOf = slot => slot == 6 && h.Log.Contains("write-preset 6") ? new byte[10] : null;
+
+        var result = await h.Run(["01-Chocolate", "02-The-Sound"], 5);
+
+        Assert.Equal(SongSlotState.Written, result.Slots[0].State);
+        Assert.Equal(SongSlotState.Mismatch, result.Slots[1].State);
+        Assert.Contains("se escribió pero no se pudo verificar", result.Slots[1].Detail);
+        Assert.DoesNotContain("write-bank 6", h.Log);
+        Assert.False(result.AllWritten);
+    }
+
+    [Fact]
     public async Task A_failed_names_step_is_not_a_verified_write()
     {
         var h = new Harness();
