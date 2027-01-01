@@ -239,6 +239,14 @@ dotnet test Gateway.Tests
   (`FirmwareRow`, created on first visit, status messages forwarded via `FirmwareWindow.Embed`, which hides the firmware's own title bar and moves «Buscar ahora» into the page body); the status-bar update
   button opens it through `EditorWindow.OpenFirmwareAsync` (`odd/tasks/studio-settings-firmware.md`). Every Settings
   page item has a 16 px line icon (`Icons.Small`, section titles stay text-only).
+- `Studio/Tags/TagStore.cs` + `UI/Library/LibraryPanel.Tags.cs`, `TagChips.cs` (live-studio-ideas T6, S7): preset tags in the library. Predefined Clean, Crunch, Lead,
+  Metal, Ambient, Favorito are stored by stable id (`clean` … `favorite`, shown via `MacText`), custom ones as `u:<name>`. ONE side index
+  `AppPaths.Root/tags.json` (never inside a `.prst`; `TagStore.DefaultPath` seam, redirected for all tests in `TagStoreTests.cs`): pedal slots keyed
+  by SLOT with the preset name at tagging time (name differs = stale: chip dimmed, "¿sigue siendo este preset?", menu offers confirm/drop and
+  refuses new tags until then; a stale tag never answers the filter), library files keyed by full path (`LibraryPanel.LocalTagKey`; only real
+  files of `LibraryEntry`, none for pedal reads or unsaved drafts). Corrupt/oversized/newer/unreadable index = empty + copy kept as `tags.json.bak`,
+  a failed save is only logged. The panel gets the store from `ILibraryHost.Tags` (default `TagStore.Shared`); row menu "Etiquetas…" is a
+  `HeaderMenu`, chips are at most 2 + "+N", the tag-icon button next to the search is a multi-select filter (AND, menu reopens after each pick).
 - `Studio/Infrastructure/`: `ConnectionLog.cs`, `MacText.cs` + `Text/MacText.<Area>.cs` catalogs.
 - UI text: `MacText.T("<Spanish>")`, Spanish -> English pair in the area catalog (layered over upstream `UiText.T`).
   Every visible string goes through it.
@@ -379,6 +387,19 @@ dotnet test Gateway.Tests
   este Mac" → "Enviar a la GP-200 al conectar…". Open items: drums/SnapTone/scene banks from the queue are listed as
   invalid (no send path yet; `SongWriter` is the app's scene-bank write, not wired to the queue); header "…" item not added. Seams: `SyncQueue.DefaultRoot`, `UseSyncQueueForTest`,
   `SyncSlotAnswerForTest`, `SyncSlotReadForTest`, `LocalActionsForTest`. Tests: `Sync*Tests`.
+- "Nivelar volumen" (`odd/tasks/live-studio-ideas.md` T2, S1; UI-free core in `Studio/Leveler/`): one row per preset of a bank (library bank menu, `ILibraryHost.LevelBankAsync`,
+  4 slots) or of a concert ("Conciertos" list and editor buttons `ConcertListLevel` / `ConcertLevel`, `IConcertsHost.LevelConcertAsync`, every slot of the saved file), with a
+  slider, "Escuchar" (`SelectPedalSlotAsync`, never a write), optional "Medir" and "Aplicar". **Level = the preset's own volume** (`PresetDocument.Volume`, "Volumen del
+  preset", 0-100, header record): it exists in every preset, is not moved by the EXP1 -> VOL template mapping and no Scene owns it; the VOL block's "Volume" is NOT used.
+  Empty / unreadable / unnamable presets are skipped with the reason. `LevelSession` = the run order of the song writer: connected? not busy? -> reread each changed preset
+  NOW (one changed on the pedal is left out) -> ONE confirmation ("20-A «Name»: 70 -> 64") -> full backup (`SyncBackup`) -> one guarded write per preset and a readback
+  (`SongReadback.SameContent` + the level) -> journal `AppPaths.Root/leveler-journal/*.json` -> "Deshacer nivelado" = the same run with the journal's previous levels (only slots
+  still holding the written level). Production write (`UsbLevelDevice`): Custom with Scenes = upstream `Mx42PresetTransactions` export + `LevelEdit.WithLevel(bundle)` + import
+  (Scenes, words and names stay: a plain `ReplaceManyAsync` on MX42 clears the Scene bank), else `BankService` plain write. "Medir" = `UsbLevelMeter` over `UsbAudioMeter`
+  (4 s, PEAK of the USB audio, not a loudness; the audio monitor itself only routes audio); "Sugerir niveles" scales the ORIGINAL level by the dB gap to the quietest (or
+  loudest) measured preset, assuming amplitude proportional to the level (approximate; writes nothing). Host glue `UI/Library/EditorWindow.Leveler.cs` (`LevelHost`, seams
+  `LevelHostForTest`, `LevelShowForTest`). Tests: `LevelerSessionTests`, `LevelerEditTests`, `LevelerDialogTests`, `LevelerWindowTests`, `ConcertsAreaLevelTests`, `LibraryPanelTests`.
+  Not verified on a real pedal.
 - Practice mode (roadmap T9) inside "En vivo": `Studio/Practice/` (PracticePlan, PracticeTiming, PracticeSession with
   `IPracticeClock`/`IPracticeDrums`/`IPracticeScenes`, PracticeSongLookup) + `LiveStageView.Practice.cs`. Sections from
   the spec's optional `sections: [{label, scene, bars}]` and `meter: "N/4"` (read-only here, not validated by tools/ or
@@ -390,3 +411,8 @@ dotnet test Gateway.Tests
   `fixtures/ai/drums.json`); `node tools/suggest-drums.mjs` writes AI drafts to `presets/drums/ai/`. Gateway:
   `list_drum_library` (read-only, `GatewayTools.DrumLibrary.cs`) and optional `drumsFile` for build/audition/save drum
   tools (default folder `presets/drums` is relative to the gateway's working directory; pass `folder` otherwise).
+- EXP assignments (`odd/tasks/live-studio-ideas.md` S6): right-click the preset name in the header or Cmd+Shift+E
+  (`UI/EditorWindow.Expression.cs`) opens `UI/Expression/ExpressionWindow`: EXP 1 Mode A, Mode B and EXP 2 (3 targets each), block +
+  parameter (or none), min/max within `ParameterInfo.Bounds` or the Switch/Menu options. UI-free logic in
+  `Device/ExpressionAssignments.cs` (upstream `PresetDocument.SetDestination` / `SetExpression`, checks like `PatchSettingsWindow`).
+  "Aplicar" sends ONE change through `Edit` (live: queued by `LiveEditing`; local: undo step + unsaved mark); offline edits the local preset.

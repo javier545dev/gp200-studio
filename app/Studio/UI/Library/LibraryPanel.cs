@@ -105,6 +105,16 @@ internal interface ILibraryHost
     /// </summary>
     Task LoadSongAsync() => Task.CompletedTask;
     Task LoadSetlistAsync() => Task.CompletedTask;
+    /// <summary>
+    /// "Nivelar volumen…" of a bank (odd/tasks/live-studio-ideas.md T2, S1): the host opens the leveler over the bank's 4 slots (<paramref name="firstSlot"/> is the first,
+    /// a multiple of 4); it audition-selects, asks its one confirmation, backs up and writes. A host without the leveler does nothing.
+    /// </summary>
+    Task LevelBankAsync(int firstSlot) => Task.CompletedTask;
+    /// <summary>
+    /// The tag index (odd/tasks/live-studio-ideas.md T6, S7): the panel draws, toggles and filters by what it holds. The default is the app's
+    /// own file; a host with its own store (tests) returns that one.
+    /// </summary>
+    TagStore Tags => TagStore.Shared;
 }
 
 /// <summary>Goaltoday BankService behind <see cref="IPedalBank"/>.</summary>
@@ -136,7 +146,7 @@ internal sealed class BankPedal : IPedalBank
 /// </summary>
 internal sealed record LocalPreset(object Id, string Kind, string Name, bool Draft, DateTime? Modified, bool Unsaved, int Scenes = 0);
 
-internal sealed class LibraryPanel : DockPanel
+internal sealed partial class LibraryPanel : DockPanel
 {
     static readonly Regex ValidName = new("^[\\x20-\\x7e]{1,16}$");
     readonly ILibraryHost host;
@@ -222,7 +232,7 @@ internal sealed class LibraryPanel : DockPanel
         UpdateStockBanner();
 
         // .lib-tools: search + Seleccionar.
-        var tools = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(12, 0) };
+        var tools = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto"), Margin = new Thickness(12, 0) };
         search = new TextBox { Name = "LibrarySearch", Watermark = MacText.T("Buscar preset o slot"), Classes = { "lib-search" } };
         Avalonia.Automation.AutomationProperties.SetName(search, MacText.T("Buscar preset o slot"));
         search.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) SearchChangedNow(); };
@@ -236,7 +246,7 @@ internal sealed class LibraryPanel : DockPanel
             RebuildPedalRows();
             RebuildLocal();
         };
-        Grid.SetColumn(selectToggle, 2);
+        Grid.SetColumn(selectToggle, 3);
         tools.Children.Add(selectToggle);
         // studio-scene-badges.md S4: reads the Scene bank of every preset on request; progress and Cancel replace it while it runs.
         scanButton = UiButtons.IconOnly(ButtonKind.Icon, Icons.Scenes, 14);
@@ -245,8 +255,11 @@ internal sealed class LibraryPanel : DockPanel
         ToolTip.SetTip(scanButton, MacText.T("Buscar escenas"));
         Avalonia.Automation.AutomationProperties.SetName(scanButton, MacText.T("Buscar escenas"));
         scanButton.Click += (_, _) => StartSceneScan();
-        Grid.SetColumn(scanButton, 1);
+        Grid.SetColumn(scanButton, 2);
         tools.Children.Add(scanButton);
+        // T6, S7: the tag filter, next to the search (multi-select, every ticked tag must match).
+        Grid.SetColumn(tagFilterButton = BuildTagFilterButton(), 1);
+        tools.Children.Add(tagFilterButton);
         top.Children.Add(tools);
         top.Children.Add(BuildScanBar());
         top.Children.Add(BuildSongActions());
@@ -569,6 +582,8 @@ internal sealed class LibraryPanel : DockPanel
     // ---------- kebab and context menus: the app's HeaderMenu (odd/tasks/studio-custom-dropdowns.md S2) ----------
 
     HeaderMenu? lastMenu;
+    /// <summary>The panel the last menu's popup lives in (the tags menu that follows "Etiquetas…" reuses it).</summary>
+    Panel? lastMenuHost;
 
     /// <summary>The kebab or right-click menu on screen, or null. Only one is open at a time.</summary>
     internal HeaderMenu? OpenMenu => lastMenu is { IsOpen: true } ? lastMenu : null;
@@ -587,6 +602,7 @@ internal sealed class LibraryPanel : DockPanel
         host.Children.Add(menu.Popup);
         menu.Popup.Closed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => host.Children.Remove(menu.Popup));
         lastMenu = menu;
+        lastMenuHost = host;
         menu.Open();
     }
 
@@ -663,12 +679,15 @@ internal sealed class LibraryPanel : DockPanel
     bool Matches(PedalSlot slot)
     {
         string q = Query;
-        return q.Length == 0 || slot.Position.Contains(q, StringComparison.OrdinalIgnoreCase) || (!slot.Empty && slot.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
+        return (q.Length == 0 || slot.Position.Contains(q, StringComparison.OrdinalIgnoreCase) || (!slot.Empty && slot.Name.Contains(q, StringComparison.OrdinalIgnoreCase)))
+            && host.Tags.SlotMatches(slot.Slot, slot.Empty ? "" : slot.Name, tagFilter);
     }
 
     // ---------- the list on this Mac (artboard libList() / localRow() for src=mac) ----------
 
-    bool MatchesLocal(LocalPreset preset) => Query.Length == 0 || preset.Name.Contains(Query, StringComparison.OrdinalIgnoreCase) || preset.Kind.Contains(Query, StringComparison.OrdinalIgnoreCase);
+    bool MatchesLocal(LocalPreset preset) =>
+        (Query.Length == 0 || preset.Name.Contains(Query, StringComparison.OrdinalIgnoreCase) || preset.Kind.Contains(Query, StringComparison.OrdinalIgnoreCase))
+        && host.Tags.FileMatches(tagFilter.Count == 0 ? null : LocalTagKey(preset.Id), tagFilter);
 
     static readonly string[] Months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
@@ -696,7 +715,7 @@ internal sealed class LibraryPanel : DockPanel
                 localRows.Children.Add(new Border { Name = name, Height = 24, Margin = new Thickness(0, 3, 0, 0), Padding = new Thickness(12, 0, 6, 0), Child = LibraryLook.Cap($"{title} · {rows.Count}") });
                 localRows.Children.Add(LocalGroup(rows));
             }
-            if (localRows.Children.Count == 0 && Query.Length > 0)
+            if (localRows.Children.Count == 0 && Filtering)
                 localRows.Children.Add(new TextBlock { Text = MacText.T("Nada coincide con la búsqueda."), FontSize = 10.5, LineHeight = 13, Foreground = UiTheme.Text2, Margin = new Thickness(12, 8), TextWrapping = TextWrapping.Wrap });
         }
         finally { syncingLocal = false; }
@@ -737,8 +756,17 @@ internal sealed class LibraryPanel : DockPanel
         return list;
     }
 
-    IReadOnlyList<HeaderMenuItem>? LocalMenuFor(LocalPreset preset) =>
-        LocalMenu?.Invoke(preset.Id) is not { Count: > 0 } actions ? null : [.. actions.Select(a => new HeaderMenuItem(a.Header, null, a.Run))];
+    IReadOnlyList<HeaderMenuItem>? LocalMenuFor(LocalPreset preset)
+    {
+        List<HeaderMenuItem> items = LocalMenu?.Invoke(preset.Id) is { Count: > 0 } actions ? [.. actions.Select(a => new HeaderMenuItem(a.Header, null, a.Run))] : [];
+        // T6, S7: the panel's own "Etiquetas…" after the host's actions, for a row that has a tag key (a file on disk).
+        if (FileTarget(preset) is { } target)
+        {
+            if (items.Count > 0) items.Add(HeaderMenuItem.Separator);
+            items.Add(TagsMenuItem(target));
+        }
+        return items.Count == 0 ? null : items;
+    }
 
     /// <summary>
     /// .row for this Mac: [check 14 after 9] kind 11 px --tx3 in 30 px (after 9), gap 8, name 12.5 with ellipsis, date 10.5
@@ -746,7 +774,7 @@ internal sealed class LibraryPanel : DockPanel
     /// </summary>
     FuncDataTemplate<LocalPreset> LocalRowTemplate() => new((preset, _) =>
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto,Auto"), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto,Auto,Auto"), Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent };
         if (preset is null) return grid;
         if (Selecting)
         {
@@ -765,19 +793,25 @@ internal sealed class LibraryPanel : DockPanel
         var date = new TextBlock { Text = DateLabel(preset.Modified, DateTime.Now), FontSize = 10.5, Foreground = UiTheme.Text3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), Classes = { "dt" } };
         var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = preset.Unsaved };
         ToolTip.SetTip(dot, MacText.T("Sin guardar"));
-        var more = Kebab($"{MacText.T("Acciones de")} {preset.Name}", () => LocalMenuFor(preset), enabled: LocalMenu is not null);
+        var more = Kebab($"{MacText.T("Acciones de")} {preset.Name}", () => LocalMenuFor(preset), enabled: LocalMenu is not null || LocalTagKey(preset.Id) is not null);
         Grid.SetColumn(kind, 1);
         Grid.SetColumn(name, 2);
-        Grid.SetColumn(date, 4);
-        Grid.SetColumn(dot, 5);
-        Grid.SetColumn(more, 6);
+        Grid.SetColumn(date, 5);
+        Grid.SetColumn(dot, 6);
+        Grid.SetColumn(more, 7);
         grid.Children.Add(kind);
         grid.Children.Add(name);
-        // The file carries Scenes (a .gpscene): the same badge as on the pedal rows, in column 3 before the date.
+        // Tag chips (T6, S7) in column 3.
+        if (FileChips(preset) is { } chips)
+        {
+            Grid.SetColumn(chips, 3);
+            grid.Children.Add(chips);
+        }
+        // The file carries Scenes (a .gpscene): the same badge as on the pedal rows, in column 4 before the date.
         if (preset.Scenes > 0)
         {
             var badge = LibraryLook.SceneBadge(preset.Scenes);
-            Grid.SetColumn(badge, 3);
+            Grid.SetColumn(badge, 4);
             grid.Children.Add(badge);
         }
         grid.Children.Add(date);
@@ -838,7 +872,7 @@ internal sealed class LibraryPanel : DockPanel
 
     // ---------- banks and rows ----------
 
-    bool IsOpen(int bank, int used) => Query.Length > 0 || (bankOpen.TryGetValue(bank, out var open) ? open : used > 0);
+    bool IsOpen(int bank, int used) => Filtering || (bankOpen.TryGetValue(bank, out var open) ? open : used > 0);
 
     bool rebuilding;
 
@@ -859,7 +893,7 @@ internal sealed class LibraryPanel : DockPanel
         {
             var slots = PedalSlots.Skip(bank * 4).Take(4).ToList();
             var shown = slots.Where(Matches).ToList();
-            if (Query.Length > 0 && shown.Count == 0) continue;
+            if (Filtering && shown.Count == 0) continue;
             int used = slots.Count(s => !s.Empty);
             bool open = IsOpen(bank, used);
             pedalRows.Children.Add(BankHeader(bank, used, open));
@@ -917,7 +951,7 @@ internal sealed class LibraryPanel : DockPanel
     Control SlotRow(PedalSlot slot)
     {
         bool current = Highlighted == slot.Slot;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto"), Tag = slot.Slot };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,30,*,Auto,Auto,Auto,Auto"), Tag = slot.Slot };
         if (Selecting)
         {
             var check = new CheckBox { IsChecked = selected.Contains(slot.Slot), Classes = { "lib-check" } };
@@ -946,22 +980,28 @@ internal sealed class LibraryPanel : DockPanel
         name.Margin = new Thickness(8, 0, 4, 0);
         Grid.SetColumn(name, 2);
         grid.Children.Add(name);
+        // Tag chips (T6, S7), dimmed when the slot's tags were made on another preset.
+        if (SlotChips(slot) is { } chips)
+        {
+            Grid.SetColumn(chips, 3);
+            grid.Children.Add(chips);
+        }
         // Scene badge: only while connected and for a preset that exists (the list offline is the remembered one, greyed).
         if (Online && !slot.Empty && host.SceneCounts.TryGetValue(slot.Slot, out int scenes) && scenes > 0)
         {
             var badge = LibraryLook.SceneBadge(scenes);
-            Grid.SetColumn(badge, 3);
+            Grid.SetColumn(badge, 4);
             grid.Children.Add(badge);
         }
         if (currentSlot == slot.Slot && unsaved)
         {
             var dot = new Ellipse { Width = 7, Height = 7, Fill = UiTheme.Accent, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
             ToolTip.SetTip(dot, MacText.T("Sin guardar"));
-            Grid.SetColumn(dot, 4);
+            Grid.SetColumn(dot, 5);
             grid.Children.Add(dot);
         }
         var more = Kebab($"{MacText.T("Acciones de")} {slot.Position}", () => SlotMenu(slot));
-        Grid.SetColumn(more, 5);
+        Grid.SetColumn(more, 6);
         grid.Children.Add(more);
 
         var row = new Border { Name = $"Slot{slot.Slot}", Tag = slot.Slot, Height = 26, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(0, 0, 6, 0), Child = grid, Classes = { "lib-row" } };
@@ -1105,6 +1145,8 @@ internal sealed class LibraryPanel : DockPanel
     [
         new(MacText.T("Copiar banco a…"), null, () => Fire(() => CopyBankAsync(bank / 4))),
         new(MacText.T("Mover banco a…"), null, () => Fire(() => MoveBankAsync(bank / 4)), Enabled: host.SupportsBankMove),
+        new(MacText.T("Nivelar volumen…"), null, () => Fire(() => host.LevelBankAsync(bank)), Enabled: Online,
+            Tooltip: Online ? MacText.T("Iguala el volumen de los 4 presets del banco (escuchar, ajustar y escribir solo los cambios).") : MacText.T("Conecta la GP-200 para nivelar el volumen.")),
     ];
 
     IReadOnlyList<HeaderMenuItem> SlotMenu(PedalSlot slot) =>
@@ -1115,6 +1157,7 @@ internal sealed class LibraryPanel : DockPanel
         new(MacText.T("Intercambiar con…"), null, () => Fire(() => SwapWithAsync(slot.Slot))),
         new(MacText.T("Exportar .prst"), Icons.Export, () => Fire(() => ExportAsync(slot.Slot))),
         new(MacText.T("Eliminar (vaciar slot)"), null, () => Fire(() => ClearPedalAsync(slot.Slot))),
+        TagsMenuItem(SlotTarget(slot)),
         HeaderMenuItem.Separator,
         .. BankMenu(slot.Slot / 4 * 4),
     ];

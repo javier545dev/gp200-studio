@@ -31,6 +31,11 @@ internal interface IConcertsHost
     /// connected or the read cannot run now. Without an answer the area works from the typed positions.
     /// </summary>
     Task<IReadOnlyList<PedalSlot>?> ReadPedalSlotsAsync() => Task.FromResult<IReadOnlyList<PedalSlot>?>(null);
+    /// <summary>
+    /// "Nivelar volumen" (odd/tasks/live-studio-ideas.md T2, S1): opens the leveler over the slots of the saved concert file; the host owns the audition, the one
+    /// confirmation, the backup and the write. A host without the leveler does nothing.
+    /// </summary>
+    Task LevelConcertAsync(string path) => Task.CompletedTask;
 }
 
 internal sealed partial class ConcertsAreaView : AreaView
@@ -45,6 +50,8 @@ internal sealed partial class ConcertsAreaView : AreaView
 
     // 16-px line icons (viewBox 16, stroke 1.5) the shared set lacks.
     const string PlusIcon = "M8 3v10M3 8h10", BackIcon = "M13 8H4M7.5 4.5L4 8l3.5 3.5", RemoveIcon = "M4 4l8 8M12 4l-8 8", GripIcon = "M4 5h8M4 8h8M4 11h8";
+    // "Nivelar volumen": two slider tracks with their knobs.
+    const string LevelIcon = "M2.5 5h11M2.5 11h11M6 3v4M10 9v4";
     const string PencilIcon = "M10.5 2.5l3 3-7.5 7.5H3v-3z", RenameIcon = "M5 3h6M5 13h6M8 3v10", TrashIcon = "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5";
 
     IConcertsHost host;
@@ -59,7 +66,7 @@ internal sealed partial class ConcertsAreaView : AreaView
     readonly Border listEmpty = new() { Name = "ConcertsEmpty" };
     readonly Control listPage;
     readonly Border editorHost = new() { Name = "ConcertEditorHost" };
-    readonly Button reloadButton, backButton, newButton, editButton, renameButton, deleteButton, listLoadButton;
+    readonly Button reloadButton, backButton, newButton, editButton, renameButton, deleteButton, listLoadButton, listLevelButton;
     readonly TextBlock listHint = new() { Name = "ConcertListHint", FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     IReadOnlyList<ConcertSummary> summaries = [];
 
@@ -136,11 +143,13 @@ internal sealed partial class ConcertsAreaView : AreaView
         renameButton = AreaKit.IconButton(RenameIcon, MacText.T("Renombrar"), "ConcertRename");
         deleteButton = AreaKit.DangerText(AreaKit.IconButton(TrashIcon, MacText.T("Eliminar"), "ConcertDelete"));
         listLoadButton = AreaKit.IconButton(Icons.Pedal, MacText.T("Cargar en la GP-200"), "ConcertListLoad");
+        listLevelButton = AreaKit.IconButton(LevelIcon, MacText.T("Nivelar volumen"), "ConcertListLevel");
         newButton.Click += (_, _) => Run(NewAsync);
         editButton.Click += (_, _) => Run(EditSelectedAsync);
         renameButton.Click += (_, _) => Run(RenameSelectedAsync);
         deleteButton.Click += (_, _) => Run(DeleteSelectedAsync);
         listLoadButton.Click += (_, _) => Run(() => LoadAsync(SelectedSummary?.Path));
+        listLevelButton.Click += (_, _) => Run(() => LevelAsync(SelectedSummary?.Path));
 
         concertList.SelectionChanged += (_, _) => { if (!painting) UpdateListButtons(); };
         concertList.DoubleTapped += (_, _) => { if (SelectedSummary is not null) Run(EditSelectedAsync); };
@@ -243,7 +252,7 @@ internal sealed partial class ConcertsAreaView : AreaView
         listPage.IsVisible = true;
         reloadButton.IsVisible = true;
         backButton.IsVisible = false;
-        SetFooter(listHint, deleteButton, renameButton, editButton, listLoadButton, newButton);
+        SetFooter(listHint, deleteButton, renameButton, editButton, listLoadButton, listLevelButton, newButton);
         Reload();
     }
 
@@ -306,6 +315,14 @@ internal sealed partial class ConcertsAreaView : AreaView
             { Error: not null } => (false, MacText.T("El concierto no es válido: corrige los errores antes de cargarlo.")),
             _ => (available, ""),
         };
+        (listLevelButton.IsEnabled, string levelHint) = selected switch
+        {
+            _ when !host.Connected => (false, MacText.T("Conecta la GP-200 para nivelar el volumen.")),
+            null => (false, ""),
+            { Error: not null } => (false, MacText.T("El concierto no es válido: corrige los errores antes de nivelarlo.")),
+            _ => (available, ""),
+        };
+        ToolTip.SetTip(listLevelButton, levelHint.Length > 0 ? levelHint : LevelTip);
         listHint.Text = hint;
         ToolTip.SetTip(listLoadButton, hint.Length > 0 ? hint : MacText.T("Carga las canciones del concierto en la GP-200 (pide confirmación antes de escribir)."));
     }
@@ -376,6 +393,19 @@ internal sealed partial class ConcertsAreaView : AreaView
         if (!await CanLeaveAsync()) return;
         ShowList();
         SetStatus("");
+    }
+
+    static string LevelTip => MacText.T("Iguala el volumen de los presets del concierto: escuchar, ajustar y escribir solo los cambios (pide confirmación).");
+
+    /// <summary>"Nivelar volumen": the host opens the leveler over the saved concert's slots. Only a connected pedal gets here.</summary>
+    async Task LevelAsync(string? path)
+    {
+        if (path is null || !host.Connected) return;
+        try { await host.LevelConcertAsync(path); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            SetStatus(string.Format(MacText.T("No se pudo nivelar el concierto: {0}"), error.Message), error: true);
+        }
     }
 
     /// <summary>"Cargar en la GP-200": the host writes the saved file to the pedal; what it did is its own dialog. Only a connected pedal gets here.</summary>

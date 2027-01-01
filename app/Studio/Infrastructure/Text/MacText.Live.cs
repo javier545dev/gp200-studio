@@ -65,8 +65,14 @@ internal static partial class MacText
         ["Canciones"] = "Songs",
         ["Canción {0} de {1}"] = "Song {0} of {1}",
         ["Fin de la canción"] = "End of the song",
-        ["→ o Espacio: sección siguiente · ←: sección anterior · ↓, N o PageDown: canción siguiente · ↑, P o PageUp: canción anterior · F11: pantalla completa"] =
-            "→ or Space: next section · ←: previous section · ↓, N or PageDown: next song · ↑, P or PageUp: previous song · F11: full screen",
+        ["→ o Espacio: sección siguiente · ←: sección anterior · ↓, N o PageDown: canción siguiente · ↑, P o PageUp: canción anterior · F11: pantalla completa · Cmd+L: bloquear o desbloquear"] =
+            "→ or Space: next section · ←: previous section · ↓, N or PageDown: next song · ↑, P or PageUp: previous song · F11: full screen · Cmd+L: lock or unlock",
+        // Stage lock of the concert show (odd/tasks/live-studio-ideas.md S2).
+        ["Bloquear"] = "Lock",
+        ["Mantén pulsado para desbloquear"] = "Hold to unlock",
+        ["Mantén pulsado 1,5 s para desbloquear, o pulsa Cmd+L."] = "Hold 1.5 s to unlock, or press Cmd+L.",
+        ["Ignora toques y teclas del concierto hasta desbloquear."] = "Ignores taps and keys in the concert until unlocked.",
+        ["BLOQUEADO · mantén pulsado el candado 1,5 s o pulsa Cmd+L para desbloquear"] = "LOCKED · hold the lock 1.5 s or press Cmd+L to unlock",
         ["{0} no tiene {1}: ¿cargar el concierto?"] = "{0} does not hold {1}: load the concert?",
         ["Los presets de la GP-200 coinciden con el concierto."] = "The GP-200 presets match the concert.",
         ["No se pudieron leer los presets de la GP-200 ahora; vuelve a comprobar."] = "The GP-200 presets could not be read now; check again.",
