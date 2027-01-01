@@ -278,6 +278,7 @@ public sealed class BlockModelScenesTests : IDisposable
 
         Assert.True(result.IsError);
         Assert.Contains("preset escrito, escenas no: Escena A: la pedalera ya no deja guardar en las escenas", result.Text);
+        Assert.DoesNotContain("No se escribió nada", result.Text); // the preset is already on the pedal: undo_last_write restores it
         Assert.Equal(WriteJournal.Mismatch, WriteJournal.Read(Directory.GetDirectories(h.Paths.Journal).Single()).Status);
         Assert.Equal(0, scenes.Rejected);
         Json(await h.Call("undo_last_write"));

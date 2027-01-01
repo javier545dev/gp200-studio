@@ -193,7 +193,7 @@ internal sealed partial class GatewayTools
                 foreach (int word in Enumerable.Range(0, 15).Where(i => view.Owns(m, i)))
                 {
                     if (!bank.View.Owns(m, word))
-                        throw new GatewayRefusal($"Escena {SceneLetter(scene)}: la pedalera ya no deja guardar en las escenas «{WordName(session.Catalog, document, m, word)}» de {BlockName(m)}; no se pueden conservar sus valores de escena." + NothingSent);
+                        throw new GatewayRefusal($"Escena {SceneLetter(scene)}: la pedalera ya no deja guardar en las escenas «{WordName(session.Catalog, document, m, word)}» de {BlockName(m)}; no se pueden conservar sus valores de escena.");
                     values.Add((m, word, view.Scenes[scene][m].Values[word]));
                 }
             }
