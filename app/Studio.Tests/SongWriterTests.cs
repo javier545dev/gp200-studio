@@ -134,6 +134,9 @@ sealed class FakeSongDevice : ISongDevice
         log.Add($"write-bank {slot}");
         if (FailWriteBankAt?.Invoke(slot) is { } error) throw error;
         if (!bankRead.Contains(slot)) throw new InvalidDataException("Scene identity/order does not match the native preset.");
+        // Upstream Mx42PresetBundle.Validate: the snapshot's slot word (SceneLayout.Slot, offset 16) must be the stored preset's index. A bank rebuilt from
+        // ANOTHER slot's bundle (a pedal copy started from its source) keeps the source's slot and is refused.
+        if (BinaryPrimitives.ReadUInt32LittleEndian(bank.Snapshot.AsSpan(16)) != (uint)slot) throw new InvalidDataException("Scene identity/order does not match the native preset.");
         Banks[slot] = bank;
         Slots[slot] = (byte[])bank.BasePreset.Clone();
         pending[slot] = bank.NameIds;
@@ -1094,6 +1097,8 @@ public sealed class SongWriterTests : IDisposable
         // The copy is the source: same preset, same scenes; the original is exactly as it was.
         Assert.True(SongReadback.SameContent(new PresetDocument(original), new PresetDocument(h.Device.Slots[Target]), h.Device.Catalog));
         AssertSameScenes(h.Device, Source, Target);
+        // Real failure (0.8.5, 01-A -> 21-D): the copy's bank is built on the TARGET's fresh bank, so its snapshot names the target's slot, never the source's.
+        Assert.Equal((uint)Target, BinaryPrimitives.ReadUInt32LittleEndian(h.Device.Banks[Target].Snapshot.AsSpan(16)));
         Assert.False(SceneBanks.View(h.Device.Banks[Target]).Scenes[0][7].Enabled); // 01-Chocolate scene A: MOD off
         Assert.Equal(["A", "B", "C", "D", "E", "F", "G", "H"], result.Slots[1].Scenes);
         Assert.Equal(original, h.Device.Slots[Source]);
