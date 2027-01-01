@@ -49,6 +49,13 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   the first time, then collapsed (remember in preferences). The canvas gains the freed vertical space. Same texts
   (MacText), keyboard reachable, tooltip/automation name "Leyenda".
 
+- **S8** (L11-L12) The inspector tile of S6 is removed ("hoirrible eso"). Instead, the selected block's artwork is the
+  inspector BACKGROUND, blurred ("difuminado") and uncropped ("que no se recorte"): the whole device box is shown
+  (Uniform/contain of the content box, never cover), scaled large and centred in the empty area of the panel (the knob
+  cards and labels stay on top, unchanged and fully readable), with a blur (~16-24 px radius) and low opacity so it
+  reads as ambience, not as a picture; no hard edges (soft fade at the image borders). Files whose device is cut at
+  the file edge (many PRE images, e.g. COMP) must not show a hard cut: the fade hides it. Fallback: plain panel.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -56,6 +63,7 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 | T1 | S1-S4 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 | T2 | S5 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 | T3 | S6, S7 | gentle-ai-worker | done | 2b31ed5 |
+| T4 | S8 | gentle-ai-worker | in progress | |
 
 ## Log
 
@@ -147,3 +155,5 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   line added the suite was 1290/1290, exit 0); `dotnet build Studio` and `tools/Screenshots` 0 warnings / 0 errors. Screenshots regenerated (26 PNGs; changed: `area-editor.png`, `area-editor-compacto.png`, `area-efectos.png`): the editor shows
   whole device pictures in every card between the names and ON/OFF, COMP's picture in a rounded tile beside Sustain/Volume, no legend row (the info button sits after "Ajustar", the
   inspector is ~48 px taller); Efectos rows show a 38x24 thumbnail before each name. `area-ajustes.png` was written again by the tool (untracked, not deletable by the worker).
+- **L11** (user, screenshot of the COMP inspector tile): "hoirrible eso"
+- **L12** (user, answer to how to show it): "puede estar de fondo difunidado pero que no se recorte"
