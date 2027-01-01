@@ -45,9 +45,12 @@ public sealed class SceneNamePersistenceTests : IDisposable
         public Exception? FailBack { get; set; }
         /// <summary>The pedal answers the names it had before the STORE (they were not kept).</summary>
         public bool DropNamesOnSave { get; set; }
+        /// <summary>The STORE answers but writes nothing the pedal keeps: the names stay in RAM until the preset is loaded again.</summary>
+        public bool StoreKeepsOnlyRam { get; set; }
         public bool NamesSupported { get; set; } = true;
         int activeReads;
         byte[] namesBeforeSave = [];
+        byte[] persisted = [0, 0, 0, 0, 0, 0, 0, 0];
 
         public bool Equivalent(PresetDocument a, PresetDocument b) => a.ToBytes().SequenceEqual(b.ToBytes());
         public PresetDocument? StageForStore(PresetDocument live, PresetDocument stored) => null;
@@ -64,7 +67,8 @@ public sealed class SceneNamePersistenceTests : IDisposable
         {
             Calls.Add($"select {slot}");
             if (slot == Home && FailBack is not null) throw FailBack;
-            return Task.FromResult(Stored[slot]);
+            if (slot == NamesSlot) NamesNow = (byte[])persisted.Clone(); // loading the preset returns what the pedal keeps, not its RAM
+            return Task.FromResult(Stored.TryGetValue(slot, out var info) ? info : Doc(slot, "Other"));
         }
 
         public Task<PresetInfo> LiveBaselineAsync() { Calls.Add("live"); return Task.FromResult(Live ?? Stored[Target]); }
@@ -89,6 +93,7 @@ public sealed class SceneNamePersistenceTests : IDisposable
             Calls.Add($"save {slot}");
             if (FailSave is not null) throw FailSave;
             if (DropNamesOnSave) NamesNow = namesBeforeSave;
+            if (!StoreKeepsOnlyRam) persisted = (byte[])NamesNow.Clone();
             return Task.CompletedTask;
         }
     }
@@ -99,7 +104,7 @@ public sealed class SceneNamePersistenceTests : IDisposable
         var device = new FakeDevice();
         await SceneNamePersistence.PersistAsync(device, Target, Ids, selectSlot: true);
 
-        Assert.Equal(["active", $"read {Home}", "active", $"select {Target}", "live", $"read {Target}", "names", "set", $"save {Target}", "names", $"select {Home}"], device.Calls);
+        Assert.Equal(["active", $"read {Home}", "active", $"select {Target}", "live", $"read {Target}", "names", "set", $"save {Target}", "select 0", $"select {Target}", "names", $"select {Home}"], device.Calls);
     }
 
     [Fact]
@@ -109,7 +114,7 @@ public sealed class SceneNamePersistenceTests : IDisposable
         device.ActiveReads[0] = Doc(Target, "75 Chocolate");
         await SceneNamePersistence.PersistAsync(device, Target, Ids, selectSlot: true);
 
-        Assert.Equal(["active", "live", $"read {Target}", "names", "set", $"save {Target}", "names"], device.Calls);
+        Assert.Equal(["active", "live", $"read {Target}", "names", "set", $"save {Target}", "select 0", $"select {Target}", "names"], device.Calls);
     }
 
     [Fact]
@@ -197,6 +202,31 @@ public sealed class SceneNamePersistenceTests : IDisposable
         Assert.Contains("Los nombres no se conservaron", error.Message);
         Assert.Single(device.Calls, c => c.StartsWith("save"));
         Assert.Equal($"select {Home}", device.Calls[^1]); // still goes back
+    }
+
+    [Fact]
+    public async Task Names_only_in_RAM_after_the_STORE_are_caught_by_the_reload_before_the_read()
+    {
+        // Without the reload the 7/8 right after STORE is answered from RAM and would pass: the reload makes the pedal answer from what it keeps.
+        var device = new FakeDevice { StoreKeepsOnlyRam = true };
+        var error = await Assert.ThrowsAsync<IOException>(() => SceneNamePersistence.PersistAsync(device, Target, Ids, selectSlot: true));
+
+        Assert.Contains("Los nombres no se conservaron", error.Message);
+        Assert.Single(device.Calls, c => c.StartsWith("save"));
+        Assert.Equal($"select {Home}", device.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task The_reload_goes_through_another_slot_and_back_before_the_final_names_read()
+    {
+        var device = new FakeDevice();
+        device.ActiveReads[0] = Doc(0, "Zero");
+        device.Stored[0] = Doc(0, "Zero");
+        device.Live = Doc(0, "Zero");
+        device.NamesSlot = 0;
+        await SceneNamePersistence.PersistAsync(device, 0, Ids, selectSlot: true);
+
+        Assert.Equal(["save 0", "select 1", "select 0", "names"], device.Calls.SkipWhile(c => c != "save 0").ToArray());
     }
 
     [Fact]

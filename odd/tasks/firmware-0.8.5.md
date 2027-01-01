@@ -222,3 +222,20 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   - **RED** (from `app/`): `FirmwareWindowTests.The_guide_describes...` failed (no `Firmware085Notes`); `FxLabAreaTests` 5 failed / 16; `SettingsAreaTests` 2 failed / 26 (display hint); `SceneRefreshTests` 5 failed, 1 guard passed / 6 (stub watch);
     `PlayViewTests` 12 failed / 12 (reader stubbed to throw, view not built; the reader was written before its tests, so its RED was observed with a temporary throwing stub, then restored).
   - **GREEN** (from `app/`): `dotnet test Studio.Tests` exit 0, 1350/1350 (was 1301 at L12 plus the other workers' tests); `dotnet build Studio` exit 0, 0 warnings 0 errors. Not run on a real pedal (T4/verification last, L16).
+- **L18** (T4 correction of L12's root cause, worker, uncommitted, branch `fix/scene-name-readback` from `develop`; only `app/Core.Tests`, `app/Gateway.Tests`, `app/Studio.Tests`,
+  `app/Studio/Device/SceneNamePersistence.cs`, `app/Editor/Source/Services/Mx42PresetTransactions.cs`, this file, `research/scene-names-0.8.5.md`): the names were never lost by the
+  pedal, our read path dropped them. **Correction of L12** (evidence: `research/scene-names-0.8.5.md` §1, §4, §5.1): raw captures made before our post-processing
+  (`Backups/*/…-before.gpscene`) carry `NameIds [18,0,…]` for 19 h, across select-away/back reloads and gateway restarts, while the same read as the gateway sees it (`despues.gpscene`,
+  same generation and BASE) is v1 without names. L12's "7/9 is volatile, the next transactional read returned letter" was the local `WithStoredBase` patch
+  (`Mx42PresetTransactions.cs:105-111`, `Backup` -> `WithStoredBase`): whenever LIVE differs from the stored preset in the EXP-controlled words or the tempo (always with the template
+  EXP1 -> VOL) it rebuilt the bundle with `Mx42PresetBundle.Create(corrected, snapshot)` without `NameIds`, so every export dropped them: `UsbScenes.ReadAsync`, `read_scenes`, the journal's `antes.gpscene`
+  and the write verification `SameScenes` (`verificacion-fallida`, journals `000056`, `000068`). L12's fake (`FakeScenes.VolatileNames`) encoded that wrong explanation: a read that "drops names
+  that were only in RAM"; the pedal's RAM-vs-stored distinction is still unobserved (hypothesis 3 of the research: only a power cycle settles it).
+  - **Fix**: `WithStoredBase` passes `bundle.NameIds` through (`Create(corrected, snapshot, bundle.NameIds)`; all zero / null stays v1). The persisting step of L12 stays (it is the documented order:
+    names, then STORE) but its check is now real: after `SaveActiveAsync` it selects another slot (`slot == 0 ? 1 : 0`) and back, as upstream `Write` reloads (`:205-206`), before the 7/8 read, and throws
+    "Los nombres no se conservaron" if they are not there.
+  - **RED**: `Core.Tests` `BankBackupBaseTests.KeepsTheSceneNamesWhenTheExpCorrectionRebuildsTheBundle` (`NameIds` null, expected `[18,0,…]`) and `Gateway.Tests` `SceneNameReadbackTests.ANamedBankReadThroughTheExpCorrectionKeepsItsNamesSoTheWriteVerificationPasses`
+    (same, through `SceneBanks.View`/`SameNames`/`SameBank`, the comparison `SameScenes` makes; it reaches the internal `WithStoredBase` by reflection because the gateway fakes sit above the export transaction);
+    `Studio.Tests` `SceneNamePersistenceTests` 4 failed of 19 with the reload removed (`Names_only_in_RAM_after_the_STORE_are_caught_by_the_reload_before_the_read`, the reload order test and the two call-sequence tests).
+  - **GREEN** (from `app/`): `dotnet test Core.Tests` 28/28, `Gateway.Tests` 676/676, `Studio.Tests` 1747/1747, `Ai.Tests` 360/360, all exit 0; `dotnet build Gateway -c Release` exit 0, 0 warnings 0 errors.
+    MIDI never opened. **Not verified on the pedal**: the research's §7 checks (0-write `read_scenes` 01-A / 21-D must now report "Dry" / "Verse" as v2, power-cycle, one `write_scene` + `undo_last_write`) are still to do.
