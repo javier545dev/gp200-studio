@@ -14,9 +14,9 @@ Entry point for coding agents. One repository with clear folders:
 |---|---|---|
 | `/` | this repo (`develop`, `main`, feature branches) | presets, tools, docs, research, design |
 | `app/` | same repo (subtree; upstream Goaltoday/GP200_Custom_Editor) | GP200 Studio (`app/Studio`), MCP gateway (`app/Gateway`), core, upstream sources, all .NET tests, `app/odd/tasks/` |
-| `presets/songs/the-1975.json` | | song spec source for the 12 The 1975 presets |
+| `presets/songs/the-1975.json` | | song spec source for the The 1975 presets: 12 documented songs + 3 unverified Dual Chain design drafts (`14-` … `16-`) |
 | `presets/songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
-| `presets/the-1975/` | | generated `.prst` (12 songs + `13-Dual-Chain-Demo.prst`) and `README.md` guide (block settings, scene plan) |
+| `presets/the-1975/` | | generated `.prst` (15 songs + `13-Dual-Chain-Demo.prst`, which is built by `app/tools/dual-preset`, not from the spec) and `README.md` guide (block settings, scene plan, Dual Chain lines) |
 | `presets/drums/` | | drum pattern library (S8d): one pattern per `.json` (`README.md` documents the format), `ai/` = drafts written by `tools/suggest-drums.mjs` |
 | `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `suggest-drums.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`, `ai` providers, `drums`, `drum-prompt`); `data/effects.json`, `data/template.prst`, `data/drum-patterns.json`; `dev/make-contract.mjs` |
 | `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `routing`, `suggest`, `audio`, `contract`, `drums`, `drums-library`, `suggest-drums`; `helpers/tone.mjs` |
@@ -70,7 +70,12 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   `13-Dual-Chain-Demo.prst` (`pre` PRE WAH DST NR, `a` AMP CAB, `b` MOD DLY, `post` EQ RVB VOL) reproduces those bytes exactly
   (`tools/test/routing.test.mjs`). Without `routing` nothing changes (identity chain, mode 0, words 13/14 zero: the 12 built presets stay
   byte-identical). `pan` is **live only** (Mx42Integration 1/2 read, 1/3 write, capability BranchPan): validated, never written to the `.prst`,
-  and the gateway does not apply it (no branch-pan path in `IPedalSession`); the load tools report `routing.pan.applied: false`.
+  and only `load_song` applies it, after the verified write: `IPedalLive.ReadBranchPanAsync` / `SetBranchPanAsync` (Core's internal
+  `LiveEditing`, bound by name in `LivePan`, `app/Gateway/PedalPort.cs`), only with the BranchPan capability and when the written slot is
+  the active preset (decided before sending; the dialog has a `Pan en vivo: A -30, B 30 (se aplica …)` / `(no se aplicará: <reason>)` line);
+  the pan read before the first send is journaled as `antes-pan.json` (marker `pan-enviado.json`, readback `despues-pan.json`), the result has
+  `routing.pan.{a,b,applied,reason?,previousA?,previousB?}` and `undo_last_write` puts the previous pan back (`pan.restored`; if the pan cannot
+  be read it still restores presets and scenes and says why). `load_setlist` reports `applied: false` (`usa load_song para aplicar el pan`).
   Errors (same texts in JS and C#, vectors `fixtures/ai/songs.json` `routing …`), all prefixed `routing: `: `expected { mode, pre, a, b, post,
   blend, align, inverted, pan }`, `unknown field "x"`, `mode is required ("dual")`, `unknown mode "x" (only "dual" is supported)`, `pre must be a
   list of blocks`, `a: unknown block "XYZ"`, `block AMP is listed more than once`, `block VOL is missing (pre, a, b and post must list the 11 blocks
@@ -81,14 +86,28 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   inverted`), so is `pan` (`"pan" is live only, not a scene value`), an empty change, or any `routing` change in a song without `routing`
   (`the song has no Dual Chain routing`). The SC10 estimate counts the scene's CHAIN/BLEND words. The gateway's `load_song` / `load_setlist`
   write Dual Chain songs (dialog line `Cadena doble: A = AMP, CAB · B = MOD, DLY · mezcla 50`, each scene's blend/align/inverted change as
-  `Escena B: cadena doble mezcla 50 -> 80`, refused without the firmware's Chain capability; undo restores). The AI drafts do not write
-  `routing` yet (S4).
+  `Escena B: cadena doble mezcla 50 -> 80`, refused without the firmware's Chain capability; undo restores). The AI drafts (`suggest.mjs`, app AI area)
+  may write an optional `routing` (S4, below).
+- **Dual Chain examples** (dual-chain-songs S5, `presets/songs/the-1975.json` entries 13-15, built to `presets/the-1975/14-…`, `15-…`, `16-…`):
+  `14-I-Always-Wanna-Die` (pre PRE WAH DST AMP NR CAB · A EQ · B MOD DLY · post RVB VOL, wet/dry, blend 45, pan -30/30), `15-Oh-Caroline`
+  (A EQ · B MOD = parallel wide chorus, post DLY RVB VOL, blend 50, pan -50/50, `drums` Pop 2) and `16-Fallingforyou` (A DLY · B RVB = delay and
+  reverb side by side, blend 50, pan -60/60). Each has scenes A-D (A-C vary the blend through `changes.routing`). They are **unverified tone-design
+  drafts** (`source.type: "unverified-draft"`: not researched against the recordings, tempos approximate): the guide lists the paths, BLEND/ALIGN/phase,
+  the live pan, the drums and the marker. The guide also prints a `Drums:` line for any song with `drums` (added to `01-Chocolate`). Real-pedal check of DSP
+  load and sound is T4 (the user). `13-Dual-Chain-Demo.prst` and the first twelve presets are unchanged (byte-identical).
 - **import**: `.prst` -> spec on stdout; rebuild is byte-identical for blocks (and for a Dual Chain preset's routing area, except `0x9F`: its `routing` is decoded back; an unsupported mode, a CHAIN word that disagrees with the mode/send/return bytes or a chain that is not a permutation -> exit 1). Non-presets, bad checksum or
   non-stock effects (Custom NAM, FX Lab, Drop Tune) -> exit 1, nothing printed.
 - **suggest**: AI draft, validated with the build checks, up to 3 attempts; never overwrites (`--out` that exists
   is refused; `--refine` writes `<name>-rN.json`). Keys only from `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` /
   `OPENAI_API_KEY`, never written or printed. `GP200_AI_ENDPOINT` is for tests, localhost only.
   `--provider prompt` makes no network call. Drafts are `source.type: "ai-draft"`: unverified, check by ear.
+  **Dual Chain in drafts** (dual-chain-songs S4): the strict JSON schema (`tools/lib/prompt.mjs` `DRAFT_SCHEMA`, C# `Prompts.DraftSchema`) has a
+  required, nullable `routing` (`null` = single chain, the usual answer; else `{ mode: "dual", pre, a, b, post, blend, align, inverted, pan: null | { a, b } }`,
+  block names from an enum) and the prompt says to use it only when two parallel paths fit (e.g. wide stereo: dry path A, wet path B).
+  `toSong` (`tools/lib/draft.mjs`, C# `Draft.ToSong`) drops `null` fields and passes the rest to the build's routing rules, so a bad routing is
+  repaired through the same loop with the exact `routing: …` error. Scenes of a draft never change the routing (`--refine` leaves a scene's
+  `routing` change out of the draft it shows the model; the model may keep, change or drop `routing`). Regenerate
+  `node tools/dev/make-contract.mjs drafts prompts` (several sections may be named).
 - **suggest-drums** (S8d): same rules as `suggest` (providers and default models from `tools/lib/ai.mjs`, keys only from
   `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` and never written or printed, `GP200_AI_ENDPOINT` localhost only
   for tests, up to 3 attempts with the validator error sent back, `--provider prompt` makes no network call and with

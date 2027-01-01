@@ -58,9 +58,20 @@ export function toSong(draft) {
     }
     scenes[scene.id] = { label: scene.label, changes };
   }
+  const routing = toRouting(draft.routing);
   const slug = (v) => v.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const file = isText(draft.file) && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(draft.file) ? draft.file : slug(draft.name) || 'ai-draft';
-  return { file, name: draft.name, song: draft.song, album: draft.album, bpm: draft.bpm, guitar: draft.guitar, blocks, scenes, notes: draft.notes };
+  return { file, name: draft.name, song: draft.song, album: draft.album, bpm: draft.bpm, guitar: draft.guitar, blocks, ...(routing === undefined ? {} : { routing }), scenes, notes: draft.notes };
+}
+
+/**
+ * The draft's `routing` as the spec's: null (or absent) is a single chain song; the schema makes every routing field required, so "not used"
+ * arrives as null and is left out. Anything else is passed on as it is and the build's routing rules name what is wrong.
+ */
+function toRouting(value) {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null));
 }
 
 /** Parse and validate one answer; returns the song or throws with the validator message. */

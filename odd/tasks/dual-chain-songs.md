@@ -24,8 +24,8 @@ Branch: new feature branch from develop after the scene-name fix lands.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 | gentle-ai-explore: how Dual Chain is encoded | done | (research) |
-| T2 | S1-S3 | worker, after the scene-name fix | implemented, pending review (L4) | |
-| T3 | S4-S5 | worker | pending | |
+| T2 | S1-S3 | worker, after the scene-name fix | implemented, pending review (L4, L5: pan) | |
+| T3 | S4-S5 | worker | implemented, pending review (L5) | |
 | T4 | S5 | user + parent on the real pedal | pending | |
 
 ## Log
@@ -58,3 +58,24 @@ Branch: new feature branch from develop after the scene-name fix lands.
   `routing.pan.applied: false` and the dialog says so; a follow-up could add `SetBranchPan` to `IPedalLive` and apply it after the verified
   write (it needs the written slot to be the active preset). Not done: the build guide (`presets/the-1975/README.md`) does not list the routing,
   and the AI drafts (S4) do not write it.
+- **L5** (worker, T2 remainder + T3, 2027-01-01, not committed):
+  **S3 pan** — `IPedalLive` gains `ReadBranchPanAsync` / `SetBranchPanAsync` (`Gateway/PedalPort.cs`; `FakeLive` keeps a pan per slot). Core's
+  `LiveEditing` methods are `internal` and Core grants `InternalsVisibleTo` to the Studio only, so `UsbLive` binds to them by name (`LivePan`, pinned by
+  a test; a follow-up can replace it with `InternalsVisibleTo Include="Gp200.Gateway"` in `Core/Gp200.Core.csproj`). `PanStage` (in
+  `GatewayTools.Songs.cs`, like `DrumsStage`): decided at plan time (BranchPan capability and the written slot is the active preset), the dialog line
+  says it will be applied or why not; the pan the pedal holds is read right before the first send and journaled (`antes-pan.json`), applied after the
+  verified write (before the drums) with the marker `pan-enviado.json` and readback `despues-pan.json`. Not fatal: a failed read or a pedal that does not
+  confirm leave the write applied and the result says `routing.pan.applied: false` + `reason`. `undo_last_write` restores the previous pan when the marker
+  is there (`pan` object in its result) and restores presets and scenes anyway, saying why, if the pan cannot be read / the slot is no longer active /
+  there was no readable pan before. `load_setlist`: `applied: false`, `usa load_song para aplicar el pan`. Not verified on a real pedal: whether
+  `SetBranchPan` works right after a bank write (the live session may need to be re-established) is unknown, hence "not fatal".
+  **S4** — AI drafts (`tools/lib/prompt.mjs`, `draft.mjs`, C# `Prompts.cs`, `Song/Draft.cs`): required nullable `routing` in the strict schema, a prompt
+  rule, `toSong` drops null fields and the build's routing rules validate it (the repair loop gets the `routing: …` error); `--refine` shows the model the
+  routing (defaults filled) and leaves a scene's routing change out; the answer may keep or drop it. Vectors: 13 new in `fixtures/ai/drafts.json` (the 13
+  old unchanged), `prompts.json` regenerated (`refineDual` added); `make-contract.mjs` now takes several section names.
+  **S5** — three unverified tone-design drafts added to `presets/songs/the-1975.json` (the first twelve unchanged): `14-I-Always-Wanna-Die`,
+  `15-Oh-Caroline` (drums Pop 2), `16-Fallingforyou`; `npm run build` writes `14-…`/`15-…`/`16-…` `.prst`, the other 13 files are byte-identical, the guide
+  (`presets/the-1975/README.md`) lists routing, values, live pan, drums and the unverified marker. Tests that hard-coded 12 songs now use the spec's
+  count (`tools/test/build.test.mjs`, `import.test.mjs`, `suggest.test.mjs`); `Gateway.Tests/LoadSetlistTests.cs` (`i < 12`) and
+  `Studio.Tests/SongLibraryTests.cs` (`Assert.Equal(12, …)`) still assume 12 and are outside this task's edit surfaces. T4 (real pedal: DSP load, sound,
+  pan) is the user's.

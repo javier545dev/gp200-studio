@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Regenerate fixtures/ai/*.json, the golden vectors that the JS tools and the C# port must both satisfy.
-// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs [songs|drafts|prompts|audio|drums]
-// (an argument regenerates only that file, so a rule change in one area does not rewrite the others).
+// Run only when a rule changes on purpose: node tools/dev/make-contract.mjs [songs|drafts|prompts|audio|drums ...]
+// (the arguments regenerate only those files, so a rule change in one area does not rewrite the others).
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,9 +18,9 @@ const template = readFileSync(new URL('tools/data/template.prst', root));
 const songs = JSON.parse(readFileSync(new URL('presets/songs/the-1975.json', root), 'utf8')).songs;
 const base = songs[0];
 const clone = (v) => structuredClone(v);
-const only = process.argv[2];
-if (only !== undefined && !['songs', 'drafts', 'prompts', 'audio', 'drums'].includes(only)) throw new Error('usage: make-contract.mjs [songs|drafts|prompts|audio|drums]');
-const wanted = (name) => only === undefined || only === name;
+const only = process.argv.slice(2);
+if (only.some((name) => !['songs', 'drafts', 'prompts', 'audio', 'drums'].includes(name))) throw new Error('usage: make-contract.mjs [songs|drafts|prompts|audio|drums ...]');
+const wanted = (name) => only.length === 0 || only.includes(name);
 const outcome = (fn) => {
   try {
     return { ok: true, ...fn() };
@@ -136,6 +136,8 @@ const draftOf = (song) => ({
   scenes: Object.entries(song.scenes).map(([id, s]) => ({ id, label: s.label, changes: Object.entries(s.changes).map(([block, c]) => ({ block, on: c.on ?? null, params: params(c.params) })) })),
 });
 const draft = draftOf(base);
+/** The draft shape of the demo Dual Chain (every field present, pan null). */
+const dualDraftRouting = () => ({ ...demoRouting(), blend: 50, align: 0, inverted: false, pan: null });
 const mut = (f) => { const d = clone(draft); f(d); return JSON.stringify(d); };
 const draftCases = [
   ['valid', JSON.stringify(draft)],
@@ -151,6 +153,20 @@ const draftCases = [
   ['bpm out of range', mut((d) => { d.bpm = 5; })],
   ['name not text', mut((d) => { d.name = 7; })],
   ['invalid param value', mut((d) => { d.blocks.AMP.params.find((p) => p.name === 'Gain').value = 150; })],
+  // Dual Chain `routing` (S4): optional, null = single chain; the same rules and texts as a song spec's routing.
+  ['routing null', mut((d) => { d.routing = null; })],
+  ['routing dual', mut((d) => { d.routing = dualDraftRouting(); })],
+  ['routing dual with pan', mut((d) => { d.routing = { ...dualDraftRouting(), blend: 70, align: -4, inverted: true, pan: { a: -40, b: 40 } }; })],
+  ['routing nulls are left out', mut((d) => { d.routing = { ...dualDraftRouting(), pan: null, blend: null, align: null, inverted: null }; })],
+  ['routing unknown block', mut((d) => { d.routing = { ...dualDraftRouting(), a: ['AMP', 'XYZ'] }; })],
+  ['routing block listed twice', mut((d) => { d.routing = { ...dualDraftRouting(), b: ['MOD', 'DLY', 'AMP'] }; })],
+  ['routing block missing', mut((d) => { d.routing = { ...dualDraftRouting(), post: ['EQ', 'RVB'] }; })],
+  ['routing empty path', mut((d) => { d.routing = { ...dualDraftRouting(), a: [], pre: ['PRE', 'WAH', 'DST', 'NR', 'AMP', 'CAB'] }; })],
+  ['routing blend out of range', mut((d) => { d.routing = { ...dualDraftRouting(), blend: 101 }; })],
+  ['routing pan out of range', mut((d) => { d.routing = { ...dualDraftRouting(), pan: { a: 101, b: 0 } }; })],
+  ['routing wrong mode', mut((d) => { d.routing = { ...dualDraftRouting(), mode: 'triple' }; })],
+  ['routing not an object', mut((d) => { d.routing = 'dual'; })],
+  ['routing with an unknown field', mut((d) => { d.routing = { ...dualDraftRouting(), width: 3 }; })],
 ];
 const draftVectors = draftCases.map(([name, text]) => ({
   name,
@@ -178,6 +194,7 @@ const audioVectors = !wanted('audio') ? [] : audioCases.map(([name, source, seco
 const request = 'Chocolate - The 1975';
 const features = { durationSec: 1.5, rmsDb: -3, peakDb: 0, crestDb: 3, centroidHz: 1000, bandsDb: { 'low 80-250 Hz': -40.2, 'lowMid 250-800 Hz': -20.5, 'mid 800 Hz-2 kHz': -0.1, 'highMid 2-5 kHz': -30, 'high 5-10 kHz': -55.3 } };
 const plain = basePrompt(request, false, null);
+const dualRefineSong = withRouting((s) => { s.routing.pan = { a: -30, b: 30 }; s.scenes.B ??= { label: 'B', changes: {} }; s.scenes.B.changes.routing = { blend: 80 }; });
 const prompts = {
   request,
   features,
@@ -187,6 +204,8 @@ const prompts = {
   repair: repairPrompt(plain, 'PREVIOUS ANSWER', 'AMP J-120 CL: Gain=150 outside 0..100'),
   refineDraft: toDraft(base, 'Bright clean amp.'),
   refine: refinePrompt(plain, toDraft(base, 'Bright clean amp.'), 'darker, less chorus'),
+  // A Dual Chain song back in the draft shape (defaults filled, pan set, a scene's routing change left out), so a refine keeps the routing.
+  refineDual: { song: dualRefineSong, draft: toDraft(dualRefineSong, 'Wide stereo.'), prompt: refinePrompt(plain, toDraft(dualRefineSong, 'Wide stereo.'), 'narrower') },
   draftSchema: DRAFT_SCHEMA,
   claudeSchema: CLAUDE_SCHEMA,
 };

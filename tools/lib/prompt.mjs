@@ -26,6 +26,29 @@ const BLOCK = {
   required: ['effect', 'on', 'params'],
   additionalProperties: false,
 };
+const BLOCK_LIST = { type: 'array', items: { type: 'string', enum: SLOT_MODULES } };
+/** Optional Dual Chain (null = a normal single chain): the spec's `routing` block, every field required so strict providers accept it. */
+const ROUTING = {
+  type: ['object', 'null'],
+  properties: {
+    mode: { type: 'string', enum: ['dual'] },
+    pre: BLOCK_LIST,
+    a: BLOCK_LIST,
+    b: BLOCK_LIST,
+    post: BLOCK_LIST,
+    blend: { type: 'number' },
+    align: { type: 'number' },
+    inverted: { type: 'boolean' },
+    pan: {
+      type: ['object', 'null'],
+      properties: { a: { type: 'number' }, b: { type: 'number' } },
+      required: ['a', 'b'],
+      additionalProperties: false,
+    },
+  },
+  required: ['mode', 'pre', 'a', 'b', 'post', 'blend', 'align', 'inverted', 'pan'],
+  additionalProperties: false,
+};
 export const DRAFT_SCHEMA = {
   type: 'object',
   properties: {
@@ -64,8 +87,9 @@ export const DRAFT_SCHEMA = {
         additionalProperties: false,
       },
     },
+    routing: ROUTING,
   },
-  required: ['file', 'name', 'song', 'album', 'bpm', 'guitar', 'notes', 'blocks', 'scenes'],
+  required: ['file', 'name', 'song', 'album', 'bpm', 'guitar', 'notes', 'blocks', 'scenes', 'routing'],
   additionalProperties: false,
 };
 
@@ -81,6 +105,7 @@ export function basePrompt(request, hasRecording, measured) {
     '- Return all 11 blocks PRE WAH DST AMP NR CAB EQ MOD DLY RVB VOL. Turn unused blocks off. Delay times are milliseconds from the song tempo.',
     '- name: 1-16 printable ASCII characters for the patch name. file: kebab-case file name without extension.',
     '- scenes: up to 4 (A-D) only for sections that clearly need a different sound, each with a short label "<section>: <changes>". Changes use absolute values and only blocks of this preset; keep each scene small.',
+    '- routing: null for a normal single chain (the usual answer). Use a Dual Chain only when the tone really needs two parallel paths, for example a wide stereo guitar with a dry amp path A and a wet modulation/delay path B: { mode: "dual", pre, a, b, post, blend, align, inverted, pan }. pre, a, b and post list the 11 block names exactly once between them, in signal order; a and b may not be empty, pre and post may be; the chain runs pre, then the paths a and b side by side, then post. blend 0-100 is the A/B mix (50 = equal), align -32..32 (0 = none), inverted flips path B phase, pan is null or { a, b } from -100 to 100. Scenes never change the routing.',
     '- notes: one or two sentences on the tone and how to play it. Do not invent facts; say when something is an approximation.',
     '- Answer with a single JSON object that matches the schema. No prose.',
     '',
@@ -112,11 +137,31 @@ export function toDraft(song, notes) {
     guitar: song.guitar,
     notes: notes ?? '',
     blocks: Object.fromEntries(Object.entries(song.blocks).map(([m, b]) => [m, { effect: b.effect, on: b.on, params: list(b.params) }])),
+    // A scene's Dual Chain change (`routing`: blend, align, inverted) is not part of the draft shape: drafts never change the routing per scene.
     scenes: Object.entries(song.scenes ?? {}).map(([id, sc]) => ({
       id,
       label: sc.label,
-      changes: Object.entries(sc.changes).map(([block, c]) => ({ block, on: c.on ?? null, params: list(c.params) })),
+      changes: Object.entries(sc.changes)
+        .filter(([block]) => block !== 'routing')
+        .map(([block, c]) => ({ block, on: c.on ?? null, params: list(c.params) })),
     })),
+    routing: toDraftRouting(song.routing),
+  };
+}
+
+/** The spec's routing in the draft shape (defaults filled, pan null when absent), or null for a single chain song. */
+function toDraftRouting(routing) {
+  if (!routing) return null;
+  return {
+    mode: routing.mode,
+    pre: routing.pre,
+    a: routing.a,
+    b: routing.b,
+    post: routing.post,
+    blend: routing.blend ?? 50,
+    align: routing.align ?? 0,
+    inverted: routing.inverted ?? false,
+    pan: routing.pan ? { a: routing.pan.a, b: routing.pan.b } : null,
   };
 }
 

@@ -354,7 +354,7 @@ test('--refine needs a spec with exactly one song and no new recording', async (
   const a = await runWith('claude', [valid], ['--refine', many, 'darker', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
   assert.equal(a.code, 1);
   assert.equal(a.requests.length, 0);
-  assert.equal(a.stderr, `error: --refine needs a spec with one song (${many} has 12)\n${USAGE}\n`);
+  assert.equal(a.stderr, `error: --refine needs a spec with one song (${many} has ${spec.songs.length})\n${USAGE}\n`);
   const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
   const base = draftSpec(dir);
   const b = await runWith('gemini', [valid], ['--refine', base, 'darker', '--youtube', 'https://youtu.be/x'], { GEMINI_API_KEY: KEY });
@@ -372,4 +372,92 @@ test('--refine in prompt mode prints the prompt with the current draft and the f
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /less chorus/);
   assert.match(r.stdout, /Current preset/);
+});
+
+// ---------- Dual Chain routing in drafts (dual-chain-songs S4) ----------
+
+/** The wide-stereo Dual Chain of the demo preset in the draft shape (every field present, pan null). */
+const dualRouting = () => ({ mode: 'dual', pre: ['PRE', 'WAH', 'DST', 'NR'], a: ['AMP', 'CAB'], b: ['MOD', 'DLY'], post: ['EQ', 'RVB', 'VOL'], blend: 50, align: 0, inverted: false, pan: null });
+/** The text the model got (JSON.stringify of the messages would escape every quote). */
+const promptText = (request) => request.body.messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((c) => c.text ?? '').join(''))).join('\n');
+const dual = { ...structuredClone(valid), routing: { ...dualRouting(), blend: 65, pan: { a: -30, b: 30 } } };
+
+test('the prompt and the schema offer an optional Dual Chain routing, null for a single chain', () => {
+  const printed = spawnSync(process.execPath, [suggest, 'Chocolate - The 1975', '--provider', 'prompt'], { encoding: 'utf8' });
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.match(printed.stdout, /- routing: null for a normal single chain/);
+  assert.match(printed.stdout, /Scenes never change the routing\./);
+  const schema = JSON.parse(printed.stdout.slice(printed.stdout.indexOf('JSON schema:\n') + 'JSON schema:\n'.length));
+  assert.deepEqual(schema.properties.routing.type, ['object', 'null']);
+  assert.ok(schema.required.includes('routing'));
+  assert.deepEqual(schema.properties.routing.required, ['mode', 'pre', 'a', 'b', 'post', 'blend', 'align', 'inverted', 'pan']);
+});
+
+test('a Dual Chain draft is validated with the build rules, written with its routing and builds into a dual preset', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const out = join(dir, 'dual.json');
+  const r = await runWith('claude', [dual], ['Chocolate - The 1975', '--provider', 'claude', '--out', out], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(r.code, 0, r.stderr);
+  const song = JSON.parse(readFileSync(out, 'utf8')).songs[0];
+  assert.deepEqual(song.routing, { mode: 'dual', pre: ['PRE', 'WAH', 'DST', 'NR'], a: ['AMP', 'CAB'], b: ['MOD', 'DLY'], post: ['EQ', 'RVB', 'VOL'], blend: 65, align: 0, inverted: false, pan: { a: -30, b: 30 } });
+  const built = spawnSync(process.execPath, [build, out, '--out', join(dir, 'presets')], { encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stderr);
+});
+
+test('a routing that is null, or absent, writes a single chain song with no routing key', async () => {
+  for (const routing of [null, undefined]) {
+    const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+    const out = join(dir, 'single.json');
+    const r = await runWith('claude', [{ ...valid, routing }], ['Chocolate - The 1975', '--provider', 'claude', '--out', out], { ANTHROPIC_API_KEY: KEY });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal('routing' in JSON.parse(readFileSync(out, 'utf8')).songs[0], false);
+  }
+});
+
+test('an invalid routing is sent back with the routing error and the repaired draft is written', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const out = join(dir, 'dual.json');
+  const bad = { ...structuredClone(valid), routing: { ...dualRouting(), post: ['EQ', 'RVB'] } };
+  const r = await runWith('claude', [bad, dual], ['Chocolate - The 1975', '--provider', 'claude', '--out', out], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.requests.length, 2);
+  assert.match(JSON.stringify(r.requests[1].body.messages), /routing: block VOL is missing \(pre, a, b and post must list the 11 blocks exactly once\)/);
+  assert.equal(JSON.parse(readFileSync(out, 'utf8')).songs[0].routing.mode, 'dual');
+});
+
+test('a routing that stays invalid fails after 3 attempts and writes nothing', async () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'gp200-ai-')), 'dual.json');
+  const bad = { ...structuredClone(valid), routing: { ...dualRouting(), blend: 101 } };
+  const r = await runWith('claude', [bad], ['Chocolate - The 1975', '--provider', 'claude', '--out', out], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(r.code, 1);
+  assert.equal(r.requests.length, 3);
+  assert.match(r.stderr, /AI draft still invalid after 3 attempts: routing: blend 101 outside 0\.\.100/);
+  assert.equal(existsSync(out), false);
+});
+
+test('--refine of a Dual Chain draft sends its routing; the answer may keep it or drop it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const answer = join(dir, 'answer.json');
+  writeFileSync(answer, JSON.stringify(dual));
+  const base = join(dir, 'dual.json');
+  const made = spawnSync(process.execPath, [suggest, 'Chocolate - The 1975', '--provider', 'prompt', '--response', answer, '--out', base], { encoding: 'utf8' });
+  assert.equal(made.status, 0, made.stderr);
+
+  const kept = await runWith('claude', [{ ...dual, routing: { ...dual.routing, blend: 40 } }], ['--refine', base, 'narrower', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.match(promptText(kept.requests[0]), /"routing":\{"mode":"dual"/);
+  assert.match(promptText(kept.requests[0]), /"pan":\{"a":-30,"b":30\}/);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'dual-r1.json'), 'utf8')).songs[0].routing.blend, 40);
+
+  const dropped = await runWith('claude', [{ ...valid, routing: null }], ['--refine', base, 'one normal chain please', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(dropped.code, 0, dropped.stderr);
+  assert.equal('routing' in JSON.parse(readFileSync(join(dir, 'dual-r2.json'), 'utf8')).songs[0], false);
+});
+
+test('--refine of a single chain draft sends routing: null in the current draft', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp200-ai-'));
+  const base = draftSpec(dir);
+  const r = await runWith('claude', [valid], ['--refine', base, 'darker', '--provider', 'claude'], { ANTHROPIC_API_KEY: KEY });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(promptText(r.requests[0]), /"routing":null/);
 });

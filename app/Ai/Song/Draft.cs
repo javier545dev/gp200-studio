@@ -101,6 +101,7 @@ public static class Draft
             ? draft["file"]!.GetValue<string>()
             : Slug(draft["name"]!.GetValue<string>()) is { Length: > 0 } slug ? slug : "ai-draft";
 
+        var routing = ToRouting(draft["routing"]);
         var song = new JsonObject
         {
             ["file"] = file,
@@ -112,9 +113,21 @@ public static class Draft
             ["blocks"] = blocks,
             ["scenes"] = scenes,
         };
+        if (routing is not null) song["routing"] = routing;
         if (Has(draft, "notes")) song["notes"] = draft["notes"]!.DeepClone();
         return song;
     }
+
+    /// <summary>
+    /// The draft's routing as the spec's: null (or absent) is a single chain song; the schema makes every routing field required, so "not used"
+    /// arrives as null and is left out. Anything else is passed on as it is and the build's routing rules name what is wrong.
+    /// </summary>
+    static JsonNode? ToRouting(JsonNode? value) => value switch
+    {
+        null => null,
+        JsonObject obj => new JsonObject(obj.Where(kv => kv.Value is not null).Select(kv => new KeyValuePair<string, JsonNode?>(kv.Key, kv.Value!.DeepClone()))),
+        _ => value.DeepClone(),
+    };
 
     /// <summary>Parse and validate one answer; returns the song or throws with the validator message.</summary>
     public static JsonObject Check(string text)
