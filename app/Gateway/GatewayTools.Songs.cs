@@ -590,12 +590,34 @@ internal sealed partial class GatewayTools
             entries.Add(entry);
             builds.Add(build);
         }
-        var documents = builds.Select(b => PresetValidator.Decode(b.Preset)).ToList();
 
         int[] slots = [.. Enumerable.Range(first, entries.Count)];
-        string Pos(int slot) => BankService.Position(slot);
-        string range = slots.Length == 1 ? Pos(first) : $"{Pos(first)}..{Pos(slots[^1])}";
+        string range = slots.Length == 1 ? BankService.Position(first) : $"{BankService.Position(first)}..{BankService.Position(slots[^1])}";
         string artist = SongText.Clean(file.Artist);
+        string count = $"{entries.Count} {(entries.Count == 1 ? "canción" : "canciones")}";
+        string what = withScenes
+            ? $"Un agente quiere cargar un setlist de {count} ({artist}) en {range}, cada una con sus escenas."
+            : $"Un agente quiere cargar un setlist de {count} ({artist}) en {range}: solo los presets, sin escenas.";
+        var items = entries.Select((entry, i) => new SongRunItem(file, entry, builds[i], slots[i])).ToList();
+        return await WriteSongRunAsync("load_setlist", "Cargar setlist del agente", what,
+            $"load_setlist {SongText.Clean(string.Join(" ", entries.Select(e => e.File)), 200)}", items, withScenes, withDrums, cancel);
+    }
+
+    /// <summary>One song of a multi-slot run: the songs file it comes from, the song, its build and the slot it goes to.</summary>
+    sealed record SongRunItem(SongsFile File, SongEntry Entry, SongBuild Build, int Slot);
+
+    /// <summary>
+    /// The guarded multi-slot song write shared by load_setlist (consecutive slots) and load_concert (an explicit slot per song): ONE dialog listing every
+    /// slot, song and overwritten name, every overwritten slot journaled first (preset and bank), every slot written in two phases and read back, a run that
+    /// fails stopped with its written/unwritten report, and undo_last_write restoring all of it. <paramref name="what"/> is the dialog's first sentence.
+    /// </summary>
+    async Task<object> WriteSongRunAsync(string tool, string title, string what, string source, IReadOnlyList<SongRunItem> items, bool withScenes, bool withDrums, CancellationToken cancel)
+    {
+        var entries = items.Select(i => i.Entry).ToList();
+        var builds = items.Select(i => i.Build).ToList();
+        var documents = builds.Select(b => PresetValidator.Decode(b.Preset)).ToList();
+        int[] slots = [.. items.Select(i => i.Slot)];
+        string Pos(int slot) => BankService.Position(slot);
         var empty = new HashSet<int>();
         var expected = new Dictionary<int, SlotExpectation>();
         var summary = new List<JsonObject>();
@@ -621,7 +643,7 @@ internal sealed partial class GatewayTools
             return Task.CompletedTask;
         }
 
-        var result = await Locked(() => BankOperationAsync("load_setlist", WriteJournal.Write, null, slots,
+        var result = await Locked(() => BankOperationAsync(tool, WriteJournal.Write, null, slots,
             (session, state) =>
             {
                 var catalog = session.Catalog;
@@ -671,11 +693,7 @@ internal sealed partial class GatewayTools
                 }
                 if (ignoredDrums.Count > 0)
                     lines.Add($"{(ignoredDrums.Count == 1 ? "La batería" : "Las baterías")} de {string.Join(" y ", ignoredDrums.Select(t => $"«{t}»"))} no se {(ignoredDrums.Count == 1 ? "aplica" : "aplican")}: " +
-                        "la pedalera tiene una sola batería y load_setlist solo usa la de la primera canción.");
-                string count = $"{entries.Count} {(entries.Count == 1 ? "canción" : "canciones")}";
-                string what = withScenes
-                    ? $"Un agente quiere cargar un setlist de {count} ({artist}) en {range}, cada una con sus escenas."
-                    : $"Un agente quiere cargar un setlist de {count} ({artist}) en {range}: solo los presets, sin escenas.";
+                        $"la pedalera tiene una sola batería y {tool} solo usa la de la primera canción.");
                 return (lines, expected, what);
             },
             async session =>
@@ -707,7 +725,7 @@ internal sealed partial class GatewayTools
                     catch (Exception error) when (error is not OutOfMemoryException && presetStored)
                     {
                         // The preset is on the pedal and verified; only its Scenes failed. Undo restores every slot of the run.
-                        ConnectionLog.Write($"gateway load_setlist {Pos(slot)}: {WriteJournal.Mismatch} preset written, Scenes not", error);
+                        ConnectionLog.Write($"gateway {tool} {Pos(slot)}: {WriteJournal.Mismatch} preset written, Scenes not", error);
                         var untouched = slots[(i + 1)..];
                         stopped = $"se detuvo en {Pos(slot)}: preset escrito, escenas no: {SceneFailure(error)}; escritas: " +
                             (written.Count == 0 ? "ninguna" : string.Join(", ", written.Select(Pos))) + "; sin escribir: " +
@@ -719,7 +737,7 @@ internal sealed partial class GatewayTools
                     }
                     catch (Exception error) when (error is not OutOfMemoryException)
                     {
-                        ConnectionLog.Write($"gateway load_setlist {Pos(slot)}: {WriteJournal.Failed}", error);
+                        ConnectionLog.Write($"gateway {tool} {Pos(slot)}: {WriteJournal.Failed}", error);
                         // L5 (review R3-001/R4): a write that threw may still have reached the pedal, so the slot is reread, best effort, and is
                         // "sin escribir" only when that reread proves it unchanged; otherwise (changed, or the reread failed too) its state is unknown.
                         string? unknown = await UnknownStateAsync(session, slot, beforeState);
@@ -755,8 +773,8 @@ internal sealed partial class GatewayTools
                 return text;
             },
             check: RequireScenes,
-            source: $"load_setlist {SongText.Clean(string.Join(" ", entries.Select(e => e.File)), 200)}",
-            title: "Cargar setlist del agente",
+            source: source,
+            title: title,
             precheck: RequireScenes,
             incomplete: () => stopped,
             drums: drums,

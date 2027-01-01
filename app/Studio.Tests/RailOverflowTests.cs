@@ -29,7 +29,7 @@ public sealed class RailOverflowTests
         internal EditorWindow Window { get; }
         internal List<FakeArea> Created { get; } = [];
 
-        internal Shell(double height = 900, string? savedFile = null, string language = "es")
+        internal Shell(double height = FullHeight, string? savedFile = null, string language = "es")
         {
             RailLayoutStore.DefaultPath = LayoutFile;
             if (savedFile is not null) File.WriteAllText(LayoutFile, savedFile);
@@ -78,7 +78,10 @@ public sealed class RailOverflowTests
         }
     }
 
-    static readonly string[] DefaultTop = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar"];
+    /// <summary>A window tall enough for all 15 areas with no "…" button (it was 900 for 14 until "Conciertos" joined, odd/tasks/concert-mode.md T3).</summary>
+    const double FullHeight = 1000;
+
+    static readonly string[] DefaultTop = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Conciertos"];
     static readonly string[] Docked = ["Perfil", "Ajustes"];
 
     static T Named<T>(Visual root, string name) where T : Control =>
@@ -120,14 +123,14 @@ public sealed class RailOverflowTests
     {
         "Editor" => "Editor", "Mx42NamWindow" => "NAM", "IrWindow" => "IR", "SnapToneImportWindow" => "SnapTone", "FxLabWindow" => "FX Lab",
         "SceneFootswitchSettings" => "Footswitch", "DrumGridWindow" => "Batería", "EffectsWindow" => "Efectos", "AiDraftWindow" => "IA",
-        "LiveWindow" => "En vivo", "HistoryWindow" => "Historial", "SyncWindow" => "Sincronizar", _ => id,
+        "LiveWindow" => "En vivo", "HistoryWindow" => "Historial", "SyncWindow" => "Sincronizar", "ConcertsWindow" => "Conciertos", _ => id,
     };
 
     static string IdFor(string label) => label switch
     {
         "Editor" => "Editor", "NAM" => "Mx42NamWindow", "IR" => "IrWindow", "SnapTone" => "SnapToneImportWindow", "FX Lab" => "FxLabWindow",
         "Footswitch" => "SceneFootswitchSettings", "Batería" => "DrumGridWindow", "Efectos" => "EffectsWindow", "IA" => "AiDraftWindow",
-        "En vivo" => "LiveWindow", "Historial" => "HistoryWindow", "Sincronizar" => "SyncWindow", _ => label,
+        "En vivo" => "LiveWindow", "Historial" => "HistoryWindow", "Sincronizar" => "SyncWindow", "Conciertos" => "ConcertsWindow", _ => label,
     };
 
     // ---------------------------------------------------------------- S1: overflow
@@ -135,7 +138,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void At_the_default_height_every_area_is_in_the_rail_and_there_is_no_more_button()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         Assert.Equal([.. DefaultTop, .. Docked], RailButtons(shell.Window));
         Assert.Null(shell.Window.RailMoreMenu);
         Assert.DoesNotContain(Rail(shell.Window).GetVisualDescendants().OfType<Control>(), c => c.Name == "RailMore");
@@ -170,7 +173,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void Resizing_recomputes_the_overflow_in_both_directions()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         var window = shell.Window;
         Assert.Null(window.RailMoreMenu);
 
@@ -185,7 +188,7 @@ public sealed class RailOverflowTests
         shell.Resize(780);
         Assert.True(TopButtons(window).Length > small, "a taller window shows more areas");
 
-        shell.Resize(900);
+        shell.Resize(FullHeight);
         Assert.Equal([.. DefaultTop, .. Docked], RailButtons(window));
         Assert.Null(window.RailMoreMenu);
     }
@@ -273,7 +276,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void Right_click_opens_the_themed_menu_with_pin_up_down_and_customize()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         var window = shell.Window;
         RightClick(Entry(window, "NAM"));
         var menu = Assert.IsType<HeaderMenu>(window.RailContextMenu);
@@ -287,7 +290,7 @@ public sealed class RailOverflowTests
         RightClick(Entry(window, "Editor"));
         Assert.Equal(["Fijar", "Bajar", "Personalizar barra…"], window.RailContextMenu!.Rows.Select(LabelOf));
         window.RailContextMenu.Close();
-        RightClick(Entry(window, "Sincronizar"));
+        RightClick(Entry(window, "Conciertos"));
         Assert.Equal(["Fijar", "Subir", "Personalizar barra…"], window.RailContextMenu!.Rows.Select(LabelOf));
         window.RailContextMenu.Close();
         window.ClearRailContextMenuForTest();
@@ -298,7 +301,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void Bajar_and_Subir_reorder_the_rail_and_persist_the_order()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         var window = shell.Window;
         RightClick(Entry(window, "NAM"));
         Click(MenuRow(window.RailContextMenu!, "Bajar"));
@@ -338,7 +341,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void The_context_menu_pins_and_the_pin_survives_a_resize()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         var window = shell.Window;
         RightClick(Entry(window, "Sincronizar"));
         Click(MenuRow(window.RailContextMenu!, "Fijar"));
@@ -417,7 +420,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void The_customize_panel_is_reachable_from_the_context_menu_even_without_overflow()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         var window = shell.Window;
         RightClick(Entry(window, "IR"));
         Click(MenuRow(window.RailContextMenu!, "Personalizar barra…"));
@@ -458,9 +461,9 @@ public sealed class RailOverflowTests
     public void A_saved_layout_is_applied_when_the_window_opens()
     {
         const string saved = "{\"version\":1,\"order\":[\"IrWindow\",\"Editor\"],\"pinned\":[\"AiDraftWindow\"]}";
-        using var shell = new Shell(900, saved);
+        using var shell = new Shell(FullHeight, saved);
         // IR and Editor lead; the areas the file does not mention follow in default order.
-        Assert.Equal(["IR", "Editor", "NAM", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar"], TopButtons(shell.Window));
+        Assert.Equal(["IR", "Editor", "NAM", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Conciertos"], TopButtons(shell.Window));
         Assert.Equal(["AiDraftWindow"], shell.Window.RailState.Pinned);
     }
 
@@ -468,8 +471,8 @@ public sealed class RailOverflowTests
     public void A_new_area_unknown_to_the_file_is_appended_and_unknown_ids_are_ignored()
     {
         const string saved = "{\"order\":[\"SyncWindow\",\"FutureWindow\",\"Editor\"],\"pinned\":[\"FutureWindow\"],\"extra\":1}";
-        using var shell = new Shell(900, saved);
-        Assert.Equal(["Sincronizar", "Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial"], TopButtons(shell.Window));
+        using var shell = new Shell(FullHeight, saved);
+        Assert.Equal(["Sincronizar", "Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Conciertos"], TopButtons(shell.Window));
         Assert.Empty(shell.Window.RailState.Pinned);
     }
 
@@ -479,7 +482,7 @@ public sealed class RailOverflowTests
     [InlineData("{\"order\": \"nope\"}")]
     public void A_corrupt_layout_file_gives_the_default_rail(string content)
     {
-        using var shell = new Shell(900, content);
+        using var shell = new Shell(FullHeight, content);
         Assert.Equal([.. DefaultTop, .. Docked], RailButtons(shell.Window));
         Assert.True(shell.Window.RailState.IsDefault);
         // The window keeps working: the first change replaces the corrupt file.
@@ -490,7 +493,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void The_layout_persists_across_windows()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         shell.Window.MoveRailAreaForTest("Mx42NamWindow", 1);
         shell.Window.PinForTest("IrWindow");
         shell.Window.Close();
@@ -506,7 +509,7 @@ public sealed class RailOverflowTests
     [AvaloniaFact]
     public void A_failing_save_does_not_break_the_rail()
     {
-        using var shell = new Shell(900);
+        using var shell = new Shell(FullHeight);
         // The layout path sits below a plain file: the write fails, the change still applies in memory.
         var dir = System.IO.Path.GetDirectoryName(shell.LayoutFile)!;
         File.WriteAllText(System.IO.Path.Combine(dir, "blocker"), "x");

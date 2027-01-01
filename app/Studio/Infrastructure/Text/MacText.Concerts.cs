@@ -1,0 +1,100 @@
+namespace Gp200.Replica;
+
+internal static partial class MacText
+{
+    // The "Conciertos" area (odd/tasks/concert-mode.md T3 / S4). The validation errors of a concert are ConcertFile's own texts (the contract shared with the
+    // tools and the gateway) and are shown as they come, in English, exactly like the gateway and the command line print them.
+    static readonly Dictionary<string, string> CatalogConcerts = new()
+    {
+        // rail, header, list
+        ["Conciertos"] = "Concerts",
+        ["GP-200 · Conciertos"] = "GP-200 · Concerts",
+        ["Funciona sin conexión: solo edita archivos de presets/concerts."] = "Works offline: it only edits files in presets/concerts.",
+        ["Sin carpeta del proyecto"] = "No project folder",
+        ["1 concierto"] = "1 concert",
+        ["{0} conciertos"] = "{0} concerts",
+        ["1 canción"] = "1 song",
+        ["{0} canciones"] = "{0} songs",
+        ["Válido"] = "Valid",
+        ["Con errores"] = "With errors",
+        ["No se encontró la carpeta del proyecto."] = "The project folder was not found.",
+        ["Los conciertos viven en presets/concerts, dentro del repositorio del proyecto: abre GP200 Studio desde una copia del proyecto."] =
+            "Concerts live in presets/concerts, inside the project repository: open GP200 Studio from a copy of the project.",
+        ["Todavía no hay conciertos."] = "There are no concerts yet.",
+        ["Crea uno con «Nuevo concierto»: una lista ordenada de canciones con su posición en la GP-200, notas y escenas."] =
+            "Create one with «New concert»: an ordered list of songs with their GP-200 position, notes and scenes.",
+        ["Nuevo concierto"] = "New concert",
+        ["Editar"] = "Edit",
+        ["Renombrar"] = "Rename",
+        ["Eliminar"] = "Delete",
+        ["Cargar en la GP-200"] = "Load into the GP-200",
+        ["{0} no es un concierto de {1}."] = "{0} is not a concert of {1}.",
+        ["Ya existe un concierto en {0}: elige otro nombre."] = "A concert already exists at {0}: choose another name.",
+        ["Conecta la GP-200 para cargar el concierto."] = "Connect the GP-200 to load the concert.",
+        ["El concierto no es válido: corrige los errores antes de cargarlo."] = "The concert is not valid: fix the errors before loading it.",
+        ["Guarda el concierto antes de cargarlo."] = "Save the concert before loading it.",
+        ["Carga las canciones del concierto en la GP-200 (pide confirmación antes de escribir)."] = "Loads the concert's songs into the GP-200 (asks for confirmation before writing).",
+        // actions and messages
+        ["Renombrar concierto"] = "Rename concert",
+        ["Concierto renombrado: {0}"] = "Concert renamed: {0}",
+        ["Eliminar concierto"] = "Delete concert",
+        ["¿Eliminar «{0}»? Se borra el archivo {1} y no se puede deshacer."] = "Delete «{0}»? The file {1} is removed and this cannot be undone.",
+        ["Concierto eliminado: {0}"] = "Concert deleted: {0}",
+        ["No se puede abrir {0}: {1}"] = "Cannot open {0}: {1}",
+        ["No se pudo cargar el concierto: {0}"] = "Could not load the concert: {0}",
+        ["No se pudo completar: {0}"] = "Could not complete: {0}",
+        ["Cambios sin guardar"] = "Unsaved changes",
+        ["Hay cambios sin guardar en «{0}». ¿Descartarlos?"] = "There are unsaved changes in «{0}». Discard them?",
+        ["Descartar"] = "Discard",
+        ["Guardar"] = "Save",
+        ["Guardado en {0}"] = "Saved to {0}",
+        // editor
+        ["Nombre"] = "Name",
+        ["Nombre del concierto"] = "Concert name",
+        ["Primera posición"] = "First position",
+        ["Las canciones sin posición se reparten una tras otra desde aquí (p. ej. 20-A)."] = "Songs without a position are placed one after another from here (e.g. 20-A).",
+        ["Concierto válido: {0}."] = "Valid concert: {0}.",
+        ["concierto nuevo"] = "new concert",
+        ["(sin guardar)"] = "(unsaved)",
+        ["Canciones"] = "Songs",
+        ["Canciones del concierto"] = "Concert songs",
+        ["Añadir canciones…"] = "Add songs…",
+        ["Añade canciones de tus archivos de canciones (presets/songs)."] = "Add songs from your songs files (presets/songs).",
+        ["canción no encontrada"] = "song not found",
+        ["Subir canción"] = "Move song up",
+        ["Bajar canción"] = "Move song down",
+        ["Quitar canción"] = "Remove song",
+        ["Elige una canción para editar su posición, sus notas y el orden de sus escenas."] = "Choose a song to edit its position, notes and scene order.",
+        ["La canción ya no está en su archivo de canciones: quítala o cámbiala por otra."] = "The song is no longer in its songs file: remove it or replace it with another.",
+        ["Posición en la GP-200"] = "Position in the GP-200",
+        ["Vacía = automática. Escribe por ejemplo 20-A o un número 0-255."] = "Empty = automatic. Type for example 20-A or a number 0-255.",
+        ["Automática: {0}"] = "Automatic: {0}",
+        ["Automática"] = "Automatic",
+        ["Notas"] = "Notes",
+        ["Texto para el escenario: se muestra en «En vivo»."] = "Stage text: shown in «Live».",
+        ["Escenas"] = "Scenes",
+        ["Escena"] = "Scene",
+        ["Nombre de la sección"] = "Section name",
+        ["Añadir sección"] = "Add section",
+        ["Restablecer"] = "Reset",
+        ["Subir sección"] = "Move section up",
+        ["Bajar sección"] = "Move section down",
+        ["Quitar sección"] = "Remove section",
+        ["Orden propio de este concierto: cada sección elige una escena de la canción."] = "This concert's own order: each section picks one of the song's scenes.",
+        ["Usa las escenas de la canción (por defecto). Cambia algo para fijar tu propio orden."] = "Uses the song's own scenes (default). Change something to set your own order.",
+        // dialogs
+        ["Nombre del concierto (hasta 64 caracteres)"] = "Concert name (up to 64 characters)",
+        ["Cancelar"] = "Cancel",
+        ["Aceptar"] = "OK",
+        ["Añadir canciones"] = "Add songs",
+        ["Añadir"] = "Add",
+        ["Archivo de canciones"] = "Songs file",
+        ["Canciones del archivo"] = "Songs in the file",
+        ["Canciones (elige las que quieras añadir)"] = "Songs (choose the ones to add)",
+        ["No hay archivos de canciones en presets/songs."] = "There are no songs files in presets/songs.",
+        ["Este archivo no tiene canciones."] = "This file has no songs.",
+    };
+
+    /// <summary>The catalog of the "Conciertos" area (tests check that every entry has a different English text).</summary>
+    internal static IReadOnlyDictionary<string, string> ConcertsCatalogForTest => CatalogConcerts;
+}

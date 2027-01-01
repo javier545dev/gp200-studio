@@ -22,9 +22,11 @@ internal sealed record LiveSceneNote(string Id, string Label);
 /// <paramref name="Song"/> is what practice mode reads from the matching spec (null when none matches: no practice panel).
 /// <paramref name="SceneNames"/> are the names the pedal stores for scenes A-H (Custom 0.8.5; null per scene = the letter alone, null list =
 /// this firmware or session has none): they take priority over the song spec's labels wherever a scene is named.
+/// <paramref name="DeviceSlot"/> is the pedal slot (0-255) of the open preset when it is the pedal's own, null otherwise: the concert show uses it to know
+/// whether the pedal is on the song it is showing.
 /// </summary>
 internal sealed record LiveState(string? PresetName, string? Caption, IReadOnlyList<LiveSceneNote> Notes, LiveLink Link, int? Active, int SceneCount, PracticeSong? Song = null,
-    IReadOnlyList<string?>? SceneNames = null);
+    IReadOnlyList<string?>? SceneNames = null, int? DeviceSlot = null);
 
 /// <summary>What the "En vivo" view needs from the editor (and tests replace): its state and the scene recall.</summary>
 internal interface ILiveHost
@@ -39,6 +41,19 @@ internal interface ILiveHost
     /// or cannot read now (a live edit is being sent); throws with the pedal's own message when the read fails.
     /// </summary>
     Task<PlayViewData?> ReadPlayViewAsync() => Task.FromResult<PlayViewData?>(null);
+
+    // ---- Concert show (odd/tasks/concert-mode.md S5): read-only towards the pedal; there is no write member on purpose ----
+    /// <summary>The concert files of <c>presets/concerts/</c> the show can open; empty when this host has none (tests, no checkout).</summary>
+    IReadOnlyList<LiveConcertChoice> Concerts => [];
+    /// <summary>Reads and resolves a concert file (throws with the validator's message when it is not valid).</summary>
+    ConcertShow OpenConcert(LiveConcertChoice choice) => throw new NotSupportedException();
+    /// <summary>
+    /// Selects pedal slot <paramref name="slot"/> (0-255) through the same path as a click on a preset of the list; true when the pedal confirmed it.
+    /// Never writes a preset.
+    /// </summary>
+    Task<bool> SelectSlotAsync(int slot) => Task.FromResult(false);
+    /// <summary>The names of the pedal's 256 slots (one read), or null when this host has no pedal to read or cannot read now.</summary>
+    Task<IReadOnlyList<PedalSlot>?> ReadPedalSlotsAsync() => Task.FromResult<IReadOnlyList<PedalSlot>?>(null);
 }
 
 /// <summary>Which scene comes before and after another, without touching the pedal.</summary>

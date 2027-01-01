@@ -12,6 +12,9 @@ namespace Gp200.Replica;
 [Collection("UiLanguage")]
 public sealed class ShellLayoutTests
 {
+    /// <summary>A window tall enough for all 15 areas (odd/tasks/concert-mode.md T3 added "Conciertos"; the 930 px default shows 14 and a "…" menu).</summary>
+    const double RailFullHeight = 1000;
+
     static EditorWindow Open(double width, double height)
     {
         MacText.SetLanguage("es", persist: false);
@@ -74,10 +77,10 @@ public sealed class ShellLayoutTests
     [AvaloniaFact]
     public void The_rail_reaches_every_area_and_the_status_bar_explains_the_dsp_load()
     {
-        var window = Open(1440, 900);
+        var window = Open(1440, RailFullHeight);
         var rail = Named<Control>(window, "AreaRail");
         var labels = rail.GetVisualDescendants().OfType<Button>().Select(b => Avalonia.Automation.AutomationProperties.GetName(b)).ToList();
-        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Perfil", "Ajustes"], labels);
+        Assert.Equal(["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Conciertos", "Perfil", "Ajustes"], labels);
         var statusText = string.Join(" ", Named<Control>(window, "StatusBar").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Assert.Contains("Carga de DSP: en la pantalla de la GP-200", statusText);
         window.Close();
@@ -294,13 +297,13 @@ public sealed class ShellLayoutTests
     [AvaloniaFact]
     public void The_rail_stacks_every_area_from_the_top_with_three_separators()
     {
-        var window = Open(1440, 930); // the app's default height: the logo block (S8) uses part of the rail's slack
+        var window = Open(1440, RailFullHeight); // tall enough for every area (Conciertos made it 15: at the 930 px default the last ones go to the "…" menu)
         var rail = Named<Control>(window, "AreaRail");
         double Top(Control c) => c.TranslatePoint(new Point(0, 0), rail)!.Value.Y;
         double logoBlock = Top(Named<Control>(window, "RailLogo")) + Named<Control>(window, "RailLogo").Bounds.Height;
         Assert.Equal(6, Top(Named<Control>(window, "RailLogo")), 1); // the logo block opens the stack
         Assert.Equal(logoBlock + 2, Top(Area(rail, "Editor")), 1); // then Editor, 2 px gap
-        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Perfil", "Ajustes"];
+        string[] order = ["Editor", "NAM", "IR", "SnapTone", "FX Lab", "Footswitch", "Batería", "Efectos", "IA", "En vivo", "Historial", "Sincronizar", "Conciertos", "Perfil", "Ajustes"];
         for (int i = 1; i < order.Length; i++) Assert.True(Top(Area(rail, order[i])) > Top(Area(rail, order[i - 1])), order[i]);
         foreach (var name in order)
         {
@@ -320,7 +323,7 @@ public sealed class ShellLayoutTests
         // User (L7 of visual-close, again 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         Assert.Equal(rail.Bounds.Height - 6, Top(Area(rail, "Ajustes")) + 50, 1);
         Assert.Equal(Top(Area(rail, "Ajustes")) - 2, Top(Area(rail, "Perfil")) + 50, 1);
-        Assert.True(Top(Area(rail, "Perfil")) - Bottom("Sincronizar") > 40, "Perfil and Ajustes are not apart from the editing areas");
+        Assert.True(Top(Area(rail, "Perfil")) - Bottom("Conciertos") > 40, "Perfil and Ajustes are not apart from the editing areas");
         window.Close();
     }
 
@@ -328,7 +331,7 @@ public sealed class ShellLayoutTests
     [AvaloniaFact]
     public void Rail_items_draw_a_20_px_vector_icon_over_a_semibold_label()
     {
-        var window = Open(1440, 900);
+        var window = Open(1440, RailFullHeight);
         var rail = Named<Control>(window, "AreaRail");
         foreach (var button in rail.GetVisualDescendants().OfType<Button>())
         {

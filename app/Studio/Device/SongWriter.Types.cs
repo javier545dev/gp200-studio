@@ -12,8 +12,30 @@ internal sealed class SongWriteRefusal(string message) : Exception(message);
 /// What the user asked for: the songs (file name, patch name or title, as in the gateway), the slot of the first one (song <em>i</em> goes to
 /// <c>FirstSlot + i</c>), and whether to create and fill their scenes and to leave the pedal on the first song's drums.
 /// <paramref name="Setlist"/> is the "Cargar setlist…" action: it takes a full backup of the pedal first.
+/// A concert (<see cref="ForConcert"/>, odd/tasks/concert-mode.md T2, S3) carries an explicit slot per song, possibly from several songs files
+/// (<see cref="Placements"/>), and takes the same full backup; the setlist form keeps consecutive slots from <see cref="FirstSlot"/>.
 /// </summary>
-internal sealed record SongWriteRequest(SongsFile File, IReadOnlyList<string> Songs, int FirstSlot, bool Scenes = true, bool Drums = true, bool Setlist = false);
+internal sealed record SongWriteRequest(SongsFile File, IReadOnlyList<string> Songs, int FirstSlot, bool Scenes = true, bool Drums = true, bool Setlist = false)
+{
+    /// <summary>An explicit slot per song (a concert); null for a setlist, whose songs take consecutive slots from <see cref="FirstSlot"/>.</summary>
+    internal IReadOnlyList<SongPlacement>? Placements { get; init; }
+
+    /// <summary>The concert's name, shown in the confirmation; null when this is not a concert.</summary>
+    internal string? Concert { get; init; }
+
+    internal bool IsConcert => Placements is not null;
+
+    /// <summary>Every song with the file it comes from and the slot it goes to, in the order they are written.</summary>
+    internal IReadOnlyList<SongPlacement> Items => Placements ?? [.. Songs.Select((song, i) => new SongPlacement(File, song, FirstSlot + i))];
+
+    /// <summary>A concert: the songs of <paramref name="placements"/> each to its own slot, in order, with a full backup first.</summary>
+    internal static SongWriteRequest ForConcert(string name, IReadOnlyList<SongPlacement> placements, bool scenes = true, bool drums = true) =>
+        new(placements.Count > 0 ? placements[0].File : new SongsFile("", "", "", []), [.. placements.Select(p => p.Song)], placements.Count > 0 ? placements[0].Slot : 0, scenes, drums, Setlist: true)
+        { Placements = placements, Concert = name };
+}
+
+/// <summary>One song to write: its songs file, its key in that file (file name, patch name or title) and the slot it goes to.</summary>
+internal sealed record SongPlacement(SongsFile File, string Song, int Slot);
 
 /// <summary>How one slot ended. <see cref="PresetOnly"/>: the preset is on the pedal and verified, its scenes are not (the reason is in the detail).</summary>
 internal enum SongSlotState { Written, PresetOnly, Mismatch, Unknown, NotWritten }

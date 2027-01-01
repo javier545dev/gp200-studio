@@ -354,6 +354,8 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         ("Historial", Icons.History, HistoryAreaView.WindowKey),
         // odd/tasks/roadmap-songs-live.md S9: changes prepared offline wait here for the pedal; closes the top group after Historial, no Cmd+number.
         ("Sincronizar", Icons.Sync, SyncAreaView.WindowKey),
+        // odd/tasks/concert-mode.md T3 / S4: concerts (ordered songs with slots, notes and scenes) close the top group after Sincronizar, no Cmd+number either.
+        ("Conciertos", ConcertsAreaView.Icon, ConcertsAreaView.WindowKey),
         // User request (visual-close L7, repeated 2026-12-29): Perfil and Ajustes docked at the bottom, Ajustes last.
         ("Perfil", Icons.Profile, "DeviceProfilePanel"), ("Ajustes", Icons.Settings, SettingsArea),
     ];
@@ -2073,6 +2075,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             case LiveStageView.WindowKey: CreateLiveArea(ref view); break;
             case HistoryAreaView.WindowKey: CreateHistoryArea(ref view); break;
             case SyncAreaView.WindowKey: CreateSyncArea(ref view); break;
+            case ConcertsAreaView.WindowKey: CreateConcertsArea(ref view); break;
         }
         return view;
     }
@@ -2090,6 +2093,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
     partial void CreateLiveArea(ref AreaView? view);
     partial void CreateHistoryArea(ref AreaView? view);
     partial void CreateSyncArea(ref AreaView? view);
+    partial void CreateConcertsArea(ref AreaView? view);
 
     // Navigation (odd/tasks/area-navigation.md): the content area shows the editor or one area view.
     AreaView? activeArea;

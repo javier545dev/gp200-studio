@@ -909,4 +909,129 @@ public sealed class SongWriterTests : IDisposable
         Assert.Contains("STORE refused", text);
         Assert.Contains(result.Stopped!, text);
     }
+
+    // ---------- a concert: an explicit slot per song (odd/tasks/concert-mode.md T2, S3) ----------
+
+    static SongWriteRequest Concert(SongsFile file, bool scenes, bool drums, params (string Song, int Slot)[] songs) =>
+        SongWriteRequest.ForConcert("Mi concierto", [.. songs.Select(s => new SongPlacement(file, s.Song, s.Slot))], scenes, drums);
+
+    [Fact]
+    public async Task A_concert_writes_each_song_to_its_own_slot_in_its_order_with_one_confirmation_and_a_full_backup_first()
+    {
+        var h = new Harness();
+        h.Device.Occupy(3, "Old Tone");
+
+        var result = await new SongWriter(h.Host).RunAsync(Concert(h.File, true, false, ("01-Chocolate", 40), ("02-The-Sound", 3), ("03-Robbers", 200)));
+
+        Assert.True(result.AllWritten, Why(result));
+        Assert.Equal([40, 3, 200], result.Slots.Select(s => s.Slot));
+        Assert.Equal(["write-preset 40", "write-preset 3", "write-preset 200"], h.Log.Where(c => c.StartsWith("write-preset", StringComparison.Ordinal)));
+        Assert.Equal(["75 Chocolate", "75 The Sound", "75 Robbers"], new[] { 40, 3, 200 }.Select(slot => new PresetDocument(h.Device.Slots[slot]).Name));
+        Assert.All(new[] { 40, 3, 200 }, slot => Assert.Equal(8, SceneBanks.View(h.Device.Banks[slot]).Count));
+        Assert.Single(h.Host.Confirmations);
+        Assert.Equal(1, h.Log.Count(c => c == "confirm"));
+        Assert.True(h.Log.IndexOf("confirm") < h.Log.IndexOf("backup") && h.Log.IndexOf("backup") < h.Log.IndexOf("write-preset 40"), string.Join(", ", h.Log));
+        Assert.Equal("/tmp/gp200-respaldo", result.BackupFolder);
+        Assert.Equal([40, 3, 200], h.Host.Written);
+    }
+
+    [Fact]
+    public async Task A_concert_confirmation_names_the_concert_every_slot_song_and_overwritten_preset()
+    {
+        var h = new Harness();
+        h.Device.Occupy(3, "Old Tone");
+
+        await new SongWriter(h.Host).RunAsync(Concert(h.File, true, false, ("01-Chocolate", 40), ("02-The-Sound", 3)));
+
+        string message = Assert.Single(h.Host.Confirmations);
+        Assert.Contains("Se cargará el concierto «Mi concierto» (2 canciones) en la GP-200:", message);
+        Assert.Contains("• 11-A: (vacía) → «75 Chocolate» · Chocolate · escenas A, B, C, D", message);
+        Assert.Contains("• 01-D: «Old Tone» → «75 The Sound» · The Sound · escenas A, B, C, D", message);
+        Assert.Contains("Atención: se sobrescribe 1 preset que ya tiene contenido.", message);
+        Assert.Contains("respaldo completo", message);
+    }
+
+    [Fact]
+    public async Task A_concert_may_write_a_song_twice_but_never_a_slot_twice_or_a_slot_out_of_range()
+    {
+        var h = new Harness();
+        var twice = await new SongWriter(h.Host).RunAsync(Concert(h.File, false, false, ("01-Chocolate", 10), ("01-Chocolate", 20)));
+        Assert.True(twice.AllWritten, Why(twice));
+        Assert.Equal("75 Chocolate", new PresetDocument(h.Device.Slots[20]).Name);
+
+        var fresh = new Harness();
+        var repeated = await new SongWriter(fresh.Host).RunAsync(Concert(fresh.File, true, false, ("01-Chocolate", 10), ("02-The-Sound", 10)));
+        Assert.Contains("La posición 03-C aparece más de una vez en el concierto. No se escribió nada.", repeated.Refusal);
+        AssertNothingSent(fresh);
+
+        var range = new Harness();
+        var outside = await new SongWriter(range.Host).RunAsync(Concert(range.File, true, false, ("01-Chocolate", 256)));
+        Assert.Equal("Posición no válida: usa de 01-A a 64-D. No se escribió nada.", outside.Refusal);
+        AssertNothingSent(range);
+    }
+
+    [Fact]
+    public async Task A_concert_with_an_unknown_song_or_no_songs_is_refused_before_the_pedal_is_read()
+    {
+        var h = new Harness();
+
+        var unknown = await new SongWriter(h.Host).RunAsync(Concert(h.File, true, false, ("01-Chocolate", 10), ("Nope", 11)));
+        Assert.Contains("No hay ninguna canción «Nope»", unknown.Refusal);
+        Assert.Empty(h.Log);
+
+        var none = await new SongWriter(h.Host).RunAsync(SongWriteRequest.ForConcert("Vacío", [], true, false));
+        Assert.StartsWith("Elige al menos una canción", none.Refusal);
+        Assert.Empty(h.Log);
+    }
+
+    [Fact]
+    public async Task A_concert_that_stops_half_way_names_its_scattered_slots_and_leaves_the_rest_alone()
+    {
+        var h = new Harness();
+        h.Device.FailWritePresetAt = slot => slot == 3 ? new IOException("STORE refused") : null;
+
+        var result = await new SongWriter(h.Host).RunAsync(Concert(h.File, true, true, ("01-Chocolate", 40), ("02-The-Sound", 3), ("03-Robbers", 200)));
+
+        Assert.False(result.AllWritten);
+        Assert.Equal("se detuvo en 01-D: STORE refused; escritas: 11-A; sin escribir: 01-D, 51-A", result.Stopped);
+        Assert.Equal("EMPTY", new PresetDocument(h.Device.Slots[200]).Name);
+        Assert.DoesNotContain("set-drums 48/100", h.Log); // a run that stopped never touches the drums
+    }
+
+    [Fact]
+    public async Task A_concerts_later_drums_are_named_as_not_applied_in_concert_words()
+    {
+        var h = new Harness();
+
+        var result = await new SongWriter(h.Host).RunAsync(Concert(h.File, true, true, ("02-The-Sound", 10), ("01-Chocolate", 11)));
+
+        Assert.True(result.AllWritten, Why(result));
+        Assert.Contains("La batería de «Chocolate» no se aplica: la pedalera tiene una sola batería y un concierto usa la de la primera canción.", result.NotApplied);
+        Assert.DoesNotContain(h.Log, c => c.StartsWith("set-drums", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_concert_request_is_translated()
+    {
+        var h = new Harness();
+        UiText.Language = "en";
+
+        var result = await new SongWriter(h.Host).RunAsync(Concert(h.File, true, false, ("01-Chocolate", 40), ("02-The-Sound", 3)));
+
+        string message = Assert.Single(h.Host.Confirmations);
+        Assert.Contains("The concert «Mi concierto» (2 songs) will be loaded into the GP-200:", message);
+        Assert.DoesNotContain("Se cargará", message);
+        Assert.True(result.AllWritten, Why(result));
+    }
+
+    [Fact]
+    public async Task A_setlist_keeps_consecutive_slots_and_still_refuses_a_repeated_song()
+    {
+        var h = new Harness();
+        var ok = await h.Run(["01-Chocolate", "02-The-Sound"], 30, drums: false, setlist: true);
+        Assert.Equal([30, 31], ok.Slots.Select(s => s.Slot));
+
+        var repeated = await h.Run(["01-Chocolate", "01-Chocolate"], 40, drums: false, setlist: true);
+        Assert.Contains("repite la canción", repeated.Refusal);
+    }
 }

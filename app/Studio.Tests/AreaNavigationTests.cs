@@ -31,11 +31,11 @@ public sealed class AreaNavigationTests
         internal List<FakeArea> Created { get; } = [];
         internal FakeArea Last => Created[^1];
 
-        internal Shell()
+        internal Shell(double height = 900)
         {
             MacText.SetLanguage("es", persist: false);
             EditorWorkspace.ResetRememberedFlowHeights();
-            Window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
+            Window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = height };
             Window.AreaFactoryForTest = key =>
             {
                 var view = new FakeArea(key);
@@ -250,7 +250,7 @@ public sealed class AreaNavigationTests
     [AvaloniaFact]
     public void The_Sincronizar_rail_entry_opens_the_sync_area_after_Historial_and_has_no_cmd_number()
     {
-        var shell = new Shell();
+        var shell = new Shell(1000);   // 15 areas (Conciertos closes the group): tall enough that Sincronizar is not in the "…" menu
         var window = shell.Window;
         Click(Entry(window, "Sincronizar"));
         Assert.Equal("SyncWindow", Assert.IsType<FakeArea>(window.ActiveArea).Key);
