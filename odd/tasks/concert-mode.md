@@ -32,7 +32,7 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S2 | worker (format + JS/C# validation + vectors + example concert) | in progress | |
+| T1 | S2 | worker (format + JS/C# validation + vectors + example concert) | done-pending-commit | |
 | T2 | S3 | worker (gateway tools + app action) | pending | |
 | T3 | S4 | worker (Studio area) | pending | |
 | T4 | S5 | worker (Live show mode) | pending | |
@@ -46,3 +46,14 @@ guarded write, and play it from the app's Live view. Builds on song specs, `load
 - **L3** (user): "Pero dime como sería eso y que parte tendría" — parent explained the flow (build at home, load before the
   show, play in Live) and pieces 1-5 (S2-S6).
 - **L4** (user): "Ok empieza" — approval of the design; branch `feat/concert-mode` from `develop`.
+- **L5** (worker, 2027-01-01): T1 implemented (S2), not committed. Files: `tools/lib/concert.mjs` (`resolveConcert`, `loadConcertFile`,
+  `parseSlot`, `positionLabel`), `app/Ai/Concert/ConcertFile.cs` (mirror, same error texts), `fixtures/ai/concerts.json` (85 vectors from
+  `node tools/dev/make-contract.mjs concerts`, which regenerates only that file), `tools/test/concert.test.mjs`,
+  `app/Ai.Tests/ConcertContractTests.cs`, contract loops in `tools/test/contract.test.mjs`, `presets/concerts/README.md` and
+  `presets/concerts/example.json` (5 The 1975 songs from bank 20: sections and notes on `01-Chocolate`, Dual Chain `14-` and `15-`), docs in
+  `AGENTS.md` and `fixtures/ai/README.md`. RED: `node --test tools/test/concert.test.mjs` failed on the missing `tools/lib/concert.mjs`
+  and `dotnet test Ai.Tests` on the missing `Gp200.Ai.Concert` namespace; GREEN: `npm test` 525/525 (exit 0), `dotnet test Ai.Tests` 320/320
+  (exit 0). Decisions for review: slots follow the gateway (`"01-A"` = index 0, bank 1-based, so `"10-A"` = 36); missing slots are handed out
+  by a cursor from `firstSlot` that explicit slots do not move; `song` is found by `file`, then patch `name`, then `song` title (as
+  `SongsFile.Find`); `songsFile` is a repo-relative `presets/songs/*.json` path (checked lexically, and on disk by real path so a symlink cannot
+  leave the folder); a concert does not build its songs; default sections are the song's scenes A-H with their labels, or one `BASE` section.

@@ -18,8 +18,9 @@ Entry point for coding agents. One repository with clear folders:
 | `presets/songs/ai/` | | AI drafts written by `tools/suggest.mjs` |
 | `presets/the-1975/` | | generated `.prst` (15 songs + `13-Dual-Chain-Demo.prst`, which is built by `app/tools/dual-preset`, not from the spec) and `README.md` guide (block settings, scene plan, Dual Chain lines) |
 | `presets/drums/` | | drum pattern library (S8d): one pattern per `.json` (`README.md` documents the format), `ai/` = drafts written by `tools/suggest-drums.mjs` |
-| `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `suggest-drums.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`, `ai` providers, `drums`, `drum-prompt`); `data/effects.json`, `data/template.prst`, `data/drum-patterns.json`; `dev/make-contract.mjs` |
-| `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `routing`, `suggest`, `audio`, `contract`, `drums`, `drums-library`, `suggest-drums`; `helpers/tone.mjs` |
+| `presets/concerts/` | | concert files (concert-mode S2): an ordered list of songs of the songs files with slot, notes and scene order; `README.md` documents the format, `example.json` |
+| `tools/` | | `build.mjs`, `import.mjs`, `suggest.mjs`, `suggest-drums.mjs`, `gp200_verify.py`; `lib/` (`prst`, `song`, `scenes`, `draft`, `prompt`, `audio`, `ai` providers, `drums`, `drum-prompt`, `concert`); `data/effects.json`, `data/template.prst`, `data/drum-patterns.json`; `dev/make-contract.mjs` |
+| `tools/test/` | | `node --test` suites: `prst`, `build`, `import`, `scenes`, `routing`, `suggest`, `audio`, `contract`, `drums`, `drums-library`, `suggest-drums`, `concert`; `helpers/tone.mjs` |
 | `fixtures/ai/` | | golden vectors shared by the JS tools and the C# port (`app/Ai`) |
 | `docs/` | | firmware and tone research (below) |
 | `research/` | | song tone notes, community presets; `research/raw/` is git-ignored |
@@ -122,9 +123,16 @@ node tools/dev/make-contract.mjs   # regenerate fixtures/ai/*.json; only when a 
   texts; vectors in `fixtures/ai/drums.json` (`node tools/dev/make-contract.mjs drums` regenerates only that file). The gateway
   reads it with `list_drum_library` and takes a file as `drumsFile` in `build_drum_pattern` / `audition_drums` /
   `save_drum_pattern` (35 tools; those three keep their guarded behaviour, see `app/Gateway/README.md`).
+- **Concert file** (`presets/concerts/<name>.json`, format in `presets/concerts/README.md`, odd/tasks/concert-mode.md S2):
+  `{ "name", "firstSlot"?, "songs": [ { "songsFile", "song", "slot"?, "notes"?, "sections"?: [ { "label", "scene" } ] } ] }`. It only points at
+  songs (`songsFile` = repo-relative `presets/songs/*.json`, `song` = the song's `file`, else patch `name`, else title), no preset data is copied.
+  `slot`/`firstSlot`: `"01-A"` … `"64-D"` or 0-255 (same as the gateway); songs without `slot` take consecutive positions from `firstSlot`.
+  `sections` = the concert's scene order (`BASE` or a scene the song has); absent = the song's own scenes. Validated by
+  `tools/lib/concert.mjs` (`resolveConcert`, `loadConcertFile`) and mirrored in `app/Ai/Concert/ConcertFile.cs` with the same error texts;
+  vectors in `fixtures/ai/concerts.json` (`node tools/dev/make-contract.mjs concerts` regenerates only that file).
 - Contract: `fixtures/ai/*.json` must stay green in both `tools/test/contract.test.mjs` and `app/Ai.Tests`.
-  `node tools/dev/make-contract.mjs songs` regenerates only `songs.json` (also `drafts`, `prompts`, `audio`, `drums`; no argument =
-  all five, which re-measures the audio with ffmpeg).
+  `node tools/dev/make-contract.mjs songs` regenerates only `songs.json` (also `drafts`, `prompts`, `audio`, `drums`, `concerts`; no argument =
+  all six, which re-measures the audio with ffmpeg).
 
 ### `.prst` format notes (`tools/lib/prst.mjs`)
 
