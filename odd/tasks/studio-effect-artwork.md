@@ -55,7 +55,7 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 |---|---|---|---|---|
 | T1 | S1-S4 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 | T2 | S5 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
-| T3 | S6, S7 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
+| T3 | S6, S7 | gentle-ai-worker | done | 2b31ed5 |
 
 ## Log
 
