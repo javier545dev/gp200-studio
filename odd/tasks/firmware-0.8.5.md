@@ -107,3 +107,15 @@ Branch `firmware/0.8.5` (from `main` 9f59a28). `firmware/0.8.4` stays the stable
   `name` and set_footswitch with `onColor` refused with "No se escribió nada."; write_scene 01-A E DLY Mix 15 -> 16
   verified ("aprobado por permiso", journal 000054) and undo verified back to 15, other scenes unchanged. No 0.8.4
   regression found.
+- **L10** (2026-12-31, before the user flashes 0.8.5): full backup through the gateway
+  `~/Documents/GP200 Respaldos/agente/2026-12-31 20-04-42` (256 presets); inventory: NAM 0/32 occupied, IR 9, SnapTone
+  10 occupied; active 01-A 75 Chocolate. GP200 Studio closed. The user flashes (agents never flash).
+- **L11** (T4, real pedal on Custom 0.8.5, 2026-12-31): user flashed 0.8.5 with the official app (the web installer's
+  USB path refused: "Unsupported update interface. Expected GP-200 V1.0.6 with 180-byte packets. No firmware data
+  sent"; BIN `GP200_Custom_0.8.5_Modern_NAM_0.bin` sha256 0564803e…bb96). After update: pedal_status sceneNames true,
+  footswitch colors supported; backup 20-55-19 vs 20-04-42: all 256 presets identical in names, routing order and all
+  block words (only the routing byte 11 varies between reads, non-semantic); Chocolate scenes intact; IR 9, SnapTone
+  10, NAM 0 as before. read_scenes names: all "letter". **Footswitch colors OK**: set FS1 ON Blue verified, undo
+  verified (journal 000060). **Scene names DEFECT**: write_scene 01-A A name "Dry" approved but readback still
+  "letter" -> `verificacion-fallida` (journal 000056: nuevo.gpscene vs despues.gpscene). A following value write +
+  undo kept working. Active preset at the time was 06-B, not 01-A.
