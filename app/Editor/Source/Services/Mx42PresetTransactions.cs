@@ -102,12 +102,13 @@ public sealed class Mx42PresetTransactions
     // Local hardware patch (not upstream): Capture selects the slot, so LIVE already holds the physical EXP position
     // and clock tempo. Without a saved Scene BASE the bundle BASE is LIVE, so copy/move/swap/rename wrote and STOREd
     // the pedal position (swap 04-B/04-C stored VOL Volume 0.787, journal 000031). Use the stored preset's values.
+    // The Scene names (.gpscene v2 NameIds) belong to the Scenes, not to EXP/tempo: they pass through (research/scene-names-0.8.5.md).
     internal static Mx42PresetBundle WithStoredBase(Mx42PresetBundle bundle,PresetDocument stored)
     {
         var snapshot=bundle.Validate();var live=new PresetDocument(bundle.LivePreset);var corrected=WithStoredExp(live,stored);
         if(corrected.Tempo==live.Tempo&&Mx42PresetBundle.SameWords(corrected,live))return bundle;
         if(!Mx42PresetBundle.SameWords(corrected,live))snapshot=snapshot.WithLive(WithStoredExp(snapshot.ApplySceneWords(live,snapshot.LiveWords),stored),snapshot.Active);
-        var result=Mx42PresetBundle.Create(corrected,snapshot);result.Validate();return result;
+        var result=Mx42PresetBundle.Create(corrected,snapshot,bundle.NameIds);result.Validate();return result;
     }
     // LIVE with the stored preset's EXP-controlled words and tempo (same effect only).
     internal static PresetDocument WithStoredExp(PresetDocument live,PresetDocument stored)

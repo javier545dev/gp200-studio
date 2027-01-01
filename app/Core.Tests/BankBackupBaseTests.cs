@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Gp200.Replica;
 using Xunit;
 
@@ -70,5 +71,89 @@ public class BankBackupBaseTests
         var stored = Stored();
         var result = Mx42PresetTransactions.WithStoredExp(new PresetDocument(stored.ToBytes()), stored);
         Assert.Equal(stored.ToBytes(), result.ToBytes());
+    }
+    // ---- Scene names (Custom 0.8.5): the export must keep the NameIds when the EXP/tempo correction rebuilds the bundle ----
+    // research/scene-names-0.8.5.md: WithStoredBase rebuilt the bundle without the names, so every gateway read lost them.
+
+    static uint Crc(byte[] p)
+    {
+        uint c = uint.MaxValue;
+        for (int i = 0; i < p.Length; i++)
+        {
+            c ^= i is >= 36 and < 40 ? (byte)0 : p[i];
+            for (int b = 0; b < 8; b++) c = (c >> 1) ^ ((0u - (c & 1)) & 0xedb88320);
+        }
+        return ~c;
+    }
+
+    /// <summary>The preset with a valid Custom CHAIN word and BLEND (a bundle refuses a preset without them).</summary>
+    static PresetDocument Chained(PresetDocument document)
+    {
+        new Mx42ChainConfig(0, 11, 11, 0, false, 0).Write(document);
+        return document;
+    }
+
+    /// <summary>A four-Scene snapshot (legacy 4144 B shape, saved BASE present, no ownership) for <paramref name="live"/>.</summary>
+    static Mx42SceneSnapshot FourScenes(PresetDocument live)
+    {
+        var p = new byte[4144];
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(0), 0x3153424d);
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(4), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(8), 4144);
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(16), (uint)live.Index);
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(24), 15);
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(28), 255);
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(32), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(64), (ushort)live.Index);
+        live.Chain.CopyTo(p, 77);
+        for (int module = 0; module < 11; module++)
+            BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(SceneLayout.Ownership + 2 * module), (ushort)CatalogRuntime.Current.SceneMask(module, live.GetEffect(module).Code));
+        for (int module = 0; module < 11; module++)
+            BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(SceneLayout.Keys + 4 * module), CatalogRuntime.Current.SceneKeyForIdentity(module, live.GetEffect(module).Code));
+        // BASE, LIVE and Scene A-D words of every block come from the preset (ApplySceneWords copies all 60 bytes of each module).
+        foreach (int region in new[] { 2816, 3480, SceneLayout.SceneAt(0), SceneLayout.SceneAt(1), SceneLayout.SceneAt(2), SceneLayout.SceneAt(3) })
+        {
+            uint on = 0;
+            for (int module = 0; module < 11; module++)
+            {
+                var effect = live.GetEffect(module);
+                for (int i = 0; i < 15; i++)
+                    BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(region + 60 * module + 4 * i), BitConverter.SingleToUInt32Bits(effect.Parameters[i]));
+                if (effect.Enabled) on |= 1u << module;
+            }
+            BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(region + SceneLayout.BypassInState), on);
+        }
+        BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(36), Crc(p));
+        return new Mx42SceneSnapshot(p);
+    }
+
+    [Fact]
+    public void KeepsTheSceneNamesWhenTheExpCorrectionRebuildsTheBundle()
+    {
+        var stored = Chained(Stored());
+        var live = SelectedLive(stored);
+        byte[] names = [18, 0, 0, 0, 0, 0, 0, 0];
+        var bundle = Mx42PresetBundle.Create(live, FourScenes(live), names);
+        Assert.Equal(names, bundle.NameIds);
+
+        var result = Mx42PresetTransactions.WithStoredBase(bundle, stored);
+
+        Assert.NotSame(bundle, result); // the EXP/tempo differ, so the bundle was rebuilt
+        Assert.Equal(names, result.NameIds);
+        Assert.Equal("gp200-mx42-scene-preset/v2", result.Schema);
+        Assert.Equal(100f, new PresetDocument(result.LivePreset).GetEffect(Vol).Parameters[0]);
+    }
+
+    [Fact]
+    public void AnUnnamedBundleStaysV1AfterTheExpCorrection()
+    {
+        var stored = Chained(Stored());
+        var live = SelectedLive(stored);
+        var bundle = Mx42PresetBundle.Create(live, FourScenes(live), null);
+
+        var result = Mx42PresetTransactions.WithStoredBase(bundle, stored);
+
+        Assert.Null(result.NameIds);
+        Assert.Equal("gp200-mx42-scene-preset/v1", result.Schema);
     }
 }
