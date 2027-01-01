@@ -146,25 +146,29 @@ dotnet test Gateway.Tests
   scenes A-H as changes relative to BASE. Nothing there touches the pedal; the gateway's `load_song` (`Gateway/GatewayTools.Songs.cs`) and, later, the app use it. Tests:
   `Studio.Tests/SongLibraryTests`, `Gateway.Tests/LoadSongTests`.
 - `Studio/UI/Eq/` (EQ curve, points, level fader) and `GlobalEqView` (studio-global-eq-graph T1: Ajustes → EQ global reuses `EqGraphView`/`EqBand` with 4 parametric bands, Hz/dB/Q fields and Low/High Cut slopes (19/20001 = off); drags commit on release, wheel/keys after a 700 ms pause, all as one confirmed `RequestAll` write; slope shape is a drawing aid, not measured), `Studio/UI/Picker/EffectPicker.cs`.
-- Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S6): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
+- Effect artwork (`odd/tasks/studio-effect-artwork.md` S1-S8): the per-model pictures already in the repo (`Editor/Data/OfficialImages/effects_bg/<MODULE>/<ResourceName>.png`,
   NAM as `NAM/NAM_<ResourceName>.png`, 323 files, 1148x580, all with transparent margins (291 RGBA, 32 palette+tRNS; the upstream PRE pictures are themselves cut at the
   picture's edge); they reach every output folder through Core's `Content Include="../Editor/Data/**/*"`, so Studio, Studio.Tests and `tools/Screenshots` need no csproj
-  item) are shown **whole, never cropped, never under text** (S6): each in an image area of its own, Uniform ("contain"), on the chain block cards (a grid row between the
-  caption/name and the ON/OFF row), in a tile at the left of the inspector's knob cards (no overlay or shade anywhere; the cards keep their opaque surface) and as a
+  item) are shown **whole, never cropped** (S6, S8): Uniform ("contain"), on the chain block cards (in an image area of their own, a grid row between the
+  caption/name and the ON/OFF row), as the inspector's blurred background (S8: a layer behind the whole panel, the device centred and as large as the panel allows, Avalonia
+  `BlurEffect` radius 20, opacity 0.30, a radial `OpacityMask` that is transparent at the stage edge so no hard edge or file-edge cut shows; the knob cards, labels and scene
+  row stay unchanged and opaque on top, no overlay; the S6 inspector tile was rejected by the user) and as a
   thumbnail at the left of the picker / Efectos rows (column reserved on every row so the names line up). `Studio/UI/Artwork/EffectArtwork.cs` (service: upstream's path
   rules, own folder first, `Bitmap.DecodeToWidth/Height`, LRU bounded by entries and pixel bytes, thread-safe, a missing/corrupt file gives null, never throws;
   `ContentOf(path|model)` = the content box of a file, decoded and measured once and cached until the own folder changes; `EffectArtwork.Shared` is what the UI reads and
   tests swap with `ArtworkScope`), `ArtworkContent.cs` (content box: transparent and near-white margins ignored, white-background files flagged; `Measure` is a pure
   function on 32-bit pixels), `ArtworkImage.cs` (the control: draws the content box Uniform in its area with `DrawImage(source, sourceRect, placement)`, so nothing is
   cropped; decoded at one of `Steps` 192..1148 px for its area and display scale and decoded again only on a large change; a white-background file gets a neutral rounded
-  tile), `ArtworkBackdrop.cs` (`AttachThumb` for list rows) and `ArtworkPanelLayer.cs` (the inspector tile; both files keep the names they had in S1-S5, when the picture
+  tile), `ArtworkBackdrop.cs` (`AttachThumb` for list rows) and `ArtworkPanelLayer.cs` (the inspector background layer; both files keep the names they had in S1-S5, when the picture
   was a shaded backdrop), `Studio/UI/Artwork/EffectArtworkPreferences.cs` (own folder in `AppPaths.Root/effect-artwork.json`, `DefaultPath` seam like
-  `RailLayoutStore`). Models without a file keep the old look. `ChainBlock(.., model)` exposes `Artwork`, the workspace `InspectorArtTile` / `InspectorArtwork`, the picker and the Efectos
-  list `ArtworkOf(model)`; list rows get their picture lazily (only rows near the viewport), so opening the 73-amp list does not decode 73 PNGs. The tile takes 28 % of the
-  inspector width (130-280), shrinks so the knob cards keep 116 px each and is hidden under 110 px. Ajustes → App →
+  `RailLayoutStore`). Models without a file keep the old look. `ChainBlock(.., model)` exposes `Artwork`, the workspace `InspectorArtLayer` / `InspectorArtwork`, the picker and the Efectos
+  list `ArtworkOf(model)`; list rows get their picture lazily (only rows near the viewport), so opening the 73-amp list does not decode 73 PNGs. The inspector layer (`InspectorArtLayer` > `InspectorArtBackground` stage > `InspectorArt`) sits in a grid behind
+  `InspectorBox`, measures to nothing (the box lays out exactly as without it, a test compares every card rectangle) and takes no clicks; the stage is the largest rectangle of
+  the device's aspect that fits the panel (`ArtworkPanelLayer.StageIn`, centred), the device is its inner 80 % (10 % fade margin per side); it is built again only when the block
+  or its model changes, and the image decodes again only on a large panel resize (decode steps as above). Ajustes → App →
   «Imágenes» (`SettingsAreaWindow.Artwork.cs`, row `ImagesRow`, last of «App») chooses/clears the own folder (`ArtworkFolderChoose/Clear/Path/Status`; the picker is
   injectable). Never commit third-party images; the own folder is referenced by path only. Tests: `EffectArtworkTests` (resolver, cache, coverage report S3),
-  `ArtworkContentTests` (content box on synthetic pixels and real Skia decodes, Uniform placement, decode steps), `EffectArtworkLayoutTests` (image areas do not overlap text), `EffectArtworkDecodeTests` (real Skia session: sizes, corrupt files), `EffectArtworkUiTests`. The default headless test platform decodes anything as a
+  `ArtworkContentTests` (content box on synthetic pixels and real Skia decodes, Uniform placement, decode steps), `EffectArtworkLayoutTests` (image areas do not overlap text), `InspectorBackgroundTests` (no tile, blur/opacity/mask, contain and centred, cards keep their positions), `EffectArtworkDecodeTests` (real Skia session: sizes, corrupt files), `EffectArtworkUiTests`. The default headless test platform decodes anything as a
   blank bitmap of the requested width; real decoding needs `HeadlessUnitTestSession.StartNew(typeof(SkiaApp))`.
 - `Studio/Updates/`: `UpdateFeed.cs` (firmware/app release checks, max once per 24 h, switchable) and
   `FirmwareWindow.cs` (install assistant; never writes firmware; download/install disabled until a full backup).

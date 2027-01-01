@@ -1,54 +1,91 @@
-// The inspector's picture tile (odd/tasks/studio-effect-artwork.md S6): a rounded tile at the left of the knob cards with the selected
-// model's device drawn whole in it (Uniform, never cropped). It has a place of its own in the inspector's layout, so nothing is drawn
-// over the picture and the picture is not drawn over any text or knob: there is no shade and the cards keep their opaque surface.
-// (The class keeps the name it had in S5, when the picture was a layer behind the whole panel.)
+// The inspector's background picture (odd/tasks/studio-effect-artwork.md S8): the selected model's device drawn whole (the content box of the file,
+// Uniform "contain", never cropped) and as large as the panel allows, centred, blurred, at low opacity and faded out towards its edges with an opacity
+// mask, so it reads as ambience behind the knob cards and not as a picture. It is a layer behind the padded inspector box: it measures to nothing, so the
+// box, the header, the cards and the scene row lay out exactly as without it, and it takes no clicks. Nothing is drawn over the knobs or the labels.
+// (The class keeps the name it had in S5, when the picture was also a layer behind the whole panel.)
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 
 namespace Gp200.Replica;
 
-internal sealed class ArtworkPanelLayer : Border
+internal sealed class ArtworkPanelLayer : Panel
 {
-    /// <summary>Room between the tile and the knob cards.</summary>
-    internal const double Gap = 12;
+    /// <summary>The blur (Avalonia <see cref="BlurEffect.Radius"/>) and the opacity of the whole stage: ambience, not a picture.</summary>
+    internal const double BlurRadius = 20, StageOpacity = 0.30;
 
-    /// <summary>The narrowest the tile gets before it is hidden, and the width a knob card (or, with no cards, the EQ graph) keeps before the tile gives way.</summary>
-    internal const double HideBelow = 110, CardRoom = 116, GraphRoom = 360;
-
-    /// <summary>Inner room between the tile's edge and the device.</summary>
-    internal const double Inner = 12;
+    /// <summary>The stage is the device plus this share of it on every side (columns and rows 1*, 8*, 1*): room for the blur and the fade.</summary>
+    internal const double Pad = 0.1;
 
     ArtworkPanelLayer(ArtworkImage image)
     {
-        Name = "InspectorArtTile";
+        Name = "InspectorArtLayer";
         Image = image;
-        Child = image;
-        Padding = new Thickness(Inner);
-        Background = UiTheme.Surface1;
-        BorderBrush = UiTheme.Line;
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(10);
-        ClipToBounds = true;
         IsHitTestVisible = false;
-        Margin = new Thickness(0, 8, Gap, 8);
-        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+        image.Name = "InspectorArt";
+        Grid.SetRow(image, 1);
+        Grid.SetColumn(image, 1);
+        Stage = new Grid
+        {
+            Name = "InspectorArtBackground",
+            ColumnDefinitions = new ColumnDefinitions("1*,8*,1*"),
+            RowDefinitions = new RowDefinitions("1*,8*,1*"),
+            IsHitTestVisible = false,
+            Effect = new BlurEffect { Radius = BlurRadius },
+            Opacity = StageOpacity,
+            OpacityMask = FadeMask(),
+            Children = { image },
+        };
+        Children.Add(Stage);
     }
 
-    /// <summary>The picture inside the tile (its name is <c>InspectorArt</c>).</summary>
+    /// <summary>The picture inside the stage (its name is <c>InspectorArt</c>).</summary>
     internal ArtworkImage Image { get; }
 
-    /// <summary>The tile's width for an inspector of <paramref name="inspectorWidth"/> device-independent pixels: 28 % of it, 130 to 280 (210 while the width is not known).</summary>
-    internal static double WidthFor(double inspectorWidth) => inspectorWidth > 0 ? Math.Clamp(Math.Round(inspectorWidth * 0.28), 130, 280) : 210;
+    /// <summary>The blurred, faded part of the layer (its name is <c>InspectorArtBackground</c>): the device plus its fade margin, centred in the panel and always inside it.</summary>
+    internal Grid Stage { get; }
 
-    /// <summary>The tile is never taller than this times its width (the device pictures are about twice as wide as tall): a tall inspector centres it instead of stretching an empty tile.</summary>
-    internal const double MaxHeightPerWidth = 0.78;
-
-    /// <summary>The tile for <paramref name="model"/>, or null when it has no picture (the caller keeps today's plain inspector).</summary>
-    internal static ArtworkPanelLayer? Create(EffectArtwork service, AlgorithmInfo? model, double inspectorWidth, double scaling = 1)
+    /// <summary>Opaque in the middle, fully transparent at the stage's edge: the picture has no hard edge, and a device cut by the file's own edge shows no cut.</summary>
+    internal static IBrush FadeMask() => new RadialGradientBrush
     {
-        double width = WidthFor(inspectorWidth);
-        var image = ArtworkImage.Create(service, model, new Size(width - 2 * Inner - 2, 150), scaling, "InspectorArt");
-        if (image is null) return null;
-        return new ArtworkPanelLayer(image) { Width = width, MaxHeight = width * MaxHeightPerWidth };
+        Center = RelativePoint.Center,
+        GradientOrigin = RelativePoint.Center,
+        RadiusX = RelativeScalar.Middle,
+        RadiusY = RelativeScalar.Middle,
+        GradientStops =
+        {
+            new GradientStop(Colors.White, 0),
+            new GradientStop(Color.FromArgb(0xE6, 255, 255, 255), 0.65),
+            new GradientStop(Color.FromArgb(0, 255, 255, 255), 1),
+        },
+    };
+
+    /// <summary>
+    /// Where the stage goes in a panel of <paramref name="panel"/> and for a device whose content box is <paramref name="crop"/> pixels: the largest rectangle
+    /// of the device's aspect that fits (contain), centred. The device itself is the stage less <see cref="Pad"/> on every side, so it is inside the panel too.
+    /// Empty when either size is empty.
+    /// </summary>
+    internal static Rect StageIn(Size panel, Size crop) => ArtworkImage.Place(panel, crop);
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        Stage.Measure(availableSize);
+        return default;
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var rect = StageIn(finalSize, Image.SourceRect.Size);
+        if (rect.Width <= 0 || rect.Height <= 0) rect = default;
+        Stage.Arrange(rect);
+        return finalSize;
+    }
+
+    /// <summary>The layer for <paramref name="model"/>, or null when it has no picture (the caller keeps today's plain inspector). <paramref name="panel"/> is a first estimate of the panel's size; the image corrects its decode once laid out.</summary>
+    internal static ArtworkPanelLayer? Create(EffectArtwork service, AlgorithmInfo? model, Size panel, double scaling = 1)
+    {
+        var estimate = panel.Width > 0 && panel.Height > 0 ? new Size(panel.Width * (1 - 2 * Pad), panel.Height * (1 - 2 * Pad)) : new Size(640, 200);
+        var image = ArtworkImage.Create(service, model, estimate, scaling, "InspectorArt");
+        return image is null ? null : new ArtworkPanelLayer(image);
     }
 }

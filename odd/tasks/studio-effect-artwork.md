@@ -63,7 +63,7 @@ Branch `feat/effect-artwork` (from develop 840c38d).
 | T1 | S1-S4 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 | T2 | S5 | gentle-ai-worker | implemented, uncommitted (awaiting review) | |
 | T3 | S6, S7 | gentle-ai-worker | done | 2b31ed5 |
-| T4 | S8 | gentle-ai-worker | in progress | |
+| T4 | S8 | gentle-ai-worker | done | feat(studio) blurred inspector background |
 
 ## Log
 
@@ -157,3 +157,20 @@ Branch `feat/effect-artwork` (from develop 840c38d).
   inspector is ~48 px taller); Efectos rows show a 38x24 thumbnail before each name. `area-ajustes.png` was written again by the tool (untracked, not deletable by the worker).
 - **L11** (user, screenshot of the COMP inspector tile): "hoirrible eso"
 - **L12** (user, answer to how to show it): "puede estar de fondo difunidado pero que no se recorte"
+- **L13** (T4, 2026-12-31) S8 implemented: the inspector tile is gone and the picture is the inspector's blurred background. Removed: `InspectorArtTile`, `WithArtTile`, the
+  tile/gap term in `LayoutInspector` (the knob cards share `(width - 2 Pad - gaps - 1) / count` again, middle row added directly as before S6). `Studio/UI/Artwork/ArtworkPanelLayer.cs`
+  (same file name, rewritten) is now a `Panel` named `InspectorArtLayer` placed in a grid behind `InspectorBox` (`BuildSceneStrip`, as in S5): it measures to nothing, takes no clicks and
+  arranges one stage, `InspectorArtBackground` (a 3x3 grid, 1*/8*/1*, `BlurEffect` radius 20, opacity 0.30, `OpacityMask` = `RadialGradientBrush` opaque in the middle and alpha 0 at the
+  edge), whose centre cell holds `InspectorArt` (`ArtworkImage`, content box Uniform). Stage = largest rectangle of the device's aspect that fits the panel (`StageIn`, centred), so the
+  device (its inner 80 %) is always whole and inside the panel; the 10 % margin is the room for blur and fade, hiding the cut of files whose device touches the file edge (COMP). The
+  image keeps the S6 decode (step for its size and display scale, again only on a large panel change, cached by the service); the layer is rebuilt only when the block or model changes.
+  Chain cards, list thumbnails and the knob cards' opaque surface are unchanged. Opacity first 0.26, raised to 0.30 (top of the asked range) after the first screenshot was almost
+  invisible. RED (tests first, `dotnet test Studio.Tests --filter FullyQualifiedName~InspectorBackgroundTests` on the S6 code): 7 failed / 3 passed (tile still present, no
+  `InspectorArtBackground`, cards pushed by the tile in 3 widths, no swap; the 3 that passed are the negatives: no layer without a picture, opaque cards, small resize decodes nothing).
+  GREEN: same filter plus `EffectArtwork`: 64/64 after adding triangulation tests (`StageIn` on wide/tall/empty panels; layer inside 1200x80, 200x600 and 500x250 panels with a 10 % margin;
+  mask transparent at the edge and monotonic). Tests removed with the tile: 3 in `EffectArtworkLayoutTests`, 2 in `EffectArtworkUiTests` (replaced by the new class), plus the unused
+  `output` parameter of the layout class. Full: `dotnet test Studio.Tests` exit 0, 1297 passed / 0 failed; `dotnet build Studio` and `tools/Screenshots` 0 warnings / 0 errors.
+  Screenshots regenerated (26 PNGs; changed: `area-editor.png`, `area-editor-compacto.png`). In `area-editor.png` the COMP inspector shows the knob cards, hint and scene row exactly where
+  they were and, behind the cards, a very faint soft lighter glow about the size of the pedal with no visible edge and faint smudges of the pedal's lettering to the right of the cards;
+  it reads as ambience but is subtle (COMP is a dark grey device, most of the glow is hidden behind the opaque cards; brighter models should show more; the tool cannot select another
+  block). `area-ajustes.png` reappeared (untracked, written again by the tool; not deletable by the worker). Not verified on a real display with the Skia radial-mask + blur combination beyond the offscreen render.

@@ -9,11 +9,10 @@ using Xunit;
 namespace Gp200.Replica;
 
 /// <summary>
-/// odd/tasks/studio-effect-artwork.md S6: the picture has an area of its own (chain card between the labels and the ON/OFF row, a tile
-/// beside the inspector's knob cards, a thumbnail at the left of picker / Efectos rows); it never sits under text and nothing dims it.
+/// odd/tasks/studio-effect-artwork.md S6: the picture has an area of its own (chain card between the labels and the ON/OFF row, a thumbnail at the left of picker / Efectos rows); it never sits under text and nothing dims it.
 /// </summary>
 [Collection("UiLanguage")]
-public sealed class EffectArtworkLayoutTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
+public sealed class EffectArtworkLayoutTests : IDisposable
 {
     readonly string original = UiText.Language;
     readonly string temp = Path.Combine(Path.GetTempPath(), $"gp200-artwork-layout-{Guid.NewGuid():N}");
@@ -101,67 +100,6 @@ public sealed class EffectArtworkLayoutTests(Xunit.Abstractions.ITestOutputHelpe
         // no caption, name or state text is drawn over the picture: every text of the card is outside the image area
         foreach (var text in block.GetVisualDescendants().OfType<TextBlock>())
             Assert.False(area.Intersects(RectIn(window, text)), $"text '{text.Text}' {RectIn(window, text)} is over the picture {area}");
-        window.Close();
-    }
-
-    // ── inspector ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    [AvaloniaFact]
-    public void The_inspector_has_a_tile_for_the_picture_beside_the_knob_cards_and_no_dark_overlay()
-    {
-        using var scope = new ArtworkScope(Shipped());
-        var window = Open();
-        Select(window, PicturedModules(window).First());
-        var tile = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "InspectorArtTile");
-        var area = RectIn(window, tile);
-        Assert.True(area.Width >= 100 && area.Height >= 90, $"tile {area}");
-        var cards = window.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("param-card")).ToList();
-        Assert.NotEmpty(cards);
-        foreach (var card in cards)
-            Assert.False(area.Intersects(RectIn(window, card)), $"the tile {area} overlaps a knob card {RectIn(window, card)}");
-        Assert.True(cards.All(c => RectIn(window, c).Left >= area.Right - 0.5), "the knob cards start after the tile");
-        var box = RectIn(window, window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "InspectorBox"));
-        Assert.True(box.Contains(area));
-        foreach (var other in new Control[] { Workspace(window).ModelSelector!, window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "SceneStrip") })
-            Assert.False(area.Intersects(RectIn(window, other)), $"the tile {area} overlaps {other.GetType().Name}");
-        // nothing darkens the panel or the knobs
-        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Border>(), b => b.Name == "InspectorArtShade");
-        window.Close();
-    }
-
-    [AvaloniaTheory]
-    [InlineData(760)]
-    [InlineData(900)]
-    [InlineData(1100)]
-    [InlineData(1440)]
-    public void A_narrow_inspector_shrinks_or_hides_the_tile_instead_of_squeezing_the_knob_cards(double windowWidth)
-    {
-        using var scope = new ArtworkScope(Shipped());
-        EditorWorkspace.ResetRememberedFlowHeights();
-        var window = new EditorWindow([Chocolate()], autoConnect: false) { Width = windowWidth, Height = 900 };
-        window.Show();
-        window.UpdateLayout();
-        Select(window, PicturedModules(window).First());
-        var tile = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "InspectorArtTile");
-        var cards = window.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("param-card")).ToList();
-        Assert.NotEmpty(cards);
-        var box = RectIn(window, window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "InspectorBox"));
-        output.WriteLine($"window {windowWidth}: inspector {box.Width}, tile {(tile.IsVisible ? tile.Width : 0)}, card {cards[0].Bounds.Width}");
-        if (tile.IsVisible)
-        {
-            Assert.InRange(tile.Width, ArtworkPanelLayer.HideBelow, 280);
-            foreach (var card in cards) Assert.False(RectIn(window, tile).Intersects(RectIn(window, card)));
-            Assert.True(cards[0].Bounds.Width >= ArtworkPanelLayer.CardRoom - 0.5 || cards.Count * ArtworkPanelLayer.CardRoom > box.Width, $"cards squeezed to {cards[0].Bounds.Width}");
-        }
-        window.Close();
-    }
-
-    [AvaloniaFact]
-    public void Without_a_picture_the_inspector_has_no_tile()
-    {
-        using var scope = new ArtworkScope(Empty());
-        var window = Open();
-        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Border>(), b => b.Name is "InspectorArtTile" or "InspectorArt");
         window.Close();
     }
 

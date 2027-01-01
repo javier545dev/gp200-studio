@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Gp200.Replica;
 
-/// <summary>odd/tasks/studio-effect-artwork.md S1/S2/S6: block cards, inspector, effect picker, Efectos list and Ajustes use the picture (drawn whole, in an area of its own) when there is one, the module colour when not.</summary>
+/// <summary>odd/tasks/studio-effect-artwork.md S1/S2/S6/S8: block cards, inspector (blurred background), effect picker, Efectos list and Ajustes use the picture (drawn whole) when there is one, the module colour when not.</summary>
 [Collection("UiLanguage")]
 public sealed class EffectArtworkUiTests : IDisposable
 {
@@ -144,7 +144,7 @@ public sealed class EffectArtworkUiTests : IDisposable
         // the inspector of the selected block
         var selected = ModelOf(window, workspace.SelectedModule);
         Assert.Equal(EffectArtwork.Shared.ResolvePath(selected) is not null, workspace.InspectorArtwork is not null);
-        // S6: the picture has a tile of its own, there is no header band and no panel layer
+        // S8: the picture is the inspector's blurred background, there is no header band
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<Grid>(), g => g.Name == "InspectorHeader");
         Assert.NotNull(workspace.ModelSelector); // the selector, power switch and category bar are all still in the header
         Assert.Contains(window.GetVisualDescendants().OfType<Border>(), b => b.Name == "CategoryBar");
@@ -181,41 +181,13 @@ public sealed class EffectArtworkUiTests : IDisposable
         Enumerable.Range(0, 11).Select(m => (byte)m).Where(m => EffectArtwork.Shared.ResolvePath(ModelOf(window, m)) is not null).ToList();
 
     [AvaloniaFact]
-    public void The_inspector_picture_is_one_image_inside_a_named_tile_with_no_shade()
-    {
-        using var scope = new ArtworkScope(Shipped());
-        var window = Open();
-        Select(window, PicturedModules(window).First());
-        var workspace = Workspace(window); // after Select: a redraw may have replaced the workspace
-
-        var tile = Assert.IsType<ArtworkPanelLayer>(workspace.InspectorArtTile);
-        Assert.Equal("InspectorArtTile", tile.Name);
-        var image = Assert.IsType<ArtworkImage>(workspace.InspectorArtwork);
-        Assert.Equal("InspectorArt", image.Name);
-        Assert.Same(tile, image.Parent);
-        Assert.Same(image, tile.Child);
-        Assert.False(tile.IsHitTestVisible);
-        Assert.NotNull(image.Picture);
-        // the image is drawn whole inside the tile's inner area
-        var placed = image.Placement;
-        Assert.True(placed.Width > 60 && placed.Height > 30, $"placement {placed}");
-        Assert.True(new Rect(image.Bounds.Size).Contains(placed) || placed.Right <= image.Bounds.Width + 1e-6 && placed.Bottom <= image.Bounds.Height + 1e-6);
-        // the header keeps its selector, power switch and category bar, none of them under a picture
-        Assert.DoesNotContain(workspace.ModelSelector!.GetVisualAncestors(), a => a is ArtworkPanelLayer);
-        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => c.Name is "InspectorHeader" or "InspectorArtShade");
-        Assert.Single(window.GetVisualDescendants().OfType<ArtworkImage>(), a => a.Name == "InspectorArt");
-        window.Close();
-    }
-
-    [AvaloniaFact]
     public void A_block_without_a_picture_keeps_the_plain_inspector_with_opaque_cards()
     {
         using var scope = new ArtworkScope(Empty());
         var window = Open();
         var workspace = Workspace(window);
         Assert.Null(workspace.InspectorArtwork);
-        Assert.Null(workspace.InspectorArtTile);
-        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => c.Name is "InspectorArt" or "InspectorArtTile" or "InspectorArtShade");
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => c.Name is "InspectorArt" or "InspectorArtLayer" or "InspectorArtBackground" or "InspectorArtTile" or "InspectorArtShade");
         var cards = window.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("param-card")).ToList();
         Assert.NotEmpty(cards);
         Assert.All(cards, card =>
@@ -246,42 +218,6 @@ public sealed class EffectArtworkUiTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void The_picture_tile_only_pushes_the_knob_cards_right_and_leaves_the_header_and_the_scene_row_where_they_were()
-    {
-        double[] Fixed(EditorWindow window) => new Control[]
-        {
-            window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "InspectorBox"),
-            Workspace(window).ModelSelector!,
-            window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "SceneStrip"),
-        }.Select(c => RectIn(window, c)).SelectMany(r => new[] { r.X, r.Y, r.Width, r.Height }).ToArray();
-        Rect FirstCard(EditorWindow window) => RectIn(window, window.GetVisualDescendants().OfType<Control>().First(c => c.Classes.Contains("param-card")));
-
-        double[] plain, pictured;
-        Rect plainCard, picturedCard;
-        double shift;
-        using (new ArtworkScope(Empty()))
-        {
-            var window = Open();
-            plain = Fixed(window);
-            plainCard = FirstCard(window);
-            window.Close();
-        }
-        using (new ArtworkScope(Shipped()))
-        {
-            var window = Open();
-            var tile = Assert.IsType<ArtworkPanelLayer>(Workspace(window).InspectorArtTile);
-            pictured = Fixed(window);
-            picturedCard = FirstCard(window);
-            shift = tile.Width + ArtworkPanelLayer.Gap;
-            window.Close();
-        }
-        Assert.Equal(plain, pictured);
-        Assert.Equal(plainCard.X + shift, picturedCard.X, 1);
-        Assert.Equal(plainCard.Y, picturedCard.Y, 1);
-        Assert.True(picturedCard.Width <= plainCard.Width + 0.5, "the cards share what the tile leaves");
-    }
-
-    [AvaloniaFact]
     public void Switching_blocks_swaps_the_inspector_picture_and_a_block_without_one_drops_it()
     {
         using var scope = new ArtworkScope(Shipped());
@@ -304,7 +240,7 @@ public sealed class EffectArtworkUiTests : IDisposable
         {
             Select(window, bare);
             Assert.Null(Workspace(window).InspectorArtwork);
-            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => c.Name is "InspectorArt" or "InspectorArtTile");
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => c.Name is "InspectorArt" or "InspectorArtLayer");
         }
         window.Close();
     }

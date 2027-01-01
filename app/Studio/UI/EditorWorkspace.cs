@@ -283,11 +283,11 @@ internal sealed class EditorWorkspace : Grid
         BuildSidePanel();
     }
 
-    /// <summary>The tile at the left of the knob cards that holds the selected block's picture (S6), or null when its model has none (plain inspector).</summary>
-    internal ArtworkPanelLayer? InspectorArtTile { get; private set; }
+    /// <summary>The blurred background layer behind the whole inspector (S8), or null when the selected block's model has no picture (plain inspector).</summary>
+    internal ArtworkPanelLayer? InspectorArtLayer { get; private set; }
 
-    /// <summary>The picture inside the inspector's tile, or null.</summary>
-    internal ArtworkImage? InspectorArtwork => InspectorArtTile?.Image;
+    /// <summary>The picture inside the inspector's background layer, or null.</summary>
+    internal ArtworkImage? InspectorArtwork => InspectorArtLayer?.Image;
 
     // Artboard .insp: header on top, the parameter cards in the middle, the scene strip at the bottom.
     void BuildInspector(byte module)
@@ -386,9 +386,9 @@ internal sealed class EditorWorkspace : Grid
         if (previewScene is not null)
             left.Children.Add(InspectorKit.Tag(string.Format(MacText.T("viendo escena {0}"), previewScene)));
         header.Children.Add(left);
-        // studio-effect-artwork S6: the selected model's picture has a tile of its own at the left of the knob cards (drawn whole, Uniform);
-        // nothing is drawn over it and it is not drawn over anything. A model without a picture keeps the plain inspector.
-        InspectorArtTile = ArtworkPanelLayer.Create(EffectArtwork.Shared, algorithm, inspector.Bounds.Width, TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+        // studio-effect-artwork S8: the selected model's picture is the inspector's background (blurred, faded, whole); BuildSceneStrip puts the layer
+        // behind the padded box, so nothing moves. A model without a picture keeps the plain inspector.
+        InspectorArtLayer = ArtworkPanelLayer.Create(EffectArtwork.Shared, algorithm, inspector.Bounds.Size, TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
         content.Children.Add(header);
 
         // Parameters (.pwrap / .params): one row, one card per knob, switch or menu (name, big value, range), then the hint.
@@ -518,28 +518,13 @@ internal sealed class EditorWorkspace : Grid
             FontSize = 11, LineHeight = 14, Foreground = UiTheme.Text2, TextTrimming = TextTrimming.CharacterEllipsis,
         };
         parameters.Children.Add(hint);
-        content.Children.Add(WithArtTile(parameters));
+        Grid.SetRow(parameters, 1);
+        content.Children.Add(parameters);
         BuildSceneStrip(content, module, effect);
     }
 
-    /// <summary>A knob card's surface: the artboard's opaque colour (nothing sits under the cards any more).</summary>
+    /// <summary>A knob card's surface: the artboard's opaque colour (the background picture only shows around the cards).</summary>
     static IBrush CardSurface(bool changed) => changed ? InspectorKit.ChangedCard : UiTheme.Surface1;
-
-    /// <summary>The middle row of the inspector: the picture tile (when there is one) at the left of <paramref name="body"/>, which takes the rest of the width.</summary>
-    Control WithArtTile(Control body)
-    {
-        if (InspectorArtTile is not { } tile)
-        {
-            Grid.SetRow(body, 1);
-            return body;
-        }
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-        Grid.SetColumn(body, 1);
-        row.Children.Add(tile);
-        row.Children.Add(body);
-        Grid.SetRow(row, 1);
-        return row;
-    }
 
     void BuildEqBody(Grid content, byte module, Effect effect, AlgorithmInfo algorithm, IBrush category, SceneBlockChange? change)
     {
@@ -560,7 +545,8 @@ internal sealed class EditorWorkspace : Grid
         body.Children.Add(view);
         Grid.SetRow(hint, 1);
         body.Children.Add(hint);
-        content.Children.Add(WithArtTile(body));
+        Grid.SetRow(body, 1);
+        content.Children.Add(body);
     }
 
     void BuildSceneStrip(Grid content, byte module, Effect effect)
@@ -588,7 +574,8 @@ internal sealed class EditorWorkspace : Grid
         // Nothing scrolls vertically: LayoutInspector picks the layout that fits the height the splitter leaves.
         var frame = new Border { Name = "InspectorBox", Padding = new Thickness(Pad, 10), Child = content };
         frame.SizeChanged += (_, e) => LayoutInspector(e.NewSize);
-        inspector.Content = frame;
+        // The picture layer (if any) sits behind the padded box and measures to nothing, so the box lays out exactly as without it.
+        inspector.Content = InspectorArtLayer is { } art ? new Grid { Children = { art, frame } } : frame;
         LayoutInspector(inspector.Bounds.Size);
     }
 
@@ -612,20 +599,7 @@ internal sealed class EditorWorkspace : Grid
         double knob = mode switch { 0 => 52, 1 => Math.Clamp(Math.Floor(inner - 156), 52, 88), _ => 96 };
         double gap = column ? 8 : 6;
         int count = cardParts.Count;
-        // the picture tile (and the gap after it) takes its width off the row the cards share, but never so much that the cards (or the EQ graph)
-        // drop under their comfortable width: a narrow inspector shrinks the tile, and under 110 px it is hidden
-        double tile = 0;
-        if (InspectorArtTile is { } art)
-        {
-            double wanted = ArtworkPanelLayer.WidthFor(size.Width);
-            double reserved = count > 0 ? count * ArtworkPanelLayer.CardRoom + gap * (count - 1) : ArtworkPanelLayer.GraphRoom;
-            double room = size.Width > 0 ? size.Width - 2 * Pad - 1 - reserved - ArtworkPanelLayer.Gap : wanted;
-            art.Width = Math.Min(wanted, Math.Max(room, 0));
-            art.MaxHeight = art.Width * ArtworkPanelLayer.MaxHeightPerWidth;
-            art.IsVisible = art.Width >= ArtworkPanelLayer.HideBelow;
-            if (art.IsVisible) tile = art.Width + ArtworkPanelLayer.Gap;
-        }
-        double share = size.Width > 0 && count > 0 ? (size.Width - 2 * Pad - tile - gap * (count - 1) - 1) / count : mode == 1 ? 104 : 116;
+        double share = size.Width > 0 && count > 0 ? (size.Width - 2 * Pad - gap * (count - 1) - 1) / count : mode == 1 ? 104 : 116;
         cardsRow.Spacing = gap;
         hint.IsVisible = mode == 2;
         var side = column ? HorizontalAlignment.Center : HorizontalAlignment.Left;
