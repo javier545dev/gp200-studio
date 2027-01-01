@@ -50,6 +50,7 @@ internal static partial class MacText
         // measuring
         ["No se encontró el audio USB de la GP-200 (¿está ffmpeg instalado y la pedalera conectada?)."] = "The GP-200 USB audio was not found (is ffmpeg installed and the pedal connected?).",
         ["Medición cancelada."] = "Measurement cancelled.",
+        ["El firmware de la GP-200 no ofrece la escritura que conserva las escenas, así que no se puede cambiar el volumen sin borrarlas. No se escribió nada."] = "The GP-200 firmware does not offer the write that keeps the scenes, so the volume cannot be changed without erasing them. Nothing was written.",
         ["No se oyó señal: toca la guitarra mientras se mide."] = "No signal was heard: play the guitar while it measures.",
         // dialog
         ["Nivelar volumen"] = "Level volume",

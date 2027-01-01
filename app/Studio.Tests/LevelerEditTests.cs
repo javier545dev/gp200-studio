@@ -93,4 +93,16 @@ public sealed class LevelerEditTests
         Assert.Equal("No se oyó señal: toca la guitarra mientras se mide.", silent.Problem);
         Assert.Null(click.Db);
     }
+
+    [Fact]
+    public void A_custom_pedal_without_the_scene_keeping_write_is_refused_before_anything_is_sent()
+    {
+        // Review R1-001: on the MX42 catalog a plain ReplaceManyAsync clears the slot's Scene bank, so the leveler never falls back to it there.
+        string? refusal = UsbLevelDevice.Refusal(isMx42: true, scenesAvailable: false, songRefusal: null);
+        Assert.NotNull(refusal);
+        Assert.Contains("No se escribió nada", refusal);
+        Assert.Null(UsbLevelDevice.Refusal(isMx42: true, scenesAvailable: true, songRefusal: null));
+        Assert.Null(UsbLevelDevice.Refusal(isMx42: false, scenesAvailable: false, songRefusal: null)); // stock: the plain write keeps everything
+        Assert.Equal("x", UsbLevelDevice.Refusal(isMx42: true, scenesAvailable: false, songRefusal: "x"));
+    }
 }

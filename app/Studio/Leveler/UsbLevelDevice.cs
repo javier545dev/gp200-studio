@@ -11,7 +11,16 @@ internal sealed class UsbLevelDevice(DetectedFirmware detected) : ILevelDevice
     readonly UsbSongDevice song = new(detected); // the same refusal rules and the same "Scenes available" decision as the song writer
 
     public Catalog Catalog => song.Catalog;
-    public string? WriteRefusal => song.WriteRefusal;
+    public string? WriteRefusal => Refusal(Catalog.IsMx42, song.ScenesAvailable, song.WriteRefusal);
+
+    /// <summary>
+    /// Review R1-001: on the MX42 (Custom) catalog only the export/import write keeps the slot's Scene bank; a plain ReplaceManyAsync would clear
+    /// it, so without that capability the leveler refuses instead of falling back.
+    /// </summary>
+    internal static string? Refusal(bool isMx42, bool scenesAvailable, string? songRefusal) =>
+        songRefusal ?? (isMx42 && !scenesAvailable
+            ? MacText.T("El firmware de la GP-200 no ofrece la escritura que conserva las escenas, así que no se puede cambiar el volumen sin borrarlas. No se escribió nada.")
+            : null);
     public Task<byte[]> ReadPresetAsync(int slot) => bank.ReadAsync(slot);
 
     public async Task WriteLevelAsync(int slot, int level)
