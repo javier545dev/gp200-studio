@@ -68,6 +68,8 @@ public sealed class LibraryPanelTests : IDisposable
         public List<string> Songs { get; } = [];
         public Task LoadSongAsync() { Songs.Add("song"); return Task.CompletedTask; }
         public Task LoadSetlistAsync() { Songs.Add("setlist"); return Task.CompletedTask; }
+        public List<int> Leveled { get; } = [];
+        public Task LevelBankAsync(int firstSlot) { Leveled.Add(firstSlot); return Task.CompletedTask; }
     }
 
     // ---------- odd/tasks/roadmap-songs-live.md T15, S11: "Cargar canción…" and "Cargar setlist…" ----------
@@ -883,7 +885,7 @@ public sealed class LibraryPanelTests : IDisposable
     }
 
     static readonly string[] SlotMenuLabels =
-        ["Renombrar", "Duplicar en…", "Mover a…", "Intercambiar con…", "Exportar .prst", "Eliminar (vaciar slot)", "Copiar banco a…", "Mover banco a…"];
+        ["Renombrar", "Duplicar en…", "Mover a…", "Intercambiar con…", "Exportar .prst", "Eliminar (vaciar slot)", "Etiquetas…", "Copiar banco a…", "Mover banco a…", "Nivelar volumen…"];
 
     static int SeparatorBefore(HeaderMenu menu)
     {
@@ -911,7 +913,7 @@ public sealed class LibraryPanelTests : IDisposable
         Assert.Same(kebab, menu.Anchor);
         Assert.Equal(SlotMenuLabels, menu.Rows.Select(LabelOf));
         Assert.All(menu.Items, i => Assert.True(i.Enabled));
-        Assert.Equal(6, SeparatorBefore(menu)); // one rule between the slot actions and the bank ones
+        Assert.Equal(7, SeparatorBefore(menu)); // one rule between the slot actions and the bank ones
         // Clicking the kebab again closes it (the toggle of the other custom dropdowns).
         ClickButton(kebab);
         Assert.False(menu.IsOpen);
@@ -939,10 +941,10 @@ public sealed class LibraryPanelTests : IDisposable
         ClickButton(KebabOf(Named<Border>(window, "Slot2"), "Acciones de 01-C"));
         var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
         Assert.Equal(SlotMenuLabels, menu.Rows.Select(LabelOf));
-        Assert.False(menu.Rows[7].IsEnabled);
-        Assert.False(menu.Items[7].Enabled);
-        Assert.All(menu.Rows.Take(7), r => Assert.True(r.IsEnabled));
-        ClickButton(menu.Rows[7]);
+        Assert.False(menu.Rows[8].IsEnabled);
+        Assert.False(menu.Items[8].Enabled);
+        Assert.All(menu.Rows.Take(8), r => Assert.True(r.IsEnabled));
+        ClickButton(menu.Rows[8]);
         await Task.Delay(50);
         Assert.True(menu.IsOpen); // a disabled row neither closes the menu nor runs
         Assert.Empty(pedal.Calls);
@@ -964,11 +966,55 @@ public sealed class LibraryPanelTests : IDisposable
         ClickButton(kebab);
         var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
         Assert.Same(kebab, menu.Anchor);
-        Assert.Equal(["Copiar banco a…", "Mover banco a…"], menu.Rows.Select(LabelOf));
+        Assert.Equal(["Copiar banco a…", "Mover banco a…", "Nivelar volumen…"], menu.Rows.Select(LabelOf));
         Assert.All(menu.Rows, r => Assert.True(r.IsEnabled));
         ClickButton(menu.Rows[0]);
         await Until(() => pedal.Calls.Count > 0);
         Assert.Equal(["copybank 0->8"], pedal.Calls);
+        window.Close();
+    }
+
+    // ---------- odd/tasks/live-studio-ideas.md T2, S1: "Nivelar volumen…" in the bank menu ----------
+
+    [AvaloniaFact]
+    public async Task The_bank_menu_levels_the_volume_of_that_bank_through_the_host()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var host = new Host(new FakePedal());
+        var (panel, window) = Shown(host);
+        panel.ShowSource(pedal: true);
+        await panel.RefreshPedalAsync();
+        window.UpdateLayout();
+
+        // Bank 01 (slots 0-3): its menu, and the slot menu of a slot in it, carry the entry; both hand over the bank's FIRST slot.
+        ClickButton(KebabOf(Named<Control>(window, "Bank01"), "Acciones del banco 01"));
+        var menu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        var level = menu.Items.Single(i => i.Label == "Nivelar volumen…");
+        Assert.True(level.Enabled);
+        Assert.Equal("Iguala el volumen de los 4 presets del banco (escuchar, ajustar y escribir solo los cambios).", level.Tooltip);
+        ClickButton(menu.Rows[2]);
+        await Until(() => host.Leveled.Count == 1);
+        Assert.Equal([0], host.Leveled);
+
+        ClickButton(KebabOf(Named<Border>(window, "Slot2"), "Acciones de 01-C"));
+        var slotMenu = Assert.IsType<HeaderMenu>(panel.OpenMenu);
+        ClickButton(slotMenu.Rows[9]);
+        await Until(() => host.Leveled.Count == 2);
+        Assert.Equal([0, 0], host.Leveled);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Offline_the_bank_kebab_is_disabled_so_the_leveler_cannot_be_opened()
+    {
+        MacText.SetLanguage("es", persist: false);
+        var host = new Host(null);
+        var (panel, window) = Shown(host);
+        panel.ShowSource(pedal: true);
+        window.UpdateLayout();
+
+        Assert.All(window.GetLogicalDescendants().OfType<Button>().Where(b => Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith("Acciones del banco", StringComparison.Ordinal) == true), b => Assert.False(b.IsEnabled));
+        Assert.Empty(host.Leveled);
         window.Close();
     }
 

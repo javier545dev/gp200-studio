@@ -45,6 +45,7 @@ internal sealed partial class ConcertsAreaView
 
     readonly Button saveButton = AreaKit.Primary(AreaKit.IconButton(Icons.Save, MacText.T("Guardar"), "ConcertSave"));
     readonly Button loadButton = AreaKit.IconButton(Icons.Pedal, MacText.T("Cargar en la GP-200"), "ConcertLoad");
+    readonly Button levelButton = AreaKit.IconButton(LevelIcon, MacText.T("Nivelar volumen"), "ConcertLevel");
     readonly TextBlock loadHint = new() { Name = "ConcertLoadHint", FontSize = 11.5, Foreground = UiTheme.Text2, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     bool footerWired;
 
@@ -61,13 +62,14 @@ internal sealed partial class ConcertsAreaView
             footerWired = true;
             saveButton.Click += (_, _) => Run(() => SaveAsync());
             loadButton.Click += (_, _) => Run(() => LoadAsync(draft?.Path));
+            levelButton.Click += (_, _) => Run(() => LevelAsync(draft?.Path));
         }
         editorHost.Child = BuildEditor();
         editorHost.IsVisible = true;
         listPage.IsVisible = false;
         reloadButton.IsVisible = false;
         backButton.IsVisible = true;
-        SetFooter(loadHint, loadButton, saveButton);
+        SetFooter(loadHint, loadButton, levelButton, saveButton);
         Populate();
         ReadPedalIfNeeded();
     }
@@ -229,6 +231,12 @@ internal sealed partial class ConcertsAreaView
             : draft.Dirty || draft.IsNew ? MacText.T("Guarda el concierto antes de cargarlo.")
             : "";
         loadButton.IsEnabled = !busy && hint.Length == 0;
+        string levelHint = !host.Connected ? MacText.T("Conecta la GP-200 para nivelar el volumen.")
+            : planError is not null ? MacText.T("El concierto no es válido: corrige los errores antes de nivelarlo.")
+            : draft.Dirty || draft.IsNew ? MacText.T("Guarda el concierto antes de nivelarlo.")
+            : "";
+        levelButton.IsEnabled = !busy && levelHint.Length == 0;
+        ToolTip.SetTip(levelButton, levelHint.Length > 0 ? levelHint : LevelTip);
         loadHint.Text = hint;
         ToolTip.SetTip(loadButton, hint.Length > 0 ? hint : MacText.T("Carga las canciones del concierto en la GP-200 (pide confirmación antes de escribir)."));
     }

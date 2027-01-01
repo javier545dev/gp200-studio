@@ -61,6 +61,7 @@ internal sealed partial class LiveStageView : AreaView
         AddHeaderAction(fullScreenButton);
         Left += LeaveFullScreen;
         Left += () => _ = StopPracticeAsync();
+        Left += () => SetStageLock(false);
 
         // Stage: name and caption, then "Ahora" (big, amber ink) and "Siguiente" side by side.
         var now = new Border
@@ -390,6 +391,8 @@ internal sealed partial class LiveStageView : AreaView
     /// </summary>
     internal bool HandleKey(Key key, KeyModifiers modifiers)
     {
+        if (HandleLockKey(key, modifiers)) return true; // Cmd+L (StageLock): lock or unlock the concert show
+        if (concertOn && stageLocked) return true;      // locked: every other key is swallowed, nothing reaches the pedal
         if (modifiers != KeyModifiers.None) return false;
         if (key == Key.F11)
         {
