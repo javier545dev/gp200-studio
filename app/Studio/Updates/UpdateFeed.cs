@@ -108,6 +108,8 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
     {
         public DateTime? LastCheckUtc { get; init; }
         public string? InstalledFirmware { get; init; }
+        /// <summary>InstalledFirmware came from the connected pedal's capabilities, not from the user: its revision is unknown.</summary>
+        public bool InstalledFromPedal { get; init; }
         public string? NotifiedFirmware { get; init; }
         public string? NotifiedEditor { get; init; }
         /// <summary>Automatic launch checks; on unless the user turns them off.</summary>
@@ -144,7 +146,31 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
     /// <summary>Newest patcher seen by the last successful check (newer or not).</summary>
     internal FirmwareRelease? LatestFirmware { get; private set; }
 
-    internal void MarkInstalled(FirmwareRelease release) => Save(Load() with { InstalledFirmware = release.FileName });
+    internal void MarkInstalled(FirmwareRelease release) => Save(Load() with { InstalledFirmware = release.FileName, InstalledFromPedal = false });
+
+    /// <summary>The first Custom release that answers the Scene name query (upstream SceneLabels); there is no version number in the protocol.</summary>
+    internal static readonly Version SceneNamesVersion = new(0, 8, 5);
+
+    /// <summary>
+    /// A connected pedal that shows the 0.8.5 capabilities (Scene names) runs Custom 0.8.5 or later: records "Custom 0.8.5" like
+    /// "Marcar como instalado" would, unless the user already marked that version or a newer one. A pedal without them (0.8.4,
+    /// inconclusive, not Custom) changes nothing, so an older firmware still gets the offer. Returns true when it recorded.
+    /// </summary>
+    internal bool ObserveDetected(DetectedFirmware detected)
+    {
+        if (!detected.SupportsSceneNames) return false;
+        var state = Load();
+        if ((UpdateFeed.FirmwareFrom(state.InstalledFirmware ?? "") ?? UpdateFeed.FirmwareFrom(AppVersion.TargetFirmwareFile)!).Version >= SceneNamesVersion) return false;
+        Save(state with { InstalledFirmware = $"GP200_Custom_{SceneNamesVersion}.html", InstalledFromPedal = true });
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a patcher is newer than what is installed. A version recorded from the pedal has an unknown revision, so a
+    /// revision of the same version (0.8.5 R1 on a 0.8.5 pedal) is not an update; a version the user marked is compared as written.
+    /// </summary>
+    internal bool IsNewer(FirmwareRelease release) =>
+        release > InstalledFirmware && !(Load().InstalledFromPedal && release.Version == InstalledFirmware.Version);
 
     /// <summary>Null when skipped (checked less than 24 h ago) or failed (see <see cref="LastError"/>).</summary>
     internal async Task<UpdateNotice?> CheckAsync(bool force, CancellationToken token = default)
@@ -167,7 +193,7 @@ internal sealed class UpdateChecker(Func<Uri, CancellationToken, Task<string>> g
         }
         LastError = null;
         LatestFirmware = firmware;
-        var newFirmware = firmware is not null && firmware > InstalledFirmware ? firmware : null;
+        var newFirmware = firmware is not null && IsNewer(firmware) ? firmware : null;
         var newEditor = editor is not null && editor.Version > AppVersion.UpstreamEditor ? editor : null;
         var notice = new UpdateNotice(newFirmware, newEditor,
             newFirmware is not null && state.NotifiedFirmware != newFirmware.FileName,

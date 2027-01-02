@@ -857,6 +857,18 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
         if (found.NotifyEditor && found.Editor is not null) Notify($"{MacText.T("Nueva versión del editor de Goaltoday:")} {found.Editor.Tag}");
     }
 
+    /// <summary>
+    /// The firmware version is not readable, but 0.8.5 is recognised by its capabilities: a connected Custom 0.8.5 pedal counts as
+    /// installed, so the "Nuevo firmware disponible: Custom 0.8.5" notice goes away (a newer release or an editor release stays).
+    /// </summary>
+    internal void RecordDetectedFirmware(DetectedFirmware detected)
+    {
+        if (!detected.SupportsSceneNames) return;
+        var checker = Updates;
+        checker.ObserveDetected(detected);
+        if (notice?.Firmware is { } offered && !checker.IsNewer(offered)) ShowUpdateNotice(notice with { Firmware = null, NotifyFirmware = false });
+    }
+
     void HookUpdateBanner() => UpdateBanner.Click += (_, _) =>
     {
         if (notice?.Firmware is not null) OpenFirmware();
@@ -1505,6 +1517,7 @@ public sealed partial class EditorWindow : Window, IFlowActions, ILibraryHost
             {
                 Firmware.Apply(detected);
                 ApplyFirmwareUi();
+                RecordDetectedFirmware(detected);
                 status.Text = Firmware.ConnectStatus;
                 OnSyncConnected();
             }
