@@ -243,6 +243,46 @@ public sealed class FootswitchAreaTests : IDisposable
         window.Close();
     }
 
+    // The drum pattern actions read "Patrón +/−" upstream, easy to confuse with Preset +/− (Patch +/−): Studio says "Patrón de batería".
+    [Theory]
+    [InlineData("es", "Drum Patch +", "Patrón de batería +")]
+    [InlineData("es", "Drum Patch −", "Patrón de batería −")]
+    [InlineData("es", "Patch +", "Preset +")]
+    [InlineData("en", "Drum Patch +", "Drum Patch +")]
+    [InlineData("en", "Drum Patch −", "Drum Patch −")]
+    public void The_drum_pattern_actions_are_told_apart_from_the_preset_actions(string language, string action, string expected)
+    {
+        MacText.SetLanguage(language, persist: false);
+        Assert.Equal(expected, MacText.FootswitchAction(action));
+    }
+
+    [AvaloniaFact]
+    public async Task The_assignment_and_scene_pickers_show_the_drum_pattern_texts()
+    {
+        var (window, _) = await Open(new Host { IsMx42 = true, SceneStatus = 0 });
+        var scene = Named<ComboBox>(window, "Scene0Tap");
+        Assert.Contains(scene.Items.Cast<object>().Select(i => i.ToString()), t => t!.Contains("Patrón de batería +", StringComparison.Ordinal));
+        Assert.Contains(scene.Items.Cast<object>().Select(i => i.ToString()), t => t!.Contains("Patrón de batería −", StringComparison.Ordinal));
+        Assert.DoesNotContain(scene.Items.Cast<object>().Select(i => i.ToString()), t => t == "Patrón +" || t!.Contains("Patrón +)", StringComparison.Ordinal));
+        Named<ComboBox>(window, "FootswitchTemplate").SelectedIndex = 0;
+        await window.Idle();
+        var fs = Named<ComboBox>(window, "Fs0Tap");
+        Assert.Equal("Patrón de batería +", fs.Items.Cast<object>().ElementAt(18));
+        Assert.Equal("Patrón de batería −", fs.Items.Cast<object>().ElementAt(19));
+        Assert.Equal("Preset +", fs.Items.Cast<object>().ElementAt(11));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_english_pickers_keep_the_drum_pattern_texts()
+    {
+        var (window, _) = await Open(language: "en");
+        var fs = Named<ComboBox>(window, "Fs0Tap");
+        Assert.Equal("Drum Patch +", fs.Items.Cast<object>().ElementAt(18));
+        Assert.Equal("Drum Patch −", fs.Items.Cast<object>().ElementAt(19));
+        window.Close();
+    }
+
     static IEnumerable<string?> Texts(Control root) => root.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text);
 
     [AvaloniaFact]
