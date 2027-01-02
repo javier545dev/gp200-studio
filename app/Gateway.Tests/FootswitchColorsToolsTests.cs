@@ -379,6 +379,56 @@ public class FootswitchColorsToolsTests : IDisposable
         Assert.Equal(0, Pedal.LedReads); // refused on the arguments alone
     }
 
+    // ---------- the Custom firmware's Scenes template (index 3) ----------
+
+    /// <summary>FS Template is the 16-bit value at offset 48 of the 0x1007 globals record (DeviceSettings.Globals selector 24).</summary>
+    void ActiveTemplate(int value) => System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(Pedal.Records.Single(r => r.Type == 0x1007).Value.AsSpan(48), (short)value);
+
+    [Fact]
+    public async Task ReadFootswitchNamesTemplateIndex3Escenas()
+    {
+        ActiveTemplate(3);
+        var json = Json(await h.Call("read_footswitch"));
+        Assert.Equal("Escenas", json["activeTemplate"]!.GetValue<string>());
+        Assert.Equal(["Preset", "Stomp", "User"], json["templates"]!.AsArray().Select(t => t!["template"]!.GetValue<string>())); // the three stored tables, unchanged
+    }
+
+    [Fact]
+    public async Task ReadFootswitchStillReportsAnIndexNoOneKnowsAsDesconocida()
+    {
+        ActiveTemplate(7);
+        Assert.Equal("desconocida (7)", Json(await h.Call("read_footswitch"))["activeTemplate"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("Escenas")]
+    [InlineData(3)]
+    public async Task SetFootswitchCannotSelectTheScenesTemplateAndSaysSo(object template)
+    {
+        var result = await h.Call("set_footswitch", new { changes = new object[] { new { activeTemplate = template } } });
+        Assert.True(result.IsError);
+        Assert.Contains("Escenas", result.Text);
+        Assert.Contains("solo lectura", result.Text);
+        Assert.EndsWith(Nothing, result.Text);
+        Assert.Empty(h.Approver.Requests);
+        Assert.Empty(Pedal.Applied);
+        Assert.False(Directory.Exists(h.Paths.Journal));
+    }
+
+    [Fact]
+    public void TheToolDescriptionsNameTheScenesTemplateAndItsReadOnlyLimit()
+    {
+        var read = GatewayTools.Definitions.Single(t => t.Name == "read_footswitch");
+        Assert.Contains("Escenas", read.Description);
+        var set = GatewayTools.Definitions.Single(t => t.Name == "set_footswitch");
+        Assert.Contains("Escenas", set.Description);
+        Assert.Contains("solo lectura", set.Description);
+        var active = set.InputSchema["properties"]!["changes"]!["items"]!["properties"]!["activeTemplate"]!["description"]!.GetValue<string>();
+        Assert.Contains("Preset, Stomp o User", active);
+        Assert.Contains("Escenas", active);
+        Assert.Contains("solo lectura", active);
+    }
+
     [Fact]
     public async Task AMixedCallIsRefusedOn084TooWithTheSameAdvice()
     {

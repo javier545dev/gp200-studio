@@ -122,6 +122,64 @@ public sealed class UpdateFeedTests : IDisposable
         Assert.Null(notice!.Firmware);
     }
 
+    static DetectedFirmware Pedal(bool? sceneNames) => DetectedFirmware.Custom(FirmwareFlags.SceneSnapshot, 1024, true, true, 7, [], sceneNames);
+
+    const string Feed085 = """[{"name":"GP200_Custom_0.8.4_R1.html","type":"file"},{"name":"GP200_Custom_0.8.5_R1.html","type":"file"}]""";
+    const string Feed090 = """[{"name":"GP200_Custom_0.8.5.html","type":"file"},{"name":"GP200_Custom_0.9.0.html","type":"file"}]""";
+    static Web FeedOf(string firmware) => new(new() { ["GP-200-FIRMWARE-MODS"] = firmware, ["GP200_Custom_Editor"] = "[]" });
+
+    [Fact]
+    public async Task A_pedal_detected_with_the_0_8_5_capabilities_counts_as_Custom_0_8_5_installed()
+    {
+        var web = FeedOf(Feed085);
+        var checker = Checker(web, DateTime.UtcNow);
+        Assert.NotNull((await checker.CheckAsync(force: true))!.Firmware); // before connecting: 0.8.5 looks new
+        Assert.True(checker.ObserveDetected(Pedal(sceneNames: true)));
+        Assert.Equal("Custom 0.8.5", checker.MarkedFirmware!.Label);
+        // The revision is unknown (the protocol has no version): 0.8.5 R1 is not "newer" than what the pedal runs.
+        Assert.Null((await Checker(web, DateTime.UtcNow).CheckAsync(force: true))!.Firmware);
+    }
+
+    [Fact]
+    public async Task A_pedal_detected_as_0_8_4_or_not_conclusively_keeps_the_offer()
+    {
+        var web = FeedOf(Feed085);
+        var checker = Checker(web, DateTime.UtcNow);
+        Assert.False(checker.ObserveDetected(Pedal(sceneNames: false)));
+        Assert.False(checker.ObserveDetected(Pedal(sceneNames: null)));
+        Assert.False(checker.ObserveDetected(DetectedFirmware.NotDetected("no answer", [])));
+        Assert.Null(checker.MarkedFirmware);
+        Assert.Equal("Custom 0.8.5 R1", (await checker.CheckAsync(force: true))!.Firmware!.Label);
+    }
+
+    [Fact]
+    public async Task A_detected_0_8_5_pedal_still_gets_the_offer_for_a_newer_firmware()
+    {
+        var web = FeedOf(Feed090);
+        var checker = Checker(web, DateTime.UtcNow);
+        Assert.True(checker.ObserveDetected(Pedal(sceneNames: true)));
+        Assert.Equal("Custom 0.9.0", (await checker.CheckAsync(force: true))!.Firmware!.Label);
+    }
+
+    [Fact]
+    public void Detection_never_lowers_a_version_the_user_marked()
+    {
+        var checker = Checker(Feeds(), DateTime.UtcNow);
+        checker.MarkInstalled(UpdateFeed.FirmwareFrom("GP200_Custom_0.8.10.html")!);
+        Assert.False(checker.ObserveDetected(Pedal(sceneNames: true)));
+        Assert.Equal("Custom 0.8.10", checker.MarkedFirmware!.Label);
+    }
+
+    [Fact]
+    public async Task A_version_the_user_marks_later_is_compared_as_written()
+    {
+        var web = FeedOf(Feed085);
+        var checker = Checker(web, DateTime.UtcNow);
+        Assert.True(checker.ObserveDetected(Pedal(sceneNames: true)));
+        checker.MarkInstalled(UpdateFeed.FirmwareFrom("GP200_Custom_0.8.5.html")!); // an explicit mark: R1 is newer again
+        Assert.Equal("Custom 0.8.5 R1", (await Checker(web, DateTime.UtcNow).CheckAsync(force: true))!.Firmware!.Label);
+    }
+
     [Fact]
     public async Task Automatic_checks_can_be_turned_off_and_on_but_check_now_always_works()
     {

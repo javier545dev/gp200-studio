@@ -13,6 +13,9 @@ internal sealed partial class GatewayTools
     const string SettingsTarget = "ajustes";
     const string SettingsBefore = "ajustes-antes.json", SettingsAfter = "ajustes-despues.json", SettingsEdits = "cambios.json";
     static readonly string[] Templates = ["Preset", "Stomp", "User"];
+    /// <summary>Template index 3 of the Custom firmware (the app's Footswitch area calls it "Escenas"): read-only here, the app selects it with its own scene-mode write.</summary>
+    const int ScenesTemplate = 3;
+    const string ScenesName = "Escenas";
     static readonly string[] Combinations = ["FS1 + FS5", "FS5 + FS6", "FS6 + FS7", "FS7 + FS8"];
 
     /// <summary>
@@ -77,7 +80,7 @@ internal sealed partial class GatewayTools
         int template = settings.Global(24), mode = settings.Global(35);
         return (object)new
         {
-            activeTemplate = template is >= 0 and <= 2 ? Templates[template] : $"desconocida ({template})",
+            activeTemplate = template is >= 0 and <= 2 ? Templates[template] : template == ScenesTemplate ? ScenesName : $"desconocida ({template})",
             mode = mode is 0 or 1 ? new[] { "Wait", "Initial" }[mode] : $"desconocido ({mode})",
             templates = Enumerable.Range(0, 3).Select(t => new
             {
@@ -88,7 +91,7 @@ internal sealed partial class GatewayTools
                 }),
             }),
             colors = await ReadColorsReportAsync(session),
-            note = "Plantillas de footswitch de la pedalera. Las asignaciones del modo Scene FS (firmware Custom) se editan en la app. " +
+            note = "Plantillas de footswitch de la pedalera. «Escenas» (plantilla 3 del firmware Custom) es solo lectura aquí: sus asignaciones y su selección se hacen en la app. " +
                 "Los colores ON/OFF (firmware Custom 0.8.5) son comunes a todos los modos y se cambian con set_footswitch (onColor/offColor).",
         };
     });
@@ -224,7 +227,11 @@ internal sealed partial class GatewayTools
             var names = item.EnumerateObject().Select(p => p.Name).ToHashSet();
             if (names.SetEquals(["activeTemplate"]))
             {
-                int template = Choice(item.GetProperty("activeTemplate"), Templates, "Plantilla");
+                var wanted = item.GetProperty("activeTemplate");
+                if (wanted.ValueKind == JsonValueKind.Number && wanted.TryGetInt32(out int index) && index == ScenesTemplate ||
+                    wanted.ValueKind == JsonValueKind.String && wanted.GetString()!.Trim().ToLowerInvariant() is "escenas" or "scenes")
+                    throw new GatewayRefusal($"La plantilla «{ScenesName}» (firmware Custom) es solo lectura aquí: se selecciona en la app; opciones de activeTemplate: {string.Join(", ", Templates)}." + NothingSent);
+                int template = Choice(wanted, Templates, "Plantilla");
                 requests.Add(s => new SettingEdit("global", 24, 0, s.Global(24), template, $"FS Template: {Show(DeviceSettings.Globals.Single(g => g.Selector == 24), s.Global(24))} -> {Templates[template]}"));
             }
             else if (names.SetEquals(["mode"]))

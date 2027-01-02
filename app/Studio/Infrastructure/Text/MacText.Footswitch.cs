@@ -57,4 +57,17 @@ internal static partial class MacText
         ["Las asignaciones requieren firmware con soporte USB Scene FS. Pulsa Leer GP-200 después de instalarlo. "] =
             "Scene assignments require firmware with Scene FS USB support. Use Read GP-200 after installing it. ",
     };
+
+    // Action names come from upstream DeviceSettings.Actions (English ids) and upstream's Spanish catalog (Editor/Source/Infrastructure/UiText.cs,
+    // untouchable) calls the drum pattern actions "Patrón +/−", easy to confuse with Preset +/− ("Patch +/−"). Spanish overrides live here;
+    // English stays the upstream text.
+    static readonly Dictionary<string, string> FootswitchActionSpanish = new()
+    {
+        ["Drum Patch +"] = "Patrón de batería +",
+        ["Drum Patch −"] = "Patrón de batería −",
+    };
+
+    /// <summary>Display text of a footswitch action id (an entry of <c>DeviceSettings.Actions</c>, or a Scene action) in the current language.</summary>
+    internal static string FootswitchAction(string action) =>
+        UiText.Language != "en" && FootswitchActionSpanish.TryGetValue(action, out var spanish) ? spanish : UiText.T(action);
 }

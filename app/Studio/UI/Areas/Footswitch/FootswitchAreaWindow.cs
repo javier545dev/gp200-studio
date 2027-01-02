@@ -430,7 +430,7 @@ internal sealed class FootswitchAreaWindow : AreaView
     {
         int template = editingTemplate;
         int current = s.Footswitch(template, slot);
-        var options = DeviceSettings.Actions.Select(UiText.T).ToArray();
+        var options = DeviceSettings.Actions.Select(MacText.FootswitchAction).ToArray();
         bool known = current >= 0 && current < options.Length;
         var combo = Stretch(AreaControls.Combo(name, options, known ? current : -1));
         Control value = combo;
@@ -494,7 +494,7 @@ internal sealed class FootswitchAreaWindow : AreaView
 
     Control ScenePicker(int index, string label, string name, bool wide)
     {
-        var options = SceneActions.Select((text, id) => (id, text: UiText.T(text))).ToList();
+        var options = SceneActions.Select((text, id) => (id, text: MacText.FootswitchAction(text))).ToList();
         if (wide)
         {
             if (index >= 16) options.RemoveAll(x => x.id == 31);
@@ -529,7 +529,7 @@ internal sealed class FootswitchAreaWindow : AreaView
     {
         int id = index < 20 ? state!.Footswitch(2, index) : state!.Global(index == 20 ? 31 : 33);
         string source = index < 20 ? MacText.T("Usuario") : "EXT";
-        string action = id >= 0 && id < DeviceSettings.Actions.Length ? UiText.T(DeviceSettings.Actions[id]) : "—";
+        string action = id >= 0 && id < DeviceSettings.Actions.Length ? MacText.FootswitchAction(DeviceSettings.Actions[id]) : "—";
         return $"{source} · {action}";
     }
 }
