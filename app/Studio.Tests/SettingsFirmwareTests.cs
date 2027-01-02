@@ -25,13 +25,15 @@ public sealed class SettingsFirmwareTests : IDisposable
         Directory.Delete(folder, recursive: true);
     }
 
+    UpdateChecker checker = null!;
+
     EditorWindow Open(Func<Uri, CancellationToken, Task<string>>? get = null)
     {
         MacText.SetLanguage("es", persist: false);
         var window = new EditorWindow([], autoConnect: false) { Width = 1440, Height = 900 };
         window.PersistLanguageChoice = false;
         window.SettingsReadForTest = () => Task.FromResult(SettingsAreaTests.Settings());
-        window.UpdateCheckerForTest = new UpdateChecker(get ?? ((_, _) => Task.FromResult("[]")), Path.Combine(folder, "updates.json"), () => DateTime.UtcNow);
+        window.UpdateCheckerForTest = checker = new UpdateChecker(get ?? ((_, _) => Task.FromResult("[]")), Path.Combine(folder, "updates.json"), () => DateTime.UtcNow);
         window.Show();
         window.UpdateLayout();
         return window;
@@ -80,6 +82,49 @@ public sealed class SettingsFirmwareTests : IDisposable
         Assert.Same(settings, window.ActiveArea);
         Assert.Equal(SettingsAreaWindow.FirmwareRow, Nav(settings).SelectedIndex);
         Assert.True(Assert.Single(SettingsAreaTests.Controls(settings).OfType<FirmwareWindow>()).IsEffectivelyVisible);
+        window.Close();
+    }
+
+    static DetectedFirmware Pedal(bool? sceneNames) => DetectedFirmware.Custom(FirmwareFlags.SceneSnapshot, 1024, true, true, 7, [], sceneNames);
+    static readonly UpdateNotice Firmware085 = new(UpdateFeed.FirmwareFrom("GP200_Custom_0.8.5.html"), null, false, false);
+
+    [AvaloniaFact]
+    public void Connecting_a_0_8_5_pedal_removes_the_new_firmware_notice_and_marks_it_installed()
+    {
+        var window = Open();
+        window.ShowUpdateNotice(Firmware085);
+        Assert.True(window.UpdateBanner.IsVisible);
+        window.RecordDetectedFirmware(Pedal(sceneNames: true));
+        Assert.False(window.UpdateBanner.IsVisible);
+        Assert.Equal("Custom 0.8.5", checker.MarkedFirmware!.Label);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Connecting_a_0_8_4_pedal_keeps_the_new_firmware_notice()
+    {
+        var window = Open();
+        window.ShowUpdateNotice(Firmware085);
+        window.RecordDetectedFirmware(Pedal(sceneNames: false));
+        Assert.True(window.UpdateBanner.IsVisible);
+        Assert.Equal("Nuevo firmware disponible: Custom 0.8.5", window.UpdateBanner.Content);
+        Assert.Null(checker.MarkedFirmware);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Connecting_a_0_8_5_pedal_keeps_the_notice_of_a_newer_firmware_and_of_an_editor_release()
+    {
+        var window = Open();
+        window.ShowUpdateNotice(NewFirmware); // 0.9.0
+        window.RecordDetectedFirmware(Pedal(sceneNames: true));
+        Assert.True(window.UpdateBanner.IsVisible);
+        Assert.Equal("Nuevo firmware disponible: Custom 0.9.0", window.UpdateBanner.Content);
+
+        window.ShowUpdateNotice(new UpdateNotice(UpdateFeed.FirmwareFrom("GP200_Custom_0.8.5.html"), new EditorRelease(new Version(0, 9, 0), "0.9.0", "https://example.invalid"), false, false));
+        window.RecordDetectedFirmware(Pedal(sceneNames: true));
+        Assert.True(window.UpdateBanner.IsVisible);
+        Assert.Equal("Nueva versión del editor de Goaltoday: 0.9.0", window.UpdateBanner.Content);
         window.Close();
     }
 
